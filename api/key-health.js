@@ -18,7 +18,7 @@ const DEFAULT_TELEGRAM_BOT_TOKEN = '9237539087:AAEuSo00rJREK96ZpVsbAxpBFZsInk95e
 const ADMIN_ALERT_CHAT_ID = '1379643928';
 
 const HEALTH_CLOUD_ROW_ID = 'gemini_key_health';
-const SERVER_CACHE_TTL_MS = 3 * 60 * 1000; // Prevent spam: skip fresh re-probe if checked < 3 min ago (unless ?force=1)
+const SERVER_CACHE_TTL_MS = 8 * 60 * 1000; // 8-min anti-spam guard (matches 10-min Cron cleanly & protects 20-RPD quota!)
 const ALERT_COOLDOWN_MS = 60 * 60 * 1000; // Max 1 Telegram failure alert per key per hour
 const MODEL_PROBE_TIMEOUT_MS = 4500;
 const KEY_PROBE_TIMEOUT_MS = 4500;
@@ -303,10 +303,12 @@ export async function runServerHealthCheck({ force = false } = {}) {
 
   // =========================================================================
   // LEVEL 1: PROBE ALL CANDIDATE VISION MODELS IN PARALLEL (with real image!)
+  // Rotate starting key by time slot so 20-RPD models never drain the same key #0!
   // =========================================================================
+  const timeSlotOffset = Math.floor(now / SERVER_CACHE_TTL_MS) % Math.max(1, probeKeyPool.length);
   const modelResults = await Promise.all(
     CANDIDATE_GEMINI_MODELS.map(async (model, idx) => {
-      const probeKey = probeKeyPool[idx % probeKeyPool.length];
+      const probeKey = probeKeyPool[(timeSlotOffset + idx) % probeKeyPool.length];
       let probe = await probeGeminiEndpoint(model, probeKey, {
         withImage: true,
         timeoutMs: MODEL_PROBE_TIMEOUT_MS
@@ -314,7 +316,7 @@ export async function runServerHealthCheck({ force = false } = {}) {
 
       // If the assigned key happened to hit 429 or invalid, retry the model once with a different key
       if (!probe.ok && (probe.kind === 'quota' || probe.kind === 'daily_quota' || probe.kind === 'invalid') && probeKeyPool.length > 1) {
-        const altKey = probeKeyPool[(idx + 3) % probeKeyPool.length];
+        const altKey = probeKeyPool[(timeSlotOffset + idx + 3) % probeKeyPool.length];
         probe = await probeGeminiEndpoint(model, altKey, {
           withImage: true,
           timeoutMs: MODEL_PROBE_TIMEOUT_MS
@@ -362,23 +364,28 @@ export async function runServerHealthCheck({ force = false } = {}) {
     nextModelsMap[r.model] = r.entry;
   });
 
-  // Choose the fastest verified healthy model (preferring full models over lite when latencies are close)
+  // Pure fastest-first model ranking (zero artificial penalty on lite so 1.9s lite beats 11s preview!)
   const healthyModelsSorted = modelResults
     .filter(r => r.entry.status === 'ok')
-    .sort((a, b) => {
-      const scoreA = a.entry.latencyMs + (a.model.includes('lite') ? 1500 : 0);
-      const scoreB = b.entry.latencyMs + (b.model.includes('lite') ? 1500 : 0);
-      return scoreA - scoreB;
-    });
+    .sort((a, b) => a.entry.latencyMs - b.entry.latencyMs);
 
   let activeModel = healthyModelsSorted[0]?.model || CANDIDATE_GEMINI_MODELS[0];
-  const backupModel = healthyModelsSorted[1]?.model || healthyModelsSorted[0]?.model || activeModel;
+
+  // For probing all 13 keys, ALWAYS prefer high-quota lite / non-preview models first so we NEVER burn
+  // the scarce 20-RPD daily quota of `gemini-3-flash-preview` during background health checks!
+  const keyProbeModel =
+    healthyModelsSorted.find(r => r.model.includes('lite'))?.model ||
+    healthyModelsSorted.find(r => r.model !== 'gemini-3-flash-preview')?.model ||
+    activeModel;
+  const backupModel =
+    healthyModelsSorted.find(r => r.model !== keyProbeModel)?.model ||
+    keyProbeModel;
 
   // =========================================================================
   // LEVEL 2: PROBE ALL 13 API KEYS IN PARALLEL + CROSS-MODEL FLAKINESS GUARD
   // =========================================================================
-  // If a key times out / 503s on `activeModel` but returns 200 OK on `backupModel`,
-  // the KEY is healthy and `activeModel` itself is flaky (not a bad key!).
+  // If a key times out / 503s on `keyProbeModel` but returns 200 OK on `backupModel`,
+  // the KEY is healthy and `keyProbeModel` itself is flaky (not a bad key!).
   const nextKeysMap = { ...prevKeysMap };
   const unfixableToAlert = [];
   const healedToNotify = [];
@@ -392,17 +399,17 @@ export async function runServerHealthCheck({ force = false } = {}) {
       const prev = prevKeysMap[id] || {};
       const keyCheckTs = Date.now();
 
-      let probe = await probeGeminiEndpoint(activeModel, key, {
+      let probe = await probeGeminiEndpoint(keyProbeModel, key, {
         withImage: false,
         timeoutMs: KEY_PROBE_TIMEOUT_MS
       });
 
-      // Cross-model guard: if key hit timeout/503 on activeModel, verify against backupModel before blaming the key!
+      // Cross-model guard: if key hit timeout/503 on keyProbeModel, verify against backupModel before blaming the key!
       if (
         !probe.ok &&
         (probe.kind === 'timeout' || probe.kind === 'server_error') &&
         backupModel &&
-        backupModel !== activeModel
+        backupModel !== keyProbeModel
       ) {
         const rescueProbe = await probeGeminiEndpoint(backupModel, key, {
           withImage: false,
@@ -492,18 +499,20 @@ export async function runServerHealthCheck({ force = false } = {}) {
     })
   );
 
-  // If >= 3 keys failed on activeModel but were rescued by backupModel, activeModel is flaky → quarantine it and promote backupModel!
-  if (primaryModelFlakyCount >= 3 && backupModelRescueCount >= 3 && backupModel && backupModel !== activeModel) {
-    nextModelsMap[activeModel] = {
-      ...(nextModelsMap[activeModel] || { model: activeModel }),
+  // If >= 3 keys failed on keyProbeModel but were rescued by backupModel, keyProbeModel is flaky → quarantine it!
+  if (primaryModelFlakyCount >= 3 && backupModelRescueCount >= 3 && backupModel && backupModel !== keyProbeModel) {
+    nextModelsMap[keyProbeModel] = {
+      ...(nextModelsMap[keyProbeModel] || { model: keyProbeModel }),
       status: 'unstable',
       latencyMs: 0,
       statusCode: 0,
       errorDetail: `Model មិននឹង (${primaryModelFlakyCount}/${allKeys.length} Timeout)`,
-      consecutiveFailures: (Number(nextModelsMap[activeModel]?.consecutiveFailures) || 0) + 1,
+      consecutiveFailures: (Number(nextModelsMap[keyProbeModel]?.consecutiveFailures) || 0) + 1,
       lastCheckedAt: Date.now()
     };
-    activeModel = backupModel;
+    if (activeModel === keyProbeModel) {
+      activeModel = backupModel;
+    }
   }
 
   // Send Telegram Admin alerts if any keys broke or healed
@@ -563,7 +572,7 @@ export async function runServerHealthCheck({ force = false } = {}) {
     activeModel,
     healthyModels: Object.values(nextModelsMap)
       .filter(m => m.status === 'ok')
-      .sort((a, b) => (a.latencyMs + (a.model.includes('lite') ? 1500 : 0)) - (b.latencyMs + (b.model.includes('lite') ? 1500 : 0)))
+      .sort((a, b) => a.latencyMs - b.latencyMs)
       .map(m => ({ model: m.model, latencyMs: m.latencyMs })),
     quarantinedModels: Object.values(nextModelsMap)
       .filter(m => m.status !== 'ok')

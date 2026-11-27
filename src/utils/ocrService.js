@@ -108,8 +108,8 @@ export async function classifyAndOrientDocument(dataUrl, apiKey = '', { onTrace 
     thinkingBudget: 0,
     thinkingLevel: 'MINIMAL',
     preferQuality: false,
-    timeoutMs: 10000,
-    hedgeDelayMs: 4000,
+    timeoutMs: 9000,
+    hedgeDelayMs: 2500,
     models: GEMINI_ROUTER_MODELS,
     onTrace: (tr) => {
       latestTrace = tr;
@@ -167,8 +167,8 @@ export async function detectUprightRotationWithAI(dataUrl, apiKey = '') {
       thinkingBudget: 0,
       thinkingLevel: 'MINIMAL',
       preferQuality: false,
-      timeoutMs: 10000,
-      hedgeDelayMs: 4000,
+      timeoutMs: 9000,
+      hedgeDelayMs: 2500,
       models: GEMINI_ROUTER_MODELS
     });
     const parsedObj = Array.isArray(parsed) ? (parsed[0] || {}) : (parsed || {});

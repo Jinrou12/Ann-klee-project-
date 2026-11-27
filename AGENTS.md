@@ -86,5 +86,5 @@
 * **គោលការណ៍ Rolling Snapshot**: ផ្នែកនេះត្រូវតែប្រើប្រព័ន្ធ **In-Place Overwrite** រក្សាត្រឹមតែ ៣-៤ បន្ទាត់សង្ខេបចុងក្រោយ (ហាម append logs នាំឱ្យឯកសាររីកធំ)។
 * **កាលបរិច្ឆេទ**: 2026-11-27
 * **គម្រោង**: Ann Klee Project (ប្រព័ន្ធគ្រប់គ្រងច្បាប់សមណសិស្ស និងចំណូលចំណាយ)
-* **ស្ថានភាព**: បានដាក់ប្រព័ន្ធអ្នកចាំមើល ២៤/៧ (`/api/key-health`) ញែក ២ កន្ត្រកទាំង **Models (6)** & **Keys (13)** ស្វ័យប្រវត្តិ (Cross-Model Guard) + **Hedged Racing** + សារ Error ពិត, ជួសជុល Bug រូបកាមេរ៉ា 10MB (`effectiveCompressedDataUrl` + early compress), កែ Mobile 4G `CONCURRENCY=1` + Smart 3G/4G Hedge Delay + Debounced Queue, កែ PWA `sw.js` (`v15` + bypass `/api/`), និងបន្ថែម **Auto Telegram Scan Diagnostic Alert (`1379643928`)** រាល់ពេល User ស្កេន Error ឬយឺត >= 18s (`/mp`)។
-* **ការងារបន្ទាប់**: Deploy ឡើង Vercel រួចភ្ជាប់ Link `/api/key-health` ចូល `cron-job.org` (រៀងរាល់ ៥ នាទី) និងឱ្យ User តេស្តស្កេនជាក់ស្ដែងលើទូរសព្ទ/PC (បើមានបញ្ហានឹងលោតរបាយការណ៍លម្អិតចូល Telegram បងភ្លាម)។
+* **ស្ថានភាព**: បានដាក់អ្នកចាំមើល ២៤/៧ (`/api/key-health`, TTL 8m, តេស្ត 13 Keys ដោយ `lite` ការពារកូតា 20 RPD របស់ `preview`), ដក Penalty បង្ខំ `preview` ឱ្យ Model លឿនបំផុត (`gemini-3.5-flash-lite` ~1.9s) ឈរលេខ ១ + Hedged Race 3.5s + Per-Model 429 Isolation + សារ Error ពិត, ជួសជុល Bug រូប 10MB + Mobile 4G `CONCURRENCY=1` + PWA `sw.js` `v15` + Auto Telegram Scan Diagnostic Alert (`1379643928`) (`/mp`)។
+* **ការងារបន្ទាប់**: Deploy ឡើង Vercel (push `main`) រួចឱ្យបងសាកស្កេនរូបដដែលម្ដងទៀតដើម្បីផ្ទៀងផ្ទាត់ល្បឿនថ្មី (~3.5–5s)។

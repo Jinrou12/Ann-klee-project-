@@ -37,8 +37,8 @@ const TINY_PROBE_PNG_BASE64 =
 
 const HEALTH_CLOUD_ROW_ID = 'gemini_key_health';
 const HEALTH_STORAGE_KEY = 'ann_klee_gemini_key_health_v3';
-const HEALTH_CHECK_TTL_MS = 5 * 60 * 1000; // 5 minutes shared cloud TTL (maintained 24/7 by /api/key-health Cron)
-const QUARANTINE_PROBE_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes Auto-Heal check for quarantined items
+const HEALTH_CHECK_TTL_MS = 10 * 60 * 1000; // 10 minutes shared cloud TTL (matches 10-min /api/key-health Cron)
+const QUARANTINE_PROBE_INTERVAL_MS = 3 * 60 * 1000; // 3 minutes Auto-Heal check for quarantined items
 const ALERT_COOLDOWN_MS = 60 * 60 * 1000; // Max 1 Telegram failure alert per key per hour
 const RPM_HEAL_WAIT_MS = 65 * 1000; // 65s wait before auto-heal probe on 429 RPM
 const DAILY_QUOTA_HEAL_WAIT_MS = 30 * 60 * 1000; // 30m wait before re-probing daily quota 429
@@ -46,7 +46,7 @@ const TRANSIENT_FIRST_HEAL_WAIT_MS = 20 * 1000; // 20s wait on first transient f
 const TRANSIENT_REPEAT_HEAL_WAIT_MS = 2 * 60 * 1000; // 2m wait between repeated quarantine probes
 const MODEL_QUARANTINE_REPROBE_MS = 90 * 1000; // 90s before re-testing a quarantined model
 const FAST_KEY_LATENCY_THRESHOLD_MS = 4000; // Keys <= 4s get top priority over slower keys
-const LITE_QUALITY_PENALTY_MS = 1600; // For deep OCR, prefer full vision model over lite when latencies are close
+const LITE_QUALITY_PENALTY_MS = 0; // Pure fastest-first: 1.9s gemini-3.5-flash-lite beats slow 11s preview!
 
 const healthStore = {
   checkedAt: 0,
@@ -1237,7 +1237,10 @@ export async function runFullKeyPoolHealthCheck({
         })
       );
 
-      const bestModel = getOrderedHealthyModels({ preferQuality: true })[0] || HEALTH_MONITOR_MODEL;
+      const bestModel = getOrderedHealthyModels({ preferQuality: false })[0] || HEALTH_MONITOR_MODEL;
+      const keyProbeModel =
+        getOrderedHealthyModels({ preferQuality: false }).find(m => m.includes('lite')) ||
+        bestModel;
       const unfixableToAlert = [];
       const BATCH_SIZE = 4;
 
@@ -1249,7 +1252,7 @@ export async function runFullKeyPoolHealthCheck({
             const keyIdx = i + bIdx + 1;
             const id = getKeyHealthId(key);
             const masked = maskApiKey(key);
-            const probe = await pingSingleGeminiKey(key, { model: bestModel, timeoutMs: 5500 });
+            const probe = await pingSingleGeminiKey(key, { model: keyProbeModel, timeoutMs: 5500 });
 
             if (probe.ok) {
               reportKeyRuntimeResult(key, { ok: true, latencyMs: probe.latencyMs });

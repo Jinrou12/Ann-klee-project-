@@ -614,7 +614,7 @@ export default function ApiKeyModal({
                 {/* Level 1: Dynamic 2-Pool AI Models Basket */}
                 <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '7px 8px' }}>
                   <div style={{ fontSize: 11, fontWeight: 800, color: '#0c4a6e', marginBottom: 5 }}>
-                    🤖 កន្ត្រក AI Models ស្វ័យប្រវត្តិ (ប្ដូរ Model លឿនបំផុតដោយស្វ័យប្រវត្តិ + ប្រណាំង 6s)
+                    🤖 កន្ត្រក AI Models ស្វ័យប្រវត្តិ (ប្រើ Model លឿនបំផុតជាលេខ ១ + ប្រណាំង 3.5s)
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
                     {(keyHealth.healthyModelItems || []).map((m, idx) => (
@@ -767,7 +767,7 @@ export default function ApiKeyModal({
                     <a href="https://cron-job.org" target="_blank" rel="noreferrer" style={{ color: '#0284c7', fontWeight: 800 }}>
                       cron-job.org
                     </a>{' '}
-                    (ឥតគិតថ្លៃ ២៤/៧ កំណត់រៀងរាល់ <strong>៥ នាទី</strong>) ដើម្បីពិនិត្យ Model &amp; ១៣ Keys ទុកមុនជានិច្ច ទោះគ្មានអ្នកបើក App • បាញ់សារ Admin (<code>{ADMIN_ALERT_CHAT_ID}</code>)។
+                    (ឥតគិតថ្លៃ ២៤/៧ កំណត់រៀងរាល់ <strong>១០ នាទី</strong>) ដើម្បីពិនិត្យ Model &amp; ១៣ Keys ទុកមុនជានិច្ច ទោះគ្មានអ្នកបើក App • បាញ់សារ Admin (<code>{ADMIN_ALERT_CHAT_ID}</code>)។
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <code style={{

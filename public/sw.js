@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hun-neng-app-v15';
+const CACHE_NAME = 'hun-neng-app-v16';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

@@ -319,12 +319,17 @@ async function executeSingleGeminiAttempt({
           lowerErr.includes('per_day') ||
           /retry in \d+h/i.test(lowerErr) ||
           /retry in [5-9]\dm/i.test(lowerErr);
-        reportKeyRuntimeResult(activeKey, {
-          ok: false,
-          kind: isDailyQuota ? 'daily_quota' : 'quota',
-          statusCode: 429,
-          latencyMs
-        });
+        // Only quarantine the key GLOBALLY if 429 happens on a high-quota lite/non-preview model!
+        // `gemini-3-flash-preview` has a tiny 20-RPD limit per key — exhausting it MUST NOT block
+        // that same key from running 200 OK on `gemini-3.5-flash-lite`!
+        if (model !== 'gemini-3-flash-preview') {
+          reportKeyRuntimeResult(activeKey, {
+            ok: false,
+            kind: isDailyQuota ? 'daily_quota' : 'quota',
+            statusCode: 429,
+            latencyMs
+          });
+        }
         return { ok: false, kind: isDailyQuota ? 'daily_quota' : 'quota', statusCode: 429, model, key: activeKey, latencyMs };
       }
 
@@ -581,7 +586,9 @@ export async function callGeminiJsonWithResilience({
   const recordOutcomeFailure = (res) => {
     if (!res || res.ok || res.kind === 'cancelled') return;
     failures.push(res);
-    if (res.kind === 'quota' || res.kind === 'daily_quota' || res.kind === 'invalid_key') {
+    if (res.kind === 'invalid_key') {
+      blockedKeysThisCall.add(res.key);
+    } else if ((res.kind === 'quota' || res.kind === 'daily_quota') && res.model !== 'gemini-3-flash-preview') {
       blockedKeysThisCall.add(res.key);
     } else if (res.kind === 'server_error' || res.kind === 'model_not_found' || res.kind === 'timeout') {
       blockedModelsThisCall.add(res.model);

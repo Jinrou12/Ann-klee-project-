@@ -275,9 +275,9 @@ export async function extractLeaveSlipWithGemini({
     apiKey,
     thinkingBudget: 256,
     thinkingLevel: 'LOW',
-    preferQuality: true,
-    timeoutMs: 16000,
-    hedgeDelayMs: 6000,
+    preferQuality: false,
+    timeoutMs: 14000,
+    hedgeDelayMs: 3500,
     onTrace
   });
 }

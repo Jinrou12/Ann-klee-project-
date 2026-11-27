@@ -338,9 +338,9 @@ export async function extractFinanceReceiptWithGemini({
     apiKey,
     thinkingBudget: 512,
     thinkingLevel: 'LOW',
-    preferQuality: true,
-    timeoutMs: 20000,
-    hedgeDelayMs: 7000,
+    preferQuality: false,
+    timeoutMs: 18000,
+    hedgeDelayMs: 4500,
     onTrace
   });
 }
