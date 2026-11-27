@@ -108,8 +108,8 @@ export async function classifyAndOrientDocument(dataUrl, apiKey = '', { onTrace 
     thinkingBudget: 0,
     thinkingLevel: 'MINIMAL',
     preferQuality: false,
-    timeoutMs: 9000,
-    hedgeDelayMs: 2500,
+    timeoutMs: 10000,
+    hedgeDelayMs: 3500,
     models: GEMINI_ROUTER_MODELS,
     onTrace: (tr) => {
       latestTrace = tr;
@@ -167,8 +167,8 @@ export async function detectUprightRotationWithAI(dataUrl, apiKey = '') {
       thinkingBudget: 0,
       thinkingLevel: 'MINIMAL',
       preferQuality: false,
-      timeoutMs: 9000,
-      hedgeDelayMs: 2500,
+      timeoutMs: 10000,
+      hedgeDelayMs: 3500,
       models: GEMINI_ROUTER_MODELS
     });
     const parsedObj = Array.isArray(parsed) ? (parsed[0] || {}) : (parsed || {});
@@ -368,6 +368,8 @@ export async function processUploadedImage(
     preRouterMs = 0,
     preReadMs = 0,
     preCompressMs = 0,
+    precomputedImageHash = '',
+    preCompressed = false,
     apiKey = '',
     studentMaster = [],
     preOrientedDataUrl = '',
@@ -392,7 +394,7 @@ export async function processUploadedImage(
 
   const online = typeof navigator === 'undefined' ? true : navigator.onLine;
   if (online) {
-    await ensureFreshCloudHealthLoaded(450);
+    await ensureFreshCloudHealthLoaded(1800);
   }
   let candidateKeys = getCandidateApiKeys(apiKey);
   if (online && candidateKeys.length <= 1) {
@@ -401,6 +403,7 @@ export async function processUploadedImage(
   }
   const effectiveApiKey = candidateKeys[0] || getStoredApiKey() || DEFAULT_GEMINI_KEYS[0] || '';
   let rawDataUrl = preOrientedDataUrl;
+  let isAlreadyCompressed = Boolean(preCompressed);
   let targetEngine = (resolvedDocType === 'leave' || resolvedDocType === 'finance')
     ? resolvedDocType
     : ((docTypeHint === 'leave' || docTypeHint === 'finance') ? docTypeHint : '');
@@ -418,6 +421,7 @@ export async function processUploadedImage(
       timings.compressMs += Date.now() - tComp0;
       if (earlyCompressed?.dataUrl) {
         workingDataUrl = earlyCompressed.dataUrl;
+        isAlreadyCompressed = true;
       }
     }
     if (isMobileCapture) {
@@ -446,46 +450,16 @@ export async function processUploadedImage(
         };
       }
       rawDataUrl = mobileCheck.dataUrl || workingDataUrl;
+      if (mobileCheck.rotatedDegrees) {
+        isAlreadyCompressed = false;
+      }
     } else {
       rawDataUrl = workingDataUrl;
     }
   }
 
-  // If docType is still 'auto' (not yet classified by caller), run the lightweight One-Door Router now
-  if (!targetEngine) {
-    const tRouter0 = Date.now();
-    const oriented = await autoOrientDocumentImage(rawDataUrl, docTypeHint, effectiveApiKey);
-    timings.routerMs += Date.now() - tRouter0;
-    if (Array.isArray(oriented?.routerTrace) && oriented.routerTrace.length > 0) {
-      routerTrace = oriented.routerTrace;
-    }
-    if (oriented?.dataUrl) {
-      rawDataUrl = oriented.dataUrl;
-      onOrientedPreview?.(rawDataUrl);
-    }
-    targetEngine = oriented?.detectedDocType === 'finance' ? 'finance' : 'leave';
-    if (oriented?.routerError) {
-      routerNetworkError = oriented.routerError;
-    }
-  } else if (!preOrientedDataUrl && targetEngine === 'leave' && !isMobileCapture) {
-    const tRouter0 = Date.now();
-    const oriented = await autoOrientDocumentImage(rawDataUrl, 'leave', effectiveApiKey);
-    timings.routerMs += Date.now() - tRouter0;
-    if (Array.isArray(oriented?.routerTrace) && oriented.routerTrace.length > 0) {
-      routerTrace = oriented.routerTrace;
-    }
-    if (oriented?.dataUrl) {
-      rawDataUrl = oriented.dataUrl;
-      onOrientedPreview?.(rawDataUrl);
-    }
-    if (oriented?.routerError) {
-      routerNetworkError = oriented.routerError;
-    }
-  }
-
-  const imageHash = await computeImageFingerprint(rawDataUrl);
-
-  // Step 1: Time-boxed Training Dataset Sync (max 1.2s wait so flaky internet never stalls on Supabase!)
+  // Step 1: Load Training Dataset & Check AI Flywheel Memory BEFORE calling Gemini Router!
+  // Gives BOTH Mobile and PC instant 0-API-call hits on previously verified photos (no wasted 2-4s Router call!).
   let trainingDataset = Array.isArray(prefetchedTrainingDataset)
     ? prefetchedTrainingDataset
     : getStoredTrainingDataset();
@@ -503,92 +477,164 @@ export async function processUploadedImage(
     }
   }
 
-  // Step 1B: AI Flywheel Visual & Filename Memory Lookup
-  let matchedSample = matchByImageFingerprint(imageHash, trainingDataset);
-  if (!matchedSample && file?.name && !isBareGenericCameraFilename(file.name) && Array.isArray(trainingDataset)) {
-    const cleanTargetName = normalizeOriginalFilename(file.name)
-      .toLowerCase()
-      .replace(/\s*\(\d+\)\s*(?=\.[^.]+$|$)/, '')
-      .trim();
-
-    matchedSample = trainingDataset.find(s => {
-      const sOrig = normalizeOriginalFilename(s.originalFileName || s.fileName || '')
+  const tryResolveFromAiMemory = (hashToCheck, previewDataUrl) => {
+    let matchedSample = matchByImageFingerprint(hashToCheck, trainingDataset);
+    if (!matchedSample && file?.name && !isBareGenericCameraFilename(file.name) && Array.isArray(trainingDataset)) {
+      const cleanTargetName = normalizeOriginalFilename(file.name)
         .toLowerCase()
         .replace(/\s*\(\d+\)\s*(?=\.[^.]+$|$)/, '')
         .trim();
-      return sOrig && !isBareGenericCameraFilename(sOrig) && sOrig === cleanTargetName;
-    }) || null;
-  }
 
-  if (matchedSample && matchedSample.groundTruth) {
+      matchedSample = trainingDataset.find(s => {
+        const sOrig = normalizeOriginalFilename(s.originalFileName || s.fileName || '')
+          .toLowerCase()
+          .replace(/\s*\(\d+\)\s*(?=\.[^.]+$|$)/, '')
+          .trim();
+        return sOrig && !isBareGenericCameraFilename(sOrig) && sOrig === cleanTargetName;
+      }) || null;
+    }
+
+    if (!matchedSample || !matchedSample.groundTruth) {
+      return null;
+    }
+
     const gt = matchedSample.groundTruth;
     const isLeave = matchedSample.docType !== 'finance';
     const verifiedMatch = isLeave && gt.name
       ? matchStudentName(gt.name, studentMaster, gt.grade)
       : null;
 
-    if (!isLeave || (verifiedMatch && verifiedMatch.confidence >= 0.75)) {
-      let cleanDate = String(gt.date || '').trim()
-        .replace(/2024/g, '2026')
-        .replace(/២០២៤/g, '២០២៦');
-      if (cleanDate.includes('ដល់') || cleanDate.includes('-') || cleanDate.toLowerCase().includes('to')) {
-        const parts = cleanDate.split(/ដល់|-|\/to\//i);
-        if (parts[0] && parts[0].trim().length >= 6) {
-          cleanDate = parts[0].trim();
-        }
-      }
-      const cleanReason = String(gt.reason || 'ការងារផ្ទាល់ខ្លួន').replace(/\s+/g, ' ').trim();
+    if (isLeave && (!verifiedMatch || verifiedMatch.confidence < 0.75)) {
+      return null;
+    }
 
-      return {
-        id: `scan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        fileName: file.name,
-        fileSize: file.size,
-        imageHash,
-        previewUrl: rawDataUrl,
-        processingMode: 'ai_flywheel_memory',
-        timestamp: new Date().toISOString(),
-        result: {
-          detectedType: isLeave ? 'leave' : 'finance',
-          confidence: 1.0,
-          isLearnedMemory: true,
-          imageHash,
-          leaveItems: isLeave ? [{
-            name: verifiedMatch.student.name,
-            grade: verifiedMatch.student.grade || gt.grade || '២',
-            reason: cleanReason,
-            duration: gt.duration || '១ថ្ងៃ',
-            date: cleanDate || new Date().toLocaleDateString('en-GB'),
-            note: gt.note || ''
-          }] : [],
-          financeItems: !isLeave
-            ? normalizeFinanceItems(Array.isArray(gt.items) ? gt.items : (Array.isArray(gt) ? gt : [gt]))
-            : [],
-          seller: !isLeave ? (gt.seller || '') : '',
-          invoiceNo: !isLeave ? (gt.invoiceNo || '') : '',
-          invoiceDate: !isLeave ? (gt.invoiceDate || '') : '',
-          customer: !isLeave ? (gt.customer || '') : '',
-          exchangeRate: !isLeave ? (Number(gt.exchangeRate) || 0) : 0,
-          grandTotalKhr: !isLeave ? (Number(gt.grandTotalKhr) || 0) : 0,
-          grandTotalUsd: !isLeave ? (Number(gt.grandTotalUsd) || 0) : 0,
-          subtotal: !isLeave ? (Number(gt.subtotal) || 0) : 0,
-          subtotalCurrency: !isLeave ? (gt.subtotalCurrency || 'USD') : ''
-        }
-      };
+    let cleanDate = String(gt.date || '').trim()
+      .replace(/2024/g, '2026')
+      .replace(/២០២៤/g, '២០២៦');
+    if (cleanDate.includes('ដល់') || cleanDate.includes('-') || cleanDate.toLowerCase().includes('to')) {
+      const parts = cleanDate.split(/ដល់|-|\/to\//i);
+      if (parts[0] && parts[0].trim().length >= 6) {
+        cleanDate = parts[0].trim();
+      }
+    }
+    const cleanReason = String(gt.reason || 'ការងារផ្ទាល់ខ្លួន').replace(/\s+/g, ' ').trim();
+
+    return {
+      id: `scan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      fileName: file.name,
+      fileSize: file.size,
+      imageHash: hashToCheck,
+      previewUrl: previewDataUrl,
+      processingMode: 'ai_flywheel_memory',
+      timestamp: new Date().toISOString(),
+      result: {
+        detectedType: isLeave ? 'leave' : 'finance',
+        confidence: 1.0,
+        isLearnedMemory: true,
+        imageHash: hashToCheck,
+        leaveItems: isLeave ? [{
+          name: verifiedMatch.student.name,
+          grade: verifiedMatch.student.grade || gt.grade || '២',
+          reason: cleanReason,
+          duration: gt.duration || '១ថ្ងៃ',
+          date: cleanDate || new Date().toLocaleDateString('en-GB'),
+          note: gt.note || ''
+        }] : [],
+        financeItems: !isLeave
+          ? normalizeFinanceItems(Array.isArray(gt.items) ? gt.items : (Array.isArray(gt) ? gt : [gt]))
+          : [],
+        seller: !isLeave ? (gt.seller || '') : '',
+        invoiceNo: !isLeave ? (gt.invoiceNo || '') : '',
+        invoiceDate: !isLeave ? (gt.invoiceDate || '') : '',
+        customer: !isLeave ? (gt.customer || '') : '',
+        exchangeRate: !isLeave ? (Number(gt.exchangeRate) || 0) : 0,
+        grandTotalKhr: !isLeave ? (Number(gt.grandTotalKhr) || 0) : 0,
+        grandTotalUsd: !isLeave ? (Number(gt.grandTotalUsd) || 0) : 0,
+        subtotal: !isLeave ? (Number(gt.subtotal) || 0) : 0,
+        subtotalCurrency: !isLeave ? (gt.subtotalCurrency || 'USD') : ''
+      }
+    };
+  };
+
+  let imageHash = precomputedImageHash || (await computeImageFingerprint(rawDataUrl));
+  const preRouterMemoryHit = tryResolveFromAiMemory(imageHash, rawDataUrl);
+  if (preRouterMemoryHit) {
+    return preRouterMemoryHit;
+  }
+
+  // Step 1.5: If docType is still 'auto' (not yet classified by caller), run the lightweight One-Door Router now
+  let rotatedByRouter = false;
+  if (!targetEngine) {
+    const tRouter0 = Date.now();
+    const oriented = await autoOrientDocumentImage(rawDataUrl, docTypeHint, effectiveApiKey);
+    timings.routerMs += Date.now() - tRouter0;
+    if (Array.isArray(oriented?.routerTrace) && oriented.routerTrace.length > 0) {
+      routerTrace = oriented.routerTrace;
+    }
+    if (oriented?.dataUrl) {
+      rawDataUrl = oriented.dataUrl;
+      onOrientedPreview?.(rawDataUrl);
+    }
+    if (oriented?.rotatedDegrees) {
+      rotatedByRouter = true;
+      isAlreadyCompressed = false;
+    }
+    targetEngine = oriented?.detectedDocType === 'finance' ? 'finance' : 'leave';
+    if (oriented?.routerError) {
+      routerNetworkError = oriented.routerError;
+    }
+  } else if (!preOrientedDataUrl && targetEngine === 'leave' && !isMobileCapture) {
+    const tRouter0 = Date.now();
+    const oriented = await autoOrientDocumentImage(rawDataUrl, 'leave', effectiveApiKey);
+    timings.routerMs += Date.now() - tRouter0;
+    if (Array.isArray(oriented?.routerTrace) && oriented.routerTrace.length > 0) {
+      routerTrace = oriented.routerTrace;
+    }
+    if (oriented?.dataUrl) {
+      rawDataUrl = oriented.dataUrl;
+      onOrientedPreview?.(rawDataUrl);
+    }
+    if (oriented?.rotatedDegrees) {
+      rotatedByRouter = true;
+      isAlreadyCompressed = false;
+    }
+    if (oriented?.routerError) {
+      routerNetworkError = oriented.routerError;
     }
   }
 
-  // Step 2: Bandwidth-Smart Compression (~90-140 KB JPEG) — guaranteed compressed BEFORE cropping!
+  // If the router rotated the photo upright, recompute fingerprint once and re-check AI Memory before OCR
+  if (rotatedByRouter) {
+    imageHash = await computeImageFingerprint(rawDataUrl);
+    const postRotateMemoryHit = tryResolveFromAiMemory(imageHash, rawDataUrl);
+    if (postRotateMemoryHit) {
+      return postRotateMemoryHit;
+    }
+  }
+
+  // Step 2: Bandwidth-Smart Compression (~90-160 KB JPEG) — skips redundant re-encode when already compressed!
   const currentRawBytes = rawDataUrl
     ? Math.round(((rawDataUrl.split(',')[1] || '').length * 3) / 4)
     : (file?.size || 0);
-  const tComp2 = Date.now();
-  const {
-    base64,
-    dataUrl,
-    mimeType: compressedMimeType,
-    compressedSize
-  } = await compressImageForOCR(rawDataUrl, currentRawBytes, 'image/jpeg');
-  timings.compressMs += Date.now() - tComp2;
+  let base64;
+  let dataUrl;
+  let compressedMimeType;
+  let compressedSize;
+
+  if (isAlreadyCompressed && rawDataUrl && rawDataUrl.startsWith('data:image/jpeg')) {
+    base64 = rawDataUrl.split(',')[1] || '';
+    dataUrl = rawDataUrl;
+    compressedMimeType = 'image/jpeg';
+    compressedSize = currentRawBytes;
+  } else {
+    const tComp2 = Date.now();
+    const compressed = await compressImageForOCR(rawDataUrl, currentRawBytes, 'image/jpeg');
+    timings.compressMs += Date.now() - tComp2;
+    base64 = compressed.base64;
+    dataUrl = compressed.dataUrl;
+    compressedMimeType = compressed.mimeType;
+    compressedSize = compressed.compressedSize;
+  }
   const effectiveCompressedDataUrl = dataUrl || rawDataUrl;
 
   // Fast-fail guard: if the lightweight router already timed out / failed on a dead connection,

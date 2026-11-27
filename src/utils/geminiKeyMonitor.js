@@ -20,15 +20,15 @@ import {
 import { DEFAULT_TELEGRAM_CONFIG, getTelegramConfig } from './telegramService';
 
 export const ADMIN_ALERT_CHAT_ID = '1379643928';
-export const HEALTH_MONITOR_MODEL = 'gemini-3-flash-preview';
+export const HEALTH_MONITOR_MODEL = 'gemini-3.5-flash-lite';
 
 export const CANDIDATE_GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
   'gemini-3-flash-preview',
   'gemini-3.5-flash',
   'gemini-3.6-flash',
   'gemini-3.7-flash',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite'
+  'gemini-3.8-flash'
 ];
 
 // Valid 1x1 PNG (67 bytes) to test REAL multimodal vision endpoints during model health checks
@@ -67,6 +67,8 @@ let inflightFullCheck = null;
 let inflightQuarantineHeal = null;
 let inflightCloudHydration = null;
 let cloudHydratedOnce = false;
+let lastCloudHydrationAttemptAt = 0;
+let lastCloudHydrationWaitedAt = 0;
 let cloudSyncDebounceTimer = null;
 let activeScanCount = 0;
 
@@ -246,6 +248,10 @@ function mergeCloudHealthPayload(cloudPayload) {
 function scheduleCloudHealthSync() {
   if (!supabase) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  // Never allow an unhydrated or partial browser tab to overwrite the 24/7 Server Caretaker's
+  // complete Model + Key baskets in Supabase!
+  if (!cloudHydratedOnce) return;
+  if (Object.keys(healthStore.models).length < 2 || Object.keys(healthStore.keys).length === 0) return;
   if (cloudSyncDebounceTimer) clearTimeout(cloudSyncDebounceTimer);
   cloudSyncDebounceTimer = setTimeout(async () => {
     cloudSyncDebounceTimer = null;
@@ -272,16 +278,18 @@ function scheduleCloudHealthSync() {
 }
 
 /**
- * Cold-start cloud hydration (0ms after first fetch):
+ * Cold-start cloud hydration (0ms for returning devices, max 1800ms once for brand-new/cleared devices):
  * Ensures even a brand-new phone gets the 24/7 Server Caretaker's Model + Key baskets
  * from Supabase BEFORE picking a model/key for its very first scan!
  */
-export async function ensureFreshCloudHealthLoaded(maxWaitMs = 500) {
+export async function ensureFreshCloudHealthLoaded(maxWaitMs = 1800) {
   if (cloudHydratedOnce) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   if (!supabase) return;
 
-  if (!inflightCloudHydration) {
+  const now = Date.now();
+  if (!inflightCloudHydration && (now - lastCloudHydrationAttemptAt) >= 15000) {
+    lastCloudHydrationAttemptAt = now;
     inflightCloudHydration = fetchCloudKeyHealth()
       .then(cloud => {
         if (cloud) {
@@ -295,7 +303,15 @@ export async function ensureFreshCloudHealthLoaded(maxWaitMs = 500) {
       });
   }
 
-  if (maxWaitMs > 0) {
+  // Returning devices with recent localStorage health baskets proceed in 0ms while cloud refreshes silently.
+  const hasLocalModels = Object.keys(healthStore.models).length > 0;
+  const localAgeMs = healthStore.checkedAt > 0 ? (now - healthStore.checkedAt) : Infinity;
+  if (hasLocalModels && localAgeMs < 30 * 60 * 1000) {
+    return;
+  }
+
+  if (maxWaitMs > 0 && inflightCloudHydration && (now - lastCloudHydrationWaitedAt) >= 15000) {
+    lastCloudHydrationWaitedAt = now;
     await Promise.race([
       inflightCloudHydration,
       new Promise(resolve => setTimeout(resolve, maxWaitMs))
@@ -1284,6 +1300,7 @@ export async function runFullKeyPoolHealthCheck({
       healthStore.activeModel = bestModel;
       healthStore.checkedAt = Date.now();
       healthStore.isChecking = false;
+      cloudHydratedOnce = true;
       saveHealthLocal();
       scheduleCloudHealthSync();
       notifyListeners();

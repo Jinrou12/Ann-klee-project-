@@ -27,12 +27,12 @@ const DAILY_QUOTA_HEAL_WAIT_MS = 30 * 60 * 1000;
 const TRANSIENT_REPEAT_HEAL_WAIT_MS = 2 * 60 * 1000;
 
 export const CANDIDATE_GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
   'gemini-3-flash-preview',
   'gemini-3.5-flash',
   'gemini-3.6-flash',
   'gemini-3.7-flash',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite'
+  'gemini-3.8-flash'
 ];
 
 // Valid 1x1 white PNG (67 bytes) to test REAL multimodal vision endpoints during model health probing

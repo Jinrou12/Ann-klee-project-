@@ -959,6 +959,8 @@ export default function App() {
         let preRouterMs = 0;
         let preReadMs = 0;
         let preCompressMs = 0;
+        let preCompressed = false;
+        let precomputedImageHash = '';
         let mobileRejectedEarly = false;
         // Mobile Format-2 (sideways) guard: remember the original photo so a receipt that was
         // wrongly rotated 270° (vertical table borders look like sideways text) can be restored after OCR.
@@ -978,6 +980,7 @@ export default function App() {
               preCompressMs = Date.now() - tComp0;
               if (compressedEarly?.dataUrl) {
                 dataUrl = compressedEarly.dataUrl;
+                preCompressed = true;
               }
             }
             if (isMobile) {
@@ -1006,6 +1009,7 @@ export default function App() {
                 if (mobileCheck.format === 'sideways_half') {
                   mobileOriginalDataUrl = dataUrl;
                   mobileSidewaysRotated = true;
+                  preCompressed = false;
                   deferredBlobUrlToRevoke = oldBlobUrl;
                 } else {
                   updateQueueSafe(prev => prev.map(q => q.id === itemId ? {
@@ -1022,6 +1026,7 @@ export default function App() {
               let hasVerifiedMemoryHit = false;
               try {
                 const quickHash = await computeImageFingerprint(dataUrl);
+                precomputedImageHash = quickHash;
                 let memHit = matchByImageFingerprint(quickHash, batchTrainingDataset);
                 if (!memHit && targetFile?.name && !isBareGenericCameraFilename(targetFile.name) && Array.isArray(batchTrainingDataset)) {
                   const cleanTargetName = normalizeOriginalFilename(targetFile.name)
@@ -1063,6 +1068,10 @@ export default function App() {
                 preResolvedDocType = oriented?.detectedDocType || '';
                 preRouterError = oriented?.routerError || '';
                 preRouterTrace = oriented?.routerTrace || [];
+                if (oriented?.rotatedDegrees) {
+                  precomputedImageHash = '';
+                  preCompressed = false;
+                }
                 if (oriented?.dataUrl) {
                   orientedDataUrl = oriented.dataUrl;
                   updateQueueSafe(prev => prev.map(q => q.id === itemId ? {
@@ -1096,6 +1105,8 @@ export default function App() {
             preRouterMs,
             preReadMs,
             preCompressMs,
+            precomputedImageHash,
+            preCompressed,
             apiKey,
             studentMaster: appState.studentMaster,
             allLeaves: appState.leaves,

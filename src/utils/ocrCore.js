@@ -493,8 +493,9 @@ export async function callGeminiJsonWithResilience({
     throw createStructuredScanError('offline', formatKhmerScanError({ scanErrorKind: 'offline' }));
   }
 
-  // Ensure brand-new devices immediately see the 24/7 Server Caretaker's Healthy Models & Keys (max 450ms once)
-  await ensureFreshCloudHealthLoaded(450);
+  // Ensure brand-new devices immediately see the 24/7 Server Caretaker's Healthy Models & Keys
+  // (0ms for returning devices; max 1800ms once on cold-start so Supabase ~1.1s response completes!)
+  await ensureFreshCloudHealthLoaded(1800);
 
   const orderedModels = getOrderedHealthyModels({
     preferQuality,
@@ -875,7 +876,7 @@ export function makeRotatedThumbBase64(img, degreesClockwise = 0, maxEdge = 320,
 export async function compressImageForOCR(dataUrl, originalFileSizeBytes = 0, mimeType = 'image/jpeg') {
   const MAX_LONG_EDGE = 1280;
   const QUALITY = 0.76;
-  const SIZE_THRESHOLD_BYTES = 110 * 1024;
+  const SIZE_THRESHOLD_BYTES = 180 * 1024;
 
   const img = await loadImageElement(dataUrl);
   if (!img) {
