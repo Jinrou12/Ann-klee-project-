@@ -18,8 +18,8 @@ import {
  * Crisp 2x Super-Zoom Crop of Line 1 ONLY ("ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ ... ថ្នាក់ទី ...")
  * Cuts cleanly above Line 2 ("ពុទ្ធិកបឋមសិក្សា កម្រង ហ៊ុន ណេង") to avoid bottom-stroke bleed.
  */
-export async function cropLeaveSlipNameLineZone(dataUrl) {
-  const img = await loadImageElement(dataUrl);
+export async function cropLeaveSlipNameLineZone(dataUrlOrImg) {
+  const img = typeof dataUrlOrImg === 'string' ? await loadImageElement(dataUrlOrImg) : dataUrlOrImg;
   if (!img) return '';
   try {
     const w = img.naturalWidth || img.width;
@@ -33,7 +33,7 @@ export async function cropLeaveSlipNameLineZone(dataUrl) {
     const sw = Math.max(1, Math.round(w * 0.84));
     const sh = Math.max(1, Math.round(h * 0.19));
 
-    const targetW = Math.min(1480, Math.max(1120, Math.round(sw * 1.7)));
+    const targetW = Math.min(1120, Math.max(880, Math.round(sw * 1.4)));
     const scale = targetW / sw;
     const targetH = Math.max(1, Math.round(sh * scale));
 
@@ -48,7 +48,7 @@ export async function cropLeaveSlipNameLineZone(dataUrl) {
     ctx.filter = 'contrast(1.12)';
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
 
-    const croppedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+    const croppedDataUrl = canvas.toDataURL('image/jpeg', 0.80);
     canvas.width = 0;
     canvas.height = 0;
     return croppedDataUrl.split(',')[1] || '';
@@ -62,8 +62,8 @@ export async function cropLeaveSlipNameLineZone(dataUrl) {
  * Lightweight crop of bottom-right student signature/written name ("ស្នាមមេដៃស្ដាំនិងឈ្មោះរបស់សិស្ស")
  * Used ONLY as a secondary pen-ink cross-check when Line 1 handwriting is cramped or smudged.
  */
-export async function cropLeaveSlipSignatureNameZone(dataUrl) {
-  const img = await loadImageElement(dataUrl);
+export async function cropLeaveSlipSignatureNameZone(dataUrlOrImg) {
+  const img = typeof dataUrlOrImg === 'string' ? await loadImageElement(dataUrlOrImg) : dataUrlOrImg;
   if (!img) return '';
   try {
     const w = img.naturalWidth || img.width;
@@ -75,7 +75,49 @@ export async function cropLeaveSlipSignatureNameZone(dataUrl) {
     const sw = Math.max(1, Math.round(w * 0.47));
     const sh = Math.max(1, Math.round(h * 0.25));
 
-    const targetW = Math.min(900, Math.max(600, Math.round(sw * 1.35)));
+    const targetW = Math.min(680, Math.max(480, Math.round(sw * 1.15)));
+    const scale = targetW / sw;
+    const targetH = Math.max(1, Math.round(sh * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.filter = 'contrast(1.12)';
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+
+    const croppedDataUrl = canvas.toDataURL('image/jpeg', 0.74);
+    canvas.width = 0;
+    canvas.height = 0;
+    return croppedDataUrl.split(',')[1] || '';
+  } catch (e) {
+    console.warn('Leave signature crop failed:', e);
+    return '';
+  }
+}
+
+/**
+ * Crisp crop of Reason & Date Zone ("កម្មវត្ថុ : សំណើសុំច្បាប់ចំនួន... គិតចាប់ពីថ្ងៃទី..." and "មូលហេតុ : ...")
+ * so cursive monastic words like "អាពាធ" are read with 100% clarity.
+ */
+export async function cropLeaveSlipReasonAndDateZone(dataUrlOrImg) {
+  const img = typeof dataUrlOrImg === 'string' ? await loadImageElement(dataUrlOrImg) : dataUrlOrImg;
+  if (!img) return '';
+  try {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return '';
+
+    const sx = Math.round(w * 0.04);
+    const sy = Math.round(h * 0.44);
+    const sw = Math.max(1, Math.round(w * 0.88));
+    const sh = Math.max(1, Math.round(h * 0.22));
+
+    const targetW = Math.min(980, Math.max(760, Math.round(sw * 1.3)));
     const scale = targetW / sw;
     const targetH = Math.max(1, Math.round(sh * scale));
 
@@ -91,48 +133,6 @@ export async function cropLeaveSlipSignatureNameZone(dataUrl) {
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
 
     const croppedDataUrl = canvas.toDataURL('image/jpeg', 0.78);
-    canvas.width = 0;
-    canvas.height = 0;
-    return croppedDataUrl.split(',')[1] || '';
-  } catch (e) {
-    console.warn('Leave signature crop failed:', e);
-    return '';
-  }
-}
-
-/**
- * Crisp crop of Reason & Date Zone ("កម្មវត្ថុ : សំណើសុំច្បាប់ចំនួន... គិតចាប់ពីថ្ងៃទី..." and "មូលហេតុ : ...")
- * so cursive monastic words like "អាពាធ" are read with 100% clarity.
- */
-export async function cropLeaveSlipReasonAndDateZone(dataUrl) {
-  const img = await loadImageElement(dataUrl);
-  if (!img) return '';
-  try {
-    const w = img.naturalWidth || img.width;
-    const h = img.naturalHeight || img.height;
-    if (!w || !h) return '';
-
-    const sx = Math.round(w * 0.04);
-    const sy = Math.round(h * 0.44);
-    const sw = Math.max(1, Math.round(w * 0.88));
-    const sh = Math.max(1, Math.round(h * 0.22));
-
-    const targetW = Math.min(1280, Math.max(960, Math.round(sw * 1.5)));
-    const scale = targetW / sw;
-    const targetH = Math.max(1, Math.round(sh * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, targetW, targetH);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.filter = 'contrast(1.12)';
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
-
-    const croppedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
     canvas.width = 0;
     canvas.height = 0;
     return croppedDataUrl.split(',')[1] || '';
@@ -206,7 +206,8 @@ export async function extractLeaveSlipWithGemini({
   nameLineCropBase64 = '',
   reasonDateCropBase64 = '',
   signatureCropBase64 = '',
-  studentMaster = []
+  studentMaster = [],
+  onTrace = null
 }) {
   const rosterBlock = buildOfficialRosterBlock(studentMaster);
   const prompt = [
@@ -272,9 +273,12 @@ export async function extractLeaveSlipWithGemini({
   return callGeminiJsonWithResilience({
     parts,
     apiKey,
-    thinkingBudget: 512,
-    timeoutMs: 15000,
-    maxTimeoutAttempts: 4
+    thinkingBudget: 256,
+    thinkingLevel: 'LOW',
+    preferQuality: true,
+    timeoutMs: 16000,
+    hedgeDelayMs: 6000,
+    onTrace
   });
 }
 
@@ -532,12 +536,15 @@ export async function runLeaveSlipOcrPipeline({
     };
   }
 
+  let latestTrace = [];
   try {
     onStageChange?.('ocr');
+    const decodedImg = await loadImageElement(dataUrl);
+    const cropSource = decodedImg || dataUrl;
     const [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
-      cropLeaveSlipNameLineZone(dataUrl),
-      cropLeaveSlipReasonAndDateZone(dataUrl),
-      cropLeaveSlipSignatureNameZone(dataUrl)
+      cropLeaveSlipNameLineZone(cropSource),
+      cropLeaveSlipReasonAndDateZone(cropSource),
+      cropLeaveSlipSignatureNameZone(cropSource)
     ]);
 
     const rawResult = await extractLeaveSlipWithGemini({
@@ -547,7 +554,8 @@ export async function runLeaveSlipOcrPipeline({
       nameLineCropBase64,
       reasonDateCropBase64,
       signatureCropBase64,
-      studentMaster
+      studentMaster,
+      onTrace: (tr) => { latestTrace = tr; }
     });
 
     onStageChange?.('match');
@@ -568,6 +576,7 @@ export async function runLeaveSlipOcrPipeline({
 
     return {
       processingMode: 'gemini_cloud',
+      attemptsTrace: latestTrace,
       extractionResult: {
         detectedType: 'leave',
         rotateClockwiseDegrees: Number(rawObj?.rotateClockwiseDegrees) || 0,
@@ -581,6 +590,9 @@ export async function runLeaveSlipOcrPipeline({
     console.warn('Leave Slip OCR Engine failed:', err);
     return {
       processingMode: 'offline_error',
+      errorKind: err?.scanErrorKind || '',
+      rawError: err?.message || String(err || ''),
+      attemptsTrace: err?.attemptsTrace || latestTrace,
       extractionResult: createBlankLeaveResult(formatKhmerScanError(err))
     };
   }

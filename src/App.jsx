@@ -64,7 +64,8 @@ import {
   computeImageFingerprint,
   matchByImageFingerprint
 } from './utils/ocrService';
-import { ensurePeriodicKeyHealthMonitor } from './utils/geminiKeyMonitor';
+import { ensurePeriodicKeyHealthMonitor, setScanInProgress } from './utils/geminiKeyMonitor';
+import { reportScanDiagnosticIfNeeded } from './utils/scanDiagnostics';
 import { parseDurationShorthand, normalizeCurrency } from './utils/khmerNumerals';
 import { loadAuthSession, authenticateUser, logoutAuthSession } from './utils/auth';
 
@@ -342,16 +343,18 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [appState, apiKey]);
 
+  // Debounce localStorage queue writes so mid-scan stage ticks never freeze mobile browsers with Base64 JSON serialization
   useEffect(() => {
-    saveOfflineQueue(queue);
-  }, [queue]);
+    const delay = isProcessing ? 1200 : 250;
+    const timer = setTimeout(() => {
+      saveOfflineQueue(queue);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [queue, isProcessing]);
 
-  // Cloud-Shared Background Gemini API Key Health Monitor (Option ក: checks at most once per 20 min across all devices)
+  // 24/7 Cloud-Shared Gemini Model & API Key Health Monitor (0ms cloud hydration on mount)
   useEffect(() => {
-    const startTimer = setTimeout(() => {
-      ensurePeriodicKeyHealthMonitor(apiKey);
-    }, 1500);
-    return () => clearTimeout(startTimer);
+    ensurePeriodicKeyHealthMonitor(apiKey);
   }, [apiKey]);
 
   // Auto-generate current academic month & next academic month starting on the last Saturday of each month
@@ -903,17 +906,22 @@ export default function App() {
   const processQueueWorker = useCallback(async () => {
     if (isWorkerRunningRef.current) return;
     isWorkerRunningRef.current = true;
+    setScanInProgress(true);
     setIsProcessing(true);
 
     try {
-      // Non-blocking background cloud training fetch so image rotation starts at 0ms without network wait!
+      // Zero-wait local training dataset (never blocks Mobile 900ms waiting on Supabase!)
+      // Cloud training refreshes silently in the background and updates batchTrainingDataset if ready in time.
       let batchTrainingDataset = getStoredTrainingDataset();
-      const cloudTrainingPromise = navigator.onLine
-        ? Promise.race([
-          fetchTrainingFromCloud().catch(() => null),
-          new Promise(resolve => setTimeout(() => resolve(null), 900))
-        ])
-        : Promise.resolve(null);
+      if (navigator.onLine) {
+        fetchTrainingFromCloud()
+          .then(cloudMerged => {
+            if (Array.isArray(cloudMerged) && cloudMerged.length > 0) {
+              batchTrainingDataset = cloudMerged;
+            }
+          })
+          .catch(() => {});
+      }
 
       // Synchronously claim the next 'pending' item and mark it 'processing' before any await
       // so parallel worker lanes never pick the same item twice.
@@ -947,6 +955,10 @@ export default function App() {
         let orientedDataUrl = nextItem.previewUrl;
         let preResolvedDocType = '';
         let preRouterError = '';
+        let preRouterTrace = [];
+        let preRouterMs = 0;
+        let preReadMs = 0;
+        let preCompressMs = 0;
         let mobileRejectedEarly = false;
         // Mobile Format-2 (sideways) guard: remember the original photo so a receipt that was
         // wrongly rotated 270° (vertical table borders look like sideways text) can be restored after OCR.
@@ -955,7 +967,19 @@ export default function App() {
         let deferredBlobUrlToRevoke = '';
         try {
           if (targetFile) {
-            const { dataUrl } = await fileToBase64(targetFile);
+            const tRead0 = Date.now();
+            const { dataUrl: rawFileDataUrl } = await fileToBase64(targetFile);
+            preReadMs = Date.now() - tRead0;
+            // Shrink 4-12MB raw phone camera photos ONCE up front so mobile RAM & decoders stay fast!
+            let dataUrl = rawFileDataUrl;
+            if ((targetFile.size || 0) > 350 * 1024) {
+              const tComp0 = Date.now();
+              const compressedEarly = await compressImageForOCR(rawFileDataUrl, targetFile.size || 0, targetFile.type || 'image/jpeg');
+              preCompressMs = Date.now() - tComp0;
+              if (compressedEarly?.dataUrl) {
+                dataUrl = compressedEarly.dataUrl;
+              }
+            }
             if (isMobile) {
               const mobileCheck = await classifyMobileCapture(dataUrl, targetDocType);
               if (mobileCheck.format === 'unknown') {
@@ -1033,9 +1057,12 @@ export default function App() {
                   try { URL.revokeObjectURL(oldBlobUrl); } catch { /* ignore */ }
                 }
               } else {
+                const tRouter0 = Date.now();
                 const oriented = await autoOrientDocumentImage(dataUrl, targetDocType, apiKey);
+                preRouterMs = Date.now() - tRouter0;
                 preResolvedDocType = oriented?.detectedDocType || '';
                 preRouterError = oriented?.routerError || '';
+                preRouterTrace = oriented?.routerTrace || [];
                 if (oriented?.dataUrl) {
                   orientedDataUrl = oriented.dataUrl;
                   updateQueueSafe(prev => prev.map(q => q.id === itemId ? {
@@ -1058,22 +1085,17 @@ export default function App() {
           return;
         }
 
-        // Resolve non-blocking cloud training dataset if ready
-        try {
-          const cloudMerged = await cloudTrainingPromise;
-          if (Array.isArray(cloudMerged) && cloudMerged.length > 0) {
-            batchTrainingDataset = cloudMerged;
-          }
-        } catch {
-          // Keep local batchTrainingDataset
-        }
-
         // 3. AI OCR Recognition (Isolated Leave vs Finance Engines)
+        const itemScanStart = Date.now();
         try {
           const res = await processUploadedImage(targetFile, {
             docTypeHint: targetDocType,
             resolvedDocType: preResolvedDocType,
             preRouterError,
+            preRouterTrace,
+            preRouterMs,
+            preReadMs,
+            preCompressMs,
             apiKey,
             studentMaster: appState.studentMaster,
             allLeaves: appState.leaves,
@@ -1151,17 +1173,36 @@ export default function App() {
           }));
         } catch (err) {
           console.error('Error processing queue item', itemId, err);
+          const khmerMsg = formatKhmerScanError(err);
+          reportScanDiagnosticIfNeeded({
+            ok: false,
+            isMobile,
+            fileName: targetFile?.name || nextItem.fileName || '',
+            mimeType: targetFile?.type || '',
+            originalBytes: targetFile?.size || nextItem.fileSize || 0,
+            compressedBytes: 0,
+            docType: preResolvedDocType || targetDocType,
+            processingMode: 'exception',
+            totalMs: Date.now() - itemScanStart + preReadMs + preCompressMs + preRouterMs,
+            timings: { readMs: preReadMs, compressMs: preCompressMs, routerMs: preRouterMs },
+            routerTrace: preRouterTrace,
+            ocrTrace: err?.attemptsTrace || [],
+            errorKind: err?.scanErrorKind || 'exception',
+            userErrorMessage: khmerMsg,
+            rawError: err?.message || String(err || '')
+          });
           updateQueueSafe(prev => prev.map(q => q.id === itemId ? {
             ...q,
             status: 'error',
             scanStage: null,
-            error: formatKhmerScanError(err)
+            error: khmerMsg
           } : q));
         }
       };
 
-      // Process up to 2 items in parallel across both Mobile and PC (/mp) using round-robin API keys
-      const CONCURRENCY = 2;
+      // Mobile uses CONCURRENCY = 1 so weak 4G uplinks upload each photo at full speed without mutual timeouts;
+      // PC keeps CONCURRENCY = 2 for fast broadband batch uploads.
+      const CONCURRENCY = isMobile ? 1 : 2;
       const runWorkerLane = async () => {
         while (true) {
           const nextItem = claimNextPendingItem();
@@ -1177,6 +1218,7 @@ export default function App() {
       }
     } finally {
       isWorkerRunningRef.current = false;
+      setScanInProgress(false);
       // If new pending items arrived while finishing, loop again
       const hasMorePending = (queueRef.current || []).some(q => q.status === 'pending');
       if (hasMorePending) {

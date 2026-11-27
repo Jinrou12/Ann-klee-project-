@@ -12,7 +12,9 @@ import {
   Loader2,
   MessageSquare,
   RefreshCw,
-  Activity
+  Activity,
+  Copy,
+  Check
 } from 'lucide-react';
 import { getStoredApiKey, setStoredApiKey } from '../utils/storage';
 import {
@@ -44,6 +46,7 @@ export default function ApiKeyModal({
   const [isDetectingChat, setIsDetectingChat] = useState(false);
   const [isTestingBot, setIsTestingBot] = useState(false);
   const [keyHealth, setKeyHealth] = useState(() => getGeminiKeyHealthSnapshot());
+  const [copiedCronUrl, setCopiedCronUrl] = useState(false);
   const [saveStatus, setSaveStatus] = useState(null); // { type: 'success' | 'error' | 'info', text: string }
 
   useEffect(() => {
@@ -559,7 +562,7 @@ export default function ApiKeyModal({
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800, color: '#0f172a' }}>
                     <Activity size={14} color="#0284c7" />
-                    <span>ស្ថានភាព AI Key Pool ({keyHealth.usableCount}/{keyHealth.total} ល្អ)</span>
+                    <span>ស្ថានភាព ២ កន្ត្រក (Model & Key Pool)</span>
                   </div>
                   <button
                     type="button"
@@ -580,14 +583,17 @@ export default function ApiKeyModal({
                     }}
                   >
                     <RefreshCw size={12} className={keyHealth.isChecking ? 'spin' : ''} />
-                    <span>{keyHealth.isChecking ? 'កំពុងពិនិត្យ...' : 'ពិនិត្យ Key ទាំងអស់'}</span>
+                    <span>{keyHealth.isChecking ? 'កំពុងពិនិត្យ...' : 'ពិនិត្យ Model & Key ទាំងអស់'}</span>
                   </button>
                 </div>
 
                 {/* Summary Pills */}
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11, fontWeight: 700 }}>
+                  <span style={{ background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: 12, padding: '2px 8px' }}>
+                    🤖 Model ល្អ: {keyHealth.healthyModelsCount}/{keyHealth.totalModels}
+                  </span>
                   <span style={{ background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: 12, padding: '2px 8px' }}>
-                    🟢 Healthy Pool: {keyHealth.usableCount}
+                    🟢 Key ល្អ: {keyHealth.usableCount}/{keyHealth.total}
                   </span>
                   <span style={{
                     background: keyHealth.quarantineCount > 0 ? '#fef2f2' : '#f8fafc',
@@ -596,18 +602,69 @@ export default function ApiKeyModal({
                     borderRadius: 12,
                     padding: '2px 8px'
                   }}>
-                    🔒 Quarantine (ដាក់ដាច់): {keyHealth.quarantineCount}
+                    🔒 Key ដាក់ដាច់: {keyHealth.quarantineCount}
                   </span>
                   {keyHealth.checkedAt > 0 && (
                     <span style={{ color: '#64748b', fontWeight: 600, padding: '2px 4px' }}>
-                      ពិនិត្យចុងក្រោយ៖ {new Date(keyHealth.checkedAt).toLocaleTimeString('km-KH', { hour: '2-digit', minute: '2-digit' })}
+                      {keyHealth.source === 'server_24x7' ? '☁️ Server 24/7' : '🌐 Browser'} • {new Date(keyHealth.checkedAt).toLocaleTimeString('km-KH', { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   )}
                 </div>
 
+                {/* Level 1: Dynamic 2-Pool AI Models Basket */}
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '7px 8px' }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: '#0c4a6e', marginBottom: 5 }}>
+                    🤖 កន្ត្រក AI Models ស្វ័យប្រវត្តិ (ប្ដូរ Model លឿនបំផុតដោយស្វ័យប្រវត្តិ + ប្រណាំង 6s)
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                    {(keyHealth.healthyModelItems || []).map((m, idx) => (
+                      <span
+                        key={m.model}
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          padding: '3px 7px',
+                          borderRadius: 6,
+                          background: idx === 0 ? '#dcfce7' : '#f0fdf4',
+                          color: '#166534',
+                          border: idx === 0 ? '1.5px solid #22c55e' : '1px solid #bbf7d0',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4
+                        }}
+                      >
+                        <span>{idx === 0 ? '★' : '🟢'}</span>
+                        <code>{m.model}</code>
+                        <span style={{ opacity: 0.85 }}>({m.statusLabel})</span>
+                      </span>
+                    ))}
+                    {(keyHealth.quarantineModelItems || []).map(m => (
+                      <span
+                        key={m.model}
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          padding: '3px 7px',
+                          borderRadius: 6,
+                          background: '#fef2f2',
+                          color: '#b91c1c',
+                          border: '1px solid #fecaca',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4
+                        }}
+                      >
+                        <span>🔒</span>
+                        <code>{m.model}</code>
+                        <span style={{ opacity: 0.85 }}>({m.statusLabel})</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
                 {/* Strict 2-Pool Display: Pool 1 (Healthy) vs Pool 2 (Locked Quarantine) */}
                 <div style={{
-                  maxHeight: 220,
+                  maxHeight: 200,
                   overflowY: 'auto',
                   display: 'flex',
                   flexDirection: 'column',
@@ -703,8 +760,58 @@ export default function ApiKeyModal({
                   </div>
                 </div>
 
-                <div style={{ fontSize: 11, color: '#475569', lineHeight: 1.45, background: '#f8fafc', padding: '6px 8px', borderRadius: 6 }}>
-                  🛡️ Check Healthy Pool រៀងរាល់ <strong>៥ នាទី</strong> (រួមគ្នាលើ Cloud) • តេស្តជួសជុលបន្ទប់ដាក់ដាច់រៀងរាល់ <strong>២ នាទី</strong> (ទាល់តែចេញ 200 OK ទើបអនុញ្ញាតឱ្យប្រើវិញ) • បើជួសជុលមិនបាន បាញ់សារទៅ Telegram Admin (<code>{ADMIN_ALERT_CHAT_ID}</code>)។
+                {/* 24/7 Server Caretaker Cron URL Box */}
+                <div style={{ fontSize: 11, color: '#334155', lineHeight: 1.5, background: '#f0f9ff', border: '1px solid #bae6fd', padding: '7px 9px', borderRadius: 7, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div>
+                    🛡️ <strong>អ្នកចាំមើល 24/7 លើ Server៖</strong> យក Link ខាងក្រោមទៅដាក់ក្នុង{' '}
+                    <a href="https://cron-job.org" target="_blank" rel="noreferrer" style={{ color: '#0284c7', fontWeight: 800 }}>
+                      cron-job.org
+                    </a>{' '}
+                    (ឥតគិតថ្លៃ ២៤/៧ កំណត់រៀងរាល់ <strong>៥ នាទី</strong>) ដើម្បីពិនិត្យ Model &amp; ១៣ Keys ទុកមុនជានិច្ច ទោះគ្មានអ្នកបើក App • បាញ់សារ Admin (<code>{ADMIN_ALERT_CHAT_ID}</code>)។
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <code style={{
+                      flex: 1,
+                      fontSize: 10.5,
+                      background: '#ffffff',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 5,
+                      padding: '4px 7px',
+                      color: '#0f172a',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      {typeof window !== 'undefined' ? `${window.location.origin}/api/key-health` : '/api/key-health'}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = typeof window !== 'undefined' ? `${window.location.origin}/api/key-health` : '/api/key-health';
+                        navigator.clipboard?.writeText(url).then(() => {
+                          setCopiedCronUrl(true);
+                          setTimeout(() => setCopiedCronUrl(false), 2000);
+                        }).catch(() => {});
+                      }}
+                      style={{
+                        background: copiedCronUrl ? '#15803d' : '#0284c7',
+                        color: '#ffffff',
+                        border: 'none',
+                        borderRadius: 5,
+                        padding: '4px 9px',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {copiedCronUrl ? <Check size={12} /> : <Copy size={12} />}
+                      <span>{copiedCronUrl ? 'បានចម្លង' : 'ចម្លង Link'}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

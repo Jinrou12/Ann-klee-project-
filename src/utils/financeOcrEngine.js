@@ -212,7 +212,7 @@ export async function cropReceiptTableZone(dataUrl) {
     const sw = Math.min(w - sx, Math.max(1, Math.round(w * 0.92)));
     const sh = Math.min(h - sy, Math.max(1, Math.round(h * 0.70)));
 
-    const targetW = Math.min(1080, Math.max(760, sw));
+    const targetW = Math.min(960, Math.max(720, sw));
     const scale = targetW / sw;
     const targetH = Math.max(1, Math.round(sh * scale));
 
@@ -227,7 +227,7 @@ export async function cropReceiptTableZone(dataUrl) {
     ctx.filter = 'contrast(1.12)';
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
 
-    const croppedDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+    const croppedDataUrl = canvas.toDataURL('image/jpeg', 0.78);
     canvas.width = 0;
     canvas.height = 0;
     return croppedDataUrl.split(',')[1] || '';
@@ -276,7 +276,8 @@ export async function extractFinanceReceiptWithGemini({
   mimeType = 'image/jpeg',
   apiKey = '',
   tableCropBase64 = '',
-  trainingDataset = []
+  trainingDataset = [],
+  onTrace = null
 }) {
   const learnedBlock = buildLearnedFinanceReferenceBlock(trainingDataset);
 
@@ -335,9 +336,12 @@ export async function extractFinanceReceiptWithGemini({
   return callGeminiJsonWithResilience({
     parts,
     apiKey,
-    thinkingBudget: 1024,
+    thinkingBudget: 512,
+    thinkingLevel: 'LOW',
+    preferQuality: true,
     timeoutMs: 20000,
-    maxTimeoutAttempts: 4
+    hedgeDelayMs: 7000,
+    onTrace
   });
 }
 
@@ -362,6 +366,7 @@ export async function runFinanceReceiptOcrPipeline({
     };
   }
 
+  let latestTrace = [];
   try {
     onStageChange?.('ocr');
     const tableCropBase64 = await cropReceiptTableZone(dataUrl);
@@ -371,7 +376,8 @@ export async function runFinanceReceiptOcrPipeline({
       mimeType,
       apiKey,
       tableCropBase64,
-      trainingDataset
+      trainingDataset,
+      onTrace: (tr) => { latestTrace = tr; }
     });
 
     const rawObj = Array.isArray(rawResult)
@@ -395,6 +401,7 @@ export async function runFinanceReceiptOcrPipeline({
 
     return {
       processingMode: 'gemini_cloud',
+      attemptsTrace: latestTrace,
       extractionResult: {
         detectedType: 'finance',
         rotateClockwiseDegrees: Number(rawObj?.rotateClockwiseDegrees) || 0,
@@ -424,6 +431,9 @@ export async function runFinanceReceiptOcrPipeline({
     console.warn('Finance Receipt OCR Engine failed:', err);
     return {
       processingMode: 'offline_error',
+      errorKind: err?.scanErrorKind || '',
+      rawError: err?.message || String(err || ''),
+      attemptsTrace: err?.attemptsTrace || latestTrace,
       extractionResult: createBlankFinanceResult(formatKhmerScanError(err))
     };
   }

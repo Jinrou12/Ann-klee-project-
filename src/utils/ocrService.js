@@ -40,6 +40,11 @@ import {
   createBlankFinanceResult,
   normalizeFinanceItems
 } from './financeOcrEngine';
+import {
+  ensureFreshCloudHealthLoaded,
+  setScanInProgress
+} from './geminiKeyMonitor';
+import { reportScanDiagnosticIfNeeded } from './scanDiagnostics';
 
 export {
   fileToBase64,
@@ -63,22 +68,22 @@ export const MOBILE_CAPTURE_MIN_EDGE_FRACTION = 0.012;
  * Determines in ~0.8s (or ~3s on weak 3G) whether an image is a Student Leave Slip ("leave")
  * or a Finance Receipt ("finance"), plus the clockwise rotation (0/90/180/270) needed to stand upright.
  */
-export async function classifyAndOrientDocument(dataUrl, apiKey = '') {
+export async function classifyAndOrientDocument(dataUrl, apiKey = '', { onTrace = null } = {}) {
   const img = await loadImageElement(dataUrl);
   if (!img) {
-    return { docType: 'leave', degrees: 0, confidence: 0, error: null };
+    return { docType: 'leave', degrees: 0, confidence: 0, error: null, attemptsTrace: [] };
   }
 
   const angles = [0, 90, 180, 270];
   const labels = ['A', 'B', 'C', 'D'];
   let thumbs;
   try {
-    thumbs = angles.map(a => makeRotatedThumbBase64(img, a, 360, 0.60));
+    thumbs = angles.map(a => makeRotatedThumbBase64(img, a, 256, 0.52));
   } catch {
     thumbs = null;
   }
   if (!thumbs || thumbs.some(t => !t)) {
-    return { docType: 'leave', degrees: 0, confidence: 0, error: null };
+    return { docType: 'leave', degrees: 0, confidence: 0, error: null, attemptsTrace: [] };
   }
 
   const prompt = [
@@ -96,13 +101,20 @@ export async function classifyAndOrientDocument(dataUrl, apiKey = '') {
     parts.push({ inlineData: { mimeType: 'image/jpeg', data: thumbs[i] } });
   });
 
+  let latestTrace = [];
   const parsed = await callGeminiJsonWithResilience({
     parts,
     apiKey,
     thinkingBudget: 0,
+    thinkingLevel: 'MINIMAL',
+    preferQuality: false,
     timeoutMs: 10000,
-    maxTimeoutAttempts: 4,
-    models: GEMINI_ROUTER_MODELS
+    hedgeDelayMs: 4000,
+    models: GEMINI_ROUTER_MODELS,
+    onTrace: (tr) => {
+      latestTrace = tr;
+      onTrace?.(tr);
+    }
   });
 
   const parsedObj = Array.isArray(parsed) ? (parsed[0] || {}) : (parsed || {});
@@ -116,7 +128,7 @@ export async function classifyAndOrientDocument(dataUrl, apiKey = '') {
     : ([0, 90, 180, 270].includes(rawDeg) ? rawDeg : 0);
   const confidence = Number(parsedObj?.confidence) || 0.95;
 
-  return { docType, degrees, confidence, error: null };
+  return { docType, degrees, confidence, error: null, attemptsTrace: latestTrace };
 }
 
 /**
@@ -130,7 +142,7 @@ export async function detectUprightRotationWithAI(dataUrl, apiKey = '') {
   const labels = ['A', 'B', 'C', 'D'];
   let thumbs;
   try {
-    thumbs = angles.map(a => makeRotatedThumbBase64(img, a, 340, 0.58));
+    thumbs = angles.map(a => makeRotatedThumbBase64(img, a, 256, 0.52));
   } catch {
     return null;
   }
@@ -153,8 +165,10 @@ export async function detectUprightRotationWithAI(dataUrl, apiKey = '') {
       parts,
       apiKey,
       thinkingBudget: 0,
+      thinkingLevel: 'MINIMAL',
+      preferQuality: false,
       timeoutMs: 10000,
-      maxTimeoutAttempts: 2,
+      hedgeDelayMs: 4000,
       models: GEMINI_ROUTER_MODELS
     });
     const parsedObj = Array.isArray(parsed) ? (parsed[0] || {}) : (parsed || {});
@@ -251,27 +265,31 @@ export async function autoOrientDocumentImage(dataUrl, docTypeHint = 'auto', api
   const key = candidateKeys[0] || getStoredApiKey() || DEFAULT_GEMINI_KEYS[0] || '';
 
   if (online && key) {
+    let routerTrace = [];
     try {
-      const routed = await classifyAndOrientDocument(dataUrl, key);
+      const routed = await classifyAndOrientDocument(dataUrl, key, {
+        onTrace: (tr) => { routerTrace = tr; }
+      });
       const finalType = (docTypeHint === 'leave' || docTypeHint === 'finance')
         ? docTypeHint
         : routed.docType;
       console.log(`🧭 [One-Door Router] type=${finalType}, rotate=${routed.degrees}° (confidence ${routed.confidence})`);
       if (routed.degrees === 0 || finalType === 'finance' && routed.degrees === 0) {
-        return noChange('ai', finalType);
+        return { ...noChange('ai', finalType), routerTrace };
       }
       const rotated = await rotateImageDataUrl(dataUrl, routed.degrees);
       return {
         ...rotated,
         detectedDocType: finalType,
         routerError: '',
+        routerTrace,
         method: 'ai'
       };
     } catch (err) {
       const khmerErr = formatKhmerScanError(err);
       console.warn('Router check failed, falling back to local heuristic:', khmerErr);
       const fallback = await classifyAndOrientOfflineHeuristic(dataUrl, docTypeHint);
-      return { ...fallback, routerError: khmerErr };
+      return { ...fallback, routerError: khmerErr, routerTrace: err?.attemptsTrace || routerTrace };
     }
   }
 
@@ -346,6 +364,10 @@ export async function processUploadedImage(
     docTypeHint = 'auto',
     resolvedDocType = '',
     preRouterError = '',
+    preRouterTrace = [],
+    preRouterMs = 0,
+    preReadMs = 0,
+    preCompressMs = 0,
     apiKey = '',
     studentMaster = [],
     preOrientedDataUrl = '',
@@ -356,9 +378,22 @@ export async function processUploadedImage(
     onOrientedPreview = null
   } = {}
 ) {
+  setScanInProgress(true);
+  const scanStartTime = Date.now();
+  const timings = {
+    readMs: preReadMs || 0,
+    compressMs: preCompressMs || 0,
+    routerMs: preRouterMs || 0,
+    ocrMs: 0
+  };
+  let routerTrace = Array.isArray(preRouterTrace) ? [...preRouterTrace] : [];
+  try {
   onStageChange?.('orient');
 
   const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+  if (online) {
+    await ensureFreshCloudHealthLoaded(450);
+  }
   let candidateKeys = getCandidateApiKeys(apiKey);
   if (online && candidateKeys.length <= 1) {
     await ensureCloudApiKeyPoolLoaded();
@@ -371,11 +406,22 @@ export async function processUploadedImage(
     : ((docTypeHint === 'leave' || docTypeHint === 'finance') ? docTypeHint : '');
   let routerNetworkError = preRouterError || '';
 
-  // Step 0: Read raw image + resolve upright orientation & document type if not already pre-routed
+  // Step 0: Read raw image + early camera compression (prevents 6-12MB phone photos from decoding 5x in RAM!)
   if (!rawDataUrl) {
+    const tRead0 = Date.now();
     const { dataUrl: initialDataUrl } = await fileToBase64(file);
+    timings.readMs += Date.now() - tRead0;
+    let workingDataUrl = initialDataUrl;
+    if ((file?.size || 0) > 350 * 1024) {
+      const tComp0 = Date.now();
+      const earlyCompressed = await compressImageForOCR(initialDataUrl, file?.size || 0, file?.type || 'image/jpeg');
+      timings.compressMs += Date.now() - tComp0;
+      if (earlyCompressed?.dataUrl) {
+        workingDataUrl = earlyCompressed.dataUrl;
+      }
+    }
     if (isMobileCapture) {
-      const mobileCheck = await classifyMobileCapture(initialDataUrl, docTypeHint);
+      const mobileCheck = await classifyMobileCapture(workingDataUrl, docTypeHint);
       if (mobileCheck.format === 'unknown') {
         const rejectMsg = docTypeHint === 'leave'
           ? 'ប្រព័ន្ធមិនស្គាល់ទម្រង់រូបនេះទេ (រូបងងឹត ព្រិល ឬមិនមែនជាក្រដាសច្បាប់)។ សូមថតម្ដងទៀតតាមទម្រង់ទី ១ ឬទី ២។'
@@ -385,7 +431,7 @@ export async function processUploadedImage(
           fileName: file.name,
           fileSize: file.size,
           imageHash: '',
-          previewUrl: initialDataUrl,
+          previewUrl: workingDataUrl,
           processingMode: 'unrecognized_format',
           unrecognizedFormat: true,
           unrecognizedReason: rejectMsg,
@@ -399,15 +445,20 @@ export async function processUploadedImage(
           }
         };
       }
-      rawDataUrl = mobileCheck.dataUrl || initialDataUrl;
+      rawDataUrl = mobileCheck.dataUrl || workingDataUrl;
     } else {
-      rawDataUrl = initialDataUrl;
+      rawDataUrl = workingDataUrl;
     }
   }
 
-  // If docType is still 'auto' (not yet classified by caller), run the lightweight ~14 KB One-Door Router now
+  // If docType is still 'auto' (not yet classified by caller), run the lightweight One-Door Router now
   if (!targetEngine) {
+    const tRouter0 = Date.now();
     const oriented = await autoOrientDocumentImage(rawDataUrl, docTypeHint, effectiveApiKey);
+    timings.routerMs += Date.now() - tRouter0;
+    if (Array.isArray(oriented?.routerTrace) && oriented.routerTrace.length > 0) {
+      routerTrace = oriented.routerTrace;
+    }
     if (oriented?.dataUrl) {
       rawDataUrl = oriented.dataUrl;
       onOrientedPreview?.(rawDataUrl);
@@ -417,7 +468,12 @@ export async function processUploadedImage(
       routerNetworkError = oriented.routerError;
     }
   } else if (!preOrientedDataUrl && targetEngine === 'leave' && !isMobileCapture) {
+    const tRouter0 = Date.now();
     const oriented = await autoOrientDocumentImage(rawDataUrl, 'leave', effectiveApiKey);
+    timings.routerMs += Date.now() - tRouter0;
+    if (Array.isArray(oriented?.routerTrace) && oriented.routerTrace.length > 0) {
+      routerTrace = oriented.routerTrace;
+    }
     if (oriented?.dataUrl) {
       rawDataUrl = oriented.dataUrl;
       onOrientedPreview?.(rawDataUrl);
@@ -521,15 +577,19 @@ export async function processUploadedImage(
     }
   }
 
-  // Step 2: Bandwidth-Smart Compression (~90-120 KB JPEG) — use actual current dataUrl byte size so rotated images are never double-compressed
+  // Step 2: Bandwidth-Smart Compression (~90-140 KB JPEG) — guaranteed compressed BEFORE cropping!
   const currentRawBytes = rawDataUrl
     ? Math.round(((rawDataUrl.split(',')[1] || '').length * 3) / 4)
     : (file?.size || 0);
+  const tComp2 = Date.now();
   const {
     base64,
     dataUrl,
-    mimeType: compressedMimeType
+    mimeType: compressedMimeType,
+    compressedSize
   } = await compressImageForOCR(rawDataUrl, currentRawBytes, 'image/jpeg');
+  timings.compressMs += Date.now() - tComp2;
+  const effectiveCompressedDataUrl = dataUrl || rawDataUrl;
 
   // Fast-fail guard: if the lightweight router already timed out / failed on a dead connection,
   // return the right blank template immediately in Khmer instead of waiting a second full timeout!
@@ -582,23 +642,31 @@ export async function processUploadedImage(
   // ============================================================================
   let processingMode;
   let extractionResult;
+  let ocrTrace = [];
+  let ocrErrorKind = '';
+  let ocrRawError = '';
+  const tOcr0 = Date.now();
 
   if (targetEngine === 'finance') {
     const finOut = await runFinanceReceiptOcrPipeline({
       base64,
-      dataUrl: rawDataUrl || dataUrl,
+      dataUrl: effectiveCompressedDataUrl,
       mimeType: compressedMimeType || 'image/jpeg',
       apiKey: effectiveApiKey,
       trainingDataset,
       onStageChange
     });
+    timings.ocrMs = Date.now() - tOcr0;
     processingMode = finOut.processingMode;
     extractionResult = finOut.extractionResult;
+    ocrTrace = finOut.attemptsTrace || [];
+    ocrErrorKind = finOut.errorKind || '';
+    ocrRawError = finOut.rawError || '';
 
     // If receipt was sideways/upside-down and not yet rotated, rotate once and re-run Finance Engine
     const finRotate = Number(extractionResult?.rotateClockwiseDegrees) || 0;
     if (!skipOrientRetry && processingMode === 'gemini_cloud' && [90, 180, 270].includes(finRotate)) {
-      const fixed = await rotateImageDataUrl(rawDataUrl, finRotate);
+      const fixed = await rotateImageDataUrl(effectiveCompressedDataUrl, finRotate);
       if (fixed?.dataUrl && fixed.rotatedDegrees) {
         return processUploadedImage(file, {
           docTypeHint: 'finance',
@@ -616,27 +684,31 @@ export async function processUploadedImage(
   } else {
     const leaveOut = await runLeaveSlipOcrPipeline({
       base64,
-      dataUrl: rawDataUrl || dataUrl,
+      dataUrl: effectiveCompressedDataUrl,
       mimeType: compressedMimeType || 'image/jpeg',
       apiKey: effectiveApiKey,
       studentMaster,
       trainingDataset,
       onStageChange
     });
+    timings.ocrMs = Date.now() - tOcr0;
     processingMode = leaveOut.processingMode;
     extractionResult = leaveOut.extractionResult;
+    ocrTrace = leaveOut.attemptsTrace || [];
+    ocrErrorKind = leaveOut.errorKind || '';
+    ocrRawError = leaveOut.rawError || '';
 
     // Post-OCR orientation guard for Leave Slips (both Mobile and PC)
     let leaveRotate = Number(extractionResult?.rotateClockwiseDegrees) || 0;
     if (!skipOrientRetry && processingMode === 'gemini_cloud' && [90, 180, 270].includes(leaveRotate)) {
       if (leaveRotate === 90) {
-        const imgCheck = await loadImageElement(rawDataUrl);
+        const imgCheck = await loadImageElement(effectiveCompressedDataUrl);
         const mCheck = imgCheck ? computeDocumentLayoutMetrics(imgCheck) : null;
         if (mCheck && isSidewaysLayout(mCheck)) {
           leaveRotate = 270;
         }
       }
-      const fixed = await rotateImageDataUrl(rawDataUrl, leaveRotate);
+      const fixed = await rotateImageDataUrl(effectiveCompressedDataUrl, leaveRotate);
       if (fixed?.dataUrl && fixed.rotatedDegrees) {
         return processUploadedImage(file, {
           docTypeHint: 'leave',
@@ -653,6 +725,27 @@ export async function processUploadedImage(
     }
   }
 
+  // Silent Black-Box Telemetry: notify Owner Telegram ONLY on scan errors or slow scans (>= 18s)
+  const totalElapsedMs = Date.now() - scanStartTime + (preReadMs || 0) + (preCompressMs || 0) + (preRouterMs || 0);
+  const scanSucceeded = processingMode === 'gemini_cloud' && !extractionResult?.isOfflineNoScan;
+  reportScanDiagnosticIfNeeded({
+    ok: scanSucceeded,
+    isMobile: isMobileCapture,
+    fileName: file?.name || '',
+    mimeType: file?.type || compressedMimeType || 'image/jpeg',
+    originalBytes: file?.size || currentRawBytes,
+    compressedBytes: compressedSize || currentRawBytes,
+    docType: targetEngine,
+    processingMode,
+    totalMs: totalElapsedMs,
+    timings,
+    routerTrace,
+    ocrTrace,
+    errorKind: ocrErrorKind,
+    userErrorMessage: extractionResult?.scanError || '',
+    rawError: ocrRawError
+  });
+
   extractionResult.imageHash = imageHash;
   extractionResult.initialOcrName = extractionResult.leaveItems?.[0]?.initialOcrName || '';
 
@@ -661,9 +754,12 @@ export async function processUploadedImage(
     fileName: file.name,
     fileSize: file.size,
     imageHash,
-    previewUrl: dataUrl || rawDataUrl,
+    previewUrl: effectiveCompressedDataUrl,
     processingMode,
     timestamp: new Date().toISOString(),
     result: extractionResult
   };
+  } finally {
+    setScanInProgress(false);
+  }
 }

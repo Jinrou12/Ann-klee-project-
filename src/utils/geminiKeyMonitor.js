@@ -1,8 +1,15 @@
-// Strict 2-Pool Cloud-Shared Gemini API Key Health Monitor:
-//   Pool 1 (🟢 Healthy Pool):    Verified 200 OK keys sorted fastest-first — EXCLUSIVELY used for user scans.
-//   Pool 2 (🔴/🟡 Quarantine):   Timed-out / 503 / 429 / 403 keys — LOCKED away from user scans until a real
-//                                background Auto-Heal probe confirms HTTP 200 OK!
-// Never stores raw API keys in the shared Supabase health row (uses non-reversible fingerprint + masked label).
+// 24/7 Cloud-Shared 2-Level "Fruit Caretaker" Health Monitor (Models + API Keys):
+//   Level 1 — Model Baskets:
+//     Pool 1 (🟢 Healthy Models):    Verified 200 OK multimodal models sorted fastest-first.
+//     Pool 2 (🔒 Quarantined Models): 503 / Timeout / 404 models — automatically isolated so scans
+//                                     NEVER loop on a broken model (preview OR GA)!
+//   Level 2 — API Key Baskets:
+//     Pool 1 (🟢 Healthy Keys):      Verified 200 OK keys sorted fastest-first (round-robin balanced).
+//     Pool 2 (🔒 Quarantined Keys):  429 / 401 / 403 / failed keys — locked away until a real 200 OK probe!
+//
+// Synced with 24/7 server endpoint `/api/key-health` via Supabase (`app_state` id='gemini_key_health').
+// Never stores raw API keys in Supabase (non-reversible fingerprint + masked label only).
+
 import { supabase } from './supabaseClient';
 import {
   DEFAULT_GEMINI_KEYS,
@@ -15,21 +22,39 @@ import { DEFAULT_TELEGRAM_CONFIG, getTelegramConfig } from './telegramService';
 export const ADMIN_ALERT_CHAT_ID = '1379643928';
 export const HEALTH_MONITOR_MODEL = 'gemini-3-flash-preview';
 
+export const CANDIDATE_GEMINI_MODELS = [
+  'gemini-3-flash-preview',
+  'gemini-3.5-flash',
+  'gemini-3.6-flash',
+  'gemini-3.7-flash',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite'
+];
+
+// Valid 1x1 PNG (67 bytes) to test REAL multimodal vision endpoints during model health checks
+const TINY_PROBE_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
+
 const HEALTH_CLOUD_ROW_ID = 'gemini_key_health';
-const HEALTH_STORAGE_KEY = 'ann_klee_gemini_key_health_v2';
-const HEALTH_CHECK_TTL_MS = 5 * 60 * 1000; // 5 minutes shared cloud TTL for full pool check
-const QUARANTINE_PROBE_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes dedicated Auto-Heal check for quarantined keys ONLY
-const ALERT_COOLDOWN_MS = 60 * 60 * 1000; // Max 1 Telegram failure alert per key per hour (anti-spam)
+const HEALTH_STORAGE_KEY = 'ann_klee_gemini_key_health_v3';
+const HEALTH_CHECK_TTL_MS = 5 * 60 * 1000; // 5 minutes shared cloud TTL (maintained 24/7 by /api/key-health Cron)
+const QUARANTINE_PROBE_INTERVAL_MS = 2 * 60 * 1000; // 2 minutes Auto-Heal check for quarantined items
+const ALERT_COOLDOWN_MS = 60 * 60 * 1000; // Max 1 Telegram failure alert per key per hour
 const RPM_HEAL_WAIT_MS = 65 * 1000; // 65s wait before auto-heal probe on 429 RPM
 const DAILY_QUOTA_HEAL_WAIT_MS = 30 * 60 * 1000; // 30m wait before re-probing daily quota 429
-const TRANSIENT_FIRST_HEAL_WAIT_MS = 12 * 1000; // 12s quick auto-heal probe on first timeout/503
+const TRANSIENT_FIRST_HEAL_WAIT_MS = 20 * 1000; // 20s wait on first transient failure
 const TRANSIENT_REPEAT_HEAL_WAIT_MS = 2 * 60 * 1000; // 2m wait between repeated quarantine probes
-const FAST_KEY_LATENCY_THRESHOLD_MS = 4000; // Keys <= 4s get top priority over sluggish 6s-12s keys
+const MODEL_QUARANTINE_REPROBE_MS = 90 * 1000; // 90s before re-testing a quarantined model
+const FAST_KEY_LATENCY_THRESHOLD_MS = 4000; // Keys <= 4s get top priority over slower keys
+const LITE_QUALITY_PENALTY_MS = 1600; // For deep OCR, prefer full vision model over lite when latencies are close
 
 const healthStore = {
   checkedAt: 0,
+  source: 'browser', // 'server_24x7' | 'browser'
+  activeModel: HEALTH_MONITOR_MODEL,
   isChecking: false,
   isHealingQuarantine: false,
+  models: {}, // modelName -> { model, status, latencyMs, statusCode, errorDetail, consecutiveFailures, nextHealProbeAt, lastCheckedAt }
   keys: {} // keyId -> { masked, status, latencyMs, errorDetail, statusCode, isDailyQuota, nextHealProbeAt, consecutiveFailures, lastCheckedAt, lastAlertedAt, alertedDown }
 };
 
@@ -40,7 +65,22 @@ let healthyTimerId = null;
 let quarantineTimerId = null;
 let inflightFullCheck = null;
 let inflightQuarantineHeal = null;
+let inflightCloudHydration = null;
+let cloudHydratedOnce = false;
 let cloudSyncDebounceTimer = null;
+let activeScanCount = 0;
+
+export function setScanInProgress(active) {
+  if (active) {
+    activeScanCount += 1;
+  } else {
+    activeScanCount = Math.max(0, activeScanCount - 1);
+  }
+}
+
+export function isScanInProgress() {
+  return activeScanCount > 0;
+}
 
 /**
  * Deterministic short non-reversible key fingerprint (never stores raw API key in cloud health row).
@@ -92,6 +132,9 @@ function saveHealthLocal() {
         HEALTH_STORAGE_KEY,
         JSON.stringify({
           checkedAt: healthStore.checkedAt,
+          source: healthStore.source,
+          activeModel: healthStore.activeModel,
+          models: healthStore.models,
           keys: healthStore.keys
         })
       );
@@ -110,6 +153,17 @@ function hydrateHealthLocal() {
     if (parsed && typeof parsed === 'object') {
       if (Number(parsed.checkedAt) > healthStore.checkedAt) {
         healthStore.checkedAt = Number(parsed.checkedAt) || 0;
+        if (parsed.source) healthStore.source = parsed.source;
+        if (parsed.activeModel) healthStore.activeModel = parsed.activeModel;
+      }
+      if (parsed.models && typeof parsed.models === 'object') {
+        Object.entries(parsed.models).forEach(([m, entry]) => {
+          if (!entry || typeof entry !== 'object') return;
+          const prev = healthStore.models[m];
+          if (!prev || (Number(entry.lastCheckedAt) || 0) >= (Number(prev.lastCheckedAt) || 0)) {
+            healthStore.models[m] = { ...entry, model: m };
+          }
+        });
       }
       if (parsed.keys && typeof parsed.keys === 'object') {
         Object.entries(parsed.keys).forEach(([id, entry]) => {
@@ -146,16 +200,34 @@ async function fetchCloudKeyHealth() {
 function mergeCloudHealthPayload(cloudPayload) {
   if (!cloudPayload || typeof cloudPayload !== 'object') return;
   const cloudCheckedAt = Number(cloudPayload.checkedAt) || 0;
-  if (cloudCheckedAt > healthStore.checkedAt) {
+  if (cloudCheckedAt >= healthStore.checkedAt) {
     healthStore.checkedAt = cloudCheckedAt;
+    if (cloudPayload.source) {
+      healthStore.source = cloudPayload.source;
+    }
+    if (cloudPayload.model) {
+      healthStore.activeModel = cloudPayload.model;
+    }
   }
+
+  const cloudModels = cloudPayload.models || {};
+  Object.entries(cloudModels).forEach(([m, entry]) => {
+    if (!entry || typeof entry !== 'object') return;
+    const prev = healthStore.models[m];
+    const prevTs = Number(prev?.lastCheckedAt) || 0;
+    const nextTs = Number(entry.lastCheckedAt) || 0;
+    if (!prev || nextTs >= prevTs) {
+      healthStore.models[m] = { ...entry, model: m };
+    }
+  });
+
   const cloudKeys = cloudPayload.keys || {};
   Object.entries(cloudKeys).forEach(([id, entry]) => {
     if (!entry || typeof entry !== 'object') return;
     const prev = healthStore.keys[id];
     const prevTs = Number(prev?.lastCheckedAt) || 0;
     const nextTs = Number(entry.lastCheckedAt) || 0;
-    if (!prev || nextTs > prevTs) {
+    if (!prev || nextTs >= prevTs) {
       healthStore.keys[id] = {
         ...entry,
         lastAlertedAt: Math.max(Number(prev?.lastAlertedAt) || 0, Number(entry.lastAlertedAt) || 0)
@@ -178,12 +250,15 @@ function scheduleCloudHealthSync() {
   cloudSyncDebounceTimer = setTimeout(async () => {
     cloudSyncDebounceTimer = null;
     try {
+      const topModel = getOrderedHealthyModels({ preferQuality: true })[0] || HEALTH_MONITOR_MODEL;
       await supabase.from('app_state').upsert(
         {
           id: HEALTH_CLOUD_ROW_ID,
           data: {
-            model: HEALTH_MONITOR_MODEL,
+            source: healthStore.source || 'browser',
+            model: topModel,
             checkedAt: healthStore.checkedAt,
+            models: healthStore.models,
             keys: healthStore.keys
           },
           updated_at: new Date().toISOString()
@@ -193,7 +268,39 @@ function scheduleCloudHealthSync() {
     } catch {
       // non-blocking cloud sync
     }
-  }, 500);
+  }, 600);
+}
+
+/**
+ * Cold-start cloud hydration (0ms after first fetch):
+ * Ensures even a brand-new phone gets the 24/7 Server Caretaker's Model + Key baskets
+ * from Supabase BEFORE picking a model/key for its very first scan!
+ */
+export async function ensureFreshCloudHealthLoaded(maxWaitMs = 500) {
+  if (cloudHydratedOnce) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (!supabase) return;
+
+  if (!inflightCloudHydration) {
+    inflightCloudHydration = fetchCloudKeyHealth()
+      .then(cloud => {
+        if (cloud) {
+          mergeCloudHealthPayload(cloud);
+          cloudHydratedOnce = true;
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        inflightCloudHydration = null;
+      });
+  }
+
+  if (maxWaitMs > 0) {
+    await Promise.race([
+      inflightCloudHydration,
+      new Promise(resolve => setTimeout(resolve, maxWaitMs))
+    ]);
+  }
 }
 
 function getAllConfiguredKeys(explicitApiKey = '') {
@@ -213,8 +320,8 @@ function getAllConfiguredKeys(explicitApiKey = '') {
 
 /**
  * STRICT 2-POOL STATUS RESOLVER:
- * A quarantined key ('unstable', 'quota', 'invalid') NEVER auto-promotes back to healthy just because
- * time passed — ONLY a real HTTP 200 OK from a background Auto-Heal probe can unlock it!
+ * A quarantined key or model NEVER auto-promotes back to healthy just because time passed —
+ * ONLY a real HTTP 200 OK probe or successful live OCR response unlocks it!
  */
 function resolveStrictStatus(entry) {
   if (!entry || !entry.status) return 'unknown';
@@ -223,6 +330,122 @@ function resolveStrictStatus(entry) {
   if (entry.status === 'quota') return 'quota';
   if (entry.status === 'unstable') return 'unstable';
   return 'unknown';
+}
+
+/**
+ * Dynamic 2-Pool Model Selector (breaks the static model loop forever!):
+ *  - Pool 1 (🟢 Healthy Models): verified 200 OK models sorted fastest-first (with gentle quality
+ *    preference for full models over lite during deep OCR), followed by untested 'unknown' models.
+ *  - Pool 2 (🔒 Quarantined Models): 503 / Timeout / 404 models — STRICTLY EXCLUDED whenever Pool 1
+ *    has >= 1 healthy model!
+ */
+export function getOrderedHealthyModels({
+  preferQuality = true,
+  candidates = CANDIDATE_GEMINI_MODELS
+} = {}) {
+  const list = Array.isArray(candidates) && candidates.length > 0
+    ? Array.from(new Set(candidates.filter(Boolean)))
+    : CANDIDATE_GEMINI_MODELS;
+
+  const okModels = [];
+  const unknownModels = [];
+  const quarantineFallback = [];
+
+  list.forEach((model, idx) => {
+    const entry = healthStore.models[model];
+    const st = resolveStrictStatus(entry);
+    if (st === 'invalid') return;
+
+    if (st === 'ok') {
+      const lat = Number(entry?.latencyMs) || 2500;
+      const qualityOffset = (preferQuality && model.includes('lite')) ? LITE_QUALITY_PENALTY_MS : 0;
+      okModels.push({ model, score: lat + qualityOffset, lat, idx });
+    } else if (st === 'unknown') {
+      unknownModels.push({ model, idx });
+    } else {
+      quarantineFallback.push({
+        model,
+        priority: st === 'unstable' ? 1 : 2,
+        fails: Number(entry?.consecutiveFailures) || 1,
+        idx
+      });
+    }
+  });
+
+  okModels.sort((a, b) => a.score - b.score || a.idx - b.idx);
+
+  const healthyPool = [
+    ...okModels.map(x => x.model),
+    ...unknownModels.map(x => x.model)
+  ];
+
+  if (healthyPool.length > 0) {
+    return healthyPool;
+  }
+
+  quarantineFallback.sort((a, b) => a.priority - b.priority || a.fails - b.fails || a.idx - b.idx);
+  const emergency = quarantineFallback.map(x => x.model);
+  return emergency.length > 0 ? emergency : [HEALTH_MONITOR_MODEL];
+}
+
+/**
+ * Record live runtime result for a Gemini Model (separates model outages from innocent API keys!).
+ */
+export function reportModelRuntimeResult(model, outcome = {}) {
+  if (!model) return;
+  const now = Date.now();
+  const prev = healthStore.models[model] || {};
+
+  if (outcome.ok) {
+    healthStore.models[model] = {
+      model,
+      status: 'ok',
+      latencyMs: Number(outcome.latencyMs) || prev.latencyMs || 2000,
+      statusCode: 200,
+      errorDetail: '',
+      consecutiveFailures: 0,
+      nextHealProbeAt: 0,
+      lastCheckedAt: now
+    };
+    const topModel = getOrderedHealthyModels({ preferQuality: true })[0];
+    if (topModel) healthStore.activeModel = topModel;
+    saveHealthLocal();
+    scheduleCloudHealthSync();
+    notifyListeners();
+    return;
+  }
+
+  const kind = outcome.kind || 'server_error';
+  if (kind === 'network' || kind === 'quota' || kind === 'daily_quota' || kind === 'invalid_key') {
+    // Network drop or key-level quota/auth error — NEVER blame the model!
+    return;
+  }
+
+  const failures = (Number(prev.consecutiveFailures) || 0) + 1;
+  const status = kind === 'model_not_found' ? 'invalid' : 'unstable';
+  const errorDetail = outcome.errorDetail || (
+    kind === 'model_not_found'
+      ? 'Model មិនដំណើរការ (HTTP 404)'
+      : kind === 'timeout'
+        ? 'Model គាំង/យឺតលើសម៉ោង (Timeout)'
+        : `Google AI រវល់ (HTTP ${outcome.statusCode || 503})`
+  );
+
+  healthStore.models[model] = {
+    model,
+    status,
+    latencyMs: 0,
+    statusCode: Number(outcome.statusCode) || 0,
+    errorDetail,
+    consecutiveFailures: failures,
+    nextHealProbeAt: status === 'invalid' ? 0 : now + MODEL_QUARANTINE_REPROBE_MS,
+    lastCheckedAt: now
+  };
+  const topModel = getOrderedHealthyModels({ preferQuality: true })[0];
+  if (topModel) healthStore.activeModel = topModel;
+  saveHealthLocal();
+  scheduleCloudHealthSync();
+  notifyListeners();
 }
 
 /**
@@ -241,10 +464,9 @@ export function isKeyHealthyNow(key) {
  *  - Pool 1 (Healthy Pool):
  *      1. Fast verified keys (<= 4s latency) — round-robin balanced so all fast keys share load evenly
  *      2. Unchecked ('unknown') keys (before first check finishes)
- *      3. Slow verified keys (> 4s latency, e.g., 6s-12s) sorted fastest-first
+ *      3. Slow verified keys (> 4s latency) sorted fastest-first
  *  - Pool 2 (Quarantine):
  *      STRICTLY EXCLUDED whenever Pool 1 has >= 1 healthy key!
- *      Only returned as an absolute emergency last resort when ALL keys are quarantined (healthy === 0).
  *  - Revoked ('invalid' 401/403): NEVER returned.
  */
 export function getOrderedHealthyKeys(allKeys = []) {
@@ -272,7 +494,6 @@ export function getOrderedHealthyKeys(allKeys = []) {
     } else if (st === 'unknown') {
       unknownKeys.push(key);
     } else {
-      // Strictly quarantined ('unstable' | 'quota')
       quarantineFallback.push({
         key,
         priority: st === 'unstable' ? 1 : (entry?.isDailyQuota ? 3 : 2),
@@ -281,7 +502,6 @@ export function getOrderedHealthyKeys(allKeys = []) {
     }
   });
 
-  // Sort fast & slow tiers by latency ascending
   fastOk.sort((a, b) => a.lat - b.lat);
   slowOk.sort((a, b) => a.lat - b.lat);
 
@@ -294,18 +514,16 @@ export function getOrderedHealthyKeys(allKeys = []) {
 
   const healthyPool = [...rotatedFast, ...unknownKeys, ...slowOk.map(x => x.key)];
 
-  // STRICT ISOLATION: never hand a quarantined key to a user scan if ANY healthy key exists!
   if (healthyPool.length > 0) {
     return healthyPool;
   }
 
-  // Emergency fallback ONLY when 0 healthy keys remain across the entire pool
   quarantineFallback.sort((a, b) => a.priority - b.priority || a.nextProbe - b.nextProbe);
   return quarantineFallback.map(x => x.key);
 }
 
 /**
- * Build a complete live 2-Pool UI snapshot for ApiKeyModal & diagnostics.
+ * Build a complete live 2-Level 2-Pool UI snapshot (Models + Keys) for ApiKeyModal & diagnostics.
  */
 export function getGeminiKeyHealthSnapshot(explicitApiKey = '') {
   const allKeys = getAllConfiguredKeys(explicitApiKey);
@@ -390,17 +608,67 @@ export function getGeminiKeyHealthSnapshot(explicitApiKey = '') {
     return row;
   });
 
-  // Display fastest healthy keys first inside Bucket 1
   healthyItems.sort((a, b) => {
     const la = a.status === 'ok' ? (a.latencyMs || 1500) : 5000;
     const lb = b.status === 'ok' ? (b.latencyMs || 1500) : 5000;
     return la - lb;
   });
 
+  // Level 1: Model Baskets snapshot
+  const healthyModelItems = [];
+  const quarantineModelItems = [];
+  const modelItems = CANDIDATE_GEMINI_MODELS.map(model => {
+    const entry = healthStore.models[model] || null;
+    const st = resolveStrictStatus(entry);
+    const latencyMs = Number(entry?.latencyMs) || 0;
+    let pool = 'healthy';
+    let statusLabel = 'មិនទាន់តេស្ត';
+
+    if (st === 'ok') {
+      pool = 'healthy';
+      statusLabel = latencyMs > 0 ? `ល្អ (${(latencyMs / 1000).toFixed(1)}s)` : 'ដំណើរការល្អ';
+    } else if (st === 'invalid') {
+      pool = 'quarantine';
+      statusLabel = 'មិនដំណើរការ (404)';
+    } else if (st === 'unstable' || st === 'quota') {
+      pool = 'quarantine';
+      statusLabel = entry?.errorDetail || 'គាំង / 503 (ដាក់ដាច់)';
+    } else {
+      pool = 'healthy';
+      statusLabel = 'រង់ចាំតេស្ត';
+    }
+
+    const row = {
+      model,
+      pool,
+      status: st,
+      statusLabel,
+      latencyMs,
+      isLite: model.includes('lite'),
+      errorDetail: entry?.errorDetail || '',
+      lastCheckedAt: Number(entry?.lastCheckedAt) || 0
+    };
+    if (pool === 'healthy') {
+      healthyModelItems.push(row);
+    } else {
+      quarantineModelItems.push(row);
+    }
+    return row;
+  });
+
+  healthyModelItems.sort((a, b) => {
+    const sa = a.status === 'ok' ? (a.latencyMs + (a.isLite ? LITE_QUALITY_PENALTY_MS : 0)) : 99999;
+    const sb = b.status === 'ok' ? (b.latencyMs + (b.isLite ? LITE_QUALITY_PENALTY_MS : 0)) : 99999;
+    return sa - sb;
+  });
+
+  const activePrimaryModel = getOrderedHealthyModels({ preferQuality: true })[0] || HEALTH_MONITOR_MODEL;
   const usableCount = healthyCount + unknownCount;
 
   return {
     checkedAt: healthStore.checkedAt,
+    source: healthStore.source || 'browser',
+    activePrimaryModel,
     isChecking: healthStore.isChecking,
     isHealingQuarantine: healthStore.isHealingQuarantine,
     total: allKeys.length,
@@ -413,7 +681,14 @@ export function getGeminiKeyHealthSnapshot(explicitApiKey = '') {
     unknownCount,
     healthyItems,
     quarantineItems,
-    items
+    items,
+    totalModels: CANDIDATE_GEMINI_MODELS.length,
+    healthyModelsCount: healthyModelItems.filter(m => m.status === 'ok').length,
+    usableModelsCount: healthyModelItems.length,
+    quarantineModelsCount: quarantineModelItems.length,
+    healthyModelItems,
+    quarantineModelItems,
+    modelItems
   };
 }
 
@@ -468,33 +743,54 @@ function findKeyDisplayIndex(key) {
 }
 
 /**
- * Lightweight (~5-token) probe of a single Gemini key against `gemini-3-flash-preview`.
+ * Lightweight probe of a single Gemini key against a chosen healthy model (optional tiny PNG vision probe).
  */
-export async function pingSingleGeminiKey(key, { timeoutMs = 8000 } = {}) {
+export async function pingSingleGeminiKey(
+  key,
+  { model = '', timeoutMs = 6000, withImage = false } = {}
+) {
+  const targetModel = model || getOrderedHealthyModels({ preferQuality: true })[0] || HEALTH_MONITOR_MODEL;
+  const isLite = targetModel.includes('lite');
   const t0 = Date.now();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  const parts = withImage
+    ? [
+        { text: 'Return ONLY JSON: {"ok":1}' },
+        { inlineData: { mimeType: 'image/png', data: TINY_PROBE_PNG_BASE64 } }
+      ]
+    : [{ text: 'Return ONLY JSON: {"ok":1}' }];
+
+  const generationConfig = isLite
+    ? {
+        temperature: 0,
+        maxOutputTokens: 16,
+        responseMimeType: 'application/json'
+      }
+    : {
+        temperature: 0,
+        maxOutputTokens: 16,
+        responseMimeType: 'application/json',
+        thinkingConfig: { thinkingBudget: 0 }
+      };
+
   try {
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${HEALTH_MONITOR_MODEL}:generateContent?key=${key}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:generateContent?key=${key}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
-          contents: [{ parts: [{ text: 'Return ONLY JSON: {"ok":1}' }] }],
-          generationConfig: {
-            temperature: 0,
-            maxOutputTokens: 16,
-            responseMimeType: 'application/json',
-            thinkingConfig: { thinkingBudget: 0 }
-          }
+          contents: [{ parts }],
+          generationConfig
         })
       }
     );
     const latencyMs = Date.now() - t0;
     if (res.ok) {
-      return { ok: true, latencyMs, statusCode: res.status };
+      return { ok: true, latencyMs, statusCode: res.status, model: targetModel };
     }
     const errText = await res.text().catch(() => '');
     const lower = errText.toLowerCase();
@@ -509,6 +805,7 @@ export async function pingSingleGeminiKey(key, { timeoutMs = 8000 } = {}) {
         kind: isDailyQuota ? 'daily_quota' : 'quota',
         statusCode: 429,
         latencyMs,
+        model: targetModel,
         errorDetail: isDailyQuota ? 'អស់កូតាប្រចាំថ្ងៃ (HTTP 429 Daily)' : 'អស់កូតាបណ្ដោះអាសន្ន (HTTP 429 RPM)'
       };
     }
@@ -527,7 +824,18 @@ export async function pingSingleGeminiKey(key, { timeoutMs = 8000 } = {}) {
         kind: 'invalid',
         statusCode: res.status,
         latencyMs,
+        model: targetModel,
         errorDetail: `Key មិនត្រឹមត្រូវ ឬផុតកំណត់ (HTTP ${res.status})`
+      };
+    }
+    if (res.status === 404) {
+      return {
+        ok: false,
+        kind: 'model_not_found',
+        statusCode: 404,
+        latencyMs,
+        model: targetModel,
+        errorDetail: 'Model មិនដំណើរការ (HTTP 404)'
       };
     }
     return {
@@ -535,7 +843,8 @@ export async function pingSingleGeminiKey(key, { timeoutMs = 8000 } = {}) {
       kind: 'server_error',
       statusCode: res.status,
       latencyMs,
-      errorDetail: `Gemini រអាក់រអួល (HTTP ${res.status})`
+      model: targetModel,
+      errorDetail: `Google AI រវល់ (HTTP ${res.status})`
     };
   } catch (err) {
     const latencyMs = Date.now() - t0;
@@ -545,6 +854,7 @@ export async function pingSingleGeminiKey(key, { timeoutMs = 8000 } = {}) {
       kind: isAbort ? 'timeout' : 'network',
       statusCode: 0,
       latencyMs,
+      model: targetModel,
       errorDetail: isAbort ? `គាំងផុតម៉ោង (${Math.round(timeoutMs / 1000)}s Timeout)` : 'ដាច់ការតភ្ជាប់អ៊ីនធឺណិត'
     };
   } finally {
@@ -569,12 +879,13 @@ async function alertUnfixableKeysToAdmin(unfixableItems = []) {
   });
 
   const msg = [
-    '🚨 <b>[ប្រព័ន្ធស្កេន OCR] API Key ជាប់គាំង / ជួសជុលមិនបាន (ដាក់ចូលបន្ទប់ដាច់)</b>',
+    '🚨 <b>[ប្រព័ន្ធស្កេន OCR] API Key ជាប់គាំង / ជួសជុលមិនបាន (ដាក់ចូលកន្ត្រកដាច់)</b>',
     '',
     ...lines,
     '',
-    `🟢 <b>Healthy Pool កំពុងប្រើ៖</b> ${snapshot.usableCount} / ${snapshot.total} Key`,
-    `🔴 <b>Quarantine (ដាក់ដាច់)៖</b> ${snapshot.quarantineCount} Key`,
+    `🤖 <b>Model ល្អកំពុងប្រើ៖</b> <code>${snapshot.activePrimaryModel}</code>`,
+    `🟢 <b>កន្ត្រក Key ល្អ៖</b> ${snapshot.usableCount} / ${snapshot.total} Key`,
+    `🔒 <b>កន្ត្រកដាក់ដាច់៖</b> ${snapshot.quarantineCount} Key`,
     `🕒 <b>ម៉ោងពិនិត្យ៖</b> ${formatNowKhmerTime()}`
   ].join('\n');
 
@@ -600,10 +911,14 @@ function scheduleSingleKeyAutoHeal(key, delayMs) {
   const timer = setTimeout(async () => {
     scheduledHealTimers.delete(id);
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    const probe = await pingSingleGeminiKey(key, { timeoutMs: 8000 });
+    if (activeScanCount > 0) {
+      scheduleSingleKeyAutoHeal(key, 15000);
+      return;
+    }
+    const probe = await pingSingleGeminiKey(key, { timeoutMs: 6000 });
     if (probe.ok) {
       reportKeyRuntimeResult(key, { ok: true, latencyMs: probe.latencyMs });
-    } else if (probe.kind !== 'network') {
+    } else if (probe.kind !== 'network' && probe.kind !== 'model_not_found') {
       reportKeyRuntimeResult(key, {
         ok: false,
         kind: probe.kind,
@@ -618,10 +933,7 @@ function scheduleSingleKeyAutoHeal(key, delayMs) {
 }
 
 /**
- * Record live runtime result from OCR calls (`ocrCore.js`) or background probes.
- * - `ok: true`  -> Moves key into Pool 1 (🟢 Healthy Pool) with live latency.
- * - `ok: false` -> Immediately locks key into Pool 2 (🔴/🟡 Quarantine Pool), schedules Auto-Heal,
- *                  and alerts Admin Telegram (1379643928) if unfixable!
+ * Record live runtime result for an API Key from OCR calls or background probes.
  */
 export function reportKeyRuntimeResult(key, outcome = {}) {
   const id = getKeyHealthId(key);
@@ -657,17 +969,16 @@ export function reportKeyRuntimeResult(key, outcome = {}) {
       const keyIdx = findKeyDisplayIndex(key);
       const snap = getGeminiKeyHealthSnapshot();
       sendAdminTelegramHealthAlert(
-        `✅ <b>[ប្រព័ន្ធស្កេន OCR] Key ជួសជុលបាន និងត្រឡប់ចូល Healthy Pool វិញហើយ</b>\n` +
+        `✅ <b>[ប្រព័ន្ធស្កេន OCR] Key ជួសជុលបាន និងត្រឡប់ចូលកន្ត្រកល្អវិញហើយ</b>\n` +
         `• <b>Key #${keyIdx || '?'}</b> (<code>${masked}</code>) ដំណើរការធម្មតា (${((Number(outcome.latencyMs) || 1000) / 1000).toFixed(1)}s)\n` +
-        `🟢 <b>Healthy Pool សរុប៖</b> ${snap.usableCount} / ${snap.total} Key`
+        `🟢 <b>កន្ត្រក Key ល្អសរុប៖</b> ${snap.usableCount} / ${snap.total} Key`
       );
     }
     return;
   }
 
   const kind = outcome.kind || 'server_error';
-  if (kind === 'network') {
-    // Device internet drop — do NOT blame or quarantine the API key!
+  if (kind === 'network' || kind === 'model_not_found') {
     return;
   }
 
@@ -679,7 +990,7 @@ export function reportKeyRuntimeResult(key, outcome = {}) {
 
   if (kind === 'invalid') {
     status = 'invalid';
-    nextHealProbeAt = 0; // Permanent invalid — no automatic probe
+    nextHealProbeAt = 0;
     errorDetail = outcome.errorDetail || `Key ខូច / ផុតកំណត់ (HTTP ${outcome.statusCode || 403})`;
   } else if (kind === 'daily_quota') {
     status = 'quota';
@@ -694,7 +1005,7 @@ export function reportKeyRuntimeResult(key, outcome = {}) {
   } else {
     status = 'unstable';
     nextHealProbeAt = now + (failures >= 2 ? TRANSIENT_REPEAT_HEAL_WAIT_MS : TRANSIENT_FIRST_HEAL_WAIT_MS);
-    errorDetail = outcome.errorDetail || (kind === 'timeout' ? 'គាំងផុតម៉ោង (Timeout)' : `Gemini រអាក់រអួល (HTTP ${outcome.statusCode || 503})`);
+    errorDetail = outcome.errorDetail || (kind === 'timeout' ? 'គាំងផុតម៉ោង (Timeout)' : `Google AI រវល់ (HTTP ${outcome.statusCode || 503})`);
   }
 
   healthStore.keys[id] = {
@@ -714,7 +1025,6 @@ export function reportKeyRuntimeResult(key, outcome = {}) {
   scheduleCloudHealthSync();
   notifyListeners();
 
-  // Decide: quick first auto-heal vs immediate Admin Telegram Alert
   const isUnfixableNow =
     kind === 'invalid' ||
     kind === 'daily_quota' ||
@@ -737,34 +1047,97 @@ export function reportKeyRuntimeResult(key, outcome = {}) {
 }
 
 /**
- * Dedicated Quarantine Auto-Heal Cycle (runs every 2 minutes ONLY on quarantined keys!).
- * Unlocks a quarantined key back into Healthy Pool ONLY when a real probe returns HTTP 200 OK.
+ * Call the 24/7 Server Caretaker endpoint (`/api/key-health`) so the server does all 19 probes
+ * cleanly off the user's phone/4G connection and persists to Supabase!
+ */
+async function triggerServerHealthCheck({ force = false } = {}) {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return null;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+
+  const controller = new AbortController();
+  const timerId = setTimeout(() => controller.abort(), 16000);
+  try {
+    const res = await fetch(`/api/key-health${force ? '?force=1' : ''}`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (data?.ok && data?.health) {
+      mergeCloudHealthPayload(data.health);
+      cloudHydratedOnce = true;
+      return data.health;
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timerId);
+  }
+}
+
+/**
+ * Dedicated Quarantine Auto-Heal Cycle (runs every 2 minutes ONLY on quarantined Models & Keys!).
+ * Defers politely if a user scan is actively uploading.
  */
 export async function runQuarantineAutoHealCycle({ explicitApiKey = '' } = {}) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (activeScanCount > 0) return;
   if (inflightQuarantineHeal || inflightFullCheck) return;
 
   inflightQuarantineHeal = (async () => {
     try {
       const allKeys = getAllConfiguredKeys(explicitApiKey);
       const now = Date.now();
+
+      const dueModels = CANDIDATE_GEMINI_MODELS.filter(m => {
+        const entry = healthStore.models[m];
+        const st = resolveStrictStatus(entry);
+        if (st !== 'unstable' && st !== 'quota') return false;
+        return (Number(entry?.nextHealProbeAt) || 0) <= now;
+      });
+
       const dueKeys = allKeys.filter(key => {
         const entry = healthStore.keys[getKeyHealthId(key)];
         const st = resolveStrictStatus(entry);
         if (st !== 'unstable' && st !== 'quota') return false;
-        const nextAt = Number(entry?.nextHealProbeAt) || 0;
-        return nextAt <= now;
+        return (Number(entry?.nextHealProbeAt) || 0) <= now;
       });
-      if (dueKeys.length === 0) return;
+
+      if (dueModels.length === 0 && dueKeys.length === 0) return;
 
       healthStore.isHealingQuarantine = true;
       notifyListeners();
 
+      // Re-probe quarantined models using a verified healthy key
+      const probeKeys = getOrderedHealthyKeys(allKeys);
+      for (let i = 0; i < dueModels.length; i++) {
+        if (activeScanCount > 0) break;
+        const m = dueModels[i];
+        const k = probeKeys[i % probeKeys.length];
+        if (!k) break;
+        const probe = await pingSingleGeminiKey(k, { model: m, timeoutMs: 5500, withImage: true });
+        if (probe.ok) {
+          reportModelRuntimeResult(m, { ok: true, latencyMs: probe.latencyMs });
+        } else if (probe.kind !== 'network' && probe.kind !== 'quota' && probe.kind !== 'daily_quota' && probe.kind !== 'invalid') {
+          reportModelRuntimeResult(m, {
+            ok: false,
+            kind: probe.kind,
+            statusCode: probe.statusCode,
+            errorDetail: probe.errorDetail
+          });
+        }
+      }
+
+      // Re-probe quarantined keys against fastest verified healthy model
+      const activeModel = getOrderedHealthyModels({ preferQuality: true })[0] || HEALTH_MONITOR_MODEL;
       for (const key of dueKeys) {
-        const probe = await pingSingleGeminiKey(key, { timeoutMs: 8000 });
+        if (activeScanCount > 0) break;
+        const probe = await pingSingleGeminiKey(key, { model: activeModel, timeoutMs: 5500 });
         if (probe.ok) {
           reportKeyRuntimeResult(key, { ok: true, latencyMs: probe.latencyMs });
-        } else if (probe.kind !== 'network') {
+        } else if (probe.kind !== 'network' && probe.kind !== 'model_not_found') {
           reportKeyRuntimeResult(key, {
             ok: false,
             kind: probe.kind,
@@ -785,11 +1158,12 @@ export async function runQuarantineAutoHealCycle({ explicitApiKey = '' } = {}) {
 }
 
 /**
- * Cloud-Shared Periodic / Manual Health Check of ALL 13 Gemini Keys (every 5 minutes shared via Supabase).
- * - When `force === false`: checks Supabase first; if another device checked within 5 min, hydrates
- *   both Healthy Pool and Quarantine Pool with ZERO Gemini API calls!
- * - When probing: checks all keys in batches of 4, runs 1 instant Auto-Heal retry on transient failures,
- *   strictly separates Healthy Pool vs Quarantine Pool, syncs to Supabase, and alerts Admin if unfixable.
+ * Cloud-Shared + Server-First Health Check of ALL Candidate Models (6) + ALL Gemini Keys (13).
+ *  1. When `force === false`: reads Supabase first — if the 24/7 Server Cron checked within 5 min,
+ *     hydrates BOTH Model Baskets & Key Baskets with ZERO Gemini calls from the browser!
+ *  2. When stale or `force === true`: prefers calling `/api/key-health` so Vercel runs all probes
+ *     off the phone's bandwidth!
+ *  3. Graceful browser fallback ONLY when `/api/key-health` is unreachable (defers if user is actively scanning).
  */
 export async function runFullKeyPoolHealthCheck({
   explicitApiKey = '',
@@ -815,39 +1189,71 @@ export async function runFullKeyPoolHealthCheck({
         const cloud = await fetchCloudKeyHealth();
         if (cloud) {
           mergeCloudHealthPayload(cloud);
+          cloudHydratedOnce = true;
         }
         const now = Date.now();
         const ageMs = now - (Number(healthStore.checkedAt) || 0);
-        const allKnown = allKeys.every(k => Boolean(healthStore.keys[getKeyHealthId(k)]));
-        if (allKnown && ageMs < HEALTH_CHECK_TTL_MS) {
+        const allKeysKnown = allKeys.every(k => Boolean(healthStore.keys[getKeyHealthId(k)]));
+        const hasModels = Object.keys(healthStore.models).length > 0;
+        if (allKeysKnown && hasModels && ageMs < HEALTH_CHECK_TTL_MS) {
           return getGeminiKeyHealthSnapshot(explicitApiKey);
         }
+      }
+
+      // If a user scan is actively uploading and this is a background check, defer cleanly!
+      if (!force && activeScanCount > 0) {
+        return getGeminiKeyHealthSnapshot(explicitApiKey);
       }
 
       healthStore.isChecking = true;
       notifyListeners();
 
+      // Primary path: delegate to 24/7 Server Caretaker (`/api/key-health`) so phone does 1 lightweight GET
+      const serverPayload = await triggerServerHealthCheck({ force });
+      if (serverPayload) {
+        return getGeminiKeyHealthSnapshot(explicitApiKey);
+      }
+
+      // Fallback path (when running static build without /api/key-health): probe Models then Keys in browser
+      if (!force && activeScanCount > 0) {
+        return getGeminiKeyHealthSnapshot(explicitApiKey);
+      }
+
+      const probeKeyOrder = getOrderedHealthyKeys(allKeys);
+      await Promise.all(
+        CANDIDATE_GEMINI_MODELS.map(async (model, idx) => {
+          const k = probeKeyOrder[idx % probeKeyOrder.length] || allKeys[0];
+          const probe = await pingSingleGeminiKey(k, { model, timeoutMs: 5500, withImage: true });
+          if (probe.ok) {
+            reportModelRuntimeResult(model, { ok: true, latencyMs: probe.latencyMs });
+          } else if (probe.kind !== 'network' && probe.kind !== 'quota' && probe.kind !== 'daily_quota' && probe.kind !== 'invalid') {
+            reportModelRuntimeResult(model, {
+              ok: false,
+              kind: probe.kind,
+              statusCode: probe.statusCode,
+              errorDetail: probe.errorDetail
+            });
+          }
+        })
+      );
+
+      const bestModel = getOrderedHealthyModels({ preferQuality: true })[0] || HEALTH_MONITOR_MODEL;
       const unfixableToAlert = [];
       const BATCH_SIZE = 4;
 
       for (let i = 0; i < allKeys.length; i += BATCH_SIZE) {
+        if (!force && activeScanCount > 0) break;
         const batch = allKeys.slice(i, i + BATCH_SIZE);
         await Promise.all(
           batch.map(async (key, bIdx) => {
             const keyIdx = i + bIdx + 1;
             const id = getKeyHealthId(key);
             const masked = maskApiKey(key);
-            let probe = await pingSingleGeminiKey(key, { timeoutMs: 8000 });
-
-            // Instant Auto-Heal retry on transient timeout/503 before locking in Quarantine
-            if (!probe.ok && (probe.kind === 'timeout' || probe.kind === 'server_error')) {
-              await new Promise(r => setTimeout(r, 700));
-              probe = await pingSingleGeminiKey(key, { timeoutMs: 8000 });
-            }
+            const probe = await pingSingleGeminiKey(key, { model: bestModel, timeoutMs: 5500 });
 
             if (probe.ok) {
               reportKeyRuntimeResult(key, { ok: true, latencyMs: probe.latencyMs });
-            } else if (probe.kind !== 'network') {
+            } else if (probe.kind !== 'network' && probe.kind !== 'model_not_found') {
               reportKeyRuntimeResult(key, {
                 ok: false,
                 kind: probe.kind,
@@ -856,7 +1262,7 @@ export async function runFullKeyPoolHealthCheck({
                 skipAutoHeal: true,
                 suppressAlert: true
               });
-              if (probe.kind === 'invalid' || probe.kind === 'daily_quota' || probe.kind === 'timeout' || probe.kind === 'server_error') {
+              if (probe.kind === 'invalid' || probe.kind === 'daily_quota') {
                 unfixableToAlert.push({
                   id,
                   index: keyIdx,
@@ -871,6 +1277,8 @@ export async function runFullKeyPoolHealthCheck({
         );
       }
 
+      healthStore.source = 'browser';
+      healthStore.activeModel = bestModel;
       healthStore.checkedAt = Date.now();
       healthStore.isChecking = false;
       saveHealthLocal();
@@ -893,18 +1301,21 @@ export async function runFullKeyPoolHealthCheck({
 }
 
 /**
- * Start BOTH background monitors:
- *  1) Full 13-key Healthy Pool monitor every 5 minutes (Cloud-shared across all devices)
- *  2) Quarantine-only Auto-Heal monitor every 2 minutes (tests ONLY broken keys to unlock them when 200 OK!)
+ * Start background hydration & 5-minute Cloud Sync:
+ *  - Hydrates 24/7 Server Caretaker baskets from Supabase immediately (0ms delay on mount!)
+ *  - Re-syncs every 5 minutes (0 Gemini calls on client when 24/7 Cron is active!)
+ *  - Runs Quarantine Auto-Heal every 2 minutes ONLY when no scan is actively running.
  */
 export function ensurePeriodicKeyHealthMonitor(explicitApiKey = '') {
   if (typeof window === 'undefined') return;
 
+  ensureFreshCloudHealthLoaded(0).catch(() => {});
   runFullKeyPoolHealthCheck({ explicitApiKey, force: false, notifyAdmin: true }).catch(() => {});
 
   if (!healthyTimerId) {
     healthyTimerId = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (activeScanCount > 0) return;
       runFullKeyPoolHealthCheck({ explicitApiKey, force: false, notifyAdmin: true }).catch(() => {});
     }, HEALTH_CHECK_TTL_MS);
   }
@@ -912,6 +1323,7 @@ export function ensurePeriodicKeyHealthMonitor(explicitApiKey = '') {
   if (!quarantineTimerId) {
     quarantineTimerId = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (activeScanCount > 0) return;
       runQuarantineAutoHealCycle({ explicitApiKey }).catch(() => {});
     }, QUARANTINE_PROBE_INTERVAL_MS);
   }

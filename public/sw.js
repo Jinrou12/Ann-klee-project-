@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hun-neng-app-v14';
+const CACHE_NAME = 'hun-neng-app-v15';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -42,8 +42,13 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Always bypass cache for external APIs (Supabase, Gemini, etc.) or Vite HMR
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/@') || url.pathname.startsWith('/src/')) {
+  // Always bypass cache for serverless APIs (/api/*), external APIs (Supabase, Gemini, etc.) or Vite HMR
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/src/')
+  ) {
     return;
   }
 
