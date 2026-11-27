@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
-  Plus, Trash2, Edit3, Check, X, FileSpreadsheet, FileText, Eye, 
-  Calendar, Clock, AlertCircle, UserCheck, Search, Download, Loader2, Printer 
+  Plus, Trash2, Edit3, Check, X, 
+  Calendar, Clock, AlertCircle, Search, Download, Loader2 
 } from 'lucide-react';
 import { toKhmerDigits, parseDurationShorthand, formatKhmerCurrency, normalizeRecordDateStr, sortRecordsByDateAsc } from '../../utils/khmerNumerals';
 import { exportLeaveToExcel } from '../../utils/excelExporter';
@@ -19,8 +19,6 @@ export default function LeaveMobileView({
   useKhmerNumerals = true,
   studentMaster = [],
   onUpdateRecords,
-  onPrint,
-  onSwitchToDesktop,
   mobilePreviewA4 = false,
   canEdit = true,
   canDownloadPdf = true

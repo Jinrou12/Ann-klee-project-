@@ -8,9 +8,9 @@ import FinanceTableView from './components/FinanceTableView';
 import UploadSection from './components/UploadSection';
 import SummaryTableView from './components/SummaryTableView';
 import AdminReportView from './components/AdminReportView';
+import AwardCeremonyView from './components/AwardCeremonyView';
 import StudentMasterModal from './components/StudentMasterModal';
 import ApiKeyModal from './components/ApiKeyModal';
-import ReviewModal from './components/ReviewModal';
 
 // Mobile-Dedicated Components (Rule: Strict PC vs Mobile Isolation)
 import LeaveMobileView from './components/mobile/LeaveMobileView';
@@ -71,7 +71,7 @@ import { loadAuthSession, authenticateUser, logoutAuthSession } from './utils/au
 
 export default function App() {
   // Device mode detection (Rule: Clean PC vs Mobile Separation)
-  const { isMobile, isDesktop, overrideMode, setViewMode } = useDeviceMode();
+  const { isMobile, overrideMode, setViewMode } = useDeviceMode();
   const mainContainerRef = useRef(null);
   useStandalonePinchZoom(mainContainerRef, isMobile);
 
@@ -81,7 +81,9 @@ export default function App() {
   const [undoToastMsg, setUndoToastMsg] = useState('');
   const undoStackRef = useRef([]);
   const appStateRef = useRef(appState);
-  appStateRef.current = appState;
+  useEffect(() => {
+    appStateRef.current = appState;
+  }, [appState]);
   const [apiKey, setApiKey] = useState(() => getStoredApiKey());
   const [queue, setQueue] = useState(() => getOfflineQueue());
   const [trainingCount, setTrainingCount] = useState(() => getStoredTrainingDataset().length);
@@ -96,7 +98,6 @@ export default function App() {
   // Modals state
   const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
-  const [reviewQueueItem, setReviewQueueItem] = useState(null);
 
   // Cloud-First Hydration & Echo Shield Guards (Rule 7: Single State Mutator Guard)
   // Prevents stale local storage from stomping/overwriting Supabase on initial refresh (Zombie Data fix)
@@ -1721,6 +1722,7 @@ export default function App() {
           onToggleMobilePreviewA4={() => setMobilePreviewA4(prev => !prev)}
           appMode={appMode}
           onToggleAppMode={() => setAppMode(prev => (prev === 'admin_report' ? 'main' : 'admin_report'))}
+          onToggleAwardMode={() => setAppMode(prev => (prev === 'award_ceremony' ? 'main' : 'award_ceremony'))}
           isOldLockedMonth={isOldLockedMonth}
           isMonthLocked={(mKey) => isMonthLockedByRule(mKey, appState.meta)}
           authRole={authRole}
@@ -1760,7 +1762,25 @@ export default function App() {
           </div>
         )}
 
-        {appMode === 'admin_report' ? (
+        {appMode === 'award_ceremony' ? (
+          <AwardCeremonyView
+            key={activeYear}
+            currentMonthKey={currentMonthKey}
+            activeYear={activeYear}
+            adminReports={appState.adminReports}
+            studentMaster={appState.studentMaster}
+            allFinance={appState.finance}
+            metadata={appState.meta}
+            useKhmerNumerals={appState.meta.useKhmerNumerals}
+            isMobile={isMobile}
+            mobilePreviewA4={mobilePreviewA4}
+            canEdit={isOwner || isAdmin || canEditCurrentMonth}
+            canDownloadPdf={canDownloadPdf}
+            canExportOffice={canExportOffice}
+            onUpdateAdminReport={mutateAdminReport}
+            onResetSynthesizedReport={mutateResetAdminReport}
+          />
+        ) : appMode === 'admin_report' ? (
           <AdminReportView
             currentMonthKey={currentMonthKey}
             activeYear={activeYear}

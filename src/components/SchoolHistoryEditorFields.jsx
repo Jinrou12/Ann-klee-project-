@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { toKhmerDigits, toEnglishDigits } from '../utils/khmerNumerals';
+import KhmerRichTextarea from './KhmerRichTextarea';
 
 function parseNum(val) {
   const cleaned = toEnglishDigits(String(val ?? '')).replace(/[^\d]/g, '');
@@ -145,23 +146,19 @@ export default function SchoolHistoryEditorFields({
           }
         >
           <label style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a', display: 'block', marginBottom: 6 }}>
-            {backgroundLabel || (showStandaloneMeta ? '១.១. សាវតារ' : 'I. សាវតារ')} (ចុច Enter ដើម្បីចុះកថាខណ្ឌថ្មី)
+            {backgroundLabel || (showStandaloneMeta ? '១.១. សាវតារ' : 'I. សាវតារ')} (ចុច Enter ចុះកថាខណ្ឌ • ចុច Space ឬ Tab ដើម្បីចូលបន្ទាត់)
           </label>
-          <textarea
+          <KhmerRichTextarea
             rows={sectionMode === 'background' ? (isMobile ? 9 : 18) : (isMobile ? 7 : 6)}
             value={draft.backgroundText ?? ''}
-            onChange={e => onChangeDraft(prev => ({ ...prev, backgroundText: e.target.value }))}
-            style={{
-              width: '100%',
+            onChange={nextVal => onChangeDraft(prev => ({ ...prev, backgroundText: nextVal }))}
+            tabSpaces="          "
+            wrapperStyle={isFullBgMode ? { flex: 1, minHeight: 0 } : undefined}
+            textareaStyle={{
               flex: isFullBgMode ? 1 : undefined,
-              minHeight: isFullBgMode ? 360 : undefined,
-              padding: 10,
-              borderRadius: 8,
-              border: '1px solid #cbd5e1',
+              minHeight: isFullBgMode ? 330 : undefined,
               fontSize: 13.5,
               lineHeight: 1.72,
-              boxSizing: 'border-box',
-              fontFamily: 'inherit',
               resize: isFullBgMode ? 'none' : 'vertical'
             }}
           />
@@ -177,21 +174,13 @@ export default function SchoolHistoryEditorFields({
                 ? 'អត្ថបទណែនាំមុនតារាងទិន្នន័យធនធានមនុស្ស (កែពាក្យ និងចុច Enter ចុះបន្ទាត់បាន)'
                 : 'គ. អត្ថបទណែនាំមុនតារាងទិន្នន័យធនធានមនុស្ស (កែពាក្យ និងចុច Enter ចុះបន្ទាត់បាន)')}
           </label>
-          <textarea
+          <KhmerRichTextarea
             rows={4}
             value={draft.tableIntro ?? ''}
-            onChange={e => onChangeDraft(prev => ({ ...prev, tableIntro: e.target.value }))}
+            onChange={nextVal => onChangeDraft(prev => ({ ...prev, tableIntro: nextVal }))}
+            tabSpaces="        "
             placeholder="ឧទាហរណ៍៖ សាលាពុទ្ធិកបឋមសិក្សាផ្នែកពុទ្ធចក្រ សម្រាប់ព្រះសង្ឃ..."
-            style={{
-              width: '100%',
-              padding: 9,
-              borderRadius: 8,
-              border: '1px solid #cbd5e1',
-              fontSize: 13,
-              lineHeight: 1.6,
-              boxSizing: 'border-box',
-              fontFamily: 'inherit'
-            }}
+            textareaStyle={{ fontSize: 13, lineHeight: 1.6 }}
           />
         </div>
       )}

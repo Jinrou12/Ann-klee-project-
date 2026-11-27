@@ -186,7 +186,7 @@ export async function loadOfficialLogoBytes() {
         return cachedLogoBytes;
       }
     }
-  } catch (_) {
+  } catch {
     // ignore fetch error
   }
   return null;

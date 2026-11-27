@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Printer, FileSpreadsheet, FileText, DollarSign, ArrowDownRight, ArrowUpRight, Download, Loader2 } from 'lucide-react';
-import { toKhmerDigits, formatKhmerCurrency, parseKhmerNumber, sumByCurrency, combineCurrencyTotals, formatCurrencyTotals } from '../utils/khmerNumerals';
+import { Plus, Printer, FileSpreadsheet, FileText, Download, Loader2 } from 'lucide-react';
+import { toKhmerDigits, parseKhmerNumber, sumByCurrency, combineCurrencyTotals, formatCurrencyTotals } from '../utils/khmerNumerals';
 import { exportFinanceDualExcel } from '../utils/excelExporter';
 import { exportFinanceDualWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
-import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
 import OfficialFinanceDocument from './OfficialFinanceDocument';
 import OfficialFinanceSummaryDocument from './OfficialFinanceSummaryDocument';
@@ -40,9 +39,6 @@ export default function FinanceTableView({
   const incomeTotals = sumByCurrency(incomeList);
   const expenseTotals = sumByCurrency(expenseList);
   const balanceTotals = combineCurrencyTotals(incomeTotals, expenseTotals, -1);
-  const totalIncome = incomeList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
-  const totalExpense = expenseList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
-  const remainingBalance = totalIncome - totalExpense;
 
   const handleCellChange = (section, id, field, val) => {
     const list = section === 'income' ? [...incomeList] : [...expenseList];

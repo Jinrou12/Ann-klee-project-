@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { X, ZoomIn, ZoomOut, RotateCw, RefreshCw, CheckCircle2, AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, Trash2, Sparkles } from 'lucide-react';
 import { matchStudentName, getPhoneticStudentSuggestions, getRealReasonSuggestions } from '../utils/studentMaster';
-import { parseDurationShorthand, getDurationSuggestions, normalizeCurrency, getCurrencySymbol, sumByCurrency, formatCurrencyTotals, toKhmerDigits, analyzeScannedLeaveDate, getTodayKhmerDateStr } from '../utils/khmerNumerals';
+import { parseDurationShorthand, normalizeCurrency, getCurrencySymbol, sumByCurrency, formatCurrencyTotals, toKhmerDigits, analyzeScannedLeaveDate, getTodayKhmerDateStr } from '../utils/khmerNumerals';
 import { getStoredTrainingDataset, INITIAL_LEAVE_DATA } from '../utils/storage';
 import CurrencyToggle from './CurrencyToggle';
 import OcrNameReviewHint from './OcrNameReviewHint';
@@ -2305,7 +2305,6 @@ export default function ReviewModal({
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 12 }}>
                     {(() => {
-                      const durationInfo = getDurationSuggestions(leaveItem.duration);
                       const applyDuration = (val) => applyLeavePatch({ duration: val });
                       return (
                         <div>

@@ -18,16 +18,96 @@ export function normalizeKhmerSpaces(str = '') {
 }
 
 /**
+ * Preserve user-typed leading spaces/tabs and multiple inline spaces (100% WYSIWYG with Edit Mode).
+ * Only removes zero-width spaces and trailing spaces at the very end of the line.
+ */
+export function preserveKhmerSpaces(str = '') {
+  return String(str || '')
+    .replace(/\u200B/g, '')
+    .replace(/\t/g, '    ')
+    .replace(/ +$/, '');
+}
+
+/**
+ * Strip inline user formatting markers (**bold** and ==moul==) for plain-text exports (Excel) & width estimates.
+ */
+export function stripInlineFormatMarkers(str = '') {
+  return String(str ?? '')
+    .replace(/\*\*([^*\n]+?)\*\*/g, '$1')
+    .replace(/==([^=\n]+?)==/g, '$1');
+}
+
+const INLINE_FORMAT_TOKEN_RE = /(\*\*[^*\n]+?\*\*|==[^=\n]+?==)/g;
+
+/**
+ * Parse inline user formatting (**bold** and ==moul==) PLUS optional automatic monastic title
+ * & boldPhrases highlighting while preserving every user-typed space.
+ */
+export function parseInlineFormattedRuns(
+  text = '',
+  { boldPhrases = [], highlightMonasticTitles = false } = {}
+) {
+  const cleanText = preserveKhmerSpaces(text);
+  if (!cleanText.trim()) return [];
+
+  const hasAutoHighlights =
+    Boolean(highlightMonasticTitles) ||
+    (Array.isArray(boldPhrases) && boldPhrases.some(b => normalizeKhmerSpaces(b)));
+  const hasInlineMarkers = cleanText.includes('**') || cleanText.includes('==');
+
+  if (!hasInlineMarkers) {
+    return hasAutoHighlights
+      ? buildMuolHighlightRuns(cleanText, boldPhrases || [], highlightMonasticTitles)
+      : [{ text: cleanText, type: 'normal', noBreak: false }];
+  }
+
+  const runs = [];
+  let lastIdx = 0;
+  INLINE_FORMAT_TOKEN_RE.lastIndex = 0;
+  let match;
+
+  const pushPlain = (seg) => {
+    if (!seg) return;
+    if (hasAutoHighlights) {
+      runs.push(...buildMuolHighlightRuns(seg, boldPhrases || [], highlightMonasticTitles));
+    } else {
+      runs.push({ text: seg, type: 'normal', noBreak: false });
+    }
+  };
+
+  while ((match = INLINE_FORMAT_TOKEN_RE.exec(cleanText)) !== null) {
+    if (match.index > lastIdx) {
+      pushPlain(cleanText.slice(lastIdx, match.index));
+    }
+    const rawTok = match[0];
+    if (rawTok.startsWith('**') && rawTok.endsWith('**')) {
+      const inner = rawTok.slice(2, -2);
+      if (inner) runs.push({ text: inner, type: 'bold', noBreak: false });
+    } else if (rawTok.startsWith('==') && rawTok.endsWith('==')) {
+      const inner = rawTok.slice(2, -2);
+      if (inner) runs.push({ text: inner, type: 'moul', noBreak: false });
+    }
+    lastIdx = match.index + rawTok.length;
+  }
+
+  if (lastIdx < cleanText.length) {
+    pushPlain(cleanText.slice(lastIdx));
+  }
+
+  return runs;
+}
+
+/**
  * Split a narrative paragraph into styled runs (Muol Light monastic titles + bold phrases + normal text).
  * Monastic titles (`ព្រះធម្មសាលវង្ស`, `ព្រះអនុគណ`) are marked `noBreak: true` so they never split mid-title.
+ * Preserves all user-typed multiple spaces inside the text.
  */
-export function buildMuolHighlightRuns(text = '', boldPhrases = []) {
-  const cleanText = normalizeKhmerSpaces(text);
-  if (!cleanText) return [];
+export function buildMuolHighlightRuns(text = '', boldPhrases = [], highlightMonasticTitles = true) {
+  const cleanText = preserveKhmerSpaces(text);
+  if (!cleanText.trim()) return [];
 
   const tokens = [
-    'ព្រះធម្មសាលវង្ស',
-    'ព្រះអនុគណ',
+    ...(highlightMonasticTitles ? ['ព្រះធម្មសាលវង្ស', 'ព្រះអនុគណ'] : []),
     ...(boldPhrases || []).map(b => normalizeKhmerSpaces(b)).filter(Boolean)
   ];
 
@@ -273,29 +353,30 @@ function appendPieceToToken(token, text, type) {
  */
 export function tokenizeStyledRuns(runs = []) {
   const atoms = [];
-  let pendingSpace = false;
+  let pendingSpaceCount = 0;
 
   for (const run of runs) {
     if (!run || !run.text) continue;
     const type = run.type || 'normal';
-    const rawStr = String(run.text).replace(/\u200B/g, '').replace(/[ \t]+/g, ' ');
+    const rawStr = String(run.text).replace(/\u200B/g, '').replace(/\t/g, '    ');
 
     if (run.noBreak) {
-      const hasLeadSpace = /^\s/.test(rawStr);
-      const hasTrailSpace = /\s$/.test(rawStr);
+      const leadMatch = rawStr.match(/^ +/);
+      const trailMatch = rawStr.match(/ +$/);
       const trimmed = rawStr.trim();
-      if (hasLeadSpace && atoms.length > 0) pendingSpace = true;
+      if (leadMatch && atoms.length > 0) pendingSpaceCount += leadMatch[0].length;
       if (trimmed) {
         atoms.push({
           text: trimmed,
           type,
-          spaceBefore: atoms.length > 0 && pendingSpace,
+          spaceBefore: atoms.length > 0 && pendingSpaceCount > 0,
+          spaceCount: atoms.length > 0 ? pendingSpaceCount : 0,
           noBreak: true,
           noStretchAfter: Boolean(run.noStretchAfter)
         });
-        pendingSpace = false;
+        pendingSpaceCount = 0;
       }
-      if (hasTrailSpace) pendingSpace = true;
+      if (trailMatch) pendingSpaceCount += trailMatch[0].length;
       continue;
     }
 
@@ -303,22 +384,24 @@ export function tokenizeStyledRuns(runs = []) {
     for (const seg of segs) {
       if (!seg) continue;
       if (/^\s+$/.test(seg)) {
-        if (atoms.length > 0) pendingSpace = true;
+        if (atoms.length > 0) pendingSpaceCount += seg.length;
         continue;
       }
       atoms.push({
         text: seg,
         type,
-        spaceBefore: atoms.length > 0 && pendingSpace,
+        spaceBefore: atoms.length > 0 && pendingSpaceCount > 0,
+        spaceCount: atoms.length > 0 ? pendingSpaceCount : 0,
         noBreak: false
       });
-      pendingSpace = false;
+      pendingSpaceCount = 0;
     }
   }
 
   const tokens = [];
   let pendingPrefix = [];
   let pendingPrefixSpace = false;
+  let pendingPrefixSpaceCount = 0;
   let glueNextIfNoSpace = false;
 
   const flushPrefixInto = (tok) => {
@@ -342,8 +425,10 @@ export function tokenizeStyledRuns(runs = []) {
       }
       tok.pieces = merged;
       tok.spaceBefore = pendingPrefixSpace;
+      tok.spaceCount = pendingPrefixSpaceCount;
       pendingPrefix = [];
       pendingPrefixSpace = false;
+      pendingPrefixSpaceCount = 0;
     }
   };
 
@@ -356,6 +441,7 @@ export function tokenizeStyledRuns(runs = []) {
     if (OPENING_PUNCT_RE.test(atom.text)) {
       if (pendingPrefix.length === 0) {
         pendingPrefixSpace = atom.spaceBefore;
+        pendingPrefixSpaceCount = atom.spaceCount || 0;
       }
       pendingPrefix.push({ text: atom.text, type: atom.type });
       glueNextIfNoSpace = false;
@@ -369,9 +455,13 @@ export function tokenizeStyledRuns(runs = []) {
       pendingPrefix.length === 0 &&
       (LEADING_KHMER_MARK_RE.test(atom.text) || prevText.endsWith('\u17D2'));
 
-    // 3. Closing punctuation (`។`, `៖`, `ៗ`, `»`, `)`, `,`, ...) ALWAYS glues onto previous token
-    // (even if user accidentally typed a space before it) so punctuation never wraps alone onto a new line
-    const isClosingPunct = prevTok && pendingPrefix.length === 0 && CLOSING_PUNCT_RE.test(atom.text);
+    // 3. Closing punctuation (`។`, `៖`, `ៗ`, `»`, `)`, `,`, ...) glues onto previous token
+    // ONLY when not separated by multiple explicit user spaces (so intentional wide spacing is respected!)
+    const isClosingPunct =
+      prevTok &&
+      pendingPrefix.length === 0 &&
+      (atom.spaceCount || 0) <= 1 &&
+      CLOSING_PUNCT_RE.test(atom.text);
 
     // 4. Inline connector (`.`, `/`, `-`, `–`, `—`) without preceding space glues prev + next (`២០១២-២០១៣`, `២៦៨/១២`, `ព.ប.ហ.ណ`)
     const isInlineConnector =
@@ -401,6 +491,7 @@ export function tokenizeStyledRuns(runs = []) {
     const newTok = {
       pieces: [{ text: atom.text, type: atom.type }],
       spaceBefore: atom.spaceBefore,
+      spaceCount: atom.spaceCount || 0,
       noStretchAfter: Boolean(atom.noStretchAfter)
     };
     flushPrefixInto(newTok);
@@ -411,7 +502,8 @@ export function tokenizeStyledRuns(runs = []) {
   if (pendingPrefix.length > 0) {
     tokens.push({
       pieces: pendingPrefix,
-      spaceBefore: pendingPrefixSpace
+      spaceBefore: pendingPrefixSpace,
+      spaceCount: pendingPrefixSpaceCount
     });
   }
 
@@ -620,6 +712,7 @@ function splitOversizedTokenToChunks(tok, firstBudgetPx, nextBudgetPx, fontSize,
     chunks.push({
       pieces,
       spaceBefore: chunks.length === 0 ? tok.spaceBefore : false,
+      spaceCount: chunks.length === 0 ? (tok.spaceCount || (tok.spaceBefore ? 1 : 0)) : 0,
       noStretchAfter: chunks.length === 0 ? Boolean(tok.noStretchAfter) : false,
       width: chunkW
     });
@@ -675,8 +768,9 @@ export function layoutJustifiedLines({
     // If a single token is wider than an entire line (e.g., long dots `........` or URL),
     // slice it on safe Khmer grapheme boundaries so it wraps cleanly with zero overflow!
     const nextLinePackLimit = Math.max(50, getLineBudget(lineIdx + 1) - SAFETY_PAD_PX);
+    const tokSpaceCount = tok.spaceCount ?? (tok.spaceBefore ? 1 : 0);
     if (tok.width > packLimit) {
-      const addSpaceIfCur = curTokens.length > 0 && tok.spaceBefore ? spaceW : 0;
+      const addSpaceIfCur = curTokens.length > 0 ? tokSpaceCount * spaceW : 0;
       const availOnCur = packLimit - curWidth - addSpaceIfCur;
       const canStartOnCur = curTokens.length === 0 || availOnCur >= Math.min(80, packLimit * 0.25);
       if (canStartOnCur) {
@@ -705,12 +799,12 @@ export function layoutJustifiedLines({
         });
         curTokens = [];
         curWidth = 0;
-        queue.unshift({ ...tok, spaceBefore: false });
+        queue.unshift({ ...tok, spaceBefore: false, spaceCount: 0 });
         continue;
       }
     }
 
-    const addSpace = curTokens.length > 0 && tok.spaceBefore ? spaceW : 0;
+    const addSpace = curTokens.length > 0 ? tokSpaceCount * spaceW : 0;
     const nextWidth = curWidth + addSpace + tok.width;
 
     if (curTokens.length > 0 && nextWidth > packLimit) {
@@ -722,10 +816,10 @@ export function layoutJustifiedLines({
         isLast: false
       });
       // First token on a new line never has a leading space
-      curTokens = [{ ...tok, spaceBefore: false }];
+      curTokens = [{ ...tok, spaceBefore: false, spaceCount: 0 }];
       curWidth = tok.width;
     } else {
-      curTokens.push(curTokens.length === 0 ? { ...tok, spaceBefore: false } : tok);
+      curTokens.push(curTokens.length === 0 ? { ...tok, spaceBefore: false, spaceCount: 0 } : tok);
       curWidth = nextWidth;
     }
   }
@@ -801,4 +895,131 @@ export function layoutJustifiedLines({
   });
 
   return { lines: finalLines, spaceW };
+}
+
+/**
+ * Flatten an array of prose paragraphs (each possibly containing explicit \n line breaks,
+ * blank lines, user-typed leading spaces/tabs, and multiple inline spaces) into atomic
+ * visual-line descriptors for true Word-style line-by-line A4 pagination.
+ * Every non-last line of a paragraph keeps `shouldJustify: true`, so pages break cleanly
+ * right at the bottom margin with zero giant empty gaps and zero detached Khmer subscripts.
+ */
+export function computeKhmerParagraphFlowLines({
+  paragraphs = [],
+  idPrefix = 'para',
+  boldPhrases = null,
+  highlightMonasticTitles = false,
+  firstParagraphPrefixBold = '',
+  indentFirstParagraphOnly = false,
+  maxWidthPx = 694,
+  firstLineIndent = 0,
+  fontSize = 15.2,
+  lineHeight = 1.8,
+  fontFamily = KHMER_SIEMREAP_FONT,
+  moulFontFamily = KHMER_MOUL_FONT,
+  paragraphMarginBottom = 6,
+  blankLineHeightPx = 22
+} = {}) {
+  const list = Array.isArray(paragraphs) ? paragraphs : [paragraphs];
+  if (!list.length || !maxWidthPx || maxWidthPx < 60) return [];
+
+  const baseSpaceW = measureSpaceWidth(fontSize, fontFamily, moulFontFamily);
+  const prefixClean = normalizeKhmerSpaces(firstParagraphPrefixBold);
+  const items = [];
+  let appliedPrefix = false;
+  let seenNonBlankGlobal = false;
+
+  list.forEach((rawPara, pIdx) => {
+    const rawStr = String(rawPara ?? '').replace(/\u200B/g, '');
+    if (!rawStr.trim()) {
+      items.push({
+        kind: 'blank',
+        id: `${idPrefix}-${pIdx}`,
+        heightPx: blankLineHeightPx,
+        estPx: blankLineHeightPx
+      });
+      return;
+    }
+
+    const rawLines = rawStr.split(/\r?\n/);
+    while (rawLines.length > 0 && !rawLines[0].trim()) rawLines.shift();
+    while (rawLines.length > 0 && !rawLines[rawLines.length - 1].trim()) rawLines.pop();
+
+    let lastNonBlankSubIdx = -1;
+    for (let s = rawLines.length - 1; s >= 0; s--) {
+      if (rawLines[s].trim()) {
+        lastNonBlankSubIdx = s;
+        break;
+      }
+    }
+
+    rawLines.forEach((rawLine, subIdx) => {
+      const expandedLine = preserveKhmerSpaces(rawLine);
+      if (!expandedLine.trim()) {
+        items.push({
+          kind: 'blank',
+          id: `${idPrefix}-${pIdx}-b${subIdx}`,
+          heightPx: blankLineHeightPx,
+          estPx: blankLineHeightPx
+        });
+        return;
+      }
+
+      const leadMatch = expandedLine.match(/^ +/);
+      const leadingSpaceCount = leadMatch ? leadMatch[0].length : 0;
+      let cleanLine = expandedLine.slice(leadingSpaceCount);
+      let prependPrefixRuns = [];
+
+      if (prefixClean && !appliedPrefix) {
+        appliedPrefix = true;
+        if (cleanLine.startsWith(prefixClean)) {
+          cleanLine = cleanLine.slice(prefixClean.length).replace(/^ /, '');
+        }
+        prependPrefixRuns = [
+          { text: prefixClean, type: 'bold', noBreak: true, noStretchAfter: true },
+          ...(cleanLine ? [{ text: ' ', type: 'normal', noBreak: false }] : [])
+        ];
+      }
+
+      const lineRuns = !cleanLine
+        ? []
+        : parseInlineFormattedRuns(cleanLine, {
+            boldPhrases: boldPhrases || [],
+            highlightMonasticTitles
+          });
+
+      const baseIndent = indentFirstParagraphOnly && seenNonBlankGlobal ? 0 : firstLineIndent;
+      const explicitIndentPx =
+        leadingSpaceCount > 0 ? Math.min(maxWidthPx * 0.7, leadingSpaceCount * baseSpaceW) : 0;
+      const blockIndent = baseIndent + explicitIndentPx;
+      seenNonBlankGlobal = true;
+
+      const res = layoutJustifiedLines({
+        runs: [...prependPrefixRuns, ...lineRuns],
+        maxWidthPx,
+        firstLineIndent: blockIndent,
+        fontSize,
+        fontFamily,
+        moulFontFamily
+      });
+
+      const lineHeightPx = Math.round(fontSize * lineHeight);
+      res.lines.forEach((line, lineIdx) => {
+        const isLastLineOfParagraph =
+          subIdx === lastNonBlankSubIdx && lineIdx === res.lines.length - 1;
+        const marginBottom = isLastLineOfParagraph ? paragraphMarginBottom : 0;
+        items.push({
+          kind: 'line',
+          id: `${idPrefix}-${pIdx}-s${subIdx}-l${lineIdx}`,
+          line,
+          spaceW: res.spaceW,
+          leftIndent: line.isFirst && blockIndent > 0 ? blockIndent : 0,
+          marginBottom,
+          estPx: lineHeightPx + marginBottom
+        });
+      });
+    });
+  });
+
+  return items;
 }

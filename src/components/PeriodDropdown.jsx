@@ -1,8 +1,8 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { Calendar, CalendarRange, ChevronDown, Check, Sparkles, BookOpen } from 'lucide-react';
 import { KHMER_SOLAR_MONTHS } from '../utils/khmerCalendar';
 import { toKhmerDigits } from '../utils/khmerNumerals';
-import { SEMESTER_1_MONTH_NUMS, SEMESTER_2_MONTH_NUMS, ACADEMIC_MONTH_NUMS } from '../utils/summaryAnalytics';
+import { SEMESTER_1_MONTH_NUMS, SEMESTER_2_MONTH_NUMS } from '../utils/summaryAnalytics';
 
 /**
  * Modern Custom Period Dropdown (Shared across PC & Mobile /mp)
@@ -18,7 +18,6 @@ export default function PeriodDropdown({
   selectedYear = '2026',
   selectedMonth = '2026-07',
   onSelectMonth,
-  monthsForYearSelector = [],
   allLeaves = {},
   allFinance = {},
   allIdCards = {},
@@ -58,7 +57,7 @@ export default function PeriodDropdown({
     };
   }, [isOpen]);
 
-  const buildMonthItem = (mNum) => {
+  const buildMonthItem = useCallback((mNum) => {
     const mKey = `${selectedYear}-${mNum}`;
     const mIdx = Math.max(0, Math.min(11, (parseInt(mNum, 10) || 1) - 1));
     const monthLabel = `ខែ${KHMER_SOLAR_MONTHS[mIdx] || mNum}`;
@@ -88,16 +87,16 @@ export default function PeriodDropdown({
       recordCount,
       hasData: recordCount > 0
     };
-  };
+  }, [selectedYear, isFinance, isIdCards, allFinance, allIdCards, allLeaves]);
 
   const semester1Items = useMemo(
     () => SEMESTER_1_MONTH_NUMS.map(buildMonthItem),
-    [selectedYear, isFinance, isIdCards, allFinance, allIdCards, allLeaves]
+    [buildMonthItem]
   );
 
   const semester2Items = useMemo(
     () => SEMESTER_2_MONTH_NUMS.map(buildMonthItem),
-    [selectedYear, isFinance, isIdCards, allFinance, allIdCards, allLeaves]
+    [buildMonthItem]
   );
 
   const monthItems = useMemo(

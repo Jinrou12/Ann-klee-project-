@@ -84,7 +84,7 @@
 
 ## ស្ថានភាពបច្ចុប្បន្ន និងកិច្ចការត្រូវបន្ត (Active Session Milestone)
 * **គោលការណ៍ Rolling Snapshot**: ផ្នែកនេះត្រូវតែប្រើប្រព័ន្ធ **In-Place Overwrite** រក្សាត្រឹមតែ ៣-៤ បន្ទាត់សង្ខេបចុងក្រោយ (ហាម append logs នាំឱ្យឯកសាររីកធំ)។
-* **កាលបរិច្ឆេទ**: 2026-11-27
+* **កាលបរិច្ឆេទ**: 2026-11-28
 * **គម្រោង**: Ann Klee Project (ប្រព័ន្ធគ្រប់គ្រងច្បាប់សមណសិស្ស និងចំណូលចំណាយ)
-* **ស្ថានភាព**: បានជួសជុលចន្លោះប្រហោងស្កេនទាំង ៥ ចំណុច (`/mp`): ដាក់ `gemini-3.5-flash-lite` ជា Default Cold-Start + ពន្យារ Cloud Health Wait `1800ms` (0ms សម្រាប់ម៉ាស៊ីនធ្លាប់ចូល), ពិនិត្យ AI Memory មុន Gemini Router ទាំង Mobile/PC + ឈប់គណនា Fingerprint ២ដង, បញ្ឈប់ការបង្ហាប់ JPEG ២ដង (`SIZE_THRESHOLD=180KB` + `preCompressed`), តម្រូវ `hedgeDelayMs` (`3.5s/5s/6s`) ការពារកូតា 20 RPD របស់ `preview`, ការពារ Browser កុំឱ្យជាន់ទិន្នន័យ `server_24x7` លើ Supabase និង Bump `sw.js` ទៅ `v17`។
-* **ការងារបន្ទាប់**: បាន Deploy ឡើង Vercel Production (`sw.js` `v17`) រួចរាល់ — សាកល្បងស្កេនផ្ទាល់លើទូរសព្ទ និង PC។
+* **ស្ថានភាព**: បានសម្អាតកូដស្ទួន Unused Imports/Variables និងកែសម្រួល React Hook Dependencies ទាំង PC/Mobile (`/mp`) ព្រមទាំងបើក Bold សម្រាប់ `Khmer OS Siemreap` និងប្ដូរប្រអប់កែទាំងអស់ (`KhmerRichTextarea`, `HangingBulletEditor`) ទៅជា **WYSIWYG ផ្ទាល់ដូច Word** (គ្មានសញ្ញា `==` ឬ `**`)។
+* **ការងារបន្ទាប់**: រង់ចាំការកំណត់ទម្រង់លម្អិតសម្រាប់ក្រដាស `[របាយការណ៍]` និង `[ចំណូលចំណាយចែកបណ្ណសរសើរ]` ក្នុងផ្នែកចែកបណ្ណសរសើរ។

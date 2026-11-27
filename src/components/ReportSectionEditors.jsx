@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import HangingBulletEditor from './HangingBulletEditor';
+import KhmerRichTextarea from './KhmerRichTextarea';
 import SchoolHistoryEditorFields from './SchoolHistoryEditorFields';
 import {
   DEFAULT_STAFF_STATS,
@@ -11,17 +12,24 @@ import {
 } from '../utils/adminReportBuilder';
 import { MINISTRY_SEM1_MONTHS, MINISTRY_SEM2_MONTHS } from '../utils/ministryReportBuilder';
 
+function preserveEditorLineSpaces(str = '') {
+  return String(str ?? '')
+    .replace(/\u200B/g, '')
+    .replace(/\t/g, '    ')
+    .replace(/ +$/, '');
+}
+
 function cleanBulletLines(txt) {
   return String(txt || '')
     .split('\n')
-    .map(s => s.replace(/^[-•❖▪◦\s]+/, '').trim())
-    .filter(Boolean);
+    .map(s => preserveEditorLineSpaces(s).replace(/^[>➢\-•❖▪◦]+ ?/, ''))
+    .filter(s => s.trim().length > 0);
 }
 
 function formatLinesWithBullet(items = [], bullet = '-') {
   return (items || [])
-    .map(s => String(s || '').replace(/^[-•❖▪◦\s]+/, '').trim())
-    .filter(Boolean)
+    .map(s => preserveEditorLineSpaces(s).replace(/^[>➢\-•❖▪◦]+ ?/, ''))
+    .filter(s => s.trim().length > 0)
     .map(s => `${bullet} ${s}`)
     .join('\n');
 }
@@ -170,29 +178,30 @@ export function AdminSectionEditorContent({
 
           <div>
             <label style={fieldLabelStyle}>១. កម្មវត្ថុ៖ (អាចចុច Enter ចុះបន្ទាត់បាន)</label>
-            <textarea
+            <KhmerRichTextarea
               rows={3}
               value={editDraft.subjectText ?? ''}
-              onChange={e => setEditDraft(prev => ({ ...prev, subjectText: e.target.value }))}
+              onChange={nextVal => setEditDraft(prev => ({ ...prev, subjectText: nextVal }))}
+              tabSpaces="    "
               placeholder={displayModel.defaultAutoSubject || ''}
-              style={{ ...inputBaseStyle, lineHeight: 1.6, fontFamily: 'inherit' }}
+              textareaStyle={{ lineHeight: 1.6, fontSize: 13 }}
             />
           </div>
 
           <div style={!isMobile ? { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } : undefined}>
-            <label style={fieldLabelStyle}>២. សេចក្ដីផ្ដើម — សេចក្ដីដូចមានចែង... (អាចចុច Enter ចុះបន្ទាត់បាន)</label>
-            <textarea
+            <label style={fieldLabelStyle}>២. សេចក្ដីផ្ដើម — សេចក្ដីដូចមានចែង... (អាចចុច Enter ចុះបន្ទាត់ • Space/Tab ដកឃ្លា)</label>
+            <KhmerRichTextarea
               rows={isMobile ? 6 : 12}
               value={editDraft.introParagraph ?? ''}
-              onChange={e => setEditDraft(prev => ({ ...prev, introParagraph: e.target.value }))}
+              onChange={nextVal => setEditDraft(prev => ({ ...prev, introParagraph: nextVal }))}
+              tabSpaces="        "
               placeholder={displayModel.defaultAutoIntroParagraph || ''}
-              style={{
-                ...inputBaseStyle,
+              wrapperStyle={!isMobile ? { flex: 1, minHeight: 0 } : undefined}
+              textareaStyle={{
                 flex: !isMobile ? 1 : undefined,
-                minHeight: !isMobile ? 240 : undefined,
+                minHeight: !isMobile ? 220 : undefined,
                 lineHeight: 1.68,
                 fontSize: 13.5,
-                fontFamily: 'inherit',
                 resize: 'vertical'
               }}
             />
@@ -236,7 +245,7 @@ export function AdminSectionEditorContent({
                 onClick={() =>
                   setEditDraft(prev => ({
                     ...prev,
-                    section1Intro: DEFAULT_SECTION1_INTRO,
+                    section1Intro: displayModel.defaultSection1Intro || `        ${DEFAULT_SECTION1_INTRO}`,
                     managementRoles: DEFAULT_MANAGEMENT_ROLES.map(r => ({ ...r }))
                   }))
                 }
@@ -248,12 +257,13 @@ export function AdminSectionEditorContent({
           )}
 
           <div>
-            <label style={fieldLabelStyle}>កថាខណ្ឌផ្ដើម (ផ្អែកតាមប្រកាសលេខ...)</label>
-            <textarea
+            <label style={fieldLabelStyle}>កថាខណ្ឌផ្ដើម (ផ្អែកតាមប្រកាសលេខ... • ចុច Space ឬ Tab ដើម្បីចូលបន្ទាត់)</label>
+            <KhmerRichTextarea
               rows={5}
               value={editDraft.section1Intro ?? ''}
-              onChange={e => setEditDraft(prev => ({ ...prev, section1Intro: e.target.value }))}
-              style={{ ...inputBaseStyle, lineHeight: 1.65, fontFamily: 'inherit' }}
+              onChange={nextVal => setEditDraft(prev => ({ ...prev, section1Intro: nextVal }))}
+              tabSpaces="        "
+              textareaStyle={{ lineHeight: 1.65, fontSize: 13 }}
             />
           </div>
 
@@ -692,18 +702,18 @@ export function AdminSectionEditorContent({
     case 'conclusion':
       return (
         <div style={!isMobile ? { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } : undefined}>
-          <label style={fieldLabelStyle}>សេចក្ដីសន្និដ្ឋាន (អាចចុច Enter ចុះបន្ទាត់បាន)</label>
-          <textarea
+          <label style={fieldLabelStyle}>សេចក្ដីសន្និដ្ឋាន (ចុច Enter ចុះកថាខណ្ឌ • ចុច Space ឬ Tab ដើម្បីចូលបន្ទាត់)</label>
+          <KhmerRichTextarea
             rows={isMobile ? 8 : 16}
             value={editDraft.conclusionText ?? ''}
-            onChange={e => setEditDraft(prev => ({ ...prev, conclusionText: e.target.value }))}
-            style={{
-              ...inputBaseStyle,
+            onChange={nextVal => setEditDraft(prev => ({ ...prev, conclusionText: nextVal }))}
+            tabSpaces="        "
+            wrapperStyle={!isMobile ? { flex: 1, minHeight: 0 } : undefined}
+            textareaStyle={{
               flex: !isMobile ? 1 : undefined,
-              minHeight: !isMobile ? 340 : undefined,
+              minHeight: !isMobile ? 320 : undefined,
               fontSize: 13.5,
               lineHeight: 1.72,
-              fontFamily: 'inherit',
               resize: !isMobile ? 'none' : 'vertical'
             }}
           />
@@ -1060,14 +1070,15 @@ export function MinistrySectionEditorContent({
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
-            <label style={fieldLabelStyle}>ញ. សេចក្ដីសន្និដ្ឋាន (ចុច Enter ដើម្បីចុះកថាខណ្ឌថ្មី)</label>
-            <textarea
+            <label style={fieldLabelStyle}>ញ. សេចក្ដីសន្និដ្ឋាន (ចុច Enter ចុះកថាខណ្ឌ • ចុច Space ឬ Tab ដើម្បីចូលបន្ទាត់)</label>
+            <KhmerRichTextarea
               rows={6}
               value={ministryEditDraft.conclusionParasText || ''}
-              onChange={e =>
-                setMinistryEditDraft(prev => ({ ...prev, conclusionParasText: e.target.value }))
+              onChange={nextVal =>
+                setMinistryEditDraft(prev => ({ ...prev, conclusionParasText: nextVal }))
               }
-              style={{ ...inputBaseStyle, lineHeight: 1.65, fontFamily: 'inherit' }}
+              tabSpaces="        "
+              textareaStyle={{ lineHeight: 1.65, fontSize: 13 }}
             />
           </div>
           <div>

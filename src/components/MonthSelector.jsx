@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Calendar, Smartphone, Monitor, FileText, LayoutGrid, Lock, Unlock, ChevronDown, Check } from 'lucide-react';
+import { Calendar, Smartphone, Monitor, FileText, LayoutGrid, Lock, Unlock, ChevronDown, Check, Award } from 'lucide-react';
 import { KHMER_SOLAR_MONTHS } from '../utils/khmerCalendar';
 import { isAcademicMonthKey } from '../utils/summaryAnalytics';
 
@@ -12,6 +12,7 @@ export default function MonthSelector({
   onToggleMobilePreviewA4,
   appMode = 'main',
   onToggleAppMode,
+  onToggleAwardMode,
   isOldLockedMonth = false,
   isMonthLocked,
   authRole = 'user',
@@ -186,97 +187,180 @@ export default function MonthSelector({
       marginBottom: 16,
       boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
     }}>
-      {/* Single-Row Top Bar: Month picker [ខែ ▾] on Left + Report & Toggle Switch on Right */}
+      {/* Top Bar Layout:
+          - PC: Single row -> Month picker [ខែ ▾] on Left + [ចែកបណ្ណសរសើរ] [របាយការណ៍] on Right
+          - Mobile: Clean 2 rows -> Row 1: [ខែ ▾] [🔓] on Left + [📱|🖥️] Toggle on Right;
+                                    Row 2: [ចែកបណ្ណសរសើរ] + [របាយការណ៍] balanced 50%/50% */}
       <div style={{
         width: '100%',
         display: 'flex',
-        alignItems: 'center',
+        flexDirection: isMobile ? 'column' : 'row',
+        alignItems: isMobile ? 'stretch' : 'center',
         justifyContent: 'space-between',
-        flexWrap: isMobile ? 'wrap' : 'nowrap',
-        gap: 6
+        flexWrap: 'nowrap',
+        gap: isMobile ? 8 : 6
       }}>
         <div style={{
           display: 'flex',
           alignItems: 'center',
+          justifyContent: isMobile ? 'space-between' : 'flex-start',
           gap: isMobile ? 6 : 8,
           flexWrap: 'nowrap',
-          flex: 1,
+          flex: isMobile ? 'none' : 1,
           minWidth: 0
         }}>
           {isMobile ? (
             <>
-              {/* Mobile Compact Month Trigger + Semester-Free Popover */}
-              <div
-                ref={mobileDropdownRef}
-                style={{ position: 'relative', flexShrink: 0 }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setIsMobileMonthOpen(prev => !prev)}
-                  aria-haspopup="listbox"
-                  aria-expanded={isMobileMonthOpen}
-                  style={{
-                    height: 34,
-                    padding: '0 10px',
-                    borderRadius: 9,
-                    border: isMobileMonthOpen ? '1.5px solid #d97706' : '1.5px solid #cbd5e1',
-                    background: isMobileMonthOpen ? '#fffbeb' : '#f8fafc',
-                    color: '#0f172a',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    cursor: 'pointer'
-                  }}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                {/* Mobile Compact Month Trigger + Semester-Free Popover */}
+                <div
+                  ref={mobileDropdownRef}
+                  style={{ position: 'relative', flexShrink: 0 }}
                 >
-                  <Calendar size={15} color="#b45309" style={{ flexShrink: 0 }} />
-                  <span>{formatMonthLabel(currentMonth)}</span>
-                  <ChevronDown
-                    size={14}
-                    color="#64748b"
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileMonthOpen(prev => !prev)}
+                    aria-haspopup="listbox"
+                    aria-expanded={isMobileMonthOpen}
                     style={{
+                      height: 34,
+                      padding: '0 10px',
+                      borderRadius: 9,
+                      border: isMobileMonthOpen ? '1.5px solid #d97706' : '1.5px solid #cbd5e1',
+                      background: isMobileMonthOpen ? '#fffbeb' : '#f8fafc',
+                      color: '#0f172a',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      whiteSpace: 'nowrap',
                       flexShrink: 0,
-                      transform: isMobileMonthOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.16s ease'
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      cursor: 'pointer'
                     }}
-                  />
-                </button>
+                  >
+                    <Calendar size={15} color="#b45309" style={{ flexShrink: 0 }} />
+                    <span>{formatMonthLabel(currentMonth)}</span>
+                    <ChevronDown
+                      size={14}
+                      color="#64748b"
+                      style={{
+                        flexShrink: 0,
+                        transform: isMobileMonthOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform 0.16s ease'
+                      }}
+                    />
+                  </button>
 
-                {isMobileMonthOpen && renderMonthPopover(184)}
+                  {isMobileMonthOpen && renderMonthPopover(184)}
+                </div>
+
+                {/* Old Month Lock / Unlock Toggle (Owner & Admin) */}
+                {(authRole === 'owner' || authRole === 'admin') && onToggleMonthLock ? (
+                  <button
+                    type="button"
+                    onClick={() => onToggleMonthLock(currentMonth)}
+                    title={
+                      isOldLockedMonth
+                        ? 'ខែចាស់កំពុងជាប់សោរការពារ (ចុចដើម្បីដោះសោ 🔓 កែប្រែទិន្នន័យ)'
+                        : 'កំពុងបើកសិទ្ធិកែប្រែ (ចុចដើម្បីចាក់សោរ 🔒 ការពារ)'
+                    }
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      background: isOldLockedMonth ? '#fef3c7' : '#ecfdf5',
+                      border: `1px solid ${isOldLockedMonth ? '#f59e0b' : '#6ee7b7'}`,
+                      color: isOldLockedMonth ? '#b45309' : '#047857',
+                      padding: '4px 6px',
+                      borderRadius: 8,
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0
+                    }}
+                  >
+                    {isOldLockedMonth ? <Lock size={13} /> : <Unlock size={13} />}
+                  </button>
+                ) : null}
               </div>
 
-              {/* Old Month Lock / Unlock Toggle (Owner & Admin) */}
-              {(authRole === 'owner' || authRole === 'admin') && onToggleMonthLock ? (
+              {/* Mobile-Only Sliding Toggle Switch on Row 1 Right (📱 Mobile Card ⇄ 🖥️ PC A4 Preview) */}
+              {onToggleMobilePreviewA4 && (
                 <button
                   type="button"
-                  onClick={() => onToggleMonthLock(currentMonth)}
-                  title={
-                    isOldLockedMonth
-                      ? 'ខែចាស់កំពុងជាប់សោរការពារ (ចុចដើម្បីដោះសោ 🔓 កែប្រែទិន្នន័យ)'
-                      : 'កំពុងបើកសិទ្ធិកែប្រែ (ចុចដើម្បីចាក់សោរ 🔒 ការពារ)'
-                  }
+                  role="switch"
+                  aria-checked={mobilePreviewA4}
+                  onClick={onToggleMobilePreviewA4}
+                  title={mobilePreviewA4 ? 'ប្ដូរមកទម្រង់កាតទូរសព្ទ (Mobile)' : 'ប្ដូរទៅមើលទម្រង់ក្រដាសកុំព្យូទ័រ (PC A4)'}
                   style={{
+                    position: 'relative',
+                    width: 64,
+                    height: 34,
+                    borderRadius: 999,
+                    border: mobilePreviewA4 ? '1.5px solid #0284c7' : '1.5px solid #cbd5e1',
+                    background: mobilePreviewA4
+                      ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)'
+                      : '#f1f5f9',
+                    padding: 3,
+                    cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 4,
-                    background: isOldLockedMonth ? '#fef3c7' : '#ecfdf5',
-                    border: `1px solid ${isOldLockedMonth ? '#f59e0b' : '#6ee7b7'}`,
-                    color: isOldLockedMonth ? '#b45309' : '#047857',
-                    padding: '4px 6px',
-                    borderRadius: 8,
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap',
+                    justifyContent: 'space-between',
+                    transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+                    boxShadow: mobilePreviewA4
+                      ? '0 2px 6px rgba(2, 132, 199, 0.28)'
+                      : 'inset 0 1px 3px rgba(15, 23, 42, 0.08)',
                     flexShrink: 0
                   }}
                 >
-                  {isOldLockedMonth ? <Lock size={13} /> : <Unlock size={13} />}
+                  <span style={{
+                    width: 26,
+                    height: 26,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: mobilePreviewA4 ? 'rgba(255,255,255,0.65)' : 'transparent',
+                    transition: 'color 0.2s'
+                  }}>
+                    <Smartphone size={14} strokeWidth={2.2} />
+                  </span>
+                  <span style={{
+                    width: 26,
+                    height: 26,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: mobilePreviewA4 ? 'transparent' : '#64748b',
+                    transition: 'color 0.2s'
+                  }}>
+                    <Monitor size={14} strokeWidth={2.2} />
+                  </span>
+                  <span style={{
+                    position: 'absolute',
+                    top: 3,
+                    left: 3,
+                    width: 26,
+                    height: 26,
+                    borderRadius: '50%',
+                    background: '#ffffff',
+                    color: mobilePreviewA4 ? '#0284c7' : '#b45309',
+                    boxShadow: '0 2px 5px rgba(15, 23, 42, 0.22)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transform: mobilePreviewA4 ? 'translateX(30px)' : 'translateX(0px)',
+                    transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s'
+                  }}>
+                    {mobilePreviewA4 ? (
+                      <Monitor size={15} strokeWidth={2.5} />
+                    ) : (
+                      <Smartphone size={15} strokeWidth={2.5} />
+                    )}
+                  </span>
                 </button>
-              ) : null}
+              )}
             </>
           ) : (
             <>
@@ -369,15 +453,72 @@ export default function MonthSelector({
           )}
         </div>
 
-        {/* Right Side Controls:
-            - On PC: ONLY the "របាយការណ៍" button
-            - On Mobile: "របាយការណ៍" button + Mobile/PC Toggle Switch [📱 | 🖥️] */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: isMobile ? 6 : 10,
-          flexShrink: 0
-        }}>
+        {/* Right Side Controls (PC) / Row 2 Full-Width 50/50 Grid (Mobile):
+            [ចែកបណ្ណសរសើរ] + [របាយការណ៍] side by side */}
+        <div style={
+          isMobile
+            ? {
+                display: 'grid',
+                gridTemplateColumns:
+                  onToggleAwardMode && onToggleAppMode ? 'repeat(2, 1fr)' : '1fr',
+                gap: 6,
+                width: '100%'
+              }
+            : {
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexShrink: 0
+              }
+        }>
+          {/* Award Ceremony Button: [ចែកបណ្ណសរសើរ] */}
+          {onToggleAwardMode && (
+            <button
+              type="button"
+              onClick={onToggleAwardMode}
+              title={
+                appMode === 'award_ceremony'
+                  ? 'ត្រឡប់ទៅផ្ទាំងច្បាប់សមណសិស្ស និងចំណូល-ចំណាយ'
+                  : 'ចូលផ្ទាំងចែកបណ្ណសរសើរ (កិច្ចស្វាគមន៍ របាយការណ៍ និងចំណូលចំណាយ)'
+              }
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: isMobile ? 5 : 6,
+                height: 34,
+                width: isMobile ? '100%' : 'auto',
+                padding: isMobile ? '0 10px' : '0 14px',
+                borderRadius: 999,
+                border: appMode === 'award_ceremony' ? '1.5px solid #92400e' : '1.5px solid #d97706',
+                background: appMode === 'award_ceremony'
+                  ? 'linear-gradient(135deg, #92400e 0%, #78350f 100%)'
+                  : 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
+                color: '#ffffff',
+                fontSize: isMobile ? 12 : 13,
+                fontWeight: 800,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                boxShadow: appMode === 'award_ceremony'
+                  ? '0 2px 6px rgba(120, 53, 15, 0.32)'
+                  : '0 2px 6px rgba(217, 119, 6, 0.28)',
+                transition: 'all 0.2s ease'
+              }}
+            >
+              {appMode === 'award_ceremony' ? (
+                <>
+                  <LayoutGrid size={isMobile ? 14 : 15} strokeWidth={2.5} />
+                  <span>ត្រឡប់ដើម</span>
+                </>
+              ) : (
+                <>
+                  <Award size={isMobile ? 14 : 15} strokeWidth={2.5} />
+                  <span>ចែកបណ្ណសរសើរ</span>
+                </>
+              )}
+            </button>
+          )}
+
           {/* Mode Switch Button: Main System ⇄ Administrative Reports (របាយការណ៍ ខែ/ឆមាស/ឆ្នាំ) */}
           {onToggleAppMode && (
             <button
@@ -391,8 +532,10 @@ export default function MonthSelector({
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: isMobile ? 4 : 6,
+                justifyContent: 'center',
+                gap: isMobile ? 5 : 6,
                 height: 34,
+                width: isMobile ? '100%' : 'auto',
                 padding: isMobile ? '0 10px' : '0 14px',
                 borderRadius: 999,
                 border: appMode === 'admin_report' ? '1.5px solid #b45309' : '1.5px solid #0284c7',
@@ -421,85 +564,6 @@ export default function MonthSelector({
                   <span>របាយការណ៍</span>
                 </>
               )}
-            </button>
-          )}
-
-          {/* Mobile-Only Sliding Toggle Switch (📱 Mobile Card ⇄ 🖥️ PC A4 Preview) */}
-          {isMobile && onToggleMobilePreviewA4 && (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={mobilePreviewA4}
-              onClick={onToggleMobilePreviewA4}
-              title={mobilePreviewA4 ? 'ប្ដូរមកទម្រង់កាតទូរសព្ទ (Mobile)' : 'ប្ដូរទៅមើលទម្រង់ក្រដាសកុំព្យូទ័រ (PC A4)'}
-              style={{
-                position: 'relative',
-                width: 64,
-                height: 34,
-                borderRadius: 999,
-                border: mobilePreviewA4 ? '1.5px solid #0284c7' : '1.5px solid #cbd5e1',
-                background: mobilePreviewA4
-                  ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)'
-                  : '#f1f5f9',
-                padding: 3,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-                boxShadow: mobilePreviewA4
-                  ? '0 2px 6px rgba(2, 132, 199, 0.28)'
-                  : 'inset 0 1px 3px rgba(15, 23, 42, 0.08)',
-                flexShrink: 0
-              }}
-            >
-              {/* Background Ghost Icons on Track */}
-              <span style={{
-                width: 26,
-                height: 26,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: mobilePreviewA4 ? 'rgba(255,255,255,0.65)' : 'transparent',
-                transition: 'color 0.2s'
-              }}>
-                <Smartphone size={14} strokeWidth={2.2} />
-              </span>
-              <span style={{
-                width: 26,
-                height: 26,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: mobilePreviewA4 ? 'transparent' : '#64748b',
-                transition: 'color 0.2s'
-              }}>
-                <Monitor size={14} strokeWidth={2.2} />
-              </span>
-
-              {/* Sliding Circular Thumb showing active 📱 or 🖥️ icon */}
-              <span style={{
-                position: 'absolute',
-                top: 3,
-                left: 3,
-                width: 26,
-                height: 26,
-                borderRadius: '50%',
-                background: '#ffffff',
-                color: mobilePreviewA4 ? '#0284c7' : '#b45309',
-                boxShadow: '0 2px 5px rgba(15, 23, 42, 0.22)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transform: mobilePreviewA4 ? 'translateX(30px)' : 'translateX(0px)',
-                transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s'
-              }}>
-                {mobilePreviewA4 ? (
-                  <Monitor size={15} strokeWidth={2.5} />
-                ) : (
-                  <Smartphone size={15} strokeWidth={2.5} />
-                )}
-              </span>
             </button>
           )}
         </div>

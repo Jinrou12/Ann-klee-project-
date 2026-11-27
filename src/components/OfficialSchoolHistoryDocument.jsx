@@ -1,9 +1,13 @@
-import React, { useMemo, useRef, useState, useEffect, useLayoutEffect } from 'react';
+import React, { useMemo, useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
-import KhmerJustifiedText from './KhmerJustifiedText';
+import KhmerJustifiedLine from './KhmerJustifiedLine';
 import { renderBlocksWithEditZones } from './ReportEditableZone';
 import { toKhmerDigits } from '../utils/khmerNumerals';
-import { subscribeKhmerFontReady, getKhmerFontVersion } from '../utils/khmerJustifyEngine';
+import {
+  subscribeKhmerFontReady,
+  getKhmerFontVersion,
+  computeKhmerParagraphFlowLines
+} from '../utils/khmerJustifyEngine';
 
 const HIST_SECTION_LABELS = {
   hist_title: 'ចំណងជើងរបាយការណ៍',
@@ -15,7 +19,7 @@ const HIST_SECTION_LABELS = {
 function mapHistoryProseIdToSection(id = '') {
   if (id === 'hist-title') return 'hist_title';
   if (id === 'hist-sec-heading' || id.startsWith('hist-bg-')) return 'hist_bg';
-  if (id === 'hist-table-intro') return 'hist_table';
+  if (id === 'hist-table-intro' || id.startsWith('hist-table-intro-')) return 'hist_table';
   return null;
 }
 
@@ -159,7 +163,10 @@ const OfficialSchoolHistoryDocument = React.memo(function OfficialSchoolHistoryD
   activeEditSection = null,
   onSelectEditSection = null
 }) {
-  const fmtNum = (n) => (useKhmerNumerals !== false ? toKhmerDigits(n) : String(n));
+  const fmtNum = useCallback(
+    (n) => (useKhmerNumerals !== false ? toKhmerDigits(n) : String(n)),
+    [useKhmerNumerals]
+  );
   const measureRef = useRef(null);
   const [measured, setMeasured] = useState(null);
   const [fontVersion, setFontVersion] = useState(() => getKhmerFontVersion());
@@ -167,7 +174,7 @@ const OfficialSchoolHistoryDocument = React.memo(function OfficialSchoolHistoryD
   useEffect(() => subscribeKhmerFontReady(setFontVersion), []);
 
   const proseBlocks = useMemo(() => {
-    if (!historyModel) return [];
+    if (!historyModel || fontVersion < 0) return [];
     const blocks = [];
 
     // 1. Official Top Header (Left: Logo + Ministry + School | Right: Kingdom + Motto — standardized to match other official docs)
@@ -281,59 +288,73 @@ const OfficialSchoolHistoryDocument = React.memo(function OfficialSchoolHistoryD
       )
     });
 
-    // 4. Background Paragraphs (Word-grade Khmer Justify on 706px printable width; respects double Enter blank spacers)
-    (historyModel.backgroundParagraphs || []).forEach((para, idx) => {
-      const cleanPara = String(para || '').trim();
-      if (!cleanPara) {
-        blocks.push({
-          id: `hist-bg-${idx}`,
-          estPx: 22,
-          node: <div key={`hist-bg-${idx}`} aria-hidden="true" style={{ height: 22 }} />
-        });
-        return;
-      }
-      blocks.push({
-        id: `hist-bg-${idx}`,
-        estPx: Math.max(42, Math.ceil(cleanPara.length / 62) * 27),
-        node: (
-          <KhmerJustifiedText
-            key={`hist-bg-${idx}`}
-            text={cleanPara}
-            maxWidthPx={706}
-            firstLineIndent={46}
-            fontFamily={SIEMREAP_FONT}
-            moulFontFamily={MOUL_FONT}
-            fontSize={15.2}
-            lineHeight={1.78}
-            style={{ marginBottom: 6 }}
-          />
-        )
+    // 4. Background Paragraphs (Word-grade line-by-line Khmer Justify on 706px printable width; respects user Space/Tab indent & blank lines)
+    const pushHistoryFlowLines = (
+      paragraphs,
+      { idPrefix, firstLineIndent = 0, indentFirstParagraphOnly = false, paragraphMarginBottom = 6 }
+    ) => {
+      const lineItems = computeKhmerParagraphFlowLines({
+        paragraphs,
+        idPrefix,
+        maxWidthPx: 706,
+        firstLineIndent,
+        indentFirstParagraphOnly,
+        fontSize: 15.2,
+        lineHeight: 1.78,
+        fontFamily: SIEMREAP_FONT,
+        moulFontFamily: MOUL_FONT,
+        paragraphMarginBottom,
+        blankLineHeightPx: 22
       });
+      lineItems.forEach((item) => {
+        if (item.kind === 'blank') {
+          blocks.push({
+            id: item.id,
+            isFlowLine: true,
+            estPx: item.estPx,
+            node: <div key={item.id} aria-hidden="true" style={{ height: item.heightPx }} />
+          });
+        } else {
+          blocks.push({
+            id: item.id,
+            isFlowLine: true,
+            estPx: item.estPx,
+            node: (
+              <KhmerJustifiedLine
+                key={item.id}
+                line={item.line}
+                spaceW={item.spaceW}
+                leftIndent={item.leftIndent}
+                marginBottom={item.marginBottom}
+                fontSize={15.2}
+                lineHeight={1.78}
+                fontFamily={SIEMREAP_FONT}
+                moulFontFamily={MOUL_FONT}
+              />
+            )
+          });
+        }
+      });
+    };
+
+    pushHistoryFlowLines(historyModel.backgroundParagraphs || [], {
+      idPrefix: 'hist-bg',
+      firstLineIndent: 0,
+      paragraphMarginBottom: 6
     });
 
     // 5. Table Intro Paragraph
-    if (historyModel.tableIntro) {
-      blocks.push({
-        id: 'hist-table-intro',
-        estPx: 66,
-        node: (
-          <KhmerJustifiedText
-            key="hist-table-intro"
-            text={historyModel.tableIntro}
-            maxWidthPx={706}
-            firstLineIndent={46}
-            fontFamily={SIEMREAP_FONT}
-            moulFontFamily={MOUL_FONT}
-            fontSize={15.2}
-            lineHeight={1.78}
-            style={{ marginBottom: 8 }}
-          />
-        )
+    if (historyModel.tableIntro && historyModel.tableIntro.trim()) {
+      pushHistoryFlowLines([historyModel.tableIntro], {
+        idPrefix: 'hist-table-intro',
+        firstLineIndent: 46,
+        indentFirstParagraphOnly: true,
+        paragraphMarginBottom: 8
       });
     }
 
     return blocks;
-  }, [historyModel, useKhmerNumerals]);
+  }, [historyModel, fmtNum, fontVersion]);
 
   const signatureNode = useMemo(() => {
     if (!historyModel) return null;

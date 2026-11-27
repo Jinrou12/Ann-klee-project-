@@ -5,12 +5,10 @@ import {
   Database,
   Wifi,
   WifiOff,
-  Calendar,
   FolderOpen,
   Folder,
   Plus,
   X,
-  ChevronDown,
   CheckCircle2,
   Download,
   Smartphone,
@@ -28,19 +26,14 @@ export default function Header({
   onSelectYear,
   onAddYear,
   studentCount = 0,
-  trainingCount = 0,
   hasApiKey = true,
   cloudStatus = 'idle',
   authSession = { role: 'user' },
   canAddNewYear = false,
   onLoginSubmit,
   onLogout,
-  onExportTrainingDataset,
   onOpenStudentMaster,
-  onOpenSettings,
-  onExportBackup,
-  onImportBackup,
-  onPrint
+  onOpenSettings
 }) {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isYearDrawerOpen, setIsYearDrawerOpen] = useState(false);

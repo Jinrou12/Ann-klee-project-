@@ -1,7 +1,6 @@
 // Khmer Digits and Number Formatting Utilities
 
 const KHMER_DIGITS = ['០', '១', '២', '៣', '៤', '៥', '៦', '៧', '៨', '៩'];
-const ARABIC_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 /**
  * Convert any number or string with digits to Khmer digits
@@ -354,7 +353,7 @@ export function parseRecordDateSortKey(rawDate) {
   }
 
   // Match DD/MM/YYYY, D/M/YYYY, DD-MM-YYYY, DD.MM.YYYY
-  const dmy = str.match(/^(\d{1,2})\s*[\/.-]\s*(\d{1,2})\s*[\/.-]\s*(\d{2,4})/);
+  const dmy = str.match(/^(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{2,4})/);
   if (dmy) {
     const day = parseInt(dmy[1], 10);
     const month = parseInt(dmy[2], 10);
@@ -366,7 +365,7 @@ export function parseRecordDateSortKey(rawDate) {
   }
 
   // Match YYYY-MM-DD or YYYY/MM/DD
-  const ymd = str.match(/^(\d{4})\s*[\/.-]\s*(\d{1,2})\s*[\/.-]\s*(\d{1,2})/);
+  const ymd = str.match(/^(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})/);
   if (ymd) {
     const year = parseInt(ymd[1], 10);
     const month = parseInt(ymd[2], 10);
@@ -399,7 +398,7 @@ export function normalizeRecordDateStr(rawDate) {
   }
 
   const arabic = toArabicDigits(cleanDate);
-  const dmy = arabic.match(/^(\d{1,2})\s*[\/.-]\s*(\d{1,2})\s*[\/.-]\s*(\d{2,4})$/);
+  const dmy = arabic.match(/^(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{2,4})$/);
   if (dmy) {
     const dd = String(parseInt(dmy[1], 10)).padStart(2, '0');
     const mm = String(parseInt(dmy[2], 10)).padStart(2, '0');
@@ -408,7 +407,7 @@ export function normalizeRecordDateStr(rawDate) {
     return `${dd}/${mm}/${yyyy}`;
   }
 
-  const ymd = arabic.match(/^(\d{4})\s*[\/.-]\s*(\d{1,2})\s*[\/.-]\s*(\d{1,2})$/);
+  const ymd = arabic.match(/^(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})$/);
   if (ymd) {
     const yyyy = ymd[1];
     const mm = String(parseInt(ymd[2], 10)).padStart(2, '0');
@@ -489,8 +488,8 @@ export function analyzeScannedLeaveDate(rawDate, currentMonthKey = '', nowDate =
   let month = null;
   let year = null;
 
-  const dmy = arabic.match(/^(\d{1,2})\s*[\/.-]\s*(\d{1,2})(?:\s*[\/.-]\s*(\d{2,4}))?$/);
-  const ymd = !dmy ? arabic.match(/^(\d{4})\s*[\/.-]\s*(\d{1,2})\s*[\/.-]\s*(\d{1,2})$/) : null;
+  const dmy = arabic.match(/^(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{2,4}))?$/);
+  const ymd = !dmy ? arabic.match(/^(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})$/) : null;
 
   if (dmy) {
     day = parseInt(dmy[1], 10);

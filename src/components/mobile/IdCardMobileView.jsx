@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  Plus, Trash2, Edit3, Check, X, FileSpreadsheet, FileText,
-  Calendar, Search, Download, Loader2, CreditCard, CheckCircle2
+  Plus, Trash2, Edit3, X,
+  Search, Download, Loader2, CreditCard, CheckCircle2
 } from 'lucide-react';
 import { toKhmerDigits, toEnglishDigits, formatKhmerCurrency, normalizeRecordDateStr, sortRecordsByDateAsc } from '../../utils/khmerNumerals';
 import { exportIdCardToExcel } from '../../utils/excelExporter';
@@ -36,7 +36,7 @@ export default function IdCardMobileView({
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterGrade, setFilterGrade] = useState('all');
+  const filterGrade = 'all';
   const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   // Month derivation
@@ -76,11 +76,6 @@ export default function IdCardMobileView({
   const detectedDateKhmer = useMemo(
     () => formatDateBreakdownKhmer(quickDate, useKhmerNumerals),
     [quickDate, useKhmerNumerals]
-  );
-
-  const totalAmount = useMemo(
-    () => records.reduce((sum, r) => sum + (Number(r.price) || 0), 0),
-    [records]
   );
 
   const handleSelectRecommendedStudent = (student) => {

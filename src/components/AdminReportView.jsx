@@ -15,6 +15,7 @@ import OfficialMinistryReportDocument from './OfficialMinistryReportDocument';
 import OfficialMinistrySummaryDocument from './OfficialMinistrySummaryDocument';
 import OfficialSchoolHistoryDocument from './OfficialSchoolHistoryDocument';
 import KhmerJustifiedText from './KhmerJustifiedText';
+import KhmerInlineFormatted from './KhmerInlineFormatted';
 import A4SheetScaler from './A4SheetScaler';
 import TelegramSendMenu from './TelegramSendMenu';
 import ReportEditableZone from './ReportEditableZone';
@@ -246,10 +247,16 @@ export default function AdminReportView({
               (isSem1Combined && adminReports[SCHOOL_HISTORY_STORAGE_KEY]))
         );
 
+  const preserveLineSpaces = (str = '') =>
+    String(str ?? '')
+      .replace(/\u200B/g, '')
+      .replace(/\t/g, '    ')
+      .replace(/ +$/, '');
+
   const formatLinesWithBullet = (items = [], bullet = '❖') =>
     (items || [])
-      .map(s => String(s || '').replace(/^[-•❖▪◦\s]+/, '').trim())
-      .filter(Boolean)
+      .map(s => preserveLineSpaces(s).replace(/^[>➢\-•❖▪◦]+ ?/, ''))
+      .filter(s => s.trim().length > 0)
       .map(s => `${bullet} ${s}`)
       .join('\n');
 
@@ -266,8 +273,8 @@ export default function AdminReportView({
       const effectiveTotal = sumGrades > 0 ? sumGrades : (Number(prev.totalStudents) || 0);
       const currentChallengeLines = String(prev.challengesText || '')
         .split('\n')
-        .map(s => s.replace(/^[-•❖▪◦\s]+/, '').trim())
-        .filter(Boolean);
+        .map(s => preserveLineSpaces(s).replace(/^[>➢\-•❖▪◦]+ ?/, ''))
+        .filter(s => s.trim().length > 0);
       const nextChallenges = syncMonthlyDropoutChallengeLine({
         monthKey: currentMonthKey,
         prevTotal: displayModel.prevMonthTotalStudents,
@@ -291,9 +298,9 @@ export default function AdminReportView({
     const lines = String(rawText || '')
       .replace(/\u200B/g, '')
       .split(/\r?\n/)
-      .map(s => s.replace(/[ \t]+/g, ' ').trim());
-    while (lines.length > 0 && lines[0] === '') lines.shift();
-    while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+      .map(preserveLineSpaces);
+    while (lines.length > 0 && !lines[0].trim()) lines.shift();
+    while (lines.length > 0 && !lines[lines.length - 1].trim()) lines.pop();
     return lines;
   };
 
@@ -320,6 +327,7 @@ export default function AdminReportView({
     return {
       ...(schoolHistoryModel.rawSaved || {}),
       id: `admin-${SCHOOL_HISTORY_STORAGE_KEY}`,
+      explicitIndentMode: true,
       title: String(draft.title || '').trim(),
       backgroundParagraphs: normalizeParagraphArrayPreserveBlanks(draft.backgroundText),
       tableIntro: cleanedTableIntro,
@@ -566,8 +574,8 @@ export default function AdminReportView({
     const splitClean = (txt) =>
       String(txt || '')
         .split('\n')
-        .map(s => s.replace(/^[-•❖▪◦\s]+/, '').trim())
-        .filter(Boolean);
+        .map(s => preserveLineSpaces(s).replace(/^[>➢\-•❖▪◦]+ ?/, ''))
+        .filter(s => s.trim().length > 0);
 
     const prevSt = displayModel.studentStats || {};
     const didManuallyChangeStudentStats =
@@ -594,22 +602,21 @@ export default function AdminReportView({
       const rawLines = String(val || '')
         .replace(/\u200B/g, '')
         .split(/\r?\n/)
-        .map(line => line.replace(/[ \t]+/g, ' ').trim());
-      while (rawLines.length > 0 && rawLines[0] === '') rawLines.shift();
-      while (rawLines.length > 0 && rawLines[rawLines.length - 1] === '') rawLines.pop();
+        .map(preserveLineSpaces);
+      while (rawLines.length > 0 && !rawLines[0].trim()) rawLines.shift();
+      while (rawLines.length > 0 && !rawLines[rawLines.length - 1].trim()) rawLines.pop();
       return rawLines.join('\n');
     };
 
     const trimmedSubject = normalizeMultilinePreserveBreaks(draft.subjectText)
-      .replace(/^កម្មវត្ថុ[៖:]\s*/, '')
-      .trim();
+      .replace(/^កម្មវត្ថុ[៖:] ?/, '');
     const trimmedIntro = normalizeMultilinePreserveBreaks(draft.introParagraph);
     const trimmedConclusion = normalizeMultilinePreserveBreaks(draft.conclusionText);
     const isCustomSubjectEdited = Boolean(
-      trimmedSubject && trimmedSubject !== String(displayModel.defaultAutoSubject || '').trim()
+      trimmedSubject.trim() && trimmedSubject !== String(displayModel.defaultAutoSubject || '')
     );
     const isCustomIntroEdited = Boolean(
-      trimmedIntro && trimmedIntro !== String(displayModel.defaultAutoIntroParagraph || '').trim()
+      trimmedIntro.trim() && trimmedIntro !== String(displayModel.defaultAutoIntroParagraph || '')
     );
 
     const nextStudentStats = buildDraftStudentStatsObj(draft);
@@ -647,6 +654,7 @@ export default function AdminReportView({
     return {
       ...displayModel.rawReport,
       id: `admin-${displayModel.storageKey}`,
+      explicitIndentMode: true,
       periodType,
       monthKey: periodType === 'month' ? currentMonthKey : undefined,
       year: activeYear,
@@ -684,8 +692,8 @@ export default function AdminReportView({
     const splitClean = (txt) =>
       String(txt || '')
         .split('\n')
-        .map(s => s.replace(/^[-•❖▪◦\s]+/, '').trim())
-        .filter(Boolean);
+        .map(s => preserveLineSpaces(s).replace(/^[>➢\-•❖▪◦]+ ?/, ''))
+        .filter(s => s.trim().length > 0);
 
     const cleanedHourlyMap = {};
     Object.entries(draft.hourlyIncomeByMonth || {}).forEach(([mNum, val]) => {
@@ -698,6 +706,7 @@ export default function AdminReportView({
     return {
       ...(ministryModel.rawOverride || {}),
       id: `admin-${ministryModel.storageKey}`,
+      explicitIndentMode: true,
       year: activeYear,
       docNumber: String(draft.docNumber || '').trim() || '.....................................',
       lunarDateLine: String(draft.lunarDateLine || '').trim(),
@@ -2589,7 +2598,7 @@ export default function AdminReportView({
                         <KhmerJustifiedText
                           key={i}
                           text={p}
-                          firstLineIndent={24}
+                          firstLineIndent={0}
                           fontFamily="'Kantumruy Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
                           fontSize={12.5}
                           lineHeight={1.7}
@@ -2624,6 +2633,7 @@ export default function AdminReportView({
                     <KhmerJustifiedText
                       text={liveSchoolHistoryModel.tableIntro}
                       firstLineIndent={24}
+                      indentFirstParagraphOnly
                       fontFamily="'Kantumruy Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
                       fontSize={12.5}
                       lineHeight={1.65}
@@ -2842,11 +2852,11 @@ export default function AdminReportView({
                     </div>
                     <div style={{ fontWeight: 700, fontSize: 12.5, color: '#0f172a', marginBottom: 4 }}>ខ.១. សកម្មភាពរបស់គ្រូ</div>
                     {(liveMinistryModel.teacherActivities || []).map((line, i) => (
-                      <div key={`mt-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- {line}</div>
+                      <div key={`mt-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                     ))}
                     <div style={{ fontWeight: 700, fontSize: 12.5, color: '#0f172a', marginTop: 8, marginBottom: 4 }}>ខ.២. សកម្មភាពសមណសិស្ស សិស្ស</div>
                     {(liveMinistryModel.studentActivities || []).map((line, i) => (
-                      <div key={`ms-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- {line}</div>
+                      <div key={`ms-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                     ))}
                   </div>
                   </ReportEditableZone>
@@ -2864,7 +2874,7 @@ export default function AdminReportView({
                     >
                       <div className="font-moul" style={{ fontSize: 13, color: '#0369a1', marginBottom: 6 }}>គ. សកម្មភាពនៅក្រៅសាលា</div>
                       {(liveMinistryModel.outsideActivities || []).map((line, i) => (
-                        <div key={`mo-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- {line}</div>
+                        <div key={`mo-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                       ))}
                     </ReportEditableZone>
                     <ReportEditableZone
@@ -2878,7 +2888,7 @@ export default function AdminReportView({
                     >
                       <div className="font-moul" style={{ fontSize: 13, color: '#92400e', marginBottom: 6 }}>ឃ.១. ការទទួលខុសត្រូវព្រះគ្រូចៅអធិការ</div>
                       {(liveMinistryModel.abbotResponsibilities || []).map((line, i) => (
-                        <div key={`ma-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- {line}</div>
+                        <div key={`ma-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                       ))}
                     </ReportEditableZone>
                   </div>
@@ -2896,15 +2906,15 @@ export default function AdminReportView({
                   <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 14 }}>
                     <div className="font-moul" style={{ fontSize: 13, color: '#0369a1', marginBottom: 6 }}>ង. សកម្មភាពគណៈគ្រប់គ្រង បណ្ណាល័យ & ជំនួយ</div>
                     {(liveMinistryModel.managementActivities || []).map((line, i) => (
-                      <div key={`mm-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- {line}</div>
+                      <div key={`mm-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                     ))}
                     <div style={{ fontWeight: 700, fontSize: 12.5, color: '#0f172a', marginTop: 8, marginBottom: 4 }}>ង.១. ពុទ្ធិកបណ្ណាល័យ</div>
                     {(liveMinistryModel.libraryLines || []).map((line, i) => (
-                      <div key={`ml-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- {line}</div>
+                      <div key={`ml-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                     ))}
                     <div style={{ fontWeight: 700, fontSize: 12.5, color: '#0f172a', marginTop: 8, marginBottom: 4 }}>ង.២. ការទទួលជំនួយពីសប្បុរសជន</div>
                     {(liveMinistryModel.donationLines || []).map((line, i) => (
-                      <div key={`md-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- {line}</div>
+                      <div key={`md-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                     ))}
                   </div>
                   </ReportEditableZone>
@@ -2945,7 +2955,7 @@ export default function AdminReportView({
                     >
                       <div className="font-moul" style={{ fontSize: 13, color: '#0369a1', marginBottom: 6 }}>ឆ. សកម្មភាពគ្រូជាមួយសមណសិស្ស</div>
                       {(liveMinistryModel.teacherRelations || []).map((line, i) => (
-                        <div key={`mr-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- {line}</div>
+                        <div key={`mr-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                       ))}
                     </ReportEditableZone>
                     <ReportEditableZone
@@ -2959,11 +2969,11 @@ export default function AdminReportView({
                     >
                       <div style={{ fontWeight: 700, fontSize: 12.5, color: '#991b1b', marginBottom: 4 }}>ជ. បញ្ហាប្រឈម</div>
                       {(liveMinistryModel.challenges || []).map((line, i) => (
-                        <div key={`mc-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- {line}</div>
+                        <div key={`mc-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                       ))}
                       <div style={{ fontWeight: 700, fontSize: 12.5, color: '#15803d', marginTop: 8, marginBottom: 4 }}>ឈ. ដំណោះស្រាយ</div>
                       {(liveMinistryModel.solutions || []).map((line, i) => (
-                        <div key={`msol-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- {line}</div>
+                        <div key={`msol-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                       ))}
                     </ReportEditableZone>
                   </div>
@@ -2985,7 +2995,7 @@ export default function AdminReportView({
                           <KhmerJustifiedText
                             key={`mconc-${i}`}
                             text={p}
-                            firstLineIndent={24}
+                            firstLineIndent={0}
                             fontFamily="'Kantumruy Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
                             fontSize={12.5}
                             lineHeight={1.65}
@@ -2997,7 +3007,7 @@ export default function AdminReportView({
                       )}
                       <div style={{ fontWeight: 700, fontSize: 12.5, color: '#b45309', marginTop: 6, marginBottom: 4 }}>ដ. សំណូមពរ</div>
                       {(liveMinistryModel.requests || []).map((line, i) => (
-                        <div key={`mreq-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- {line}</div>
+                        <div key={`mreq-${i}`} style={{ fontSize: 12.5, color: '#334155', marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                       ))}
                     </ReportEditableZone>
                     <ReportEditableZone
@@ -3099,12 +3109,12 @@ export default function AdminReportView({
               <div className="font-moul" style={{ fontSize: 13.5, lineHeight: 1.5, marginBottom: 6 }}>
                 របាយការណ៍បូកសរុបលទ្ធផលការងារ{liveDisplayModel.periodTitlePhrase}
               </div>
-              <div style={{ fontSize: 12.5, opacity: 0.95, lineHeight: 1.5, whiteSpace: 'pre-line', marginBottom: 6 }}>
-                {liveDisplayModel.subjectText}
+              <div style={{ fontSize: 12.5, opacity: 0.95, lineHeight: 1.5, whiteSpace: 'pre-wrap', marginBottom: 6 }}>
+                <KhmerInlineFormatted text={liveDisplayModel.subjectText} />
               </div>
               {liveDisplayModel.introParagraph && (
-                <div style={{ fontSize: 12, opacity: 0.9, lineHeight: 1.55, whiteSpace: 'pre-line', borderTop: '1px solid rgba(255,255,255,0.18)', paddingTop: 6 }}>
-                  {liveDisplayModel.introParagraph}
+                <div style={{ fontSize: 12, opacity: 0.9, lineHeight: 1.55, whiteSpace: 'pre-wrap', borderTop: '1px solid rgba(255,255,255,0.18)', paddingTop: 6 }}>
+                  <KhmerInlineFormatted text={liveDisplayModel.introParagraph} />
                 </div>
               )}
               </ReportEditableZone>
@@ -3156,7 +3166,7 @@ export default function AdminReportView({
                             <KhmerJustifiedText
                               key={i}
                               text={p}
-                              firstLineIndent={24}
+                              firstLineIndent={0}
                               fontFamily="'Kantumruy Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
                               fontSize={12.5}
                               lineHeight={1.7}
@@ -3205,7 +3215,7 @@ export default function AdminReportView({
                       {liveDisplayModel.section1Intro && (
                         <KhmerJustifiedText
                           text={liveDisplayModel.section1Intro}
-                          firstLineIndent={24}
+                          firstLineIndent={0}
                           fontFamily="'Kantumruy Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
                           fontSize={12.5}
                           lineHeight={1.65}
@@ -3268,13 +3278,13 @@ export default function AdminReportView({
                           ក-គណៈគ្រប់គ្រង មន្ត្រី គ្រូ
                         </div>
                         {(liveDisplayModel.staffStats || []).map((line, i) => (
-                          <div key={`mob-staff-${i}`} style={{ marginBottom: 3 }}>- {line}</div>
+                          <div key={`mob-staff-${i}`} style={{ marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                         ))}
                         <div style={{ fontWeight: 700, marginTop: 8, marginBottom: 4, color: '#92400e' }}>
                           ខ-ចំនួនថ្នាក់ សមណសិស្ស
                         </div>
                         {(liveDisplayModel.studentStatLines || []).map((line, i) => (
-                          <div key={`mob-st-${i}`} style={{ marginBottom: 3 }}>- {line}</div>
+                          <div key={`mob-st-${i}`} style={{ marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                         ))}
                       </div>
                     </div>
@@ -3340,7 +3350,7 @@ export default function AdminReportView({
                             </div>
                             <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.6 }}>
                               {(liveDisplayModel.activities || []).map((line, i) => (
-                                <div key={i} style={{ marginBottom: 4 }}>❖ {line}</div>
+                                <div key={i} style={{ marginBottom: 4 }}>❖ <KhmerInlineFormatted text={line} /></div>
                               ))}
                             </div>
                           </ReportEditableZone>
@@ -3377,7 +3387,7 @@ export default function AdminReportView({
                               }}
                             >
                               {(liveDisplayModel.adminDocLines || []).map((line, i) => (
-                                <div key={i} style={{ marginBottom: 3 }}>- {line}</div>
+                                <div key={i} style={{ marginBottom: 3 }}>- <KhmerInlineFormatted text={line} /></div>
                               ))}
                             </div>
                           </ReportEditableZone>
@@ -3480,7 +3490,7 @@ export default function AdminReportView({
                               <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 2 }}>{liveDisplayModel.section3SubCHeading}</div>
                               <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: 4 }}>{liveDisplayModel.section3SubDHeading}</div>
                               {(liveDisplayModel.appendixItems || []).map((line, i) => (
-                                <div key={`mob-appx-${i}`} style={{ paddingLeft: 10, marginBottom: 2 }}>- {line}</div>
+                                <div key={`mob-appx-${i}`} style={{ paddingLeft: 10, marginBottom: 2 }}>- <KhmerInlineFormatted text={line} /></div>
                               ))}
                             </div>
                           </ReportEditableZone>
@@ -3571,7 +3581,7 @@ export default function AdminReportView({
                           </div>
                           <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.6 }}>
                             {cfg.items.map((line, i) => (
-                              <div key={i} style={{ marginBottom: 4 }}>- {line}</div>
+                              <div key={i} style={{ marginBottom: 4 }}>- <KhmerInlineFormatted text={line} /></div>
                             ))}
                           </div>
                         </ReportEditableZone>
@@ -3613,7 +3623,7 @@ export default function AdminReportView({
                       </div>
                       <div style={{ fontSize: 12.5, color: '#334155', lineHeight: 1.6 }}>
                         {(liveDisplayModel.directions || []).map((line, i) => (
-                          <div key={i} style={{ marginBottom: 4 }}>- {line}</div>
+                          <div key={i} style={{ marginBottom: 4 }}>- <KhmerInlineFormatted text={line} /></div>
                         ))}
                       </div>
                     </div>
@@ -3649,7 +3659,7 @@ export default function AdminReportView({
                       </div>
                       <KhmerJustifiedText
                         text={liveDisplayModel.conclusionText}
-                        firstLineIndent={24}
+                        firstLineIndent={0}
                         fontFamily="'Kantumruy Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
                         fontSize={12.5}
                         lineHeight={1.6}

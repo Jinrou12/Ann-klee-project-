@@ -1,13 +1,9 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
-  Calendar,
-  CalendarRange,
   Search,
-  FileSpreadsheet,
   Download,
   Loader2,
   FileText,
-  Table2,
   ChevronDown,
   ChevronUp,
   Users,
@@ -23,20 +19,16 @@ import {
   isFinanceDeficit
 } from '../../utils/khmerNumerals';
 import {
-  getAvailablePeriods,
   computePeriodSummary,
   formatDurationTotals,
   formatCondensedReasons,
   formatMonthKeyLabel,
-  exportSummaryToExcel,
-  exportIdCardSummaryToExcel,
-  exportFinanceSummaryToExcel,
   ACADEMIC_MONTH_NUMS
 } from '../../utils/summaryAnalytics';
 import { KHMER_SOLAR_MONTHS } from '../../utils/khmerCalendar';
 import { exportLeaveToExcel, exportIdCardToExcel, exportFinanceDualExcel } from '../../utils/excelExporter';
 import { exportLeaveToWord, exportIdCardToWord, exportFinanceDualWord } from '../../utils/wordExporter';
-import { exportElementToPdf, exportDualElementsToPdf } from '../../utils/pdfExporter';
+import { exportElementToPdf } from '../../utils/pdfExporter';
 import PeriodDropdown from '../PeriodDropdown';
 import A4SheetScaler from '../A4SheetScaler';
 import OfficialLeaveDocument from '../OfficialLeaveDocument';
@@ -54,7 +46,6 @@ export default function SummaryMobileView({
   metadata = {},
   useKhmerNumerals = true,
   onSelectMonth,
-  onSelectYear,
   mobilePreviewA4 = false,
   canDownloadPdf = true
 }) {
@@ -93,11 +84,9 @@ export default function SummaryMobileView({
   const [financeCategoryFilter, setFinanceCategoryFilter] = useState('all');
   const [financeSearchTerm, setFinanceSearchTerm] = useState('');
 
-  const fmtNum = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
-
-  const { years, months } = useMemo(
-    () => getAvailablePeriods(allLeaves, allFinance, currentMonthKey, allIdCards),
-    [allLeaves, allFinance, currentMonthKey, allIdCards]
+  const fmtNum = useCallback(
+    (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n)),
+    [useKhmerNumerals]
   );
 
   const monthsForYearSelector = useMemo(
@@ -120,7 +109,7 @@ export default function SummaryMobileView({
       summary?.financeSummary?.netTotals,
       summary?.financeSummary?.netBalance
     );
-  }, [summary?.financeSummary?.netTotals, summary?.financeSummary?.netBalance]);
+  }, [summary]);
 
   const displayedStudents = useMemo(() => {
     let base = summary.allStudentsSorted;
@@ -176,7 +165,7 @@ export default function SummaryMobileView({
     }
 
     return list;
-  }, [summary?.idCardSummary?.allRecords, idCardItemFilter, idCardGradeFilter, idCardSearchTerm]);
+  }, [summary, idCardItemFilter, idCardGradeFilter, idCardSearchTerm]);
 
   const displayedIdCardTotalAmount = useMemo(
     () => displayedIdCardRecords.reduce((sum, r) => sum + (Number(r.price) || 0), 0),
@@ -231,7 +220,7 @@ export default function SummaryMobileView({
       return `ឆមាសទី ${fmtNum(2)} ឆ្នាំ${fmtNum(selectedYear)}`;
     }
     return formatMonthKeyLabel(selectedMonth, useKhmerNumerals);
-  }, [periodMode, selectedMonth, selectedYear, useKhmerNumerals]);
+  }, [periodMode, selectedMonth, selectedYear, useKhmerNumerals, fmtNum]);
 
   const periodPhraseForReport = useMemo(() => {
     if (periodMode === 'year') return `ក្នុងឆ្នាំសិក្សា ${yearDisplay}`;
@@ -1345,7 +1334,7 @@ export default function SummaryMobileView({
                 📊 តារាងសង្ខេបចំណូល-ចំណាយតាមខែ ({fmtNum(selectedYear)})
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {summary.financeSummary.monthlyBreakdown.map((mRow, idx) => {
+                {summary.financeSummary.monthlyBreakdown.map((mRow) => {
                   const isRowDeficit = isFinanceDeficit(mRow.balanceTotals, mRow.balance);
                   return (
                     <div

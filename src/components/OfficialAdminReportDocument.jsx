@@ -1,17 +1,22 @@
 import React, { useMemo, useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import KhmerJustifiedText from './KhmerJustifiedText';
+import KhmerJustifiedLine from './KhmerJustifiedLine';
 import ReportEditableZone, { renderBlocksWithEditZones } from './ReportEditableZone';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { renderSchoolHistoryTableChunk } from './OfficialSchoolHistoryDocument';
-import { subscribeKhmerFontReady, getKhmerFontVersion } from '../utils/khmerJustifyEngine';
+import {
+  subscribeKhmerFontReady,
+  getKhmerFontVersion,
+  computeKhmerParagraphFlowLines
+} from '../utils/khmerJustifyEngine';
 
 function mapAdminBlockMeta(blockId = '') {
   const id = String(blockId || '');
   if (id === 'sec-hist-head' || id.startsWith('hist-bg-para-')) {
     return { editSectionId: 'history_bg', dragGroup: 'top', dragId: 'background' };
   }
-  if (id === 'sec-mgmt-head' || id === 'sec-mgmt-intro' || id.startsWith('comb-role-')) {
+  if (id === 'sec-mgmt-head' || id === 'sec-mgmt-intro' || id.startsWith('sec-mgmt-intro-') || id.startsWith('comb-role-')) {
     return { editSectionId: 'management', dragGroup: 'top', dragId: 'management' };
   }
   if (id === 'sec-stats-head' || id.startsWith('comb-staff-') || id === 'sec-stats-subB' || id.startsWith('comb-st-')) {
@@ -59,7 +64,7 @@ function mapAdminBlockMeta(blockId = '') {
   if (id === 'sec5-head' || id.startsWith('dir-')) {
     return { editSectionId: 'directions', dragGroup: 'top', dragId: 'directions' };
   }
-  if (id === 'sec6-conclusion') {
+  if (id === 'sec6-conclusion' || id.startsWith('sec6-conc-')) {
     return { editSectionId: 'conclusion', dragGroup: 'top', dragId: 'conclusion' };
   }
   if (id === 'sec6-closing-signature') {
@@ -78,6 +83,13 @@ function normalizeSingleSpaces(str = '') {
     .replace(/\u200B/g, '')
     .replace(/[ \t]+/g, ' ')
     .trim();
+}
+
+function preserveLineSpaces(str = '') {
+  return String(str ?? '')
+    .replace(/\u200B/g, '')
+    .replace(/\t/g, '    ')
+    .replace(/ +$/, '');
 }
 
 // Content box height inside 1123px A4 sheet (1123 - 36px top padding - 48px bottom footer area = 1039px)
@@ -221,7 +233,7 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
 
   // Build Page 1 Top Header + Unified Continuous Flow Blocks (supports Option-B reordering across BOTH Standard & Combined modes!)
   const { page1Node, flowBlocks, isHistoryCombined } = useMemo(() => {
-    if (!displayModel) return { page1Node: null, flowBlocks: [], isHistoryCombined: false };
+    if (!displayModel || fontVersion < 0) return { page1Node: null, flowBlocks: [], isHistoryCombined: false };
 
     const includeHist = Boolean(displayModel.includeHistory && displayModel.schoolHistory);
     const resolvedOrder = displayModel.resolvedOrder || {
@@ -248,7 +260,7 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
       requests: '៣-សំណូមពរ'
     };
 
-    const studentLines = (displayModel.studentStatLines || []).map(normalizeSingleSpaces);
+    const studentLines = (displayModel.studentStatLines || []).map(preserveLineSpaces);
 
     // Top Official Header + Salutation + Subject + Intro (Shared by standard & combined)
     const p1TopHeader = (
@@ -445,6 +457,54 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
 
     const blocks = [];
 
+    const pushParagraphFlowLines = (
+      paragraphs,
+      { idPrefix, maxWidthPx, containerPaddingLeft = 0, lineHeight = 1.8, paragraphMarginBottom = 6 }
+    ) => {
+      const lineItems = computeKhmerParagraphFlowLines({
+        paragraphs,
+        idPrefix,
+        maxWidthPx,
+        firstLineIndent: 0,
+        fontSize: 15.2,
+        lineHeight,
+        fontFamily: SIEMREAP_FONT,
+        moulFontFamily: MOUL_FONT,
+        paragraphMarginBottom,
+        blankLineHeightPx: 22
+      });
+      lineItems.forEach((item) => {
+        if (item.kind === 'blank') {
+          blocks.push({
+            id: item.id,
+            isFlowLine: true,
+            estPx: item.estPx,
+            node: <div key={item.id} aria-hidden="true" style={{ height: item.heightPx }} />
+          });
+        } else {
+          blocks.push({
+            id: item.id,
+            isFlowLine: true,
+            estPx: item.estPx,
+            node: (
+              <KhmerJustifiedLine
+                key={item.id}
+                line={item.line}
+                spaceW={item.spaceW}
+                leftIndent={item.leftIndent}
+                containerPaddingLeft={containerPaddingLeft}
+                marginBottom={item.marginBottom}
+                fontSize={15.2}
+                lineHeight={lineHeight}
+                fontFamily={SIEMREAP_FONT}
+                moulFontFamily={MOUL_FONT}
+              />
+            )
+          });
+        }
+      });
+    };
+
     // Aligned letter subheading (ក., ខ., គ., ឃ., ង.) so `.` and text line up pixel-perfectly regardless of order!
     const renderAlignedLetterSubHeading = (headingText, marginBottom = 0, paddingTop = 0) => {
       const m = String(headingText || '').match(/^([ក-អ]\.)\s*(.*)$/);
@@ -498,33 +558,11 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
         )
       });
 
-      (displayModel.schoolHistory.backgroundParagraphs || []).forEach((para, idx) => {
-        const cleanPara = normalizeSingleSpaces(para);
-        if (!cleanPara) {
-          blocks.push({
-            id: `hist-bg-para-${idx}`,
-            estPx: 22,
-            node: <div key={`hist-bg-para-${idx}`} aria-hidden="true" style={{ height: 22 }} />
-          });
-          return;
-        }
-        blocks.push({
-          id: `hist-bg-para-${idx}`,
-          estPx: estimateVisualHeightPx(cleanPara, 62, 8),
-          node: (
-            <KhmerJustifiedText
-              key={`hist-bg-para-${idx}`}
-              text={cleanPara}
-              maxWidthPx={694}
-              firstLineIndent={56}
-              fontFamily={SIEMREAP_FONT}
-              moulFontFamily={MOUL_FONT}
-              fontSize={15.2}
-              lineHeight={1.8}
-              style={{ marginBottom: 6 }}
-            />
-          )
-        });
+      pushParagraphFlowLines(displayModel.schoolHistory.backgroundParagraphs || [], {
+        idPrefix: 'hist-bg-para',
+        maxWidthPx: 694,
+        lineHeight: 1.8,
+        paragraphMarginBottom: 6
       });
     };
 
@@ -543,22 +581,12 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
         )
       });
 
-      blocks.push({
-        id: 'sec-mgmt-intro',
-        estPx: estimateVisualHeightPx(displayModel.section1Intro, 58, 6),
-        node: (
-          <div key="sec-mgmt-intro" style={{ paddingLeft: 56, marginBottom: 6, boxSizing: 'border-box' }}>
-            <KhmerJustifiedText
-              text={displayModel.section1Intro}
-              maxWidthPx={638}
-              firstLineIndent={46}
-              fontFamily={SIEMREAP_FONT}
-              moulFontFamily={MOUL_FONT}
-              fontSize={15.2}
-              lineHeight={1.8}
-            />
-          </div>
-        )
+      pushParagraphFlowLines([displayModel.section1Intro || ''], {
+        idPrefix: 'sec-mgmt-intro',
+        maxWidthPx: 638,
+        containerPaddingLeft: 56,
+        lineHeight: 1.8,
+        paragraphMarginBottom: 6
       });
 
       (displayModel.managementRoles || []).forEach((m, idx) => {
@@ -720,7 +748,7 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
             )
           });
           (displayModel.activities || []).forEach((rawLine, idx) => {
-            const line = normalizeSingleSpaces(rawLine);
+            const line = preserveLineSpaces(rawLine);
             blocks.push({
               id: `act-${idx}`,
               estPx: estimateVisualHeightPx(line, 58, 3),
@@ -765,7 +793,7 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
             )
           });
           (displayModel.adminDocLines || []).forEach((rawLine, idx) => {
-            const line = normalizeSingleSpaces(rawLine);
+            const line = preserveLineSpaces(rawLine);
             blocks.push({
               id: `doc-${idx}`,
               estPx: estimateVisualHeightPx(line, 58, 3),
@@ -795,12 +823,15 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
             });
           });
         } else if (subKey === 'history_table' && includeHist && displayModel.schoolHistory) {
-          const cleanIntroStr = normalizeSingleSpaces(displayModel.schoolHistory.tableIntro || '').replace(
-            /^[ក-អ]\.\s*/,
-            ''
-          );
+          const cleanIntroStr = String(displayModel.schoolHistory.tableIntro || '')
+            .replace(/\u200B/g, '')
+            .split(/\r?\n/)
+            .map(preserveLineSpaces)
+            .join('\n')
+            .replace(/^\n+|\n+$/g, '')
+            .replace(/^[ក-អ]\. ?/, '');
           const dynamicPrefix = displayModel.section3HistoryPrefix || 'គ.';
-          if (cleanIntroStr) {
+          if (cleanIntroStr.trim()) {
             blocks.push({
               id: 'hist-tbl-intro',
               isHeading: true,
@@ -843,7 +874,7 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
             )
           });
           (displayModel.appendixItems || []).forEach((rawLine, idx) => {
-            const line = normalizeSingleSpaces(rawLine);
+            const line = preserveLineSpaces(rawLine);
             blocks.push({
               id: `appx-${idx}`,
               estPx: 29,
@@ -938,7 +969,7 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
         });
 
         cfg.items.forEach((rawLine, idx) => {
-          const line = normalizeSingleSpaces(rawLine);
+          const line = preserveLineSpaces(rawLine);
           blocks.push({
             id: `${cfg.itemPrefix}-${idx}`,
             estPx: estimateVisualHeightPx(line, 60, 3),
@@ -986,7 +1017,7 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
       });
 
       (displayModel.directions || []).forEach((rawLine, idx) => {
-        const line = normalizeSingleSpaces(rawLine);
+        const line = preserveLineSpaces(rawLine);
         blocks.push({
           id: `dir-${idx}`,
           estPx: estimateVisualHeightPx(line, 60, 3),
@@ -1019,29 +1050,24 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
 
     const pushConclusionSection = (isFirstTop) => {
       blocks.push({
-        id: 'sec6-conclusion',
-        estPx: estimateVisualHeightPx(displayModel.conclusionText, 62, 42),
+        id: 'sec6-conc-head',
+        isHeading: true,
+        estPx: 34,
         node: (
-          <div key="sec6-conclusion" style={{ paddingTop: isFirstTop ? 2 : 6, marginBottom: 6 }}>
-            <div style={{ paddingLeft: 28, marginBottom: 3 }}>
-              <span style={{ fontFamily: ROMAN_FONT, fontWeight: 700, fontSize: 15.5 }}>
-                {secNums.conclusion}.
-              </span>
-              <span style={{ fontFamily: MOUL_FONT, fontSize: 15.2 }}>សន្និដ្ឋាន</span>
-            </div>
-            <div style={{ paddingLeft: 28, boxSizing: 'border-box' }}>
-              <KhmerJustifiedText
-                text={displayModel.conclusionText}
-                maxWidthPx={666}
-                firstLineIndent={42}
-                fontFamily={SIEMREAP_FONT}
-                moulFontFamily={MOUL_FONT}
-                fontSize={15.2}
-                lineHeight={1.82}
-              />
-            </div>
+          <div key="sec6-conc-head" style={{ paddingLeft: 28, paddingTop: isFirstTop ? 2 : 6, marginBottom: 3 }}>
+            <span style={{ fontFamily: ROMAN_FONT, fontWeight: 700, fontSize: 15.5 }}>
+              {secNums.conclusion}.
+            </span>
+            <span style={{ fontFamily: MOUL_FONT, fontSize: 15.2 }}>សន្និដ្ឋាន</span>
           </div>
         )
+      });
+      pushParagraphFlowLines([displayModel.conclusionText || ''], {
+        idPrefix: 'sec6-conc',
+        maxWidthPx: 666,
+        containerPaddingLeft: 28,
+        lineHeight: 1.82,
+        paragraphMarginBottom: 6
       });
     };
 
@@ -1116,7 +1142,7 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
     });
 
     return { page1Node: p1Node, flowBlocks: blocks, isHistoryCombined: includeHist };
-  }, [displayModel, editMode, canEdit, activeEditSection, hasSelectHandler, stableSelectSection, adminSectionLabels]);
+  }, [displayModel, editMode, canEdit, activeEditSection, hasSelectHandler, stableSelectSection, adminSectionLabels, fontVersion]);
 
   // Measure actual rendered DOM pixel heights of every block + Page 1 header inside the 694px content width
   useLayoutEffect(() => {
@@ -1276,7 +1302,12 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
           }
           neededPx += blockHeights[lookIdx] || 0;
           lookLimit += 1;
-          if (!nxt.isHeading) break;
+          if (!nxt.isHeading) {
+            if (nxt.isFlowLine && flowBlocks[lookIdx + 1]?.isFlowLine) {
+              neededPx += blockHeights[lookIdx + 1] || 0;
+            }
+            break;
+          }
           lookIdx += 1;
         }
       }

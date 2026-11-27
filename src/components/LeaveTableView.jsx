@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Printer, FileSpreadsheet, FileText, Edit3, Download, Loader2 } from 'lucide-react';
+import { Plus, Printer, FileSpreadsheet, FileText, Download, Loader2 } from 'lucide-react';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { exportLeaveToExcel } from '../utils/excelExporter';
 import { exportLeaveToWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
-import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
 import OfficialLeaveDocument from './OfficialLeaveDocument';
 import TelegramSendMenu from './TelegramSendMenu';

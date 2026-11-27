@@ -1,6 +1,6 @@
 // Central State Storage and Mutator Guard (Rule 7)
 import { DEFAULT_STUDENT_MASTER, matchStudentName, normalizeStudentGrade } from './studentMaster';
-import { supabase, isSupabaseConfigured } from './supabaseClient';
+import { supabase } from './supabaseClient';
 import { INITIAL_ADMIN_REPORTS } from './adminReportBuilder';
 import { normalizeRecordDateStr, sortRecordsByDateAsc } from './khmerNumerals';
 
@@ -745,7 +745,8 @@ export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCar
         };
       }
       if (numTotal > 0 && it.totalLabel && it.totalLabel === qtyText) {
-        const { totalLabel, ...rest } = it;
+        const rest = { ...it };
+        delete rest.totalLabel;
         return rest;
       }
       return it;

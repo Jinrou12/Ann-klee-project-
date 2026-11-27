@@ -112,9 +112,18 @@ export const DEFAULT_MINISTRY_TEACHER_RELATIONS = [
   'មានសាមគ្គីគ្នា និងមានការទទួលខុសត្រូវខ្ពស់។'
 ];
 
+const MINISTRY_PARA_INDENT = '        '; // 8 spaces ≈ classic ~36px indent (WYSIWYG Edit === A4)
+
+function preserveMinistryLineSpaces(str = '') {
+  return String(str ?? '')
+    .replace(/\u200B/g, '')
+    .replace(/\t/g, '    ')
+    .replace(/ +$/, '');
+}
+
 export const DEFAULT_MINISTRY_CONCLUSION_PARAS = [
-  'យោងតាមលទ្ធផលការវិភាគទិន្នន័យ អំពីដំណើរការនៃការគ្រប់គ្រងសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម មកឃើញថា សកម្មភាពរបស់សាលាពុទ្ធិកមានដំណើរការល្អ ព្រោះសកម្មភាពរបស់គណៈគ្រប់គ្រង លោកគ្រូ អ្នកគ្រូ មានការទទួលខុសត្រូវខ្ពស់ទៅលើការងាររបស់ខ្លួន។',
-  'សរុបសេចក្ដីមក យើងអាចធ្វើសេចក្ដីសន្និដ្ឋានបានថា ថ្វីត្បិតតែមានសកម្មភាពអសកម្មមួយចំនួនយ៉ាងណាក៏ដោយ ក៏លក្ខខណ្ឌនៅតែសម្រេចបាននូវប្រសិទ្ធភាព និងសមិទ្ធផលដូចជា សេវាអប់រំ និងការផ្សព្វផ្សាយច្បាប់សាលា។ ហើយម្យ៉ាងវិញទៀតឃើញថា ការទំនាក់ទំនងល្អរវាងនាយកសាលា ជាមួយអាណាព្យាបាល និងព្រះគ្រូចៅអធិការវត្ត។'
+  `${MINISTRY_PARA_INDENT}យោងតាមលទ្ធផលការវិភាគទិន្នន័យ អំពីដំណើរការនៃការគ្រប់គ្រងសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម មកឃើញថា សកម្មភាពរបស់សាលាពុទ្ធិកមានដំណើរការល្អ ព្រោះសកម្មភាពរបស់គណៈគ្រប់គ្រង លោកគ្រូ អ្នកគ្រូ មានការទទួលខុសត្រូវខ្ពស់ទៅលើការងាររបស់ខ្លួន។`,
+  `${MINISTRY_PARA_INDENT}សរុបសេចក្ដីមក យើងអាចធ្វើសេចក្ដីសន្និដ្ឋានបានថា ថ្វីត្បិតតែមានសកម្មភាពអសកម្មមួយចំនួនយ៉ាងណាក៏ដោយ ក៏លក្ខខណ្ឌនៅតែសម្រេចបាននូវប្រសិទ្ធភាព និងសមិទ្ធផលដូចជា សេវាអប់រំ និងការផ្សព្វផ្សាយច្បាប់សាលា។ ហើយម្យ៉ាងវិញទៀតឃើញថា ការទំនាក់ទំនងល្អរវាងនាយកសាលា ជាមួយអាណាព្យាបាល និងព្រះគ្រូចៅអធិការវត្ត។`
 ];
 
 export const DEFAULT_MINISTRY_CC_LIST = [
@@ -838,10 +847,16 @@ export function buildMinistryReportModel({
       ? savedOverride.solutions
       : synthesizedAnnual.solutions || [];
 
-  const conclusionParas =
-    Array.isArray(savedOverride.conclusionParas) && savedOverride.conclusionParas.some(p => String(p || '').trim())
-      ? savedOverride.conclusionParas.map(p => String(p ?? '').trim())
-      : DEFAULT_MINISTRY_CONCLUSION_PARAS;
+  const rawSavedConc = Array.isArray(savedOverride.conclusionParas)
+    ? savedOverride.conclusionParas.map(preserveMinistryLineSpaces)
+    : [];
+  while (rawSavedConc.length > 0 && !rawSavedConc[0].trim()) rawSavedConc.shift();
+  while (rawSavedConc.length > 0 && !rawSavedConc[rawSavedConc.length - 1].trim()) rawSavedConc.pop();
+  const conclusionParas = rawSavedConc.some(p => p.trim())
+    ? (!savedOverride.explicitIndentMode && !rawSavedConc.some(p => /^ +/.test(p))
+        ? rawSavedConc.map(p => (p.trim() ? `${MINISTRY_PARA_INDENT}${p}` : p))
+        : rawSavedConc)
+    : DEFAULT_MINISTRY_CONCLUSION_PARAS;
 
   const requests =
     Array.isArray(savedOverride.requests) && savedOverride.requests.length > 0

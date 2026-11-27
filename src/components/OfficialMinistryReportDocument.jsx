@@ -1,9 +1,14 @@
-import React, { useMemo, useRef, useState, useEffect, useLayoutEffect } from 'react';
+import React, { useMemo, useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import KhmerJustifiedText from './KhmerJustifiedText';
+import KhmerJustifiedLine from './KhmerJustifiedLine';
 import { renderBlocksWithEditZones } from './ReportEditableZone';
 import { toKhmerDigits } from '../utils/khmerNumerals';
-import { subscribeKhmerFontReady, getKhmerFontVersion } from '../utils/khmerJustifyEngine';
+import {
+  subscribeKhmerFontReady,
+  getKhmerFontVersion,
+  computeKhmerParagraphFlowLines
+} from '../utils/khmerJustifyEngine';
 import {
   formatMinistryLunarDateLine,
   formatMinistrySolarDateLine
@@ -45,11 +50,11 @@ const RUNNING_HF_BORDER_COLOR = '#823B0B';
 // Content box height inside 1123px A4 sheet (1123 - 62px top header area - 64px bottom footer area = 997px; 15px safety buffer)
 const MAX_PAGE_CONTENT_PX = 982;
 
-function normalizeSingleSpaces(str = '') {
-  return String(str || '')
+function preserveLineSpaces(str = '') {
+  return String(str ?? '')
     .replace(/\u200B/g, '')
-    .replace(/[ \t]+/g, ' ')
-    .trim();
+    .replace(/\t/g, '    ')
+    .replace(/ +$/, '');
 }
 
 /**
@@ -240,7 +245,10 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
   activeEditSection = null,
   onSelectEditSection = null
 }) {
-  const fmtNum = (n) => (useKhmerNumerals !== false ? toKhmerDigits(n) : String(n));
+  const fmtNum = useCallback(
+    (n) => (useKhmerNumerals !== false ? toKhmerDigits(n) : String(n)),
+    [useKhmerNumerals]
+  );
   const measureContainerRef = useRef(null);
   const [measuredHeights, setMeasuredHeights] = useState(null);
   const [fontVersion, setFontVersion] = useState(() => getKhmerFontVersion());
@@ -302,8 +310,8 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
     const pushBulletList = (prefixKey, lines = [], indent = 28) => {
       const bulletTextWidth = Math.max(200, 694 - indent - 14);
       (lines || []).forEach((rawLine, idx) => {
-        const line = normalizeSingleSpaces(rawLine);
-        if (!line) return;
+        const line = preserveLineSpaces(rawLine);
+        if (!line.trim()) return;
         blocks.push({
           id: `${prefixKey}-${idx}`,
           estPx: Math.max(29, Math.ceil(line.length / 54) * 28),
@@ -1105,34 +1113,49 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
     pushBulletList('chh', ministryModel.solutions, 28);
 
     pushHeading('sec-nh', 'ញ.សេចក្ដីសន្និដ្ឋាន');
-    (ministryModel.conclusionParas || []).forEach((p, idx) => {
-      const clean = normalizeSingleSpaces(p);
-      if (!clean) {
-        blocks.push({
-          id: `conc-${idx}`,
-          estPx: 22,
-          node: <div key={`conc-${idx}`} aria-hidden="true" style={{ height: 22 }} />
-        });
-        return;
-      }
-      blocks.push({
-        id: `conc-${idx}`,
-        estPx: Math.max(54, Math.ceil(clean.length / 60) * 26),
-        node: (
-          <KhmerJustifiedText
-            key={`conc-${idx}`}
-            text={clean}
-            maxWidthPx={694}
-            firstLineIndent={36}
-            fontFamily={BATTAMBANG_FONT}
-            moulFontFamily={MOUL_FONT}
-            fontSize={16}
-            lineHeight={1.76}
-            style={{ marginBottom: 4 }}
-          />
-        )
+    if (fontVersion >= 0) {
+      const concItems = computeKhmerParagraphFlowLines({
+        paragraphs: ministryModel.conclusionParas || [],
+        idPrefix: 'conc',
+        maxWidthPx: 694,
+        firstLineIndent: 0,
+        fontSize: 16,
+        lineHeight: 1.76,
+        fontFamily: BATTAMBANG_FONT,
+        moulFontFamily: MOUL_FONT,
+        paragraphMarginBottom: 4,
+        blankLineHeightPx: 22
       });
-    });
+      concItems.forEach((item) => {
+        if (item.kind === 'blank') {
+          blocks.push({
+            id: item.id,
+            isFlowLine: true,
+            estPx: item.estPx,
+            node: <div key={item.id} aria-hidden="true" style={{ height: item.heightPx }} />
+          });
+        } else {
+          blocks.push({
+            id: item.id,
+            isFlowLine: true,
+            estPx: item.estPx,
+            node: (
+              <KhmerJustifiedLine
+                key={item.id}
+                line={item.line}
+                spaceW={item.spaceW}
+                leftIndent={item.leftIndent}
+                marginBottom={item.marginBottom}
+                fontSize={16}
+                lineHeight={1.76}
+                fontFamily={BATTAMBANG_FONT}
+                moulFontFamily={MOUL_FONT}
+              />
+            )
+          });
+        }
+      });
+    }
 
     pushHeading('sec-da', 'ដ.សំណូមពរ');
     pushBulletList('da', ministryModel.requests, 28);
@@ -1194,7 +1217,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
     });
 
     return blocks;
-  }, [ministryModel, useKhmerNumerals]);
+  }, [ministryModel, fmtNum, fontVersion]);
 
   useLayoutEffect(() => {
     const el = measureContainerRef.current;

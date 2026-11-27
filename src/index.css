@@ -13,7 +13,7 @@
 @font-face {
   font-family: 'Khmer OS Siemreap';
   src: local('Khmer OS Siemreap'), url('/fonts/KhmerOSsiemreap.ttf') format('truetype');
-  font-weight: 100 900;
+  font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
@@ -700,6 +700,40 @@ input:focus, select:focus, textarea:focus {
   margin: 0 !important;
   cursor: default;
   user-select: text;
+}
+
+/* Visual WYSIWYG Khmer Rich Editor (scoped under .monastic-app — Rule 8) */
+.monastic-app .khmer-wysiwyg-editor {
+  font-synthesis: weight;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.monastic-app .khmer-wysiwyg-editor strong[data-kfmt="bold"],
+.monastic-app .khmer-wysiwyg-editor strong,
+.monastic-app .khmer-wysiwyg-editor b {
+  font-weight: 700;
+  font-synthesis: weight;
+}
+
+.monastic-app .khmer-wysiwyg-editor span[data-kfmt="moul"] {
+  font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif;
+  font-weight: 400;
+}
+
+.monastic-app .khmer-wysiwyg-editor[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.printable-document strong,
+.admin-a4-page-sheet strong {
+  font-synthesis: weight;
 }
 
 @media print {

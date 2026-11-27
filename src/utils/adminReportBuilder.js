@@ -1285,17 +1285,35 @@ export function buildAdminReportDisplayModel({
   };
 
   const defaultAutoSubject = `របាយការណ៍បូកសរុបលទ្ធផលការងារ${periodTitlePhrase} និងលើកទិសដៅការងារបន្តរបស់សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម។`;
-  const rawCustomSubj = String(rawReport.customSubjectText || '').trim();
-  const isStandardAutoSubj = rawCustomSubj.startsWith('របាយការណ៍បូកសរុបលទ្ធផលការងារ');
-  const subjectText = (rawReport.manualSubjectOverride && rawCustomSubj)
+  const preserveBodyLineSpaces = (val = '') => {
+    const lines = String(val ?? '')
+      .replace(/\u200B/g, '')
+      .split(/\r?\n/)
+      .map(ln => ln.replace(/\t/g, '    ').replace(/ +$/, ''));
+    while (lines.length > 0 && !lines[0].trim()) lines.shift();
+    while (lines.length > 0 && !lines[lines.length - 1].trim()) lines.pop();
+    return lines.join('\n');
+  };
+  const applyLegacyFirstLineIndent = (val = '', indentSpaces = '        ') => {
+    const preserved = preserveBodyLineSpaces(val);
+    if (!preserved.trim()) return '';
+    const lines = preserved.split('\n');
+    if (!rawReport.explicitIndentMode && !lines.some(l => /^ +/.test(l))) {
+      return lines.map(l => (l.trim() ? `${indentSpaces}${l}` : l)).join('\n');
+    }
+    return preserved;
+  };
+  const rawCustomSubj = preserveBodyLineSpaces(rawReport.customSubjectText || '');
+  const isStandardAutoSubj = rawCustomSubj.trim().startsWith('របាយការណ៍បូកសរុបលទ្ធផលការងារ');
+  const subjectText = (rawReport.manualSubjectOverride && rawCustomSubj.trim())
     ? rawCustomSubj
-    : (!isStandardAutoSubj && rawCustomSubj)
+    : (!isStandardAutoSubj && rawCustomSubj.trim())
       ? rawCustomSubj
       : defaultAutoSubject;
 
   const defaultAutoIntroParagraph = `សេចក្ដីដូចមានចែងក្នុងកម្មវត្ថុខាងលើ ខ្ញុំព្រះករុណាមានកិត្តិយស សូមអនុញ្ញាតប្រគេន ព្រះធម្មសាលវង្ស ព្រះអនុគណ មេត្តាជ្រាបដ៏ខ្ពង់ខ្ពស់នូវរបាយការណ៍${inPeriodPhrase}កន្លងទៅនេះ គណៈគ្រប់គ្រងសាលាបានបំពេញការងារសម្រេចបានជាលទ្ធផលដូចខាងក្រោម៖`;
-  const rawCustomIntro = String(rawReport.customIntroParagraph || '').trim();
-  const introParagraph = rawCustomIntro || defaultAutoIntroParagraph;
+  const rawCustomIntro = preserveBodyLineSpaces(rawReport.customIntroParagraph || '');
+  const introParagraph = rawCustomIntro.trim() ? rawCustomIntro : defaultAutoIntroParagraph;
 
   // Format Section II Student Stats lines
   const st = rawReport.studentStats || {};
@@ -1374,8 +1392,8 @@ export function buildAdminReportDisplayModel({
     subjectText,
     defaultAutoIntroParagraph,
     introParagraph,
-    section1Intro: rawReport.section1Intro || DEFAULT_SECTION1_INTRO,
-    defaultSection1Intro: DEFAULT_SECTION1_INTRO,
+    section1Intro: applyLegacyFirstLineIndent(rawReport.section1Intro || DEFAULT_SECTION1_INTRO, '        '),
+    defaultSection1Intro: `        ${DEFAULT_SECTION1_INTRO}`,
     managementRoles:
       Array.isArray(rawReport.managementRoles) && rawReport.managementRoles.length > 0
         ? rawReport.managementRoles
@@ -1400,7 +1418,7 @@ export function buildAdminReportDisplayModel({
     solutions: rawReport.solutions || [],
     requests: rawReport.requests || [],
     directions: rawReport.directions || [],
-    conclusionText: rawReport.conclusionText || '',
+    conclusionText: applyLegacyFirstLineIndent(rawReport.conclusionText || '', '        '),
     closingLine1: 'សេចក្ដីដូចបានប្រគេនខាងលើ សូម ព្រះអនុគណ ព្រះមេត្តាជ្រាបជារបាយការណ៍ដ៏ខ្ពង់ខ្ពស់។',
     closingLine2: 'សូម ព្រះធម្មសាលវង្ស ព្រះអនុគណ ព្រះមេត្តាទទួលនូវគារវកិច្ចដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំព្រះករុណា។',
     lunarDateLine: rawReport.lunarDateLine || 'ថ្ងៃ…………………..ខែ………………… ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',

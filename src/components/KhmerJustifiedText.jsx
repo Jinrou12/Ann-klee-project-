@@ -2,47 +2,15 @@ import React, { useMemo, useState, useEffect, useLayoutEffect, useRef } from 're
 import {
   KHMER_SIEMREAP_FONT,
   KHMER_MOUL_FONT,
-  buildMuolHighlightRuns,
+  parseInlineFormattedRuns,
   layoutJustifiedLines,
+  measureSpaceWidth,
   subscribeKhmerFontReady,
   getKhmerFontVersion,
-  normalizeKhmerSpaces
+  normalizeKhmerSpaces,
+  preserveKhmerSpaces
 } from '../utils/khmerJustifyEngine';
-
-/**
- * Render an atomic Khmer token's pieces (normal / bold / moul).
- * Every piece stays unbroken on one line so html2canvas renders intact Khmer subscripts (ជើងអក្សរ).
- */
-function renderTokenPieces(pieces, moulFontFamily) {
-  if (pieces.length === 1) {
-    const p = pieces[0];
-    if (p.type === 'moul') {
-      return <span style={{ fontFamily: moulFontFamily, fontWeight: 400 }}>{p.text}</span>;
-    }
-    if (p.type === 'bold') {
-      return <strong style={{ fontWeight: 700 }}>{p.text}</strong>;
-    }
-    return p.text;
-  }
-
-  return pieces.map((p, idx) => {
-    if (p.type === 'moul') {
-      return (
-        <span key={idx} style={{ fontFamily: moulFontFamily, fontWeight: 400 }}>
-          {p.text}
-        </span>
-      );
-    }
-    if (p.type === 'bold') {
-      return (
-        <strong key={idx} style={{ fontWeight: 700 }}>
-          {p.text}
-        </strong>
-      );
-    }
-    return <React.Fragment key={idx}>{p.text}</React.Fragment>;
-  });
-}
+import KhmerJustifiedLine from './KhmerJustifiedLine';
 
 /**
  * KhmerJustifiedText:
@@ -115,27 +83,32 @@ export default function KhmerJustifiedText({
   const effectiveWidth =
     typeof maxWidthPx === 'number' && maxWidthPx > 0 ? maxWidthPx : measuredWidth;
 
-  // Support explicit Enter (\n) line breaks: each non-empty line becomes its own justified paragraph
-  // (last visual line before Enter stays left-aligned, and empty lines become real vertical line spacers).
+  // Support explicit Enter (\n) line breaks, leading spaces/tabs (manual indent), and multiple inline spaces:
+  // each non-empty line becomes its own justified paragraph preserving exact leading & internal spacing.
   const paragraphEntries = useMemo(() => {
     if (Array.isArray(runs) && runs.length > 0) {
-      return [{ isBlank: false, runs }];
+      return [{ isBlank: false, leadingSpaceCount: 0, runs }];
     }
     const rawText = String(text ?? '').replace(/\u200B/g, '');
     if (!rawText.trim()) return [];
     const prefixClean = normalizeKhmerSpaces(firstParagraphPrefixBold);
-    const rawLines = rawText.trim().split(/\r?\n/);
+    const rawLines = rawText.split(/\r?\n/);
+    while (rawLines.length > 0 && !rawLines[0].trim()) rawLines.shift();
+    while (rawLines.length > 0 && !rawLines[rawLines.length - 1].trim()) rawLines.pop();
     let appliedPrefix = false;
     return rawLines.map(rawLine => {
-      let cleanLine = normalizeKhmerSpaces(rawLine);
-      if (!cleanLine) {
-        return { isBlank: true, runs: [] };
+      const expandedLine = preserveKhmerSpaces(rawLine);
+      if (!expandedLine.trim()) {
+        return { isBlank: true, leadingSpaceCount: 0, runs: [] };
       }
+      const leadMatch = expandedLine.match(/^ +/);
+      const leadingSpaceCount = leadMatch ? leadMatch[0].length : 0;
+      let cleanLine = expandedLine.slice(leadingSpaceCount);
       let prependPrefixRuns = [];
       if (prefixClean && !appliedPrefix) {
         appliedPrefix = true;
         if (cleanLine.startsWith(prefixClean)) {
-          cleanLine = cleanLine.slice(prefixClean.length).trim();
+          cleanLine = cleanLine.slice(prefixClean.length).replace(/^ /, '');
         }
         prependPrefixRuns = [
           { text: prefixClean, type: 'bold', noBreak: true, noStretchAfter: true },
@@ -144,10 +117,11 @@ export default function KhmerJustifiedText({
       }
       const lineRuns = !cleanLine
         ? []
-        : highlightMonasticTitles || (Array.isArray(boldPhrases) && boldPhrases.length > 0)
-          ? buildMuolHighlightRuns(cleanLine, boldPhrases || [])
-          : [{ text: cleanLine, type: 'normal', noBreak: false }];
-      return { isBlank: false, runs: [...prependPrefixRuns, ...lineRuns] };
+        : parseInlineFormattedRuns(cleanLine, {
+            boldPhrases: boldPhrases || [],
+            highlightMonasticTitles
+          });
+      return { isBlank: false, leadingSpaceCount, runs: [...prependPrefixRuns, ...lineRuns] };
     });
   }, [runs, text, boldPhrases, highlightMonasticTitles, firstParagraphPrefixBold]);
 
@@ -155,12 +129,15 @@ export default function KhmerJustifiedText({
     if (!paragraphEntries.length || !effectiveWidth || effectiveWidth < 60 || fontVersion < 0) {
       return [];
     }
+    const baseSpaceW = measureSpaceWidth(fontSize, fontFamily, moulFontFamily);
     let seenNonBlank = false;
     return paragraphEntries.map(entry => {
       if (entry.isBlank) {
-        return { isBlank: true, lines: [], spaceW: 4, blockIndent: 0 };
+        return { isBlank: true, lines: [], spaceW: baseSpaceW, blockIndent: 0 };
       }
-      const blockIndent = indentFirstParagraphOnly && seenNonBlank ? 0 : firstLineIndent;
+      const baseIndent = indentFirstParagraphOnly && seenNonBlank ? 0 : firstLineIndent;
+      const explicitIndentPx = entry.leadingSpaceCount > 0 ? Math.min(effectiveWidth * 0.7, entry.leadingSpaceCount * baseSpaceW) : 0;
+      const blockIndent = baseIndent + explicitIndentPx;
       seenNonBlank = true;
       const res = layoutJustifiedLines({
         runs: entry.runs,
@@ -211,7 +188,14 @@ export default function KhmerJustifiedText({
           entry.isBlank ? (
             <div key={pIdx} aria-hidden="true" style={{ height: blankLineHeightPx }} />
           ) : (
-            <div key={pIdx} style={{ textIndent: firstLineIndent || undefined }}>
+            <div
+              key={pIdx}
+              style={{
+                textIndent: firstLineIndent || undefined,
+                whiteSpace: 'pre-wrap'
+              }}
+            >
+              {entry.leadingSpaceCount > 0 ? ' '.repeat(entry.leadingSpaceCount) : ''}
               {entry.runs.map((r, i) => {
                 if (r.type === 'moul') {
                   return (
@@ -222,7 +206,7 @@ export default function KhmerJustifiedText({
                 }
                 if (r.type === 'bold') {
                   return (
-                    <strong key={i} style={{ fontWeight: 700 }}>
+                    <strong key={i} style={{ fontWeight: 700, fontSynthesis: 'weight' }}>
                       {r.text}
                     </strong>
                   );
@@ -247,68 +231,15 @@ export default function KhmerJustifiedText({
           <React.Fragment key={`para-${pIdx}`}>
             {block.lines.map((line, lineIdx) => {
               const leftIndent = line.isFirst && block.blockIndent > 0 ? block.blockIndent : 0;
-
-              // Non-last lines with >= 2 tokens: weighted flex spacers snap both left & right edges cleanly
-              if (line.shouldJustify) {
-                return (
-                  <div
-                    key={`${pIdx}-${lineIdx}`}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'baseline',
-                      width: '100%',
-                      paddingLeft: leftIndent || undefined,
-                      boxSizing: 'border-box',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    {line.tokens.map((tok, tIdx) => {
-                      const prevLocked = tIdx > 0 && Boolean(line.tokens[tIdx - 1]?.noStretchAfter);
-                      return (
-                        <React.Fragment key={tIdx}>
-                          {tIdx > 0 && (
-                            <span
-                              aria-hidden="true"
-                              style={{
-                                display: 'inline-block',
-                                flexGrow: prevLocked ? 0 : (tok.spaceBefore ? line.spaceWeight : 1),
-                                flexShrink: 0,
-                                flexBasis: tok.spaceBefore ? block.spaceW : 0,
-                                minWidth: tok.spaceBefore ? block.spaceW : 0
-                              }}
-                            />
-                          )}
-                          <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
-                            {renderTokenPieces(tok.pieces, moulFontFamily)}
-                          </span>
-                        </React.Fragment>
-                      );
-                    })}
-                  </div>
-                );
-              }
-
-              // Last line (or single-token line): natural left-aligned text preserving exact original spaces
-              const isSingleWideToken = line.tokens.length === 1;
               return (
-                <div
+                <KhmerJustifiedLine
                   key={`${pIdx}-${lineIdx}`}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    paddingLeft: leftIndent || undefined,
-                    boxSizing: 'border-box',
-                    textAlign: 'left',
-                    wordBreak: isSingleWideToken ? 'break-word' : 'normal'
-                  }}
-                >
-                  {line.tokens.map((tok, tIdx) => (
-                    <React.Fragment key={tIdx}>
-                      {tIdx > 0 && tok.spaceBefore ? ' ' : null}
-                      {renderTokenPieces(tok.pieces, moulFontFamily)}
-                    </React.Fragment>
-                  ))}
-                </div>
+                  line={line}
+                  spaceW={block.spaceW}
+                  leftIndent={leftIndent}
+                  fontFamily={fontFamily}
+                  moulFontFamily={moulFontFamily}
+                />
               );
             })}
           </React.Fragment>

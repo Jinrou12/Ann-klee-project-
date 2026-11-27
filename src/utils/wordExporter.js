@@ -105,13 +105,15 @@ function wParagraph(text, {
 }
 
 /**
- * Create a centered inline Logo paragraph (<w:p>) embedding rIdLogo (word/media/logo.png)
+ * Create an inline Logo paragraph (<w:p>) embedding rIdLogo (word/media/logo.png)
  */
-function wLogoParagraph(sizeEmu = 520000) {
+function wLogoParagraph(sizeEmu = 520000, { align = 'center', indentRight = 0 } = {}) {
+  const indXml = indentRight > 0 ? `<w:ind w:right="${indentRight}"/>` : '';
   return `<w:p>
     <w:pPr>
       <w:spacing w:before="0" w:after="40" w:line="240" w:lineRule="auto"/>
-      <w:jc w:val="center"/>
+      ${indXml}
+      <w:jc w:val="${align}"/>
     </w:pPr>
     <w:r>
       <w:rPr>
@@ -1057,32 +1059,90 @@ function wMultiRunParagraph(runs = [], {
   </w:p>`;
 }
 
+function preserveWordLineSpaces(str = '') {
+  return String(str ?? '')
+    .replace(/\u200B/g, '')
+    .replace(/\t/g, '    ')
+    .replace(/ +$/, '');
+}
+
+function resolveWordLineIndent(line = '', fallbackFirstLine = 0, explicitSpacesMode = false) {
+  const preserved = preserveWordLineSpaces(line);
+  const leadMatch = preserved.match(/^ +/);
+  if (leadMatch) {
+    return {
+      text: preserved.slice(leadMatch[0].length),
+      firstLine: Math.min(4200, Math.round(leadMatch[0].length * 80))
+    };
+  }
+  return {
+    text: preserved,
+    firstLine: explicitSpacesMode ? 0 : fallbackFirstLine
+  };
+}
+
 /**
- * Split body text into runs: monastic titles in Muol Light and period phrases in bold,
- * mirroring renderParagraphWithMuolHighlights() in OfficialAdminReportDocument.jsx
+ * Split body text into Word runs:
+ * - Explicit user inline markers (**bold** and ==moul==)
+ * - Optional automatic monastic titles in Muol Light and period phrases in bold
  */
-function buildHighlightedRuns(text = '', boldPhrases = [], sizePt = 12) {
-  const tokens = ['ព្រះធម្មសាលវង្ស ព្រះអនុគណ', 'ព្រះអនុគណ', ...boldPhrases.filter(Boolean)];
-  let parts = [{ text: String(text || ''), type: 'normal' }];
-  tokens.forEach(token => {
-    const isMuol = token.includes('ព្រះអនុគណ') || token.includes('ព្រះធម្មសាលវង្ស');
-    const next = [];
-    parts.forEach(part => {
-      if (part.type !== 'normal' || !part.text.includes(token)) {
-        next.push(part);
-        return;
-      }
-      const segs = part.text.split(token);
-      segs.forEach((seg, idx) => {
-        if (seg) next.push({ text: seg, type: 'normal' });
-        if (idx < segs.length - 1) next.push({ text: token, type: isMuol ? 'moul' : 'bold' });
+function buildHighlightedRuns(
+  text = '',
+  boldPhrases = [],
+  sizePt = 12,
+  baseFont = FONT_SIEMREAP,
+  highlightMonasticTitles = true
+) {
+  const rawStr = String(text || '');
+  const tokens = [
+    ...(highlightMonasticTitles ? ['ព្រះធម្មសាលវង្ស ព្រះអនុគណ', 'ព្រះធម្មសាលវង្ស', 'ព្រះអនុគណ'] : []),
+    ...(boldPhrases || []).filter(Boolean)
+  ];
+
+  const expandAutoTokens = (plainStr) => {
+    let parts = [{ text: plainStr, type: 'normal' }];
+    tokens.forEach(token => {
+      const isMuol = token.includes('ព្រះអនុគណ') || token.includes('ព្រះធម្មសាលវង្ស');
+      const next = [];
+      parts.forEach(part => {
+        if (part.type !== 'normal' || !part.text.includes(token)) {
+          next.push(part);
+          return;
+        }
+        const segs = part.text.split(token);
+        segs.forEach((seg, idx) => {
+          if (seg) next.push({ text: seg, type: 'normal' });
+          if (idx < segs.length - 1) next.push({ text: token, type: isMuol ? 'moul' : 'bold' });
+        });
       });
+      parts = next;
     });
-    parts = next;
-  });
-  return parts.map(p => ({
+    return parts;
+  };
+
+  const inlineRe = /(\*\*[^*\n]+?\*\*|==[^=\n]+?==)/g;
+  const finalParts = [];
+  let lastIdx = 0;
+  let m;
+  while ((m = inlineRe.exec(rawStr)) !== null) {
+    if (m.index > lastIdx) {
+      finalParts.push(...expandAutoTokens(rawStr.slice(lastIdx, m.index)));
+    }
+    const tok = m[0];
+    if (tok.startsWith('**') && tok.endsWith('**')) {
+      finalParts.push({ text: tok.slice(2, -2), type: 'bold' });
+    } else if (tok.startsWith('==') && tok.endsWith('==')) {
+      finalParts.push({ text: tok.slice(2, -2), type: 'moul' });
+    }
+    lastIdx = m.index + tok.length;
+  }
+  if (lastIdx < rawStr.length) {
+    finalParts.push(...expandAutoTokens(rawStr.slice(lastIdx)));
+  }
+
+  return finalParts.map(p => ({
     text: p.text,
-    font: p.type === 'moul' ? FONT_MOUL : FONT_SIEMREAP,
+    font: p.type === 'moul' ? FONT_MOUL : baseFont,
     bold: p.type === 'bold',
     sizePt
   }));
@@ -1265,16 +1325,22 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
   const subHeading = (text, spaceBefore = 0) =>
     wParagraph(text, { font: FONT_SIEMREAP, sizePt: SZ, bold: true, align: 'left', indentLeft: SUB_INDENT * 2, spaceBefore });
   const listItem = (text, bullet = '-') =>
-    wParagraph(`${bullet} ${text}`, { font: FONT_SIEMREAP, sizePt: SZ, align: 'both', indentLeft: BODY_INDENT + SUB_INDENT });
-  const bodyPara = (text, boldPhrases = []) =>
+    wMultiRunParagraph(
+      [
+        { text: `${bullet} `, font: FONT_SIEMREAP, sizePt: SZ },
+        ...buildHighlightedRuns(preserveWordLineSpaces(text), [], SZ, FONT_SIEMREAP, false)
+      ],
+      { align: 'both', indentLeft: BODY_INDENT + SUB_INDENT }
+    );
+  const bodyPara = (text, boldPhrases = [], explicitSpacesMode = false) =>
     String(text || '')
       .split(/\r?\n/)
       .map(ln => {
-        const cleanLn = ln.trim();
-        if (!cleanLn) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+        const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, FIRST_LINE, explicitSpacesMode);
+        if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
         return wMultiRunParagraph(buildHighlightedRuns(cleanLn, boldPhrases, SZ), {
           align: 'both',
-          firstLine: FIRST_LINE
+          firstLine
         });
       })
       .join('');
@@ -1283,37 +1349,38 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
     String(introStr || '')
       .split(/\r?\n/)
       .map(ln => {
-        const cleanLn = ln.trim();
-        if (!cleanLn) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, indentLeft: 1080 });
+        const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, 0, true);
+        if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, indentLeft: 1080 });
         return wMultiRunParagraph(buildHighlightedRuns(cleanLn, boldPhrases, SZ), {
           align: 'both',
           indentLeft: 1080,
-          firstLine: 0
+          firstLine
         });
       })
       .join('');
 
   const buildSubjectParas = (subjectStr, boldPhrases = []) => {
-    const subjLines = String(subjectStr || '').trim().split(/\r?\n/);
+    const subjLines = String(subjectStr || '').replace(/^\r?\n+|\r?\n+$/g, '').split(/\r?\n/);
     return subjLines
       .map((ln, idx) => {
-        const cleanLn = ln.trim();
+        const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, 0, true);
         const isLast = idx === subjLines.length - 1;
         if (idx === 0) {
           return wMultiRunParagraph(
             [
               { text: 'កម្មវត្ថុ៖ ', font: FONT_MOUL, sizePt: SZ },
-              ...buildHighlightedRuns(cleanLn, boldPhrases, SZ)
+              ...buildHighlightedRuns(preserveWordLineSpaces(ln), boldPhrases, SZ)
             ],
             { align: 'both', indentLeft: 0, spaceAfter: isLast ? 60 : 0 }
           );
         }
-        if (!cleanLn) {
+        if (!cleanLn.trim()) {
           return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, spaceAfter: isLast ? 60 : 0 });
         }
         return wMultiRunParagraph(buildHighlightedRuns(cleanLn, boldPhrases, SZ), {
           align: 'both',
           indentLeft: 1080,
+          firstLine,
           spaceAfter: isLast ? 60 : 0
         });
       })
@@ -1375,9 +1442,13 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
       return [
         sectionHeading(`${secNums.background || 'I'}. សាវតារ`),
         ...(displayModel.schoolHistory.backgroundParagraphs || []).map(p => {
-          const cleanP = String(p || '').trim();
-          if (!cleanP) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
-          return wParagraph(cleanP, { font: FONT_SIEMREAP, sizePt: SZ, align: 'both', firstLine: FIRST_LINE, spaceAfter: 40 });
+          const { text: cleanP, firstLine } = resolveWordLineIndent(p, FIRST_LINE, true);
+          if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+          return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], SZ, FONT_SIEMREAP, false), {
+            align: 'both',
+            firstLine,
+            spaceAfter: 40
+          });
         })
       ];
     }
@@ -1387,12 +1458,12 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
         String(displayModel.section1Intro || '')
           .split(/\r?\n/)
           .map(ln => {
-            const cleanLn = ln.trim();
-            if (!cleanLn) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+            const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, 680, true);
+            if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
             return wMultiRunParagraph(buildHighlightedRuns(cleanLn, [], SZ), {
               align: 'both',
               indentLeft: BODY_INDENT + SUB_INDENT,
-              firstLine: 680
+              firstLine
             });
           })
           .join(''),
@@ -1439,13 +1510,13 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
           const dynamicPrefix = displayModel.section3HistoryPrefix || 'គ.';
           if (displayModel.schoolHistory.tableIntro) {
             const gSubLeft = SUB_INDENT * 2;
-            const introLines = String(displayModel.schoolHistory.tableIntro || '').trim().split(/\r?\n/);
+            const introLines = String(displayModel.schoolHistory.tableIntro || '').replace(/^\r?\n+|\r?\n+$/g, '').split(/\r?\n/);
             let appliedPrefix = false;
             introLines.forEach((ln, idx) => {
-              let cleanLn = ln.trim();
+              const preservedLn = preserveWordLineSpaces(ln);
               const isFirst = idx === 0;
               const isLast = idx === introLines.length - 1;
-              if (!cleanLn) {
+              if (!preservedLn.trim()) {
                 progressParts.push(
                   wParagraph('', {
                     font: FONT_SIEMREAP,
@@ -1459,12 +1530,12 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
               }
               if (!appliedPrefix) {
                 appliedPrefix = true;
-                cleanLn = cleanLn.replace(/^[ក-អ]\.\s*/, '').trim();
+                const cleanLn = preservedLn.replace(/^ +/, '').replace(/^[ក-អ]\. ?/, '');
                 progressParts.push(
                   wMultiRunParagraph(
                     [
                       { text: `${dynamicPrefix} `, font: FONT_SIEMREAP, sizePt: SZ, bold: true },
-                      ...(cleanLn ? [{ text: cleanLn, font: FONT_SIEMREAP, sizePt: SZ }] : [])
+                      ...(cleanLn ? buildHighlightedRuns(cleanLn, [], SZ, FONT_SIEMREAP, false) : [])
                     ],
                     {
                       align: 'both',
@@ -1477,13 +1548,12 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
                 );
                 return;
               }
+              const { text: bodyText, firstLine } = resolveWordLineIndent(preservedLn, 0, true);
               progressParts.push(
-                wParagraph(cleanLn, {
-                  font: FONT_SIEMREAP,
-                  sizePt: SZ,
+                wMultiRunParagraph(buildHighlightedRuns(bodyText, [], SZ, FONT_SIEMREAP, false), {
                   align: 'both',
                   indentLeft: 0,
-                  firstLine: 0,
+                  firstLine,
                   spaceAfter: isLast ? 60 : 0
                 })
               );
@@ -1523,7 +1593,7 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
     if (topKey === 'conclusion') {
       return [
         sectionHeading(`${secNums.conclusion}. សន្និដ្ឋាន`),
-        bodyPara(displayModel.conclusionText)
+        bodyPara(displayModel.conclusionText, [], true)
       ];
     }
     return [];
@@ -2005,7 +2075,13 @@ export async function exportMinistryReportToWord(ministryModel) {
   const subHead = (txt) =>
     wParagraph(txt, { font: FONT_BATTAMBANG, sizePt: SZ, bold: true, align: 'left', indentLeft: 280, spaceBefore: 40, spaceAfter: 20 });
   const bulletPara = (txt) =>
-    wParagraph(`-${txt}`, { font: FONT_BATTAMBANG, sizePt: SZ, align: 'both', indentLeft: 360, spaceAfter: 16 });
+    wMultiRunParagraph(
+      [
+        { text: '-', font: FONT_BATTAMBANG, sizePt: SZ },
+        ...buildHighlightedRuns(preserveWordLineSpaces(txt), [], SZ, FONT_BATTAMBANG, false)
+      ],
+      { align: 'both', indentLeft: 360, spaceAfter: 16 }
+    );
 
   const leftSchoolTableXml = wTable(
     [5500, contentWidth - 5500],
@@ -2136,9 +2212,13 @@ export async function exportMinistryReportToWord(ministryModel) {
     ...(ministryModel.solutions || []).map(bulletPara),
     secHead('ញ.សេចក្ដីសន្និដ្ឋាន'),
     ...(ministryModel.conclusionParas || []).map(p => {
-      const cleanP = String(p || '').trim();
-      if (!cleanP) return wParagraph('', { font: FONT_BATTAMBANG, sizePt: SZ });
-      return wParagraph(cleanP, { font: FONT_BATTAMBANG, sizePt: SZ, align: 'both', firstLine: 720, spaceAfter: 40 });
+      const { text: cleanP, firstLine } = resolveWordLineIndent(p, 720, true);
+      if (!cleanP.trim()) return wParagraph('', { font: FONT_BATTAMBANG, sizePt: SZ });
+      return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], SZ, FONT_BATTAMBANG, false), {
+        align: 'both',
+        firstLine,
+        spaceAfter: 40
+      });
     }),
     secHead('ដ.សំណូមពរ'),
     ...(ministryModel.requests || []).map(bulletPara),
@@ -2230,22 +2310,27 @@ export async function exportSchoolHistoryToWord(historyModel) {
     }),
     wParagraph('១.១. សាវតារ', { font: FONT_MOUL, sizePt: 11.5, color: NAVY, align: 'left', indentLeft: 280, spaceAfter: 40 }),
     ...(historyModel.backgroundParagraphs || []).map(p => {
-      const cleanP = String(p || '').trim();
-      if (!cleanP) return wParagraph('', { font: FONT_SIEMREAP, sizePt: 11.5 });
-      return wParagraph(cleanP, { font: FONT_SIEMREAP, sizePt: 11.5, align: 'both', firstLine: 720, spaceAfter: 60 });
+      const { text: cleanP, firstLine } = resolveWordLineIndent(p, 720, true);
+      if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: 11.5 });
+      return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], 11.5, FONT_SIEMREAP, false), {
+        align: 'both',
+        firstLine,
+        spaceAfter: 60
+      });
     }),
     ...(historyModel.tableIntro
       ? String(historyModel.tableIntro)
-        .trim()
+        .replace(/^\r?\n+|\r?\n+$/g, '')
         .split(/\r?\n/)
         .map((ln, idx, arr) => {
-          const cleanLn = ln.trim();
+          const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, idx === 0 ? 720 : 0, idx > 0);
           const isLast = idx === arr.length - 1;
-          return wParagraph(cleanLn, {
-            font: FONT_SIEMREAP,
-            sizePt: 11.5,
+          if (!cleanLn.trim()) {
+            return wParagraph('', { font: FONT_SIEMREAP, sizePt: 11.5, spaceAfter: isLast ? 80 : 0 });
+          }
+          return wMultiRunParagraph(buildHighlightedRuns(cleanLn, [], 11.5, FONT_SIEMREAP, false), {
             align: 'both',
-            firstLine: cleanLn ? 720 : 0,
+            firstLine,
             spaceAfter: isLast ? 80 : 0
           });
         })
@@ -2261,4 +2346,209 @@ export async function exportSchoolHistoryToWord(historyModel) {
     pageMargins,
     footerXml: ADMIN_PAGE_NUMBER_FOOTER_XML
   });
+}
+
+/**
+ * Export Welcome Speech (កិច្ចស្វាគមន៍ — ក្នុងប៊ូតុង ចែកបណ្ណសរសើរ) to Word (.docx)
+ * Matches OfficialWelcomeSpeechDocument (Image 2 Header + > Salutations + I. សាវតារ + II. ស្ថិតិ ក/ខ + III. សេចក្ដីបញ្ចប់)
+ */
+export async function exportWelcomeSpeechToWord(welcomeModel) {
+  if (!welcomeModel) return;
+  const [logoBytes, bgBytes, tacteingOdttf] = await Promise.all([
+    loadOfficialLogoBytes(),
+    loadPublicAssetBytes('/report-bg-pattern.jpg'),
+    loadTacteingOdttfBytes()
+  ]);
+  const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
+  const NAVY = '002060';
+  const SZ = 12;
+  const BODY_INDENT = 567;
+  const SUB_INDENT = 284;
+  const FIRST_LINE = 1134;
+
+  const pageMargins = { top: 709, right: 425, bottom: 1134, left: 567, header: 720, footer: 284 };
+  const contentWidth = 11907 - pageMargins.left - pageMargins.right;
+
+  // Header: Kingdom & Motto centered on top; Logo top tip on left aligned dead level with centered ───❖─── divider
+  const sideColW = 3300;
+  const centerColW = contentWidth - sideColW * 2;
+  const dividerAndLogoRowXml = wTable(
+    [sideColW, centerColW, sideColW],
+    [
+      `<w:tr>${wCell(
+        hasLogo ? wLogoParagraph(460000, { align: 'right', indentRight: 180 }) : wParagraph('', { sizePt: 10 }),
+        { widthDxa: sideColW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+      )}${wCell(
+        wTacteingDividerParagraph({ color: NAVY, sizePt: 28 }),
+        { widthDxa: centerColW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+      )}${wCell(
+        wParagraph('', { sizePt: 10 }),
+        { widthDxa: sideColW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+      )}</w:tr>`
+    ],
+    { bordered: false }
+  );
+
+  const topKingdomParas = [
+    wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 14, color: NAVY, align: 'center' }),
+    wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 12, color: NAVY, align: 'center' }),
+    dividerAndLogoRowXml
+  ].join('');
+
+  const leftSchoolParas = [
+    wParagraph('មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', { font: FONT_MOUL, sizePt: SZ, color: NAVY, align: 'center', spaceBefore: 40, spaceAfter: 60 }),
+    wParagraph('សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 11.5, color: NAVY, align: 'center', spaceAfter: 60 }),
+    wParagraph(`លេខ ${welcomeModel.docNumber || '......................'}ព.ប.ហ.ណ`, {
+      font: FONT_SIEMREAP,
+      sizePt: SZ,
+      color: NAVY,
+      align: 'center',
+      spaceAfter: 80
+    })
+  ].join('');
+
+  const leftColWidth = 6000;
+  const leftSchoolTableXml = wTable(
+    [leftColWidth, contentWidth - leftColWidth],
+    [
+      `<w:tr>${wCell(leftSchoolParas, { widthDxa: leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}${wCell(
+        wParagraph('', { sizePt: 11 }),
+        { widthDxa: contentWidth - leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+      )}</w:tr>`
+    ],
+    { bordered: false }
+  );
+
+  const sigLeftWidth = 4300;
+  const sigRightXml = [
+    wParagraph(welcomeModel.lunarDateLine || '', { font: FONT_SIEMREAP, sizePt: SZ, align: 'center', keepNext: true }),
+    wParagraph(welcomeModel.solarDateLine || '', { font: FONT_SIEMREAP, sizePt: SZ, align: 'center', keepNext: true }),
+    wParagraph(welcomeModel.signerTitle || 'ព្រះនាយក', {
+      font: FONT_MOUL,
+      sizePt: SZ,
+      align: 'center',
+      spaceBefore: 40,
+      spaceAfter: 0
+    })
+  ].join('');
+
+  const signatureTableXml = wTable(
+    [sigLeftWidth, contentWidth - sigLeftWidth],
+    [
+      `<w:tr><w:trPr><w:cantSplit/></w:trPr>${wCell(wParagraph('', { sizePt: 11 }), {
+        widthDxa: sigLeftWidth,
+        vAlign: 'top',
+        marginsDxa: ZERO_MARGINS
+      })}${wCell(sigRightXml, { widthDxa: contentWidth - sigLeftWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}</w:tr>`
+    ],
+    { bordered: false }
+  );
+
+  const sectionHeading = (text) =>
+    wParagraph(text, { font: FONT_MOUL, sizePt: SZ, align: 'left', indentLeft: SUB_INDENT, spaceBefore: 60 });
+  const subHeading = (text, spaceBefore = 0) =>
+    wParagraph(text, {
+      font: FONT_SIEMREAP,
+      sizePt: SZ,
+      bold: true,
+      align: 'left',
+      indentLeft: SUB_INDENT * 2,
+      spaceBefore
+    });
+  const listItem = (text, bullet = '-') =>
+    wMultiRunParagraph(
+      [
+        { text: `${bullet} `, font: FONT_SIEMREAP, sizePt: SZ },
+        ...buildHighlightedRuns(preserveWordLineSpaces(text), [], SZ, FONT_SIEMREAP, bullet === '➢')
+      ],
+      {
+        align: 'both',
+        indentLeft: BODY_INDENT + SUB_INDENT
+      }
+    );
+  const bodyPara = (text, highlightMonastic = true) =>
+    String(text || '')
+      .split(/\r?\n/)
+      .map((ln) => {
+        const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, FIRST_LINE, true);
+        if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+        return wMultiRunParagraph(buildHighlightedRuns(cleanLn, [], SZ, FONT_SIEMREAP, highlightMonastic), {
+          align: 'both',
+          firstLine
+        });
+      })
+      .join('');
+
+  const bodyParts = [
+    topKingdomParas,
+    leftSchoolTableXml,
+    wParagraph(welcomeModel.welcomeTitle || 'របាយការណ៍ស្វាគមន៍', {
+      font: FONT_MOUL,
+      sizePt: 13.5,
+      color: NAVY,
+      align: 'center',
+      spaceBefore: 80,
+      spaceAfter: 80
+    }),
+    ...(welcomeModel.salutationLines || []).map((line) => listItem(line, '➢')),
+    sectionHeading('I. សាវតារ'),
+    ...(welcomeModel.backgroundParagraphs || []).map((p) => {
+      const { text: cleanP, firstLine } = resolveWordLineIndent(p, FIRST_LINE, true);
+      if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+      return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], SZ, FONT_SIEMREAP, false), {
+        align: 'both',
+        firstLine,
+        spaceAfter: 40
+      });
+    }),
+    sectionHeading('II. ស្ថិតិ គណៈគ្រប់គ្រង គ្រូ និងសមណសិស្ស'),
+    ...((welcomeModel.staffStatLines || []).length === 1
+      ? [
+          wMultiRunParagraph(
+            [
+              { text: 'ក. ', font: FONT_SIEMREAP, sizePt: SZ, bold: true },
+              ...buildHighlightedRuns(preserveWordLineSpaces(welcomeModel.staffStatLines[0]), [], SZ, FONT_SIEMREAP, false)
+            ],
+            { align: 'both', indentLeft: SUB_INDENT * 2, spaceAfter: 40 }
+          )
+        ]
+      : [
+          subHeading('ក. គណៈគ្រប់គ្រង មន្ត្រី និងគណៈគ្រូ'),
+          ...(welcomeModel.staffStatLines || []).map((line) => listItem(line, '-'))
+        ]),
+    ...((welcomeModel.studentStatLines || []).length === 1
+      ? [
+          wMultiRunParagraph(
+            [
+              { text: 'ខ. ', font: FONT_SIEMREAP, sizePt: SZ, bold: true },
+              ...buildHighlightedRuns(preserveWordLineSpaces(welcomeModel.studentStatLines[0]), [], SZ, FONT_SIEMREAP, false)
+            ],
+            { align: 'both', indentLeft: SUB_INDENT * 2, spaceAfter: 40 }
+          )
+        ]
+      : [
+          subHeading('ខ. សមណសិស្ស (ទិន្នន័យទាំងឆ្នាំចាស់ និងឆ្នាំថ្មី)', 40),
+          ...(welcomeModel.studentStatLines || []).map((line) => listItem(line, '-'))
+        ]),
+    sectionHeading('III. សេចក្ដីបញ្ចប់'),
+    ...(welcomeModel.conclusionParagraphs || []).map((p) => bodyPara(p, false)),
+    ...(welcomeModel.closingLine1 ? [bodyPara(welcomeModel.closingLine1, true)] : []),
+    ...(welcomeModel.closingLine2 ? [bodyPara(welcomeModel.closingLine2, true)] : []),
+    wParagraph('', { sizePt: 8, spaceAfter: 60 }),
+    signatureTableXml
+  ];
+
+  downloadDocxDocument(
+    bodyParts.join(''),
+    `${welcomeModel.shortFileNameTag || 'កិច្ចស្វាគមន៍_ចែកបណ្ណសរសើរ'}.docx`,
+    logoBytes,
+    {
+      tacteingOdttf,
+      pageSize: { w: 11907, h: 16840 },
+      pageMargins,
+      headerXml: bgBytes ? ADMIN_WATERMARK_HEADER_XML : '',
+      headerMedia: bgBytes ? { path: 'media/bg.jpeg', bytes: bgBytes, ext: 'jpeg', contentType: 'image/jpeg' } : null,
+      footerXml: ''
+    }
+  );
 }

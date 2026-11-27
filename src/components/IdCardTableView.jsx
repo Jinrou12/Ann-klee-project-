@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Plus, Printer, FileSpreadsheet, FileText, Download, Loader2, Search,
-  CheckCircle2, Sparkles, Calendar, CreditCard
+  CheckCircle2, Calendar, CreditCard
 } from 'lucide-react';
 import { toKhmerDigits, toEnglishDigits, formatKhmerCurrency } from '../utils/khmerNumerals';
 import { exportIdCardToExcel } from '../utils/excelExporter';
@@ -71,11 +71,6 @@ export default function IdCardTableView({
   const recommendations = useMemo(
     () => recommendStudentsByPhoneticQuery(quickName, studentMaster, 14),
     [quickName, studentMaster]
-  );
-
-  const detectedMonthKey = useMemo(
-    () => extractMonthKeyFromDate(quickDate, monthKey),
-    [quickDate, monthKey]
   );
 
   const detectedDateKhmer = useMemo(

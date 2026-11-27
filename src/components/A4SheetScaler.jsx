@@ -47,7 +47,9 @@ export default function A4SheetScaler({ children, orientation = 'portrait' }) {
   // High-frequency gesture state (ref-managed, never causes re-render)
   const zoomRef = useRef({ zoom: 1, panX: 0, panY: 0 });
   const layoutRef = useRef({ scale: 1, contentHeight: defaultSheetHeight, sheetWidth });
-  layoutRef.current = { scale, contentHeight, sheetWidth };
+  useLayoutEffect(() => {
+    layoutRef.current = { scale, contentHeight, sheetWidth };
+  }, [scale, contentHeight, sheetWidth]);
 
   const gestureRef = useRef({
     active: false,

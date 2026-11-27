@@ -2,7 +2,6 @@ import React, { useMemo } from 'react';
 import { Trash2 } from 'lucide-react';
 import {
   toKhmerDigits,
-  formatKhmerCurrency,
   formatMoney,
   sumByCurrency,
   combineCurrencyTotals,

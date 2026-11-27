@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { 
-  Plus, Trash2, Edit3, Check, X, FileSpreadsheet, FileText, Eye, 
-  DollarSign, ArrowDownRight, ArrowUpRight, Wallet, ShoppingBag, Search, Download, Loader2, Printer 
+  Plus, Trash2, Edit3, Check, X, FileText, 
+  ArrowDownRight, ArrowUpRight, Wallet, Search, Download, Loader2 
 } from 'lucide-react';
-import { toKhmerDigits, formatKhmerCurrency, parseKhmerNumber, formatMoney, sumByCurrency, combineCurrencyTotals, formatCurrencyTotals, formatExpenseTotals, isFinanceDeficit, getCurrencySymbol, normalizeCurrency } from '../../utils/khmerNumerals';
+import { toKhmerDigits, parseKhmerNumber, formatMoney, sumByCurrency, combineCurrencyTotals, formatCurrencyTotals, formatExpenseTotals, isFinanceDeficit, getCurrencySymbol, normalizeCurrency } from '../../utils/khmerNumerals';
 import { exportFinanceDualExcel } from '../../utils/excelExporter';
 import { exportFinanceDualWord } from '../../utils/wordExporter';
 import { exportElementToPdf } from '../../utils/pdfExporter';
@@ -19,8 +19,6 @@ export default function FinanceMobileView({
   metadata = {},
   useKhmerNumerals = true,
   onUpdateFinance,
-  onPrint,
-  onSwitchToDesktop,
   mobilePreviewA4 = false,
   canEdit = true,
   canDownloadPdf = true
