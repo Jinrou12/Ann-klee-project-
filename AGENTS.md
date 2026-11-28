@@ -1,5 +1,4 @@
- 
- # Universal Project Development Protocol & Rules (AI Engineering Guidelines)
+# Universal Project Development Protocol & Rules (AI Engineering Guidelines)
 
 ## 🖥️ Dev Server & Environment Configuration (កំណត់តាម Project ជាក់ស្តែង)
 - **Port ស្ដង់ដារ**: `5173`
@@ -7,7 +6,7 @@
 
 ---
 
-## គោលការណ៍ស្នូលទាំង ១០ (Core Engineering Principles)
+## គោលការណ៍ស្នូលទាំង ១៧ (Core Engineering & Administrative Document Principles)
 
 ### ១. កុំយល់ស្របជាមួយអ្នកប្រើប្រាស់ដោយស្វ័យប្រវត្តិ (Do Not Blindly Agree)
 - ប្រសិនបើវិធីសាស្ត្រដែលអ្នកប្រើប្រាស់ស្នើឡើងខុសបច្ចេកទេស មានហានិភ័យ ឬបង្ក Regressions ធ្ងន់ធ្ងរ AI ត្រូវតែពន្យល់ និងផ្តល់អនុសាសន៍សមហេតុផលជាមុនសិន មិនត្រូវងក់ក្បាលធ្វើតាមទាំងងងឹតងងុលឡើយ។
@@ -63,6 +62,32 @@
 - គ្រប់តារាងឯកសារព្រីន/PDF ត្រូវប្រើខ្សែតែ ១ ជ្រុង (`0.55px solid #4b5563`, `border-collapse: separate`, `top/left` លើ `<table>` និង `right/bottom` លើ `th/td`) ដូចគ្នា ១០០% ទាំងក្នុង Preview (`src/index.css`) និង Runtime Guard (`enforceWysiwygTableHairlines` ក្នុង `src/utils/pdfExporter.js`)។
 - រាល់ប្រអប់ offscreen សម្រាប់ Export PDF ត្រូវមានទទឹងពិតដូចក្រដាស Preview (`794px` បញ្ឈរ / `1123px` ផ្ដេក) ដើម្បីធានាភាពដូចគ្នា ១០០% មិនក្លែងបន្លំ។
 
+### ១២. ខែលការពារពុម្ពអក្សរខ្មែរ អក្សរដិត និងការតម្រឹមជួរ (Khmer Typography & Font-Synthesis Guard)
+- រាល់ការប្រកាស `@font-face` សម្រាប់ពុម្ពអក្សរខ្មែរដែលមានតែឯកសារ Regular តែមួយ (ដូចជា `'Khmer OS Siemreap'`) ត្រូវដាក់ `font-weight: 400;` (ហាមដាក់ `100 900` ដែលធ្វើឱ្យ Browser បិទការគូសអក្សរដិត) និងត្រូវបើក `font-synthesis: weight style;` លើសន្លឹកក្រដាស និងស្លាក `strong, b` ជានិច្ច។
+- ហាមប្រើ CSS `text-align: justify` ធម្មតារបស់ Browser លើអក្សរខ្មែរក្នុងក្រដាស A4 ព្រោះវាធ្វើឱ្យដាច់ជើងអក្សរ ឬរីកគម្លាតពាក្យខុសប្រក្រតីពេលទាញយក PDF។ ត្រូវប្រើម៉ាស៊ីនបំបែកពាក្យ និងតម្រឹមជួរខ្មែរ (`khmerJustifyEngine` / `KhmerJustifiedText`) ដែលវាស់ទទឹងពាក្យពិតប្រាកដ និងមិនបំបែកតួអក្សរដែលមានជើង (`\u17D2`)។
+
+### ១៣. ខែលការពារប្រអប់កែអក្សរ WYSIWYG ដូចកម្មវិធី Word (Zero-Raw-Marker WYSIWYG Editor Guard)
+- ប្រអប់កែអក្សររដ្ឋបាលទាំងអស់ (`KhmerRichTextarea`, `HangingBulletEditor`) ត្រូវប្រើប្រព័ន្ធ **Visual WYSIWYG (`contentEditable`)** ដែលបង្ហាញអក្សរដិត (`<strong>`) និងអក្សរមូល (`<span data-fmt="moul">`) ផ្ទាល់នឹងភ្នែកភ្លាមៗពេលចុច `[B ដិត]` (`Ctrl+B`) ឬ `[មូល]`។
+- **ហាមដាច់ខាត**បង្ហាញសញ្ញា `**អក្សរ**` ឬ `==អក្សរ==` ក្នុងប្រអប់កែឱ្យអ្នកប្រើប្រាស់ឃើញ។ ការបម្លែងទៅជាកូដសម្គាល់ត្រូវធ្វើនៅពីក្រោយឆាក (`serializeDomToFormattedText`) សម្រាប់រក្សាទុក និងគណនាទំព័រ A4 ប៉ុណ្ណោះ។
+
+### ១៤. ខែលការពារការកាត់ទំព័រ A4 ម្ដងមួយបន្ទាត់ដូច Word (Word-Style Line-by-Line A4 Pagination Guard)
+- ហាមស្មានកម្ពស់អក្សរដោយគុណចំនួនតួអក្សរ និងហាមកាត់ទំព័រតាមកថាខណ្ឌទាំងដុំដែលធ្វើឱ្យសល់ចន្លោះទំនេរធំនៅចុងទំព័រ។
+- ត្រូវប្រើ **DOM Hidden Measurement Probe (`.admin-a4-measure-probe`)** ដែលមានទទឹង និងពុម្ពអក្សរដូចក្រដាស A4 បេះបិទ (`794px` បញ្ឈរ / `1123px` ផ្ដេក) ដើម្បីវាស់កម្ពស់ពិតប្រាកដ និងកាត់កថាខណ្ឌវែងៗ **ម្ដងមួយបន្ទាត់ (Line-by-Line Binary Search Split)** ដោយរក្សាបន្ទាត់ដែលដាក់ចុះនៅទំព័រចាស់ និងរុញតែបន្ទាត់ដែលសល់ទៅទំព័រថ្មី ព្រមទាំងបិទការចូលបន្ទាត់ (`continuationNoIndent`) លើបន្ទាត់តនៅទំព័រថ្មីឱ្យដូចកម្មវិធី Microsoft Word។
+
+### ១៥. ខែលការពារប្រព័ន្ធពណ៌ Eye-Care / Dark Mode សម្រាប់កម្មវិធីឯកសារ A4 (Soothing Theme & White-Paper Isolation Guard)
+- **ការពារក្រដាស A4 ពណ៌ស ១០០%**: `.printable-document` និង `.admin-a4-page-sheet` ត្រូវរក្សា `background: #ffffff !important; color: #000000 !important;` ជានិច្ច ទាំងលើអេក្រង់ និងពេលទាញយក PDF។
+- **ហាមប្រើពណ៌ខ្មៅដិតជុំវិញក្រដាស A4**: ដើម្បីកុំឱ្យចាំងភ្នែក ឬឈឺភ្នែកពេលមើលក្រដាស A4 ពណ៌ស ត្រូវប្រើពណ៌ស្រទន់ការពារភ្នែក (ដូចជា **Soft Nordic Slate-Blue** `#232f3e` សម្រាប់ផ្ទៃកម្មវិធី, `#273445` សម្រាប់ផ្ទៃតុជុំវិញក្រដាស A4, `#2f3e52` សម្រាប់ផ្ទៃកាត និង `#253243` សម្រាប់ប្រអប់វាយអក្សរ)។
+- **ឯកភាពគ្រួសារពណ៌ (Banner === Cards === Primary Buttons)**: ពណ៌ Banner ខាងលើ, ផ្ទៃកាត, ប៊ូតុង Tab សកម្ម និងប៊ូតុងគោល ត្រូវស្ថិតក្នុងគ្រួសារពណ៌តែមួយ ហើយប៊ូតុងបន្ទាប់បន្សំ (Excel, Word, PDF, Print) ត្រូវបន្ទន់ជាពណ៌ Matte ស្រទន់មិនឆើត។
+- **ច្បាប់ CSS សម្រាប់ React Inline Styles**: React បម្លែង `#ffffff` ទៅជា `rgb(255, 255, 255)`។ ហាមដាក់ `button` ក្នុង Selector ដែលចាប់ `[style*="linear-gradient"][style*="rgb(255, 255, 255)"]` (ព្រោះវានឹងចាប់ច្រឡំប៊ូតុងដែលមានអក្សរពណ៌ស `color: #ffffff` ធ្វើឱ្យបាត់ពណ៌ប៊ូតុង) និងត្រូវឱ្យ `input`, `select`, `textarea` ប្រើផ្ទៃពណ៌ដូចគ្នា ១០០%។
+
+### ១៦. ខែលការពារការមើលក្រដាស A4 លើទូរសព្ទ និងកុំព្យូទ័រ (Responsive A4 Scaler & 60fps Pinch-to-Zoom Guard)
+- ក្រដាស A4 ត្រូវរក្សាទទឹងថេរ (`794px` / `1123px`) ជានិច្ច និងត្រូវបង្រួមសមាមាត្រស្វ័យប្រវត្តិលើទូរសព្ទតាមរយៈ `A4SheetScaler`។
+- ការពង្រីកមើលដោយម្រាមដៃពីរលើទូរសព្ទ (Pinch-to-Zoom) ត្រូវប្រើ Direct DOM CSS Transform ដើម្បីឱ្យរលូន 60fps ដោយមិនប៉ះពាល់ទំហំពិតពេលទាញយក PDF។
+
+### ១៧. ខែលការពារសុវត្ថិភាពទិន្នន័យ Cloud-Local និងការចាក់សោទិន្នន័យចាស់ (Cloud Sync Anti-Echo & Historical Lock Guard)
+- ប្រព័ន្ធ Sync រវាងឧបករណ៍ (`localStorage`) និង Cloud (`Supabase`) ត្រូវមានខែលការពារការបាញ់ទិន្នន័យជាន់គ្នា (`isHydratedRef` និង `isRemoteUpdateRef`) និងប្រៀបធៀប `updatedAt` ជានិច្ច ដើម្បីកុំឱ្យទិន្នន័យចាស់ជាន់លើទិន្នន័យថ្មី។
+- ទិន្នន័យខែចាស់ៗត្រូវចាក់សោការពារស្វ័យប្រវត្តិ (Read-Only Lock) លុះត្រាតែអ្នកគ្រប់គ្រងចុចប៊ូតុងដោះសោ (`🔓 បើកសិទ្ធិកែ`) ជាមុនសិន។
+
 ---
 
 ## កិច្ចព្រមព្រៀងពាក្យបញ្ជាកាត់ (Slash Commands Agreement)
@@ -86,5 +111,5 @@
 * **គោលការណ៍ Rolling Snapshot**: ផ្នែកនេះត្រូវតែប្រើប្រព័ន្ធ **In-Place Overwrite** រក្សាត្រឹមតែ ៣-៤ បន្ទាត់សង្ខេបចុងក្រោយ (ហាម append logs នាំឱ្យឯកសាររីកធំ)។
 * **កាលបរិច្ឆេទ**: 2026-11-28
 * **គម្រោង**: Ann Klee Project (ប្រព័ន្ធគ្រប់គ្រងច្បាប់សមណសិស្ស និងចំណូលចំណាយ)
-* **ស្ថានភាព**: បានសម្អាតកូដស្ទួន Unused Imports/Variables និងកែសម្រួល React Hook Dependencies ទាំង PC/Mobile (`/mp`) ព្រមទាំងបើក Bold សម្រាប់ `Khmer OS Siemreap` និងប្ដូរប្រអប់កែទាំងអស់ (`KhmerRichTextarea`, `HangingBulletEditor`) ទៅជា **WYSIWYG ផ្ទាល់ដូច Word** (គ្មានសញ្ញា `==` ឬ `**`)។
+* **ស្ថានភាព**: បានបន្ថែមប៊ូតុងប្ដូរ **Light Mode (`☀️`) / Eye-Care Soft Slate Mode (`🌙`)** លើរបារ Header ទាំង PC និង Mobile (`/mp`) ដែលមានពណ៌ស្រទន់ស៊ីគ្នាទាំង Banner និងប៊ូតុង ដោយរក្សាសន្លឹកក្រដាស A4 និងការទាញយក PDF ឱ្យនៅពណ៌សស្អាត ១០០% ព្រមទាំងបានចងក្រងច្បាប់ស្ដង់ដារទាំង ១៧ ចំណុចក្នុង `AGENTS.md`។
 * **ការងារបន្ទាប់**: រង់ចាំការកំណត់ទម្រង់លម្អិតសម្រាប់ក្រដាស `[របាយការណ៍]` និង `[ចំណូលចំណាយចែកបណ្ណសរសើរ]` ក្នុងផ្នែកចែកបណ្ណសរសើរ។

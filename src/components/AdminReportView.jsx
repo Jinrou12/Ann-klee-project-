@@ -3071,19 +3071,21 @@ export default function AdminReportView({
                   borderBottom: '1px solid rgba(255, 255, 255, 0.2)'
                 }}
               >
-                <img
-                  src="/logo.png?v=nobg1"
-                  alt="Logo"
-                  style={{
-                    width: 42,
-                    height: 42,
-                    objectFit: 'contain',
-                    background: '#ffffff',
-                    borderRadius: '50%',
-                    padding: 2,
-                    flexShrink: 0
-                  }}
-                />
+                {!liveDisplayModel.includeHistory && (
+                  <img
+                    src="/logo.png?v=nobg1"
+                    alt="Logo"
+                    style={{
+                      width: 42,
+                      height: 42,
+                      objectFit: 'contain',
+                      background: '#ffffff',
+                      borderRadius: '50%',
+                      padding: 2,
+                      flexShrink: 0
+                    }}
+                  />
+                )}
                 <div style={{ lineHeight: 1.45 }}>
                   <div className="font-moul" style={{ fontSize: 12 }}>
                     សាលាអនុគណក្រុងកំពង់ចាម

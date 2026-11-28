@@ -439,6 +439,7 @@ export default function A4SheetScaler({ children, orientation = 'portrait' }) {
       {isScaled ? (
         <div
           ref={viewportRef}
+          className="a4-scaler-desk"
           style={{
             width: '100%',
             height: Math.ceil(contentHeight * scale) + VIEWPORT_PAD_TOP * 2,
@@ -468,6 +469,7 @@ export default function A4SheetScaler({ children, orientation = 'portrait' }) {
         </div>
       ) : (
         <div
+          className="a4-scaler-desk"
           style={{
             width: '100%',
             overflowX: 'visible',

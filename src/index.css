@@ -736,6 +736,327 @@ input:focus, select:focus, textarea:focus {
   font-synthesis: weight;
 }
 
+/* ==========================================================================
+   Scoped Eye-Care / Soft Dim Mode System (/mp: PC & Mobile)
+   - Palette: Soft Nordic Slate-Blue & Muted Cerulean (Zero harsh black, zero glare)
+   - 100% Unified Color Family: Top Banner + Background + Cards + Tabs + Action Buttons
+   - Softened A4 desk canvas (.a4-scaler-desk & .paper-sheet-wrapper -> #273445)
+   - Strictly protects official A4 sheets (.printable-document / .admin-a4-page-sheet)
+     so Screen Preview & Downloaded PDF always remain authentic white paper!
+   ========================================================================== */
+html[data-theme="dark"],
+html[data-theme="dark"] body,
+.monastic-app[data-theme="dark"] {
+  --bg-main: #232f3e;
+  --bg-card: #2f3e52;
+  --border-color: #41556e;
+  --text-main: #f1f5f9;
+  --text-muted: #cbd5e1;
+  --text-light: #94a3b8;
+  background-color: #232f3e;
+  color: #f1f5f9;
+}
+
+/* 1. Soft Nordic Slate-Blue Top Banner (harmonizes 100% with cards, tabs & buttons) */
+.monastic-app[data-theme="dark"] header.no-print {
+  background: linear-gradient(135deg, #2b3a4d 0%, #35475e 52%, #3e536e 100%) !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.28) !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.28) !important;
+}
+
+/* Harmonize white buttons & badges inside Header Banner (no glaring white or brown text) */
+.monastic-app[data-theme="dark"] header.no-print button[style*="background: rgb(255, 255, 255)"] {
+  background: rgba(147, 197, 253, 0.16) !important;
+  border: 1px solid rgba(147, 197, 253, 0.38) !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2) !important;
+}
+
+.monastic-app[data-theme="dark"] header.no-print button[style*="background: rgb(255, 255, 255)"] svg {
+  color: #93c5fd !important;
+  stroke: #93c5fd !important;
+}
+
+.monastic-app[data-theme="dark"] header.no-print span[style*="background: rgb(255, 255, 255)"] {
+  background: rgba(147, 197, 253, 0.22) !important;
+  color: #e0f2fe !important;
+}
+
+/* 2. Soft Cushion Desk Surface around the white A4 Paper Sheet (zero black, zero harsh contrast) */
+.monastic-app[data-theme="dark"] .paper-sheet-wrapper,
+.monastic-app[data-theme="dark"] .a4-scaler-desk,
+.monastic-app[data-theme="dark"] .a4-scaler-root > div {
+  background: #273445 !important;
+  border: 1px solid #394b61 !important;
+  box-shadow: inset 0 2px 10px rgba(15, 23, 42, 0.32) !important;
+}
+
+/* Mobile Fixed Bottom Navigation Bar */
+.monastic-app[data-theme="dark"] nav.no-print {
+  background: rgba(35, 47, 62, 0.96) !important;
+  border-top-color: rgba(65, 85, 110, 0.85) !important;
+  box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.35) !important;
+}
+
+/* 3. Level-1 Elevated Cards & Bars (#2f3e52 with unified soft border #41556e) */
+.monastic-app[data-theme="dark"] :is(div, section, aside, form, table, thead, tbody, tr, th, td, button)[style*="background: rgb(255, 255, 255)"]:not(.printable-document):not(.printable-document *):not(.admin-a4-page-sheet):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe):not(.admin-a4-measure-probe *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form, table, thead, tbody, tr, th, td, button)[style*="background-color: rgb(255, 255, 255)"]:not(.printable-document):not(.printable-document *):not(.admin-a4-page-sheet):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe):not(.admin-a4-measure-probe *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form, nav)[style*="rgba(255, 255, 255, 0.9"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form)[style*="linear-gradient"][style*="rgb(255, 255, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form)[style*="linear-gradient"][style*="rgb(248, 250, 252)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form)[style*="linear-gradient"][style*="rgb(240, 249, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  background: #2f3e52 !important;
+  color: #f1f5f9 !important;
+  border-color: #41556e !important;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.2) !important;
+}
+
+/* 4. Level-2 Recessed Inner Surfaces & Unselected Pills (#253243 with border #3e5169) */
+.monastic-app[data-theme="dark"] :is(div, section, aside, form, tr, th, td, button)[style*="background: rgb(248, 250, 252)"]:not(.printable-document):not(.printable-document *):not(.admin-a4-page-sheet):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe):not(.admin-a4-measure-probe *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form, tr, th, td, button)[style*="background-color: rgb(248, 250, 252)"]:not(.printable-document):not(.printable-document *):not(.admin-a4-page-sheet):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe):not(.admin-a4-measure-probe *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form, tr, th, td, button)[style*="background: rgb(241, 245, 249)"]:not(.printable-document):not(.printable-document *):not(.admin-a4-page-sheet):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe):not(.admin-a4-measure-probe *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form, tr, th, td, button)[style*="background-color: rgb(241, 245, 249)"]:not(.printable-document):not(.printable-document *):not(.admin-a4-page-sheet):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe):not(.admin-a4-measure-probe *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form, button)[style*="background: rgb(226, 232, 240)"]:not(.a4-scaler-desk):not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  background: #253243 !important;
+  color: #e2e8f0 !important;
+  border-color: #3e5169 !important;
+}
+
+/* 5. Harmonized Buttons & Tabs (All buttons match the Soft Nordic Slate-Blue Banner!) */
+/* Active Tab & Primary Buttons (previously orange/brown #b45309, #d97706, #92400e -> Soft Cerulean Slate-Blue) */
+.monastic-app[data-theme="dark"] button[style*="background: rgb(180, 83, 9)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="background-color: rgb(180, 83, 9)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="background: rgb(217, 119, 6)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="linear-gradient"][style*="rgb(217, 119, 6)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="linear-gradient"][style*="rgb(180, 83, 9)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="linear-gradient"][style*="rgb(146, 64, 14)"]:not(header *) {
+  background: linear-gradient(135deg, #3b6ea5 0%, #2f5b8c 100%) !important;
+  border-color: #5b8ec4 !important;
+  color: #f8fafc !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.24) !important;
+}
+
+/* Soften icon box inside active tab so it isn't a glaring white square */
+.monastic-app[data-theme="dark"] button[style*="background: rgb(180, 83, 9)"] > span[style*="background: rgb(255, 255, 255)"] {
+  background: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+
+/* Report / Telegram / Quick-Add Buttons (#0284c7, #0088cc -> Soft Steel-Cerulean) */
+.monastic-app[data-theme="dark"] button[style*="background: rgb(2, 132, 199)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="linear-gradient"][style*="rgb(2, 132, 199)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="linear-gradient"][style*="rgb(0, 136, 204)"]:not(header *),
+.monastic-app[data-theme="dark"] span[style*="background: rgb(2, 132, 199)"]:not(header *) {
+  background: linear-gradient(135deg, #356785 0%, #2b556e 100%) !important;
+  border-color: #5285a3 !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22) !important;
+}
+
+/* Export Excel Button (#15803d, #16a34a -> Soft Matte Sage-Slate) */
+.monastic-app[data-theme="dark"] button[style*="background: rgb(21, 128, 61)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="background: rgb(22, 163, 74)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="linear-gradient"][style*="rgb(21, 128, 61)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="linear-gradient"][style*="rgb(22, 163, 74)"]:not(header *) {
+  background: linear-gradient(135deg, #2f6957 0%, #265747 100%) !important;
+  border: 1px solid #488a75 !important;
+  color: #ecfdf5 !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2) !important;
+}
+
+/* Download Word Button (#1d4ed8, #2563eb -> Soft Matte Steel-Blue) */
+.monastic-app[data-theme="dark"] button[style*="background: rgb(29, 78, 216)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="background: rgb(37, 99, 235)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="linear-gradient"][style*="rgb(29, 78, 216)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="linear-gradient"][style*="rgb(37, 99, 235)"]:not(header *) {
+  background: linear-gradient(135deg, #375c87 0%, #2d4c70 100%) !important;
+  border: 1px solid #557ca8 !important;
+  color: #eff6ff !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2) !important;
+}
+
+/* Download PDF Button (#b91c1c, #dc2626 -> Soft Matte Dusty-Rose) */
+.monastic-app[data-theme="dark"] button[style*="background: rgb(185, 28, 28)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="background: rgb(220, 38, 38)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="linear-gradient"][style*="rgb(185, 28, 28)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="linear-gradient"][style*="rgb(220, 38, 38)"]:not(header *) {
+  background: linear-gradient(135deg, #7d4852 0%, #693b44 100%) !important;
+  border: 1px solid #9e636e !important;
+  color: #fef2f2 !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2) !important;
+}
+
+/* Print PDF Button (previously pitch-black #0f172a -> Soft Nordic Slate Button) */
+.monastic-app[data-theme="dark"] button[style*="background: rgb(15, 23, 42)"]:not(header *),
+.monastic-app[data-theme="dark"] button[style*="background: rgb(30, 41, 59)"]:not(header *) {
+  background: linear-gradient(135deg, #3b4c63 0%, #314054 100%) !important;
+  border: 1px solid #526680 !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2) !important;
+}
+
+/* 6. Cohesive Translucent Glass Badges, Pills & Active Chips (soft slate-blue & muted accents) */
+/* Amber / Gold Badges & Selected Chips (#fffbeb, #fef3c7, #fde68a -> Soft Cerulean Glass) */
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(255, 251, 235)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background-color: rgb(255, 251, 235)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="rgba(255, 251, 235"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(254, 243, 199)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background-color: rgb(254, 243, 199)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(253, 230, 138)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, button)[style*="linear-gradient"][style*="rgb(255, 251, 235)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, button)[style*="linear-gradient"][style*="rgb(254, 243, 199)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  background: rgba(59, 110, 165, 0.28) !important;
+  color: #bae6fd !important;
+  border-color: rgba(125, 211, 252, 0.45) !important;
+}
+
+/* Sky / Blue Badges (#f0f9ff, #e0f2fe, #eff6ff, #dbeafe) */
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(240, 249, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background-color: rgb(240, 249, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="rgba(240, 249, 255"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(224, 242, 254)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background-color: rgb(224, 242, 254)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(239, 246, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background-color: rgb(239, 246, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(219, 234, 254)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  background: rgba(56, 189, 248, 0.16) !important;
+  color: #bae6fd !important;
+  border-color: rgba(125, 211, 252, 0.38) !important;
+}
+
+/* Emerald / Green / Teal Badges (#f0fdf4, #dcfce7, #ecfdf5, #d1fae5, #f0fdfa, #ccfbf1) */
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(240, 253, 244)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(220, 252, 231)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background-color: rgb(220, 252, 231)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(236, 253, 245)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(209, 250, 229)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(240, 253, 250)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(204, 251, 241)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  background: rgba(52, 211, 153, 0.16) !important;
+  color: #a7f3d0 !important;
+  border-color: rgba(110, 231, 183, 0.38) !important;
+}
+
+/* Red / Rose / Orange Badges (#fef2f2, #fee2e2, #fff8f8, #fff7ed, #ffedd5) */
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(254, 242, 242)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(254, 226, 226)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(255, 248, 248)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(255, 247, 237)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(255, 237, 213)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  background: rgba(248, 113, 113, 0.16) !important;
+  color: #fecaca !important;
+  border-color: rgba(252, 165, 165, 0.38) !important;
+}
+
+/* Purple / Violet Badges (#f5f3ff, #ede9fe, #f3e8ff, #faf5ff) */
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(245, 243, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(237, 233, 254)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(243, 232, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(250, 245, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  background: rgba(167, 139, 250, 0.16) !important;
+  color: #ddd6fe !important;
+  border-color: rgba(196, 181, 253, 0.38) !important;
+}
+
+/* 7. Unified Soft Form Controls (input, select, textarea, WYSIWYG editor all share #253243!) */
+.monastic-app[data-theme="dark"] input:not(.printable-document *):not(.admin-a4-page-sheet *),
+.monastic-app[data-theme="dark"] select:not(.printable-document *):not(.admin-a4-page-sheet *),
+.monastic-app[data-theme="dark"] textarea:not(.printable-document *):not(.admin-a4-page-sheet *),
+.monastic-app[data-theme="dark"] .khmer-wysiwyg-editor {
+  background: #253243 !important;
+  background-color: #253243 !important;
+  color: #f1f5f9 !important;
+  border-color: #41556e !important;
+}
+
+.monastic-app[data-theme="dark"] input:focus:not(.printable-document *):not(.admin-a4-page-sheet *),
+.monastic-app[data-theme="dark"] select:focus:not(.printable-document *):not(.admin-a4-page-sheet *),
+.monastic-app[data-theme="dark"] textarea:focus:not(.printable-document *):not(.admin-a4-page-sheet *) {
+  border-color: #60a5fa !important;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2) !important;
+}
+
+.monastic-app[data-theme="dark"] input::placeholder,
+.monastic-app[data-theme="dark"] textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* 8. Soothing Text Readability on Soft Slate Surfaces (outside A4 paper) */
+.monastic-app[data-theme="dark"] :is(div, span, p, label, h1, h2, h3, h4, strong, th, td, button)[style*="color: rgb(15, 23, 42)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, label, h1, h2, h3, h4, strong, th, td, button)[style*="color: rgb(30, 41, 59)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe *):not(header *) {
+  color: #f1f5f9 !important;
+}
+
+.monastic-app[data-theme="dark"] :is(div, span, p, label, th, td, button)[style*="color: rgb(51, 65, 85)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, label, th, td, button)[style*="color: rgb(71, 85, 105)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe *):not(header *) {
+  color: #cbd5e1 !important;
+}
+
+.monastic-app[data-theme="dark"] :is(div, span, p, label, button)[style*="color: rgb(100, 116, 139)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, label, button)[style*="color: rgb(148, 163, 184)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe *):not(header *) {
+  color: #94a3b8 !important;
+}
+
+/* Soften green/emerald text (#15803d, #166534, #047857, #0f766e) -> #86efac */
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td, button)[style*="color: rgb(21, 128, 61)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td, button)[style*="color: rgb(22, 101, 52)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td, button)[style*="color: rgb(4, 120, 87)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td, button)[style*="color: rgb(15, 118, 110)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  color: #86efac !important;
+}
+
+/* Harmonize amber/brown labels & SVG icons (e.g. ខែប្រចាំការ៖ #78350f, #92400e, #b45309, #a16207) -> Soft Sky-Cerulean #bae6fd */
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(120, 53, 15)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(146, 64, 14)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(180, 83, 9)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(161, 98, 7)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  color: #bae6fd !important;
+}
+
+.monastic-app[data-theme="dark"] svg[stroke="#b45309"]:not(.printable-document *):not(.admin-a4-page-sheet *),
+.monastic-app[data-theme="dark"] svg[stroke="#d97706"]:not(.printable-document *):not(.admin-a4-page-sheet *),
+.monastic-app[data-theme="dark"] svg[stroke="#92400e"]:not(.printable-document *):not(.admin-a4-page-sheet *) {
+  stroke: #93c5fd !important;
+  color: #93c5fd !important;
+}
+
+/* Soften light grey divider lines & borders (e.g. TabNavigation bottom line #e2e8f0 / #cbd5e1) */
+.monastic-app[data-theme="dark"] :is(div, section, aside, form, header, nav, button, span)[style*="rgb(226, 232, 240)"]:not(.printable-document):not(.printable-document *):not(.admin-a4-page-sheet):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe):not(.admin-a4-measure-probe *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form, header, nav, button, span)[style*="rgb(203, 213, 225)"]:not(.printable-document):not(.printable-document *):not(.admin-a4-page-sheet):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe):not(.admin-a4-measure-probe *) {
+  border-color: #41556e !important;
+}
+
+/* Soften dark blue/navy text (#0c4a6e, #075985, #0369a1, #1e3a8a, #1e40af, #1d4ed8) -> #bae6fd */
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(12, 74, 110)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(7, 89, 133)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(3, 105, 161)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(30, 58, 138)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(30, 64, 175)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(29, 78, 216)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  color: #bae6fd !important;
+}
+
+/* Soften dark red/crimson text (#7f1d1d, #991b1b, #b91c1c, #dc2626) -> #fecaca */
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(127, 29, 29)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(153, 27, 27)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(185, 28, 28)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(220, 38, 38)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  color: #fecaca !important;
+}
+
+/* Soften dark purple text (#581c87, #6b21a8, #7c3aed) -> #ddd6fe */
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(124, 58, 237)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(107, 33, 168)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+  color: #ddd6fe !important;
+}
+
+/* Rule 11 Permanent Guard: Official A4 Printable Sheets NEVER turn dark */
+.monastic-app[data-theme="dark"] .printable-document,
+.monastic-app[data-theme="dark"] .admin-a4-page-sheet {
+  background: #ffffff !important;
+  color: #000000 !important;
+}
+
 @media print {
   .monastic-app .report-edit-zone {
     outline: none !important;

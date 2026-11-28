@@ -94,6 +94,28 @@ export default function App() {
   const [mobilePreviewA4, setMobilePreviewA4] = useState(false); // false = Mobile Card (📱), true = Official A4 Preview (🖥️)
   const [isProcessing, setIsProcessing] = useState(false);
   const [cloudStatus, setCloudStatus] = useState('idle'); // 'idle' | 'connected' | 'syncing' | 'error'
+  const [themeMode, setThemeMode] = useState(() => {
+    try {
+      return localStorage.getItem('ann_klee_theme_mode_v1') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ann_klee_theme_mode_v1', themeMode);
+    } catch {
+      // ignore storage errors
+    }
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.setAttribute('data-theme', themeMode);
+    }
+  }, [themeMode]);
+
+  const handleToggleThemeMode = useCallback(() => {
+    setThemeMode(prev => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
 
   // Modals state
   const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
@@ -1684,7 +1706,7 @@ export default function App() {
   };
 
   return (
-    <div className="monastic-app">
+    <div className="monastic-app" data-theme={themeMode}>
       {/* Top Header */}
       <Header
         metadata={appState.meta}
@@ -1706,6 +1728,8 @@ export default function App() {
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}
         onPrint={handlePrint}
+        themeMode={themeMode}
+        onToggleThemeMode={handleToggleThemeMode}
       />
 
       {/* Main Content Area */}

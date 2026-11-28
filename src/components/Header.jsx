@@ -15,7 +15,9 @@ import {
   Share,
   Lock,
   ShieldCheck,
-  LogOut
+  LogOut,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 
@@ -33,7 +35,9 @@ export default function Header({
   onLoginSubmit,
   onLogout,
   onOpenStudentMaster,
-  onOpenSettings
+  onOpenSettings,
+  themeMode = 'light',
+  onToggleThemeMode
 }) {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isYearDrawerOpen, setIsYearDrawerOpen] = useState(false);
@@ -257,6 +261,42 @@ export default function Header({
               >
                 <Database size={15} color="#fde047" className="spin" />
               </div>
+            )}
+
+            {/* Light Mode (Sun ☀️) / Dark Mode (Moon 🌙) Toggle Button */}
+            {onToggleThemeMode && (
+              <button
+                type="button"
+                onClick={onToggleThemeMode}
+                aria-label={themeMode === 'dark' ? 'ប្ដូរទៅទម្រង់ភ្លឺ (Light Mode)' : 'ប្ដូរទៅទម្រង់ងងឹត (Dark Mode)'}
+                title={
+                  themeMode === 'dark'
+                    ? 'កំពុងប្រើទម្រង់ងងឹត (Dark Mode) • ចុចដើម្បីប្ដូរទៅទម្រង់ភ្លឺ (Light Mode)'
+                    : 'កំពុងប្រើទម្រង់ភ្លឺ (Light Mode) • ចុចដើម្បីប្ដូរទៅទម្រង់ងងឹត (Dark Mode)'
+                }
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: themeMode === 'dark' ? 'rgba(15, 23, 42, 0.68)' : 'rgba(254, 243, 199, 0.22)',
+                  border: themeMode === 'dark'
+                    ? '1px solid rgba(147, 197, 253, 0.65)'
+                    : '1px solid rgba(253, 224, 71, 0.65)',
+                  padding: '6px 9px',
+                  borderRadius: 20,
+                  cursor: 'pointer',
+                  boxShadow: themeMode === 'dark'
+                    ? '0 2px 6px rgba(15, 23, 42, 0.35)'
+                    : '0 2px 6px rgba(251, 191, 36, 0.18)',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                {themeMode === 'dark' ? (
+                  <Moon size={15} color="#93c5fd" fill="#93c5fd" />
+                ) : (
+                  <Sun size={15} color="#fde047" />
+                )}
+              </button>
             )}
 
             {/* Discreet Student Master Button */}

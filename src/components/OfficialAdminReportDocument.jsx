@@ -265,74 +265,160 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
     // Top Official Header + Salutation + Subject + Intro (Shared by standard & combined)
     const p1TopHeader = (
       <>
-        {/* 1. Top Centered Kingdom & Motto (Navy Blue #002060) */}
-        <div
-          style={{
-            textAlign: 'center',
-            color: NAVY_HEADER_COLOR,
-            lineHeight: 1.55,
-            marginBottom: 4
-          }}
-        >
-          <div style={{ fontFamily: MOUL_FONT, fontSize: 17.5 }}>
-            ព្រះរាជាណាចក្រកម្ពុជា
-          </div>
-          <div style={{ fontFamily: MOUL_FONT, fontSize: 15.2 }}>
-            ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
-          </div>
-          <KhmerRoyalDivider width={120} height={8} color={NAVY_HEADER_COLOR} />
-        </div>
-
-        {/* 2. Left Monastic School Header with Official Logo on top (Navy Blue #002060) */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'flex-start',
-            marginTop: 2,
-            marginBottom: 8
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              textAlign: 'center',
-              color: NAVY_HEADER_COLOR,
-              lineHeight: 1.56,
-              minWidth: 265
-            }}
-          >
-            <img
-              src="/logo.png?v=nobg1"
-              alt="Logo"
+        {/* 1 & 2. Top Centered Kingdom & Motto + Left Monastic School Header (Navy Blue #002060) */}
+        {includeHist ? (
+          <>
+            {/* Sem 1 + History (ឆមាសទី១ + ប្រវត្តិ): No Logo; Uniform 25px line spacing across all 5 header lines, left school block shifted left (-28px), ───❖─── centered dead-level with line 3 */}
+            <div
               style={{
-                width: 50,
-                height: 50,
-                objectFit: 'contain',
-                marginBottom: 3
+                textAlign: 'center',
+                color: NAVY_HEADER_COLOR,
+                marginBottom: 0
               }}
-            />
-            <div style={{ fontFamily: MOUL_FONT, fontSize: 15 }}>
-              សាលាអនុគណក្រុងកំពង់ចាម
-            </div>
-            <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
-              ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម
-            </div>
-            <ReportEditableZone
-              editMode={editMode}
-              canEdit={canEdit}
-              sectionId="header"
-              label="លេខលិខិត"
-              activeSectionId={activeEditSection}
-              onSelectSection={hasSelectHandler ? stableSelectSection : null}
             >
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15 }}>
-                លេខ {displayModel.docNumber || '......................'}ព.ប.ហ.ណ
+              <div style={{ fontFamily: MOUL_FONT, fontSize: 17.5, height: 25, lineHeight: '25px' }}>
+                ព្រះរាជាណាចក្រកម្ពុជា
               </div>
-            </ReportEditableZone>
-          </div>
-        </div>
+              <div style={{ fontFamily: MOUL_FONT, fontSize: 15.2, height: 25, lineHeight: '25px' }}>
+                ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+              </div>
+            </div>
+
+            <div
+              style={{
+                position: 'relative',
+                marginTop: 0,
+                marginBottom: 8
+              }}
+            >
+              {/* Centered Royal Divider vertically centered inside the 25px Line 3 band ("សាលាអនុគណក្រុងកំពង់ចាម") */}
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 25,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  pointerEvents: 'none'
+                }}
+              >
+                <KhmerRoyalDivider width={120} height={8} color={NAVY_HEADER_COLOR} />
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-start',
+                  marginLeft: -28
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    textAlign: 'center',
+                    color: NAVY_HEADER_COLOR,
+                    minWidth: 265
+                  }}
+                >
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: 15, height: 25, lineHeight: '25px' }}>
+                    សាលាអនុគណក្រុងកំពង់ចាម
+                  </div>
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, height: 25, lineHeight: '25px', whiteSpace: 'nowrap' }}>
+                    ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម
+                  </div>
+                  <ReportEditableZone
+                    editMode={editMode}
+                    canEdit={canEdit}
+                    sectionId="header"
+                    label="លេខលិខិត"
+                    activeSectionId={activeEditSection}
+                    onSelectSection={hasSelectHandler ? stableSelectSection : null}
+                  >
+                    <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15, height: 25, lineHeight: '25px' }}>
+                      លេខ {displayModel.docNumber || '......................'}ព.ប.ហ.ណ
+                    </div>
+                  </ReportEditableZone>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* 1. Top Centered Kingdom & Motto (Navy Blue #002060) */}
+            <div
+              style={{
+                textAlign: 'center',
+                color: NAVY_HEADER_COLOR,
+                lineHeight: 1.55,
+                marginBottom: 4
+              }}
+            >
+              <div style={{ fontFamily: MOUL_FONT, fontSize: 17.5 }}>
+                ព្រះរាជាណាចក្រកម្ពុជា
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontSize: 15.2 }}>
+                ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+              </div>
+              <KhmerRoyalDivider width={120} height={8} color={NAVY_HEADER_COLOR} />
+            </div>
+
+            {/* 2. Left Monastic School Header with Official Logo on top (Navy Blue #002060) */}
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-start',
+                marginTop: 2,
+                marginBottom: 8
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  textAlign: 'center',
+                  color: NAVY_HEADER_COLOR,
+                  lineHeight: 1.56,
+                  minWidth: 265
+                }}
+              >
+                <img
+                  src="/logo.png?v=nobg1"
+                  alt="Logo"
+                  style={{
+                    width: 50,
+                    height: 50,
+                    objectFit: 'contain',
+                    marginBottom: 3
+                  }}
+                />
+                <div style={{ fontFamily: MOUL_FONT, fontSize: 15 }}>
+                  សាលាអនុគណក្រុងកំពង់ចាម
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
+                  ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម
+                </div>
+                <ReportEditableZone
+                  editMode={editMode}
+                  canEdit={canEdit}
+                  sectionId="header"
+                  label="លេខលិខិត"
+                  activeSectionId={activeEditSection}
+                  onSelectSection={hasSelectHandler ? stableSelectSection : null}
+                >
+                  <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15 }}>
+                    លេខ {displayModel.docNumber || '......................'}ព.ប.ហ.ណ
+                  </div>
+                </ReportEditableZone>
+              </div>
+            </div>
+          </>
+        )}
 
         {/* 3. Salutation & Recipient Block */}
         <ReportEditableZone

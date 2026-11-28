@@ -1075,9 +1075,9 @@ export async function exportFinanceDualExcel(
  * Export Administrative Narrative Report (Monthly / Semester 1 / Semester 2 / Annual) to Styled Excel (.xlsx)
  */
 export async function exportAdminReportToExcel(displayModel, metadata = {}) {
-  const logoBytes = await loadOfficialLogoBytes();
-  const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const includeHist = Boolean(displayModel.includeHistory && displayModel.schoolHistory);
+  const logoBytes = includeHist ? null : await loadOfficialLogoBytes();
+  const hasLogo = Boolean(!includeHist && logoBytes && logoBytes.length > 0);
   const resolvedOrder = displayModel.resolvedOrder || {
     top: includeHist
       ? ['background', 'management', 'stats', 'progress', 'challenges', 'directions', 'conclusion']

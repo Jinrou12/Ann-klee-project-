@@ -1270,12 +1270,13 @@ function buildSchoolHistoryTableXml(historyModel, contentWidth) {
 }
 
 export async function exportAdminReportToWord(displayModel, _metadata = {}) {
+  const includeHist = Boolean(displayModel.includeHistory && displayModel.schoolHistory);
   const [logoBytes, bgBytes, tacteingOdttf] = await Promise.all([
-    loadOfficialLogoBytes(),
+    includeHist ? Promise.resolve(null) : loadOfficialLogoBytes(),
     loadPublicAssetBytes('/report-bg-pattern.jpg'),
     loadTacteingOdttfBytes()
   ]);
-  const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
+  const hasLogo = Boolean(!includeHist && logoBytes && logoBytes.length > 0);
   const NAVY = '002060';
   const SZ = 12;
   const BODY_INDENT = 567; // list items
@@ -1285,26 +1286,120 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
   const pageMargins = { top: 709, right: 425, bottom: 1134, left: 567, header: 720, footer: 284 };
   const contentWidth = 11907 - pageMargins.left - pageMargins.right; // 10,915 dxa
 
-  const topKingdomParas = [
-    wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 14, color: NAVY, align: 'center' }),
-    wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 12, color: NAVY, align: 'center' }),
-    wTacteingDividerParagraph({ color: NAVY, sizePt: 28 })
-  ].join('');
+  const wUniformHeaderPara = (text, { font = FONT_MOUL, sizePt = 12, align = 'center' } = {}) => {
+    const halfPts = Math.round(sizePt * 2);
+    return `<w:p>
+      <w:pPr>
+        <w:keepLines/>
+        <w:spacing w:before="0" w:after="0" w:line="375" w:lineRule="atLeast"/>
+        <w:jc w:val="${align}"/>
+      </w:pPr>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}" w:eastAsia="${font}"/>
+          <w:color w:val="${NAVY}"/>
+          <w:sz w:val="${halfPts}"/>
+          <w:szCs w:val="${halfPts}"/>
+          <w:cs/>
+          <w:lang w:val="km-KH" w:eastAsia="en-US" w:bidi="km-KH"/>
+        </w:rPr>
+        <w:t xml:space="preserve">${escapeXml(text)}</w:t>
+      </w:r>
+    </w:p>`;
+  };
+
+  const topKingdomParas = includeHist
+    ? [
+        wUniformHeaderPara('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 13.5, align: 'center' }),
+        wUniformHeaderPara('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 11.5, align: 'center' })
+      ].join('')
+    : [
+        wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 14, color: NAVY, align: 'center' }),
+        wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 12, color: NAVY, align: 'center' }),
+        wTacteingDividerParagraph({ color: NAVY, sizePt: 28 })
+      ].join('');
 
   // Left school block on ONE line each (never wraps): wide zero-margin cell
-  const leftSchoolParas = [
-    ...(hasLogo ? [wLogoParagraph(460000)] : []),
-    wParagraph('សាលាអនុគណក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: SZ, color: NAVY, align: 'center' }),
-    wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: SZ, color: NAVY, align: 'center' }),
-    wParagraph(`លេខ ${displayModel.docNumber || '......................'}ព.ប.ហ.ណ`, { font: FONT_SIEMREAP, sizePt: SZ, color: NAVY, align: 'center' })
-  ].join('');
+  let leftSchoolTableXml = '';
+  if (includeHist) {
+    // Sem 1 + History (ឆមាសទី១ + ប្រវត្តិ): No Logo; Uniform 375 dxa (25px) line rhythm across all 5 header lines, left school block shifted left (-220 dxa), Tacteing "3" centered on line 3
+    const leftShiftDxa = -220;
+    const leftColWidth = 5600;
+    const leftCenterPos = leftShiftDxa + Math.round(leftColWidth / 2); // 2,580 dxa
+    const pageCenterPos = Math.round(contentWidth / 2); // 5,458 dxa
+    const alignedRow1Xml = `<w:p>
+      <w:pPr>
+        <w:keepLines/>
+        <w:tabs>
+          <w:tab w:val="center" w:pos="${leftCenterPos}"/>
+          <w:tab w:val="center" w:pos="${pageCenterPos}"/>
+        </w:tabs>
+        <w:spacing w:before="0" w:after="0" w:line="375" w:lineRule="atLeast"/>
+        <w:jc w:val="left"/>
+      </w:pPr>
+      <w:r><w:tab/></w:r>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="${FONT_MOUL}" w:hAnsi="${FONT_MOUL}" w:cs="${FONT_MOUL}" w:eastAsia="${FONT_MOUL}"/>
+          <w:color w:val="${NAVY}"/>
+          <w:sz w:val="23"/>
+          <w:szCs w:val="23"/>
+          <w:cs/>
+          <w:lang w:val="km-KH" w:eastAsia="en-US" w:bidi="km-KH"/>
+        </w:rPr>
+        <w:t xml:space="preserve">សាលាអនុគណក្រុងកំពង់ចាម</w:t>
+      </w:r>
+      <w:r><w:tab/></w:r>
+      <w:r>
+        <w:rPr>
+          <w:rFonts w:ascii="${FONT_TACTEING}" w:hAnsi="${FONT_TACTEING}" w:cs="${FONT_TACTEING}"/>
+          <w:color w:val="${NAVY}"/>
+          <w:sz w:val="52"/>
+          <w:szCs w:val="52"/>
+        </w:rPr>
+        <w:t>3</w:t>
+      </w:r>
+    </w:p>`;
+    const restLeftParas = [
+      wUniformHeaderPara('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
+      wUniformHeaderPara(`លេខ ${displayModel.docNumber || '......................'}ព.ប.ហ.ណ`, { font: FONT_SIEMREAP, sizePt: 11.5, align: 'center' })
+    ].join('');
+    const borderNone = 'w:val="none" w:sz="0" w:space="0" w:color="auto"';
+    const rightColWidth = contentWidth - leftColWidth - leftShiftDxa;
+    leftSchoolTableXml =
+      alignedRow1Xml +
+      `<w:tbl>
+        <w:tblPr>
+          <w:tblW w:w="${leftColWidth + rightColWidth}" w:type="dxa"/>
+          <w:jc w:val="left"/>
+          <w:tblInd w:w="${leftShiftDxa}" w:type="dxa"/>
+          <w:tblBorders>
+            <w:top ${borderNone}/><w:left ${borderNone}/><w:bottom ${borderNone}/><w:right ${borderNone}/>
+            <w:insideH ${borderNone}/><w:insideV ${borderNone}/>
+          </w:tblBorders>
+          <w:tblLayout w:type="fixed"/>
+        </w:tblPr>
+        <w:tblGrid><w:gridCol w:w="${leftColWidth}"/><w:gridCol w:w="${rightColWidth}"/></w:tblGrid>
+        <w:tr>
+          ${wCell(restLeftParas, { widthDxa: leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+          ${wCell(wParagraph('', { sizePt: 11 }), { widthDxa: rightColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+        </w:tr>
+      </w:tbl>`;
+  } else {
+    const leftSchoolParas = [
+      ...(hasLogo ? [wLogoParagraph(460000)] : []),
+      wParagraph('សាលាអនុគណក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: SZ, color: NAVY, align: 'center' }),
+      wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: SZ, color: NAVY, align: 'center' }),
+      wParagraph(`លេខ ${displayModel.docNumber || '......................'}ព.ប.ហ.ណ`, { font: FONT_SIEMREAP, sizePt: SZ, color: NAVY, align: 'center' })
+    ].join('');
 
-  const leftColWidth = 6000;
-  const leftSchoolTableXml = wTable(
-    [leftColWidth, contentWidth - leftColWidth],
-    [`<w:tr>${wCell(leftSchoolParas, { widthDxa: leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}${wCell(wParagraph('', { sizePt: 11 }), { widthDxa: contentWidth - leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}</w:tr>`],
-    { bordered: false }
-  );
+    const leftColWidth = 6000;
+    leftSchoolTableXml = wTable(
+      [leftColWidth, contentWidth - leftColWidth],
+      [`<w:tr>${wCell(leftSchoolParas, { widthDxa: leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}${wCell(wParagraph('', { sizePt: 11 }), { widthDxa: contentWidth - leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}</w:tr>`],
+      { bordered: false }
+    );
+  }
 
   // Signature block at bottom right
   const sigLeftWidth = 4300;
@@ -1388,7 +1483,6 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
   };
 
   const roleTabPos = 4680;
-  const includeHist = Boolean(displayModel.includeHistory && displayModel.schoolHistory);
   const resolvedOrder = displayModel.resolvedOrder || {
     top: includeHist
       ? ['background', 'management', 'stats', 'progress', 'challenges', 'directions', 'conclusion']
