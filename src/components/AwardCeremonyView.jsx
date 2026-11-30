@@ -10,7 +10,11 @@ import {
   Sparkles,
   Clock
 } from 'lucide-react';
-import OfficialWelcomeSpeechDocument from './OfficialWelcomeSpeechDocument';
+import OfficialWelcomeSpeechDocument, {
+  ThreeDArrowBullet,
+  WingdingsCheckBullet,
+  FourDiamondBullet
+} from './OfficialWelcomeSpeechDocument';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
 import TelegramSendMenu from './TelegramSendMenu';
@@ -21,7 +25,8 @@ import KhmerRichTextarea from './KhmerRichTextarea';
 import KhmerInlineFormatted from './KhmerInlineFormatted';
 import {
   buildWelcomeSpeechModel,
-  WELCOME_SPEECH_SECTION_LABELS
+  WELCOME_SPEECH_SECTION_LABELS,
+  parseStatRowColumns
 } from '../utils/welcomeSpeechBuilder';
 import { exportElementToPdf } from '../utils/pdfExporter';
 import { exportWelcomeSpeechToWord } from '../utils/wordExporter';
@@ -34,8 +39,8 @@ const WELCOME_EDIT_SECTIONS = [
   { id: 'welcome_background', label: WELCOME_SPEECH_SECTION_LABELS.welcome_background },
   { id: 'welcome_stats_staff', label: WELCOME_SPEECH_SECTION_LABELS.welcome_stats_staff },
   { id: 'welcome_stats_students', label: WELCOME_SPEECH_SECTION_LABELS.welcome_stats_students },
-  { id: 'welcome_conclusion', label: WELCOME_SPEECH_SECTION_LABELS.welcome_conclusion },
-  { id: 'welcome_signature', label: WELCOME_SPEECH_SECTION_LABELS.welcome_signature }
+  { id: 'welcome_achievements', label: WELCOME_SPEECH_SECTION_LABELS.welcome_achievements },
+  { id: 'welcome_conclusion', label: WELCOME_SPEECH_SECTION_LABELS.welcome_conclusion }
 ];
 
 function preserveLineSpaces(str = '') {
@@ -45,11 +50,11 @@ function preserveLineSpaces(str = '') {
     .replace(/ +$/, '');
 }
 
-function formatLinesWithBullet(items = [], bullet = '-') {
+function formatLinesWithBullet(items = [], bullet = '✓') {
   return (items || [])
-    .map((s) => preserveLineSpaces(s).replace(/^[>➢❖•▪◦-]+ ?/, ''))
+    .map((s) => preserveLineSpaces(s).replace(/^[>➢•▪◦✓✔-]+ ?/, ''))
     .filter((s) => s.trim().length > 0)
-    .map((s) => `${bullet} ${s}`)
+    .map((s) => (/^❖/.test(s.trim()) ? s.trim() : `${bullet} ${s}`))
     .join('\n');
 }
 
@@ -57,7 +62,7 @@ function parseBulletLines(rawText = '') {
   return String(rawText || '')
     .replace(/\u200B/g, '')
     .split(/\r?\n/)
-    .map((s) => preserveLineSpaces(s).replace(/^[>➢❖•▪◦-]+ ?/, ''))
+    .map((s) => preserveLineSpaces(s).replace(/^[>➢•▪◦✓✔-]+ ?/, ''))
     .filter((s) => s.trim().length > 0);
 }
 
@@ -103,20 +108,28 @@ function WelcomeSectionEditorContent({
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div>
-          <label style={labelStyle}>លេខលិខិត (លេខ ........ ព.ប.ហ.ណ)</label>
-          <input
-            type="text"
-            value={draft.docNumber}
-            onChange={(e) => setDraft((prev) => ({ ...prev, docNumber: e.target.value }))}
-            style={inputStyle}
-          />
-        </div>
-        <div>
           <label style={labelStyle}>ចំណងជើងកណ្ដាល (ឧ. របាយការណ៍ស្វាគមន៍)</label>
           <input
             type="text"
             value={draft.welcomeTitle}
             onChange={(e) => setDraft((prev) => ({ ...prev, welcomeTitle: e.target.value }))}
+            style={inputStyle}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>អត្ថបទចំណងជើងរងពិធី (១ បន្ទាត់ = ១ ជួរអក្សរមូល)</label>
+          <KhmerRichTextarea
+            rows={5}
+            value={draft.eventSubtitleText}
+            onChange={(nextVal) => setDraft((prev) => ({ ...prev, eventSubtitleText: nextVal }))}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>បន្ទាត់កាលបរិច្ឆេទប្រារព្ធពិធី (ក្រោមចំណងជើង)</label>
+          <input
+            type="text"
+            value={draft.eventDateLine}
+            onChange={(e) => setDraft((prev) => ({ ...prev, eventDateLine: e.target.value }))}
             style={inputStyle}
           />
         </div>
@@ -130,11 +143,20 @@ function WelcomeSectionEditorContent({
         <div>
           <label style={labelStyle}>បន្ទាត់គារវកិច្ចស្វាគមន៍ (សញ្ញាព្រួញ ➢ • ១ បន្ទាត់ = ១ ចំណុច)</label>
           <HangingBulletEditor
-            rows={10}
-            maxHeight={460}
+            rows={9}
+            maxHeight={380}
             bullet="➢"
             value={draft.salutationLinesText}
             onChange={(nextVal) => setDraft((prev) => ({ ...prev, salutationLinesText: nextVal }))}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>កថាខណ្ឌស្វាគមន៍គណៈអធិបតី</label>
+          <KhmerRichTextarea
+            rows={6}
+            value={draft.openingWelcomeParagraph}
+            onChange={(nextVal) => setDraft((prev) => ({ ...prev, openingWelcomeParagraph: nextVal }))}
+            tabSpaces="        "
           />
         </div>
       </div>
@@ -145,12 +167,29 @@ function WelcomeSectionEditorContent({
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div>
-          <label style={labelStyle}>I. សាវតារ (ចុច Enter ចុះកថាខណ្ឌ • ចុច Space ឬ Tab ដើម្បីចូលបន្ទាត់)</label>
+          <label style={labelStyle}>ចំណងជើងអក្សរមូលមុនសាវតារ</label>
           <KhmerRichTextarea
-            rows={12}
+            rows={2}
+            value={draft.backgroundHeading}
+            onChange={(nextVal) => setDraft((prev) => ({ ...prev, backgroundHeading: nextVal }))}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>កថាខណ្ឌសាវតារ (ចុច Enter ចុះកថាខណ្ឌ)</label>
+          <KhmerRichTextarea
+            rows={11}
             value={draft.backgroundText}
             onChange={(nextVal) => setDraft((prev) => ({ ...prev, backgroundText: nextVal }))}
-            tabSpaces="          "
+            tabSpaces="        "
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>បន្ទាត់សរុបរយៈពេល ១៦ ឆ្នាំ (✓)</label>
+          <input
+            type="text"
+            value={draft.trainedStudentsSummaryLine}
+            onChange={(e) => setDraft((prev) => ({ ...prev, trainedStudentsSummaryLine: e.target.value }))}
+            style={inputStyle}
           />
         </div>
       </div>
@@ -160,16 +199,43 @@ function WelcomeSectionEditorContent({
   if (sectionId === 'welcome_stats_staff') {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div>
+          <label style={labelStyle}>បន្ទាត់គារវកិច្ចអក្សរមូល</label>
+          <input
+            type="text"
+            value={draft.reportTransitionSalutation}
+            onChange={(e) => setDraft((prev) => ({ ...prev, reportTransitionSalutation: e.target.value }))}
+            style={inputStyle}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>កថាខណ្ឌផ្ដើមមុនចំណុច ១.</label>
+          <KhmerRichTextarea
+            rows={3}
+            value={draft.reportTransitionIntro}
+            onChange={(nextVal) => setDraft((prev) => ({ ...prev, reportTransitionIntro: nextVal }))}
+            tabSpaces="        "
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>ចំណងជើងផ្នែកទី ១</label>
+          <input
+            type="text"
+            value={draft.section1Heading}
+            onChange={(e) => setDraft((prev) => ({ ...prev, section1Heading: e.target.value }))}
+            style={inputStyle}
+          />
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
           <label style={{ ...labelStyle, marginBottom: 0 }}>
-            ក. គណៈគ្រប់គ្រង មន្ត្រី និងគណៈគ្រូ (ចំនួនបច្ចុប្បន្ន)
+            បញ្ជីស្ថានភាពបុគ្គលិក (ប្រើសញ្ញា | ដើម្បីបំបែកជួរឈរចំនួន)
           </label>
           <button
             type="button"
             onClick={() =>
               setDraft((prev) => ({
                 ...prev,
-                staffStatLinesText: formatLinesWithBullet(welcomeModel?.autoStaffLines || [], '-')
+                staffStatLinesText: formatLinesWithBullet(welcomeModel?.autoStaffLines || [], '✓')
               }))
             }
             style={{
@@ -187,13 +253,13 @@ function WelcomeSectionEditorContent({
             }}
           >
             <RotateCcw size={12} />
-            <span>ទាញសង្ខេបចំនួនបច្ចុប្បន្ន (១–២ បន្ទាត់)</span>
+            <span>ទាញចំនួនបុគ្គលិកស្វ័យប្រវត្តិ</span>
           </button>
         </div>
         <HangingBulletEditor
           rows={5}
-          maxHeight={340}
-          bullet="-"
+          maxHeight={300}
+          bullet="✓"
           value={draft.staffStatLinesText}
           onChange={(nextVal) => setDraft((prev) => ({ ...prev, staffStatLinesText: nextVal }))}
         />
@@ -206,7 +272,7 @@ function WelcomeSectionEditorContent({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div>
           <label style={labelStyle}>
-            ខ. សមណសិស្សសរុបទាំងអស់ (ទាំងឆ្នាំចាស់ និងឆ្នាំថ្មី)
+            ស្ថានភាពសមណៈសិស្ស/សិស្សតាមថ្នាក់ (ប្រើ | បំបែកជួរឈរចំនួន)
           </label>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
             <button
@@ -214,7 +280,7 @@ function WelcomeSectionEditorContent({
               onClick={() =>
                 setDraft((prev) => ({
                   ...prev,
-                  studentStatLinesText: formatLinesWithBullet(welcomeModel?.autoStudentSummaryLines || [], '-')
+                  studentStatLinesText: formatLinesWithBullet(welcomeModel?.autoStudentSummaryLines || [], '✓')
                 }))
               }
               style={{
@@ -232,40 +298,69 @@ function WelcomeSectionEditorContent({
               }}
             >
               <Sparkles size={12} />
-              <span>សង្ខេបសរុបឆ្នាំចាស់ + ឆ្នាំថ្មី (១–២ បន្ទាត់)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setDraft((prev) => ({
-                  ...prev,
-                  studentStatLinesText: formatLinesWithBullet(welcomeModel?.autoStudentYearlyLines || [], '-')
-                }))
-              }
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                padding: '5px 10px',
-                borderRadius: 6,
-                border: '1px solid #bae6fd',
-                background: '#f0f9ff',
-                color: '#0369a1',
-                fontSize: 11.5,
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              <BookOpen size={12} />
-              <span>លម្អិតគ្រប់ឆ្នាំសិក្សា (ទាំង ១៦ ឆ្នាំ)</span>
+              <span>ទាញចំនួនសមណសិស្សតាមថ្នាក់ (ទម្រង់ Zin)</span>
             </button>
           </div>
           <HangingBulletEditor
             rows={6}
-            maxHeight={420}
-            bullet="-"
+            maxHeight={360}
+            bullet="✓"
             value={draft.studentStatLinesText}
             onChange={(nextVal) => setDraft((prev) => ({ ...prev, studentStatLinesText: nextVal }))}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (sectionId === 'welcome_achievements') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div>
+          <label style={labelStyle}>ចំណងជើងផ្នែកទី ២</label>
+          <input
+            type="text"
+            value={draft.section2Heading}
+            onChange={(e) => setDraft((prev) => ({ ...prev, section2Heading: e.target.value }))}
+            style={inputStyle}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>ចំណុចលទ្ធផលសិក្សា (✓)</label>
+          <HangingBulletEditor
+            rows={6}
+            maxHeight={320}
+            bullet="✓"
+            value={draft.achievementLinesText}
+            onChange={(nextVal) => setDraft((prev) => ({ ...prev, achievementLinesText: nextVal }))}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>ចំណងជើងផ្នែកទី ៣</label>
+          <input
+            type="text"
+            value={draft.section3Heading}
+            onChange={(e) => setDraft((prev) => ({ ...prev, section3Heading: e.target.value }))}
+            style={inputStyle}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>បន្ទាត់ផ្ដើមផ្នែកទី ៣</label>
+          <input
+            type="text"
+            value={draft.section3Intro}
+            onChange={(e) => setDraft((prev) => ({ ...prev, section3Intro: e.target.value }))}
+            style={inputStyle}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>ចំណុចគោលបំណងទាំង ៣ (✓)</label>
+          <HangingBulletEditor
+            rows={6}
+            maxHeight={320}
+            bullet="✓"
+            value={draft.purposeLinesText}
+            onChange={(nextVal) => setDraft((prev) => ({ ...prev, purposeLinesText: nextVal }))}
           />
         </div>
       </div>
@@ -276,7 +371,7 @@ function WelcomeSectionEditorContent({
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div>
-          <label style={labelStyle}>III. សេចក្ដីបញ្ចប់ (ចុច Enter ចុះកថាខណ្ឌ • ចុច Space ឬ Tab ដើម្បីចូលបន្ទាត់)</label>
+          <label style={labelStyle}>កថាខណ្ឌថ្លែងអំណរគុណ & ប្រគេនពរជូនពរ (ទំព័រទី ៤ • ចុច Enter ចុះកថាខណ្ឌ)</label>
           <KhmerRichTextarea
             rows={8}
             value={draft.conclusionText}
@@ -285,54 +380,11 @@ function WelcomeSectionEditorContent({
           />
         </div>
         <div>
-          <label style={labelStyle}>ឃ្លាបញ្ចប់ទី ១</label>
-          <KhmerRichTextarea
-            rows={2}
-            value={draft.closingLine1}
-            onChange={(nextVal) => setDraft((prev) => ({ ...prev, closingLine1: nextVal }))}
-            tabSpaces="        "
-          />
-        </div>
-        <div>
-          <label style={labelStyle}>ឃ្លាបញ្ចប់ទី ២</label>
-          <KhmerRichTextarea
-            rows={2}
-            value={draft.closingLine2}
-            onChange={(nextVal) => setDraft((prev) => ({ ...prev, closingLine2: nextVal }))}
-            tabSpaces="        "
-          />
-        </div>
-      </div>
-    );
-  }
-
-  if (sectionId === 'welcome_signature') {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div>
-          <label style={labelStyle}>កាលបរិច្ឆេទចន្ទគតិ</label>
+          <label style={labelStyle}>បន្ទាត់បញ្ចប់អក្សរមូលទ្រេតខាងស្ដាំ</label>
           <input
             type="text"
-            value={draft.lunarDateLine}
-            onChange={(e) => setDraft((prev) => ({ ...prev, lunarDateLine: e.target.value }))}
-            style={inputStyle}
-          />
-        </div>
-        <div>
-          <label style={labelStyle}>កាលបរិច្ឆេទសុរិយគតិ</label>
-          <input
-            type="text"
-            value={draft.solarDateLine}
-            onChange={(e) => setDraft((prev) => ({ ...prev, solarDateLine: e.target.value }))}
-            style={inputStyle}
-          />
-        </div>
-        <div>
-          <label style={labelStyle}>តួនាទីអ្នកចុះហត្ថលេខា (ឧ. ព្រះនាយក)</label>
-          <input
-            type="text"
-            value={draft.signerTitle}
-            onChange={(e) => setDraft((prev) => ({ ...prev, signerTitle: e.target.value }))}
+            value={draft.finalThanksLine}
+            onChange={(e) => setDraft((prev) => ({ ...prev, finalThanksLine: e.target.value }))}
             style={inputStyle}
           />
         </div>
@@ -435,38 +487,54 @@ export default function AwardCeremonyView({
   );
 
   const makeDraftFromModel = useCallback((m) => ({
-    docNumber: m.docNumber || '......................',
     welcomeTitle: m.welcomeTitle ?? 'របាយការណ៍ស្វាគមន៍',
+    eventSubtitleText: (m.eventSubtitleLines || []).join('\n'),
+    eventDateLine: m.eventDateLine || '',
     salutationLinesText: formatLinesWithBullet(m.salutationLines, '➢'),
+    openingWelcomeParagraph: m.openingWelcomeParagraph || '',
+    backgroundHeading: m.backgroundHeading || '',
     backgroundText: (m.backgroundParagraphs || []).join('\n'),
-    staffStatLinesText: formatLinesWithBullet(m.staffStatLines, '-'),
-    studentStatLinesText: formatLinesWithBullet(m.studentStatLines, '-'),
+    trainedStudentsSummaryLine: m.trainedStudentsSummaryLine || '',
+    reportTransitionSalutation: m.reportTransitionSalutation || '',
+    reportTransitionIntro: m.reportTransitionIntro || '',
+    section1Heading: m.section1Heading || '',
+    staffStatLinesText: formatLinesWithBullet(m.staffStatLines, '✓'),
+    studentStatLinesText: formatLinesWithBullet(m.studentStatLines, '✓'),
+    section2Heading: m.section2Heading || '',
+    achievementLinesText: formatLinesWithBullet(m.achievementLines, '✓'),
+    section3Heading: m.section3Heading || '',
+    section3Intro: m.section3Intro || '',
+    purposeLinesText: formatLinesWithBullet(m.purposeLines, '✓'),
     conclusionText: (m.conclusionParagraphs || []).join('\n'),
-    closingLine1: m.closingLine1 || '',
-    closingLine2: m.closingLine2 || '',
-    lunarDateLine: m.lunarDateLine || '',
-    solarDateLine: m.solarDateLine || '',
-    signerTitle: m.signerTitle || 'ព្រះនាយក'
+    finalThanksLine: m.finalThanksLine || 'សូមអរព្រះគុណ និងសូមអរគុណ!'
   }), []);
 
   const serializeDraftToStorage = useCallback(
     (d) => ({
       ...(welcomeModel.rawSaved || {}),
       id: `admin-${welcomeModel.storageKey}`,
+      zinTemplateV1: true,
       explicitIndentMode: true,
-      compactStatsV2: true,
-      docNumber: String(d.docNumber || '').trim() || '......................',
       welcomeTitle: String(d.welcomeTitle ?? '').trim() || 'របាយការណ៍ស្វាគមន៍',
+      eventSubtitleLines: parseParagraphsPreserveBlanks(d.eventSubtitleText),
+      eventDateLine: String(d.eventDateLine || '').trim(),
       salutationLines: parseBulletLines(d.salutationLinesText),
+      openingWelcomeParagraph: preserveLineSpaces(d.openingWelcomeParagraph),
+      backgroundHeading: String(d.backgroundHeading || '').trim(),
       backgroundParagraphs: parseParagraphsPreserveBlanks(d.backgroundText),
+      trainedStudentsSummaryLine: String(d.trainedStudentsSummaryLine || '').trim(),
+      reportTransitionSalutation: String(d.reportTransitionSalutation || '').trim(),
+      reportTransitionIntro: preserveLineSpaces(d.reportTransitionIntro),
+      section1Heading: String(d.section1Heading || '').trim(),
       staffStatLines: parseBulletLines(d.staffStatLinesText),
       studentStatLines: parseBulletLines(d.studentStatLinesText),
+      section2Heading: String(d.section2Heading || '').trim(),
+      achievementLines: parseBulletLines(d.achievementLinesText),
+      section3Heading: String(d.section3Heading || '').trim(),
+      section3Intro: preserveLineSpaces(d.section3Intro),
+      purposeLines: parseBulletLines(d.purposeLinesText),
       conclusionParagraphs: parseParagraphsPreserveBlanks(d.conclusionText),
-      closingLine1: parseParagraphsPreserveBlanks(d.closingLine1).join('\n'),
-      closingLine2: parseParagraphsPreserveBlanks(d.closingLine2).join('\n'),
-      lunarDateLine: String(d.lunarDateLine || '').trim(),
-      solarDateLine: String(d.solarDateLine || '').trim(),
-      signerTitle: String(d.signerTitle || 'ព្រះនាយក').trim()
+      finalThanksLine: String(d.finalThanksLine || 'សូមអរព្រះគុណ និងសូមអរគុណ!').trim()
     }),
     [welcomeModel]
   );
@@ -1328,11 +1396,11 @@ export default function AwardCeremonyView({
                       }}
                     >
                       <img
-                        src="/logo.png?v=nobg1"
+                        src="/logo-red.png"
                         alt="Logo"
                         style={{
-                          width: 38,
-                          height: 38,
+                          width: 44,
+                          height: 56,
                           objectFit: 'contain',
                           display: 'block'
                         }}
@@ -1341,41 +1409,67 @@ export default function AwardCeremonyView({
                     <div
                       style={{
                         fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
-                        fontSize: 12.5,
+                        fontSize: 12.2,
                         color: '#002060',
-                        marginBottom: 6
+                        marginBottom: 4
                       }}
                     >
-                      មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម
+                      មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម
                     </div>
                     <div
                       style={{
                         fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
                         fontSize: 12,
                         color: '#002060',
-                        marginBottom: 6
+                        marginBottom: 4
                       }}
                     >
-                      សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 12.5,
-                        color: '#475569',
-                        marginBottom: 12
-                      }}
-                    >
-                      លេខ {liveWelcomeModel.docNumber || '......................'}ព.ប.ហ.ណ
+                      ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
                     </div>
                     <div
                       style={{
                         fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
-                        fontSize: 15,
-                        color: '#002060'
+                        fontSize: 12,
+                        color: '#002060',
+                        marginBottom: 10
+                      }}
+                    >
+                      ក្រុងកំពង់ចាម
+                    </div>
+                    <div
+                      style={{
+                        fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
+                        fontSize: 14.5,
+                        color: '#002060',
+                        marginBottom: 4
                       }}
                     >
                       {liveWelcomeModel.welcomeTitle || 'របាយការណ៍ស្វាគមន៍'}
                     </div>
+                    {(liveWelcomeModel.eventSubtitleLines || []).map((ln, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
+                          fontSize: 12.2,
+                          color: '#002060',
+                          lineHeight: 1.65
+                        }}
+                      >
+                        {ln}
+                      </div>
+                    ))}
+                    {liveWelcomeModel.eventDateLine && (
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          color: '#002060',
+                          marginTop: 4
+                        }}
+                      >
+                        {liveWelcomeModel.eventDateLine}
+                      </div>
+                    )}
                   </div>
                 </ReportEditableZone>
 
@@ -1398,29 +1492,25 @@ export default function AwardCeremonyView({
                             alignItems: 'baseline',
                             gap: 7,
                             fontSize: 13.5,
-                            lineHeight: 1.7,
+                            lineHeight: 1.72,
                             color: '#1e293b'
                           }}
                         >
-                          <svg
-                            width="13"
-                            height="13"
-                            viewBox="0 0 16 16"
-                            aria-hidden="true"
-                            style={{ display: 'inline-block', verticalAlign: '-2px', flexShrink: 0 }}
-                          >
-                            <polygon points="1,2 15,8 4.6,8" fill="#ffffff" stroke="#000000" strokeWidth="1.05" strokeLinejoin="miter" />
-                            <polygon points="4.6,8 15,8 1,14" fill="#000000" stroke="#000000" strokeWidth="1.05" strokeLinejoin="miter" />
-                          </svg>
-                          <KhmerInlineFormatted text={line} highlightMonasticTitles />
+                          <ThreeDArrowBullet />
+                          <KhmerInlineFormatted text={line} />
                         </div>
                       ))}
+                      {liveWelcomeModel.openingWelcomeParagraph && (
+                        <div style={{ fontSize: 13.5, lineHeight: 1.75, color: '#1e293b', marginTop: 4 }}>
+                          <KhmerInlineFormatted as="p" text={liveWelcomeModel.openingWelcomeParagraph} style={{ margin: 0 }} />
+                        </div>
+                      )}
                     </div>
                   </div>
                 </ReportEditableZone>
               </div>
 
-              {/* Card 2: I. សាវតារ */}
+              {/* Card 2: សាវតារសាលា & សរុប ១៦ ឆ្នាំ */}
               <ReportEditableZone
                 editMode={canEdit && isEditing}
                 canEdit={canEdit}
@@ -1439,16 +1529,20 @@ export default function AwardCeremonyView({
                     boxShadow: '0 2px 6px rgba(15, 23, 42, 0.04)'
                   }}
                 >
-                  <div
-                    style={{
-                      fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
-                      fontSize: 14,
-                      color: '#002060',
-                      marginBottom: 8
-                    }}
-                  >
-                    I. សាវតារ
-                  </div>
+                  {liveWelcomeModel.backgroundHeading && (
+                    <div
+                      style={{
+                        fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
+                        fontSize: 13.2,
+                        color: '#0f172a',
+                        lineHeight: 1.75,
+                        marginBottom: 8,
+                        whiteSpace: 'pre-line'
+                      }}
+                    >
+                      {liveWelcomeModel.backgroundHeading}
+                    </div>
+                  )}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5, lineHeight: 1.75, color: '#1e293b' }}>
                     {(liveWelcomeModel.backgroundParagraphs || []).map((p, idx) =>
                       p && p.trim() ? (
@@ -1457,11 +1551,17 @@ export default function AwardCeremonyView({
                         <div key={idx} aria-hidden="true" style={{ height: 14 }} />
                       )
                     )}
+                    {liveWelcomeModel.trainedStudentsSummaryLine && (
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 7, paddingTop: 4 }}>
+                        <WingdingsCheckBullet />
+                        <KhmerInlineFormatted text={liveWelcomeModel.trainedStudentsSummaryLine} />
+                      </div>
+                    )}
                   </div>
                 </div>
               </ReportEditableZone>
 
-              {/* Card 3: II. ស្ថិតិ គណៈគ្រប់គ្រង គ្រូ និងសមណសិស្ស */}
+              {/* Card 3: ១. ស្ថានភាពបុគ្គលិក និងសមណៈសិស្ស/សិស្ស */}
               <div
                 style={{
                   background: '#ffffff',
@@ -1471,17 +1571,6 @@ export default function AwardCeremonyView({
                   boxShadow: '0 2px 6px rgba(15, 23, 42, 0.04)'
                 }}
               >
-                <div
-                  style={{
-                    fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
-                    fontSize: 14,
-                    color: '#002060',
-                    marginBottom: 10
-                  }}
-                >
-                  II. ស្ថិតិ គណៈគ្រប់គ្រង គ្រូ និងសមណសិស្ស
-                </div>
-
                 <ReportEditableZone
                   editMode={canEdit && isEditing}
                   canEdit={canEdit}
@@ -1491,33 +1580,59 @@ export default function AwardCeremonyView({
                   onSelectSection={handleSelectEditSectionStable}
                   isMobile
                 >
-                  <div
-                    style={{
-                      padding: '8px 10px',
-                      borderRadius: 10,
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      marginBottom: 10
-                    }}
-                  >
-                    {(liveWelcomeModel.staffStatLines || []).length === 1 ? (
-                      <div style={{ display: 'flex', gap: 6, fontSize: 13.2, lineHeight: 1.68, color: '#1e293b' }}>
-                        <strong style={{ color: '#0f172a', flexShrink: 0 }}>ក.</strong>
-                        <KhmerInlineFormatted text={liveWelcomeModel.staffStatLines[0]} />
+                  <div>
+                    {liveWelcomeModel.reportTransitionSalutation && (
+                      <div
+                        style={{
+                          fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
+                          fontSize: 13.2,
+                          color: '#0f172a',
+                          lineHeight: 1.7,
+                          marginBottom: 6
+                        }}
+                      >
+                        {liveWelcomeModel.reportTransitionSalutation}
                       </div>
-                    ) : (
-                      <>
-                        <div style={{ fontWeight: 800, fontSize: 13.5, color: '#0f172a', marginBottom: 6 }}>
-                          ក. គណៈគ្រប់គ្រង មន្ត្រី និងគណៈគ្រូ (បច្ចុប្បន្ន)
-                        </div>
-                        {(liveWelcomeModel.staffStatLines || []).map((line, idx) => (
-                          <div key={idx} style={{ display: 'flex', gap: 6, fontSize: 13.2, lineHeight: 1.68, color: '#1e293b' }}>
-                            <span>-</span>
-                            <KhmerInlineFormatted text={line} />
-                          </div>
-                        ))}
-                      </>
                     )}
+                    {liveWelcomeModel.reportTransitionIntro && (
+                      <div style={{ fontSize: 13.3, lineHeight: 1.72, color: '#334155', marginBottom: 8 }}>
+                        <KhmerInlineFormatted text={liveWelcomeModel.reportTransitionIntro} />
+                      </div>
+                    )}
+                    <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a', marginBottom: 8 }}>
+                      {liveWelcomeModel.section1Heading || '១.ស្ថានភាពបុគ្គលិក និងសមណៈសិស្ស/សិស្ស'}
+                    </div>
+                    <div
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 10,
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        marginBottom: 10,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 5
+                      }}
+                    >
+                      {(liveWelcomeModel.staffStatLines || []).map((rawLine, idx) => {
+                        const { isDiamond, leftText, rightText } = parseStatRowColumns(rawLine);
+                        return (
+                          <div key={idx} style={{ display: 'flex', alignItems: 'baseline', gap: 7, fontSize: 13.2, lineHeight: 1.68, color: '#1e293b' }}>
+                            {isDiamond ? <FourDiamondBullet /> : <WingdingsCheckBullet />}
+                            {rightText ? (
+                              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flex: 1 }}>
+                                <KhmerInlineFormatted text={leftText} />
+                                <strong style={{ color: '#0f172a' }}>
+                                  <KhmerInlineFormatted text={rightText} />
+                                </strong>
+                              </div>
+                            ) : (
+                              <KhmerInlineFormatted text={leftText} />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </ReportEditableZone>
 
@@ -1535,32 +1650,85 @@ export default function AwardCeremonyView({
                       padding: '8px 10px',
                       borderRadius: 10,
                       background: '#fffbeb',
-                      border: '1px solid #fde68a'
+                      border: '1px solid #fde68a',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 5
                     }}
                   >
-                    {(liveWelcomeModel.studentStatLines || []).length === 1 ? (
-                      <div style={{ display: 'flex', gap: 6, fontSize: 13.2, lineHeight: 1.68, color: '#1e293b' }}>
-                        <strong style={{ color: '#92400e', flexShrink: 0 }}>ខ.</strong>
-                        <KhmerInlineFormatted text={liveWelcomeModel.studentStatLines[0]} />
-                      </div>
-                    ) : (
-                      <>
-                        <div style={{ fontWeight: 800, fontSize: 13.5, color: '#92400e', marginBottom: 6 }}>
-                          ខ. សមណសិស្ស (ទិន្នន័យទាំងឆ្នាំចាស់ និងឆ្នាំថ្មី)
+                    {(liveWelcomeModel.studentStatLines || []).map((rawLine, idx) => {
+                      const { isDiamond, leftText, rightText } = parseStatRowColumns(rawLine);
+                      return (
+                        <div key={idx} style={{ display: 'flex', alignItems: 'baseline', gap: 7, fontSize: 13.2, lineHeight: 1.68, color: '#1e293b' }}>
+                          {isDiamond ? <FourDiamondBullet /> : <WingdingsCheckBullet />}
+                          {rightText ? (
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flex: 1 }}>
+                              <KhmerInlineFormatted text={leftText} />
+                              <strong style={{ color: '#92400e' }}>
+                                <KhmerInlineFormatted text={rightText} />
+                              </strong>
+                            </div>
+                          ) : (
+                            <KhmerInlineFormatted text={leftText} />
+                          )}
                         </div>
-                        {(liveWelcomeModel.studentStatLines || []).map((line, idx) => (
-                          <div key={idx} style={{ display: 'flex', gap: 6, fontSize: 13.2, lineHeight: 1.68, color: '#1e293b' }}>
-                            <span>-</span>
-                            <KhmerInlineFormatted text={line} />
-                          </div>
-                        ))}
-                      </>
-                    )}
+                      );
+                    })}
                   </div>
                 </ReportEditableZone>
               </div>
 
-              {/* Card 4: III. សេចក្ដីបញ្ចប់ & ហត្ថលេខា */}
+              {/* Card 4: ២. លទ្ធផលសិក្សា & ៣. គោលបំណងកម្មវិធី */}
+              <ReportEditableZone
+                editMode={canEdit && isEditing}
+                canEdit={canEdit}
+                sectionId="welcome_achievements"
+                label={WELCOME_SPEECH_SECTION_LABELS.welcome_achievements}
+                activeSectionId={activeEditSection}
+                onSelectSection={handleSelectEditSectionStable}
+                isMobile
+              >
+                <div
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 14,
+                    padding: '14px 14px',
+                    boxShadow: '0 2px 6px rgba(15, 23, 42, 0.04)'
+                  }}
+                >
+                  <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a', marginBottom: 6 }}>
+                    {liveWelcomeModel.section2Heading || '២.លទ្ធផលសិក្សា និងស្នាដៃលេចធ្លោ'}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
+                    {(liveWelcomeModel.achievementLines || []).map((line, idx) => (
+                      <div key={idx} style={{ display: 'flex', alignItems: 'baseline', gap: 7, fontSize: 13.4, lineHeight: 1.72, color: '#1e293b' }}>
+                        <WingdingsCheckBullet />
+                        <KhmerInlineFormatted text={line} />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div style={{ fontWeight: 800, fontSize: 14, color: '#0f172a', marginBottom: 4 }}>
+                    {liveWelcomeModel.section3Heading || '៣.គោលបំណងនៃកម្មវិធីនាថ្ងៃនេះ'}
+                  </div>
+                  {liveWelcomeModel.section3Intro && (
+                    <div style={{ fontSize: 13.4, lineHeight: 1.7, color: '#334155', marginBottom: 6 }}>
+                      <KhmerInlineFormatted text={liveWelcomeModel.section3Intro} />
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {(liveWelcomeModel.purposeLines || []).map((line, idx) => (
+                      <div key={idx} style={{ display: 'flex', alignItems: 'baseline', gap: 7, fontSize: 13.4, lineHeight: 1.72, color: '#1e293b' }}>
+                        <WingdingsCheckBullet />
+                        <KhmerInlineFormatted text={line} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </ReportEditableZone>
+
+              {/* Card 5: សេចក្ដីថ្លែងអំណរគុណ & ជូនពរបញ្ចប់ */}
               <div
                 style={{
                   background: '#ffffff',
@@ -1580,16 +1748,6 @@ export default function AwardCeremonyView({
                   isMobile
                 >
                   <div>
-                    <div
-                      style={{
-                        fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
-                        fontSize: 14,
-                        color: '#002060',
-                        marginBottom: 8
-                      }}
-                    >
-                      III. សេចក្ដីបញ្ចប់
-                    </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13.5, lineHeight: 1.75, color: '#1e293b' }}>
                       {(liveWelcomeModel.conclusionParagraphs || []).map((p, idx) =>
                         p && p.trim() ? (
@@ -1598,47 +1756,21 @@ export default function AwardCeremonyView({
                           <div key={idx} aria-hidden="true" style={{ height: 14 }} />
                         )
                       )}
-                      {liveWelcomeModel.closingLine1 && liveWelcomeModel.closingLine1.trim() && (
-                        <KhmerInlineFormatted as="p" text={liveWelcomeModel.closingLine1} highlightMonasticTitles style={{ margin: 0 }} />
-                      )}
-                      {liveWelcomeModel.closingLine2 && liveWelcomeModel.closingLine2.trim() && (
-                        <KhmerInlineFormatted as="p" text={liveWelcomeModel.closingLine2} highlightMonasticTitles style={{ margin: 0 }} />
-                      )}
                     </div>
-                  </div>
-                </ReportEditableZone>
-
-                <ReportEditableZone
-                  editMode={canEdit && isEditing}
-                  canEdit={canEdit}
-                  sectionId="welcome_signature"
-                  label={WELCOME_SPEECH_SECTION_LABELS.welcome_signature}
-                  activeSectionId={activeEditSection}
-                  onSelectSection={handleSelectEditSectionStable}
-                  isMobile
-                >
-                  <div
-                    style={{
-                      marginTop: 12,
-                      paddingTop: 10,
-                      borderTop: '1px dashed #cbd5e1',
-                      textAlign: 'right',
-                      fontSize: 13,
-                      color: '#334155',
-                      lineHeight: 1.65
-                    }}
-                  >
-                    <div>{liveWelcomeModel.lunarDateLine}</div>
-                    <div>{liveWelcomeModel.solarDateLine}</div>
-                    <div
-                      style={{
-                        fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
-                        color: '#002060',
-                        marginTop: 4
-                      }}
-                    >
-                      {liveWelcomeModel.signerTitle}
-                    </div>
+                    {liveWelcomeModel.finalThanksLine && (
+                      <div
+                        style={{
+                          marginTop: 10,
+                          textAlign: 'right',
+                          fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
+                          fontStyle: 'italic',
+                          fontSize: 13.5,
+                          color: '#0f172a'
+                        }}
+                      >
+                        {liveWelcomeModel.finalThanksLine}
+                      </div>
+                    )}
                   </div>
                 </ReportEditableZone>
               </div>

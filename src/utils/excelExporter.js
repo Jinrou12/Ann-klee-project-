@@ -1877,67 +1877,74 @@ export async function exportWelcomeSpeechToExcel(welcomeModel, metadata = {}) {
 
   appendOfficialHeader(rows, merges, numCols, metadata, false, hasLogo);
 
-  pushFullRow(`លេខ ${welcomeModel.docNumber || '......................'}ព.ប.ហ.ណ`, 13, 22);
-  pushFullRow(welcomeModel.welcomeTitle || 'របាយការណ៍ស្វាគមន៍', 2, 28);
+  pushFullRow(welcomeModel.welcomeTitle || 'របាយការណ៍ស្វាគមន៍', 2, 26);
+  (welcomeModel.eventSubtitleLines || []).forEach((ln) => pushFullRow(ln, 1, 24));
+  if (welcomeModel.eventDateLine) pushFullRow(welcomeModel.eventDateLine, 1, 22);
   rows.push({ height: 8, cells: [] });
 
   (welcomeModel.salutationLines || []).forEach((line) => {
     const ht = Math.max(26, Math.ceil(String(line || '').length / 95) * 20);
     pushFullRow(`➢ ${line}`, 0, ht);
   });
+  if (welcomeModel.openingWelcomeParagraph) {
+    const ht = Math.max(44, Math.ceil(String(welcomeModel.openingWelcomeParagraph || '').length / 95) * 20);
+    pushFullRow(welcomeModel.openingWelcomeParagraph, 0, ht);
+  }
   rows.push({ height: 8, cells: [] });
 
-  pushFullRow('I. សាវតារ', 12, 26);
+  if (welcomeModel.backgroundHeading) {
+    String(welcomeModel.backgroundHeading).split(/\r?\n/).forEach((ln) => pushFullRow(ln, 12, 24));
+  }
   (welcomeModel.backgroundParagraphs || []).forEach((p) => {
     const ht = Math.max(44, Math.ceil(String(p || '').length / 100) * 20);
     pushFullRow(p, 0, ht);
   });
-  rows.push({ height: 8, cells: [] });
-
-  pushFullRow('II. ស្ថិតិ គណៈគ្រប់គ្រង គ្រូ និងសមណសិស្ស', 12, 26);
-  if ((welcomeModel.staffStatLines || []).length === 1) {
-    const line = welcomeModel.staffStatLines[0];
-    const ht = Math.max(26, Math.ceil(String(line || '').length / 95) * 20);
-    pushFullRow(`ក. ${line}`, 0, ht);
-  } else {
-    pushFullRow('ក. គណៈគ្រប់គ្រង មន្ត្រី និងគណៈគ្រូ', 12, 24);
-    (welcomeModel.staffStatLines || []).forEach((line) => {
-      pushFullRow(`- ${line}`, 0, 24);
-    });
-  }
-
-  if ((welcomeModel.studentStatLines || []).length === 1) {
-    const line = welcomeModel.studentStatLines[0];
-    const ht = Math.max(26, Math.ceil(String(line || '').length / 95) * 20);
-    pushFullRow(`ខ. ${line}`, 0, ht);
-  } else {
-    pushFullRow('ខ. សមណសិស្ស (ទិន្នន័យទាំងឆ្នាំចាស់ និងឆ្នាំថ្មី)', 12, 24);
-    (welcomeModel.studentStatLines || []).forEach((line) => {
-      const ht = Math.max(24, Math.ceil(String(line || '').length / 95) * 20);
-      pushFullRow(`- ${line}`, 0, ht);
-    });
+  if (welcomeModel.trainedStudentsSummaryLine) {
+    pushFullRow(`✓ ${welcomeModel.trainedStudentsSummaryLine}`, 0, 26);
   }
   rows.push({ height: 8, cells: [] });
 
-  pushFullRow('III. សេចក្ដីបញ្ចប់', 12, 26);
+  if (welcomeModel.reportTransitionSalutation) pushFullRow(welcomeModel.reportTransitionSalutation, 12, 24);
+  if (welcomeModel.reportTransitionIntro) pushFullRow(welcomeModel.reportTransitionIntro, 0, 38);
+
+  pushFullRow(welcomeModel.section1Heading || '១.ស្ថានភាពបុគ្គលិក និងសមណៈសិស្ស/សិស្ស', 12, 26);
+  (welcomeModel.staffStatLines || []).forEach((line) => {
+    pushFullRow(`✓ ${String(line).replace(/\s*\|\s*/g, '   ')}`, 0, 24);
+  });
+  (welcomeModel.studentStatLines || []).forEach((line) => {
+    const clean = String(line).replace(/\s*\|\s*/g, '   ');
+    pushFullRow(/^❖/.test(clean.trim()) ? clean.trim() : `✓ ${clean}`, 0, 24);
+  });
+  rows.push({ height: 8, cells: [] });
+
+  pushFullRow(welcomeModel.section2Heading || '២.លទ្ធផលសិក្សា និងស្នាដៃលេចធ្លោ', 12, 26);
+  (welcomeModel.achievementLines || []).forEach((line) => {
+    const ht = Math.max(28, Math.ceil(String(line || '').length / 95) * 20);
+    pushFullRow(`✓ ${line}`, 0, ht);
+  });
+
+  pushFullRow(welcomeModel.section3Heading || '៣.គោលបំណងនៃកម្មវិធីនាថ្ងៃនេះ', 12, 26);
+  if (welcomeModel.section3Intro) pushFullRow(welcomeModel.section3Intro, 0, 24);
+  (welcomeModel.purposeLines || []).forEach((line) => {
+    const ht = Math.max(26, Math.ceil(String(line || '').length / 95) * 20);
+    pushFullRow(`✓ ${line}`, 0, ht);
+  });
+  rows.push({ height: 8, cells: [] });
+
   (welcomeModel.conclusionParagraphs || []).forEach((p) => {
     const ht = Math.max(42, Math.ceil(String(p || '').length / 100) * 20);
     pushFullRow(p, 0, ht);
   });
-  if (welcomeModel.closingLine1) pushFullRow(welcomeModel.closingLine1, 0, 26);
-  if (welcomeModel.closingLine2) pushFullRow(welcomeModel.closingLine2, 0, 26);
-
-  rows.push({ height: 14, cells: [] });
-  pushFullRow(welcomeModel.lunarDateLine || '', 13, 22);
-  pushFullRow(welcomeModel.solarDateLine || '', 13, 22);
-  pushFullRow(welcomeModel.signerTitle || 'ព្រះនាយក', 1, 26);
+  if (welcomeModel.finalThanksLine) {
+    pushFullRow(welcomeModel.finalThanksLine, 13, 26);
+  }
 
   downloadStyledXlsx({
-    sheetName: 'កិច្ចស្វាគមន៍',
+    sheetName: 'របាយការណ៍ស្វាគមន៍',
     colWidths: [10, 22, 20, 20, 20, 18],
     rows,
     merges,
-    fileName: `${welcomeModel.shortFileNameTag || 'កិច្ចស្វាគមន៍_ចែកបណ្ណសរសើរ'}.xlsx`,
+    fileName: `${welcomeModel.shortFileNameTag || 'របាយការណ៍ស្វាគមន៍'}.xlsx`,
     logoBytes
   });
 }
