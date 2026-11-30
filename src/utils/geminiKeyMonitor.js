@@ -12,7 +12,6 @@
 
 import { supabase } from './supabaseClient';
 import {
-  DEFAULT_GEMINI_KEYS,
   getGeminiKeyPool,
   parseApiKeyList,
   ensureCloudApiKeyPoolLoaded
@@ -224,6 +223,16 @@ function mergeCloudHealthPayload(cloudPayload) {
   });
 
   const cloudKeys = cloudPayload.keys || {};
+  const cloudKeyIds = Object.keys(cloudKeys);
+  if (cloudKeyIds.length > 0) {
+    // Prune stale keys that the authoritative Server Caretaker no longer tracks (e.g. removed 13th key)
+    const allowedSet = new Set(cloudKeyIds);
+    Object.keys(healthStore.keys).forEach(existingId => {
+      if (!allowedSet.has(existingId)) {
+        delete healthStore.keys[existingId];
+      }
+    });
+  }
   Object.entries(cloudKeys).forEach(([id, entry]) => {
     if (!entry || typeof entry !== 'object') return;
     const prev = healthStore.keys[id];
@@ -325,9 +334,7 @@ function getAllConfiguredKeys(explicitApiKey = '') {
   const customFirst = explicitList.filter(k => !pool.includes(k));
   const merged = Array.from(new Set([
     ...customFirst,
-    ...pool,
-    ...explicitList,
-    ...DEFAULT_GEMINI_KEYS
+    ...pool
   ])).filter(Boolean);
   const modern = merged.filter(k => k.startsWith('AQ.'));
   const legacy = merged.filter(k => !k.startsWith('AQ.'));
@@ -1174,7 +1181,7 @@ export async function runQuarantineAutoHealCycle({ explicitApiKey = '' } = {}) {
 }
 
 /**
- * Cloud-Shared + Server-First Health Check of ALL Candidate Models (6) + ALL Gemini Keys (13).
+ * Cloud-Shared + Server-First Health Check of ALL Candidate Models (6) + ALL Configured Gemini Keys.
  *  1. When `force === false`: reads Supabase first — if the 24/7 Server Cron checked within 5 min,
  *     hydrates BOTH Model Baskets & Key Baskets with ZERO Gemini calls from the browser!
  *  2. When stale or `force === true`: prefers calling `/api/key-health` so Vercel runs all probes

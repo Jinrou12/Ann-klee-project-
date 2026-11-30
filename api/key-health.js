@@ -6,7 +6,7 @@
 //   Level 1 — Model Baskets: Probes all candidate Gemini Vision models in parallel with a real tiny PNG
 //             image so broken/503/hanging models (preview OR GA) are automatically quarantined and the
 //             fastest verified 200 OK model is promoted to #1 with zero code changes!
-//   Level 2 — Key Baskets:   Uses the fastest verified healthy model to probe all 13 API keys in parallel,
+//   Level 2 — Key Baskets:   Uses the fastest verified healthy model to probe all configured API keys in parallel,
 //             separating Healthy Keys (Pool 1) from Quarantined Keys (Pool 2), saving both pools to
 //             Supabase (`app_state` id='gemini_key_health') and alerting Admin Telegram (1379643928) if unfixable.
 //
@@ -279,17 +279,33 @@ export async function runServerHealthCheck({ force = false } = {}) {
   }
 
   const envKeys = parseApiKeyList(process.env.VITE_GEMINI_KEYS || process.env.GEMINI_KEYS || '');
-  const cloudKeys = [
-    ...parseApiKeyList(appState?.meta?.geminiKeys),
-    ...parseApiKeyList(appState?.meta?.geminiKey)
-  ];
-  const mergedKeys = Array.from(new Set([...envKeys, ...cloudKeys])).filter(Boolean);
+  const cloudKeys = parseApiKeyList(appState?.meta?.geminiKeys);
+  const cloudFallbackKeys = cloudKeys.length > 0
+    ? cloudKeys
+    : parseApiKeyList(appState?.meta?.geminiKey);
+  // Single Source of Truth: when Vercel env VITE_GEMINI_KEYS is set (e.g. 12 keys),
+  // NEVER union stale deleted keys from Supabase back in!
+  const sourceKeys = envKeys.length > 0 ? envKeys : cloudFallbackKeys;
+  const mergedKeys = Array.from(new Set(sourceKeys)).filter(Boolean);
   const modernKeys = mergedKeys.filter(k => k.startsWith('AQ.'));
   const legacyKeys = mergedKeys.filter(k => !k.startsWith('AQ.'));
   const allKeys = [...modernKeys, ...legacyKeys];
 
   if (allKeys.length === 0) {
     return { ok: false, error: 'No Gemini API keys configured in env or Supabase' };
+  }
+
+  // Auto-prune stale removed keys in Supabase `app_state['current'].meta.geminiKeys` whenever envKeys changed
+  if (envKeys.length > 0 && appState && appState.meta && cloudKeys.join(',') !== allKeys.join(',')) {
+    const cleanedAppState = {
+      ...appState,
+      meta: {
+        ...appState.meta,
+        geminiKey: allKeys[0],
+        geminiKeys: allKeys.join(',')
+      }
+    };
+    upsertSupabaseRow('current', cleanedAppState).catch(() => {});
   }
 
   const prevKeysMap = prevHealth?.keys && typeof prevHealth.keys === 'object' ? prevHealth.keys : {};
@@ -371,7 +387,7 @@ export async function runServerHealthCheck({ force = false } = {}) {
 
   let activeModel = healthyModelsSorted[0]?.model || CANDIDATE_GEMINI_MODELS[0];
 
-  // For probing all 13 keys, ALWAYS prefer high-quota lite / non-preview models first so we NEVER burn
+  // For probing all configured keys, ALWAYS prefer high-quota lite / non-preview models first so we NEVER burn
   // the scarce 20-RPD daily quota of `gemini-3-flash-preview` during background health checks!
   const keyProbeModel =
     healthyModelsSorted.find(r => r.model.includes('lite'))?.model ||
@@ -382,11 +398,10 @@ export async function runServerHealthCheck({ force = false } = {}) {
     keyProbeModel;
 
   // =========================================================================
-  // LEVEL 2: PROBE ALL 13 API KEYS IN PARALLEL + CROSS-MODEL FLAKINESS GUARD
+  // LEVEL 2: PROBE ALL CONFIGURED API KEYS IN PARALLEL + CROSS-MODEL FLAKINESS GUARD
   // =========================================================================
-  // If a key times out / 503s on `keyProbeModel` but returns 200 OK on `backupModel`,
-  // the KEY is healthy and `keyProbeModel` itself is flaky (not a bad key!).
-  const nextKeysMap = { ...prevKeysMap };
+  // Start from an empty map so removed/deleted keys are pruned cleanly from Supabase health row!
+  const nextKeysMap = {};
   const unfixableToAlert = [];
   const healedToNotify = [];
   let primaryModelFlakyCount = 0;

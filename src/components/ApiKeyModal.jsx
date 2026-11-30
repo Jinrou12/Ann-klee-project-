@@ -17,6 +17,7 @@ import {
   Check
 } from 'lucide-react';
 import { getStoredApiKey, setStoredApiKey } from '../utils/storage';
+import { toKhmerDigits } from '../utils/khmerNumerals';
 import {
   getGeminiKeyHealthSnapshot,
   subscribeGeminiKeyHealth,
@@ -139,7 +140,7 @@ export default function ApiKeyModal({
 
   const handleSave = (e) => {
     e.preventDefault();
-    setStoredApiKey(apiKey);
+    setStoredApiKey(apiKey, { isManual: true });
     if (onKeySaved) onKeySaved(apiKey.trim());
 
     const savedTg = saveTelegramConfig({
@@ -178,7 +179,7 @@ export default function ApiKeyModal({
 
   const handleClearGemini = () => {
     setApiKey('');
-    setStoredApiKey('');
+    setStoredApiKey('', { isManual: true });
     if (onKeySaved) onKeySaved('');
     setSaveStatus({
       type: 'info',
@@ -767,7 +768,7 @@ export default function ApiKeyModal({
                     <a href="https://cron-job.org" target="_blank" rel="noreferrer" style={{ color: '#0284c7', fontWeight: 800 }}>
                       cron-job.org
                     </a>{' '}
-                    (ឥតគិតថ្លៃ ២៤/៧ កំណត់រៀងរាល់ <strong>១០ នាទី</strong>) ដើម្បីពិនិត្យ Model &amp; ១៣ Keys ទុកមុនជានិច្ច ទោះគ្មានអ្នកបើក App • បាញ់សារ Admin (<code>{ADMIN_ALERT_CHAT_ID}</code>)។
+                    (ឥតគិតថ្លៃ ២៤/៧ កំណត់រៀងរាល់ <strong>១០ នាទី</strong>) ដើម្បីពិនិត្យ Model &amp; {toKhmerDigits(keyHealth.total || 12)} Keys ទុកមុនជានិច្ច ទោះគ្មានអ្នកបើក App • បាញ់សារ Admin (<code>{ADMIN_ALERT_CHAT_ID}</code>)។
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <code style={{

@@ -38,6 +38,9 @@ import {
   getGeminiKeyPool,
   setStoredApiKeyPool,
   parseApiKeyList,
+  getRealCurrentAcademicMonthKey,
+  getLastAutoRolledMonth,
+  setLastAutoRolledMonth,
   getOfflineQueue,
   saveOfflineQueue,
   getStoredTrainingDataset,
@@ -140,27 +143,49 @@ export default function App() {
       if (!isMounted) return;
       if (cloudData && cloudData.leaves && cloudData.finance) {
         const existingCloudPool = parseApiKeyList(cloudData.meta?.geminiKeys);
-        const mergedKeyPool = Array.from(new Set([
-          ...existingCloudPool,
-          ...DEFAULT_GEMINI_KEYS,
-          ...parseApiKeyList(cloudData.meta?.geminiKey),
-          ...parseApiKeyList(apiKey)
-        ]));
-        if (mergedKeyPool.length > 0) {
-          setStoredApiKeyPool(mergedKeyPool);
-          setApiKey(mergedKeyPool[0]);
-          setStoredApiKey(mergedKeyPool[0]);
+        // Authoritative Key Pool: Vercel VITE_GEMINI_KEYS (DEFAULT_GEMINI_KEYS) overrides stale cloud keys
+        // so deleting a key (e.g. 13 -> 12) automatically prunes Supabase & all browsers!
+        const authoritativeKeyPool = DEFAULT_GEMINI_KEYS.length > 0
+          ? Array.from(new Set(DEFAULT_GEMINI_KEYS))
+          : (existingCloudPool.length > 0
+              ? existingCloudPool
+              : Array.from(new Set([
+                  ...parseApiKeyList(cloudData.meta?.geminiKey),
+                  ...parseApiKeyList(apiKey)
+                ])));
+        if (authoritativeKeyPool.length > 0) {
+          setStoredApiKeyPool(authoritativeKeyPool);
+          setApiKey(authoritativeKeyPool[0]);
+          setStoredApiKey(authoritativeKeyPool[0]);
+        }
+        const realMonthKey = getRealCurrentAcademicMonthKey(new Date());
+        const lastAutoMonth = getLastAutoRolledMonth();
+        let resolvedCurrentMonth =
+          appStateRef.current?.meta?.currentMonth ||
+          appState.meta?.currentMonth ||
+          cloudData.meta?.currentMonth ||
+          realMonthKey ||
+          '2026-07';
+        if (
+          realMonthKey &&
+          (!lastAutoMonth || lastAutoMonth < realMonthKey) &&
+          resolvedCurrentMonth < realMonthKey
+        ) {
+          resolvedCurrentMonth = realMonthKey;
+          setLastAutoRolledMonth(realMonthKey);
         }
         const cloudMeta = {
           ...appState.meta,
           ...(cloudData.meta || {}),
-          currentMonth: appStateRef.current?.meta?.currentMonth || appState.meta?.currentMonth || cloudData.meta?.currentMonth || '2026-07',
-          geminiKey: mergedKeyPool[0] || cloudData.meta?.geminiKey || appState.meta?.geminiKey || apiKey || '',
-          geminiKeys: mergedKeyPool.length > 0
-            ? mergedKeyPool.join(',')
+          currentMonth: resolvedCurrentMonth,
+          geminiKey: authoritativeKeyPool[0] || cloudData.meta?.geminiKey || appState.meta?.geminiKey || apiKey || '',
+          geminiKeys: authoritativeKeyPool.length > 0
+            ? authoritativeKeyPool.join(',')
             : (cloudData.meta?.geminiKeys || appState.meta?.geminiKeys || '')
         };
-        let needsCloudUpdate = mergedKeyPool.length > existingCloudPool.length;
+        let needsCloudUpdate =
+          DEFAULT_GEMINI_KEYS.length > 0 &&
+          authoritativeKeyPool.join(',') !== existingCloudPool.join(',');
         if (!cloudMeta.directorTitle || cloudMeta.directorTitle === 'ព្រះនាយក' || cloudMeta.directorTitle === 'ព្រះចៅអធិការ') {
           cloudMeta.directorTitle = 'នាយកសាលា';
           needsCloudUpdate = true;
@@ -216,12 +241,13 @@ export default function App() {
           syncAppStateToCloud(mergedState).catch(e => console.warn('Sync updated cloud meta error:', e));
         }
       } else if (cloudData) {
-        const seedPool = Array.from(new Set([
-          ...parseApiKeyList(cloudData.meta?.geminiKeys),
-          ...DEFAULT_GEMINI_KEYS,
-          ...parseApiKeyList(cloudData.meta?.geminiKey),
-          ...parseApiKeyList(apiKey)
-        ]));
+        const seedPool = DEFAULT_GEMINI_KEYS.length > 0
+          ? Array.from(new Set(DEFAULT_GEMINI_KEYS))
+          : Array.from(new Set([
+              ...parseApiKeyList(cloudData.meta?.geminiKeys),
+              ...parseApiKeyList(cloudData.meta?.geminiKey),
+              ...parseApiKeyList(apiKey)
+            ]));
         if (seedPool.length > 0) {
           setStoredApiKeyPool(seedPool);
         }
@@ -253,11 +279,12 @@ export default function App() {
 
     const unsubscribe = subscribeToCloudAppState((remoteState) => {
       if (remoteState && remoteState.leaves && remoteState.finance) {
-        const remotePool = Array.from(new Set([
-          ...parseApiKeyList(remoteState.meta?.geminiKeys),
-          ...DEFAULT_GEMINI_KEYS,
-          ...parseApiKeyList(remoteState.meta?.geminiKey)
-        ]));
+        const remoteCloudKeys = parseApiKeyList(remoteState.meta?.geminiKeys);
+        const remotePool = DEFAULT_GEMINI_KEYS.length > 0
+          ? Array.from(new Set(DEFAULT_GEMINI_KEYS))
+          : (remoteCloudKeys.length > 0
+              ? remoteCloudKeys
+              : parseApiKeyList(remoteState.meta?.geminiKey));
         if (remotePool.length > 0) {
           setStoredApiKeyPool(remotePool);
           setApiKey(remotePool[0]);
@@ -409,36 +436,77 @@ export default function App() {
     return keys;
   }, []);
 
+  // Track calendar/midnight ticks so installed PWAs waking up from background immediately rollover into the new month
+  const [calendarTick, setCalendarTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const bumpCalendar = () => setCalendarTick(Date.now());
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        bumpCalendar();
+      }
+    };
+    window.addEventListener('focus', bumpCalendar);
+    window.addEventListener('pageshow', bumpCalendar);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    const intervalId = setInterval(bumpCalendar, 5 * 60 * 1000);
+    return () => {
+      window.removeEventListener('focus', bumpCalendar);
+      window.removeEventListener('pageshow', bumpCalendar);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      clearInterval(intervalId);
+    };
+  }, []);
+
   useEffect(() => {
     const ensureAutoMonths = () => {
-      if (!isHydratedRef.current) return;
-      const targetKeys = getAutoAcademicMonthsForDate(new Date());
-      if (targetKeys.length === 0) return;
+      const now = new Date();
+      const targetKeys = getAutoAcademicMonthsForDate(now);
+      const realMonthKey = getRealCurrentAcademicMonthKey(now);
+      const lastAutoMonth = getLastAutoRolledMonth();
+      if (targetKeys.length === 0 && !realMonthKey) return;
 
       setAppState(prev => {
-        const missingKeys = targetKeys.filter(k =>
-          !Object.prototype.hasOwnProperty.call(prev.leaves || {}, k) ||
-          !Object.prototype.hasOwnProperty.call(prev.finance || {}, k) ||
-          !Object.prototype.hasOwnProperty.call(prev.idCards || {}, k)
+        const missingKeys = isHydratedRef.current
+          ? targetKeys.filter(k =>
+              !Object.prototype.hasOwnProperty.call(prev.leaves || {}, k) ||
+              !Object.prototype.hasOwnProperty.call(prev.finance || {}, k) ||
+              !Object.prototype.hasOwnProperty.call(prev.idCards || {}, k)
+            )
+          : [];
+
+        const shouldAutoJumpMonth = Boolean(
+          realMonthKey &&
+          (!lastAutoMonth || lastAutoMonth < realMonthKey) &&
+          (!prev.meta?.currentMonth || prev.meta.currentMonth < realMonthKey)
         );
-        if (missingKeys.length === 0) return prev;
+
+        if (missingKeys.length === 0 && !shouldAutoJumpMonth) return prev;
 
         const nextLeaves = { ...(prev.leaves || {}) };
         const nextIdCards = { ...(prev.idCards || INITIAL_ID_CARD_DATA) };
         const rawNextFinance = { ...(prev.finance || {}) };
+        const keysToEnsure = shouldAutoJumpMonth
+          ? Array.from(new Set([...missingKeys, realMonthKey]))
+          : missingKeys;
 
-        missingKeys.forEach(k => {
+        keysToEnsure.forEach(k => {
           if (!nextLeaves[k]) nextLeaves[k] = [];
           if (!nextIdCards[k]) nextIdCards[k] = [];
           if (!rawNextFinance[k]) rawNextFinance[k] = { income: [], expense: [] };
         });
 
-        const nextFinance = recomputeLinkedFinance(
-          rawNextFinance,
-          nextLeaves,
-          nextIdCards,
-          missingKeys
-        );
+        const nextFinance = missingKeys.length > 0
+          ? recomputeLinkedFinance(rawNextFinance, nextLeaves, nextIdCards, missingKeys)
+          : rawNextFinance;
+
+        if (shouldAutoJumpMonth) {
+          setLastAutoRolledMonth(realMonthKey);
+          // Local view rollover only (avoid echo loop if no new cloud buckets were created)
+          if (missingKeys.length === 0 && isHydratedRef.current) {
+            isRemoteUpdateRef.current = true;
+          }
+        }
 
         return {
           ...prev,
@@ -447,16 +515,15 @@ export default function App() {
           finance: nextFinance,
           meta: {
             ...prev.meta,
-            updatedAt: new Date().toISOString()
+            currentMonth: shouldAutoJumpMonth ? realMonthKey : prev.meta?.currentMonth,
+            updatedAt: missingKeys.length > 0 ? new Date().toISOString() : prev.meta?.updatedAt
           }
         };
       });
     };
 
     ensureAutoMonths();
-    const intervalId = setInterval(ensureAutoMonths, 30 * 60 * 1000);
-    return () => clearInterval(intervalId);
-  }, [cloudStatus, appState.leaves, appState.finance, appState.idCards, getAutoAcademicMonthsForDate]);
+  }, [calendarTick, cloudStatus, appState.leaves, appState.finance, appState.idCards, getAutoAcademicMonthsForDate]);
 
   const rawCurrentMonthKey = appState.meta.currentMonth || '2026-07';
   const activeYear = (rawCurrentMonthKey || '2026-07').split('-')[0] || '2026';

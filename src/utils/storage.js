@@ -831,24 +831,80 @@ export const INITIAL_METADATA = {
   useKhmerNumerals: true,
 };
 
+const LAST_AUTO_MONTH_STORAGE_KEY = 'ann_klee_last_auto_month_v1';
+const CUSTOM_API_KEY_STORAGE_KEY = 'ann_klee_custom_api_key_v1';
+
+function isValidAcademicMonthKey(mk) {
+  if (!mk || typeof mk !== 'string') return false;
+  const parts = mk.split('-');
+  if (parts.length !== 2) return false;
+  const m = parseInt(parts[1], 10);
+  return m >= 1 && m <= 12 && m !== 3 && m !== 4;
+}
+
+export function getRealCurrentAcademicMonthKey(now = new Date()) {
+  const curY = now.getFullYear();
+  const curM = now.getMonth() + 1;
+  const curKey = `${curY}-${String(curM).padStart(2, '0')}`;
+  return isValidAcademicMonthKey(curKey) ? curKey : '';
+}
+
+export function getLastAutoRolledMonth() {
+  try {
+    return String(localStorage.getItem(LAST_AUTO_MONTH_STORAGE_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setLastAutoRolledMonth(monthKey) {
+  try {
+    if (monthKey) {
+      localStorage.setItem(LAST_AUTO_MONTH_STORAGE_KEY, String(monthKey).trim());
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /**
  * Load complete application state from LocalStorage
  */
 export function loadAppState() {
   try {
+    const realMonthKey = getRealCurrentAcademicMonthKey(new Date());
+    const lastAutoMonth = getLastAutoRolledMonth();
     const raw = localStorage.getItem(STORAGE_KEYS.APP_STATE);
     if (!raw) {
+      const freshMonth = realMonthKey || INITIAL_METADATA.currentMonth;
+      if (realMonthKey) setLastAutoRolledMonth(realMonthKey);
+      const freshLeaves = { ...INITIAL_LEAVE_DATA };
+      const freshIdCards = { ...INITIAL_ID_CARD_DATA };
+      const freshFinanceRaw = { ...INITIAL_FINANCE_DATA };
+      if (freshMonth && !freshLeaves[freshMonth]) freshLeaves[freshMonth] = [];
+      if (freshMonth && !freshIdCards[freshMonth]) freshIdCards[freshMonth] = [];
+      if (freshMonth && !freshFinanceRaw[freshMonth]) freshFinanceRaw[freshMonth] = { income: [], expense: [] };
       return {
-        leaves: INITIAL_LEAVE_DATA,
-        finance: recomputeLinkedFinance(INITIAL_FINANCE_DATA, INITIAL_LEAVE_DATA, INITIAL_ID_CARD_DATA),
-        idCards: INITIAL_ID_CARD_DATA,
+        leaves: freshLeaves,
+        finance: recomputeLinkedFinance(freshFinanceRaw, freshLeaves, freshIdCards),
+        idCards: freshIdCards,
         adminReports: INITIAL_ADMIN_REPORTS,
-        meta: INITIAL_METADATA,
+        meta: { ...INITIAL_METADATA, currentMonth: freshMonth },
         studentMaster: DEFAULT_STUDENT_MASTER,
       };
     }
     const parsed = JSON.parse(raw);
     const mergedMeta = { ...INITIAL_METADATA, ...(parsed.meta || {}) };
+    // Smart Auto-Rollover: when the real calendar enters a new academic month (e.g. 2026-11 -> 2026-12),
+    // automatically advance currentMonth ONCE per new month so installed PWAs never stay stuck on last month.
+    if (
+      realMonthKey &&
+      (!lastAutoMonth || lastAutoMonth < realMonthKey) &&
+      (!mergedMeta.currentMonth || mergedMeta.currentMonth < realMonthKey)
+    ) {
+      mergedMeta.currentMonth = realMonthKey;
+      setLastAutoRolledMonth(realMonthKey);
+    }
     // Automatically migrate school name if it was using the older version
     if (!mergedMeta.school || mergedMeta.school.includes('ហ៊ុន សែន')) {
       mergedMeta.school = 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
@@ -923,6 +979,11 @@ export function loadAppState() {
     });
 
     const syncedFinance = recomputeLinkedFinance(normalizedFinance, normalizedLeaves, mergedIdCards);
+    if (realMonthKey) {
+      if (!normalizedLeaves[realMonthKey]) normalizedLeaves[realMonthKey] = [];
+      if (!mergedIdCards[realMonthKey]) mergedIdCards[realMonthKey] = [];
+      if (!syncedFinance[realMonthKey]) syncedFinance[realMonthKey] = { income: [], expense: [] };
+    }
     const mergedAdminReports = sanitizeAdminReportsState(parsed.adminReports);
 
     return {
@@ -958,13 +1019,33 @@ export function saveAppState(state) {
 }
 
 /**
- * API Key & Multi-Key Pool Management (Local + Cloud Synced)
+ * API Key & Multi-Key Pool Management (Authoritative Env-First + Clean Cloud Sync)
+ * Prevents removed/revoked keys from resurrecting via stale localStorage or Supabase unions.
  */
+function sortModernKeysFirst(keys = []) {
+  const unique = Array.from(new Set(keys.filter(Boolean)));
+  const modern = unique.filter(k => k.startsWith('AQ.'));
+  const legacy = unique.filter(k => !k.startsWith('AQ.'));
+  return [...modern, ...legacy];
+}
+
 export function getGeminiKeyPool() {
   try {
-    const savedPool = parseApiKeyList(localStorage.getItem(STORAGE_KEYS.API_KEY_POOL));
-    const savedSingle = parseApiKeyList(localStorage.getItem(STORAGE_KEYS.API_KEY));
+    const manualCustomKeys = parseApiKeyList(localStorage.getItem(CUSTOM_API_KEY_STORAGE_KEY));
 
+    // When Vercel/build provides VITE_GEMINI_KEYS, treat it as the Authoritative Source of Truth
+    // so removing a key (e.g. 13 -> 12 keys) immediately prunes it across all devices.
+    if (DEFAULT_GEMINI_KEYS.length > 0) {
+      return sortModernKeysFirst([...manualCustomKeys, ...DEFAULT_GEMINI_KEYS]);
+    }
+
+    // Local dev without .env: prefer the cleanly synced pool from Supabase (STORAGE_KEYS.API_KEY_POOL)
+    const savedPool = parseApiKeyList(localStorage.getItem(STORAGE_KEYS.API_KEY_POOL));
+    if (savedPool.length > 0) {
+      return sortModernKeysFirst([...manualCustomKeys, ...savedPool]);
+    }
+
+    const savedSingle = parseApiKeyList(localStorage.getItem(STORAGE_KEYS.API_KEY));
     let stateKeys = [];
     const rawState = localStorage.getItem(STORAGE_KEYS.APP_STATE);
     if (rawState) {
@@ -975,21 +1056,10 @@ export function getGeminiKeyPool() {
       ];
     }
 
-    const merged = Array.from(new Set([
-      ...savedSingle,
-      ...savedPool,
-      ...stateKeys,
-      ...DEFAULT_GEMINI_KEYS
-    ]));
-
-    // Prioritize current-generation keys (AQ.*) so stale legacy keys never block the scan queue.
-    // Legacy keys stay at the end as a last-resort fallback (dead ones are skipped on 401/403).
-    const modern = merged.filter(k => k.startsWith('AQ.'));
-    const legacy = merged.filter(k => !k.startsWith('AQ.'));
-    return [...modern, ...legacy];
+    return sortModernKeysFirst([...manualCustomKeys, ...stateKeys, ...savedSingle]);
   } catch (err) {
     console.error('Error reading Gemini key pool from localStorage:', err);
-    return DEFAULT_GEMINI_KEYS;
+    return sortModernKeysFirst(DEFAULT_GEMINI_KEYS);
   }
 }
 
@@ -1011,15 +1081,26 @@ export function getStoredApiKey() {
   return pool[0] || '';
 }
 
-export function setStoredApiKey(key) {
+export function setStoredApiKey(key, { isManual = false } = {}) {
   const list = parseApiKeyList(key);
   if (list.length > 0) {
     localStorage.setItem(STORAGE_KEYS.API_KEY, list[0]);
     if (list.length > 1) {
       setStoredApiKeyPool(list);
     }
+    if (isManual) {
+      const isAlreadyInDefault = list.every(k => DEFAULT_GEMINI_KEYS.includes(k));
+      if (isAlreadyInDefault) {
+        localStorage.removeItem(CUSTOM_API_KEY_STORAGE_KEY);
+      } else {
+        localStorage.setItem(CUSTOM_API_KEY_STORAGE_KEY, list.join(','));
+      }
+    }
   } else {
     localStorage.removeItem(STORAGE_KEYS.API_KEY);
+    if (isManual) {
+      localStorage.removeItem(CUSTOM_API_KEY_STORAGE_KEY);
+    }
   }
 }
 
@@ -1028,11 +1109,14 @@ let cloudKeyPoolFetchedThisSession = false;
 
 /**
  * Cold-start guard for Vercel / fresh browsers:
- * Ensures the multi-key pool from Supabase (`app_state.meta.geminiKeys`) is hydrated
- * before running OCR. Fetches once per session (even when stale local keys exist)
- * and merges cloud keys with the env-provided default pool.
+ * Hydrates the authoritative Gemini key pool without resurrecting deleted keys.
  */
 export async function ensureCloudApiKeyPoolLoaded() {
+  if (DEFAULT_GEMINI_KEYS.length > 0) {
+    setStoredApiKeyPool(DEFAULT_GEMINI_KEYS);
+    return getGeminiKeyPool();
+  }
+
   const existing = getGeminiKeyPool();
   if (cloudKeyPoolFetchedThisSession) return existing;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return existing;
@@ -1046,17 +1130,13 @@ export async function ensureCloudApiKeyPoolLoaded() {
       inflightKeyPoolPromise = null;
       if (cloudData) cloudKeyPoolFetchedThisSession = true;
       if (cloudData?.meta) {
-        const cloudPool = Array.from(new Set([
-          ...parseApiKeyList(cloudData.meta.geminiKeys),
-          ...parseApiKeyList(cloudData.meta.geminiKey),
-          ...parseApiKeyList(localStorage.getItem(STORAGE_KEYS.API_KEY_POOL)),
-          ...DEFAULT_GEMINI_KEYS
-        ]));
-        if (cloudPool.length > 0) {
-          setStoredApiKeyPool(cloudPool);
-          if (!localStorage.getItem(STORAGE_KEYS.API_KEY)) {
-            setStoredApiKey(cloudPool[0]);
-          }
+        const cloudKeys = parseApiKeyList(cloudData.meta.geminiKeys);
+        const authoritativeCloudPool = cloudKeys.length > 0
+          ? cloudKeys
+          : parseApiKeyList(cloudData.meta.geminiKey);
+        if (authoritativeCloudPool.length > 0) {
+          setStoredApiKeyPool(authoritativeCloudPool);
+          setStoredApiKey(authoritativeCloudPool[0]);
         }
       }
       return getGeminiKeyPool();
