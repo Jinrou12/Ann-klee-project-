@@ -202,13 +202,13 @@ const OfficialWelcomeSpeechDocument = React.memo(function OfficialWelcomeSpeechD
           <KhmerRoyalDivider width={114} height={8} color={NAVY_HEADER_COLOR} />
         </div>
 
-        {/* 2. Left Monastic School Header with Red Stamp Logo positioned high next to Motto */}
+        {/* 2. Left Monastic School Header with Red Stamp Logo aligned cleanly below ព្រះរាជាណាចក្រកម្ពុជា */}
         <div
           style={{
             display: 'flex',
             justifyContent: 'flex-start',
             position: 'relative',
-            marginTop: -82,
+            marginTop: -48,
             marginBottom: 4
           }}
         >
@@ -222,13 +222,13 @@ const OfficialWelcomeSpeechDocument = React.memo(function OfficialWelcomeSpeechD
               marginLeft: -12
             }}
           >
-            <div style={{ width: '100%', display: 'flex', justifyContent: 'center', marginBottom: 6 }}>
+            <div style={{ width: '100%', display: 'flex', justifyContent: 'center', marginBottom: 4 }}>
               <img
                 src="/logo-red.png"
                 alt="Logo"
                 style={{
-                  width: 72,
-                  height: 90,
+                  width: 70,
+                  height: 86,
                   objectFit: 'contain'
                 }}
               />
@@ -277,7 +277,7 @@ const OfficialWelcomeSpeechDocument = React.memo(function OfficialWelcomeSpeechD
           style={{
             textAlign: 'center',
             color: NAVY_HEADER_COLOR,
-            marginTop: -4,
+            marginTop: -10,
             marginBottom: 8
           }}
         >

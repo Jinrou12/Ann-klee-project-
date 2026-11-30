@@ -1391,7 +1391,7 @@ export default function AwardCeremonyView({
                         display: 'flex',
                         justifyContent: 'flex-start',
                         paddingLeft: 14,
-                        marginTop: -8,
+                        marginTop: 2,
                         marginBottom: 6
                       }}
                     >
