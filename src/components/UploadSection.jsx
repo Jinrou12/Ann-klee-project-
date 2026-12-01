@@ -121,8 +121,8 @@ export default function UploadSection({
       ctx.font = '16px Kantumruy Pro, sans-serif';
       ctx.fillText('ទំនិញ៖ សាំងក្រអូប -802', 80, 180);
       ctx.fillText('ចំនួន៖ 3 លីត្រ', 80, 220);
-      ctx.fillText('តម្លៃរាយ៖ ៨ ០៨៤៛', 80, 260);
-      ctx.fillText('សរុប៖ ២៤ ២៥៣៛', 80, 300);
+      ctx.fillText('តម្លៃរាយ៖ ៨,០៨៤៛', 80, 260);
+      ctx.fillText('សរុប៖ ២៤,២៥៣៛', 80, 300);
     }
 
     canvas.toBlob((blob) => {

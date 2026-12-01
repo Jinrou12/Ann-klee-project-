@@ -731,7 +731,11 @@ export default function AwardCeremonyView({
       const targetId = isMobile
         ? '#printable-welcome-speech-mobile-hidden'
         : '#printable-welcome-speech-document';
-      await exportElementToPdf(targetId, `${liveWelcomeModel.shortFileNameTag}.pdf`);
+      await exportElementToPdf(
+        targetId,
+        `${liveWelcomeModel.shortFileNameTag}.pdf`,
+        isMobile ? { isMobile: true } : {}
+      );
     } catch (err) {
       alert('មានបញ្ហាក្នុងការទាញយក PDF: ' + (err?.message || err));
     } finally {
@@ -742,7 +746,7 @@ export default function AwardCeremonyView({
   const handleDownloadWord = async () => {
     if (activeDocTab !== 'welcome') return;
     try {
-      await exportWelcomeSpeechToWord(liveWelcomeModel);
+      await exportWelcomeSpeechToWord(liveWelcomeModel, isMobile ? { mobileWysiwyg: true } : {});
     } catch (err) {
       alert('មានបញ្ហាក្នុងការទាញយក Word: ' + (err?.message || err));
     }
@@ -751,7 +755,7 @@ export default function AwardCeremonyView({
   const handleDownloadExcel = async () => {
     if (activeDocTab !== 'welcome') return;
     try {
-      await exportWelcomeSpeechToExcel(liveWelcomeModel, metadata);
+      await exportWelcomeSpeechToExcel(liveWelcomeModel, metadata, isMobile ? { mobileWysiwyg: true } : {});
     } catch (err) {
       alert('មានបញ្ហាក្នុងការទាញយក Excel: ' + (err?.message || err));
     }

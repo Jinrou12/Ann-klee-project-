@@ -553,10 +553,10 @@ const OfficialWelcomeSpeechDocument = React.memo(function OfficialWelcomeSpeechD
       paragraphMarginBottom: 4
     });
 
-    // 7. 16-year trained total: `✓ បណ្តុះបណ្តាលសមណៈសិស្សរយៈពេល១៦ឆ្នាំនេះ សរុបរួមមានចំនួន ១ ៣៣០ អង្គ/នាក់។`
+    // 7. 16-year trained total: `✓ បណ្តុះបណ្តាលសមណៈសិស្សរយៈពេល១៦ឆ្នាំនេះ សរុបរួមមានចំនួន ១,៣៣០ អង្គ/នាក់។`
     if (welcomeModel.trainedStudentsSummaryLine && welcomeModel.trainedStudentsSummaryLine.trim()) {
       const trainedRaw = welcomeModel.trainedStudentsSummaryLine;
-      const trainedMatch = trainedRaw.match(/^(.*?)([០-៩0-9]+\s+[០-៩0-9]+)(.*)$/);
+      const trainedMatch = trainedRaw.match(/^(.*?)([០-៩0-9]+[\s,]+[០-៩0-9]+)(.*)$/);
       blocks.push({
         id: 'wel-trained-sum',
         estPx: 36,

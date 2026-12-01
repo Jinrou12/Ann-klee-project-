@@ -16,29 +16,244 @@ import { buildFinanceSummaryModel } from './financeSummaryBuilder.js';
 import { buildZipArchive, escapeXml, triggerBlobDownload, loadOfficialLogoBytes, loadRedOfficialLogoBytes } from './openXmlZip.js';
 import { stripInlineFormatMarkers } from './khmerJustifyEngine.js';
 
+const FONT_XL_MOUL = 'Khmer OS Muol Light';
+const FONT_XL_SIEMREAP = 'Khmer OS Siemreap';
+const FONT_XL_BATTAMBANG = 'Khmer OS Battambang';
+const FONT_XL_ROMAN = 'Times New Roman';
+
+// Authentic vector glyph outlines matching KhmerRoyalDivider.jsx ("3") & OfficialWelcomeSpeechDocument.jsx ("ros")
+const TACTEING_CHAR_3_PATH =
+  'M918 7Q928 6 933 6Q946 6 952 16L944 40Q904 44 850 44L838 44Q820 44 801.5 44Q783 44 765 43L755 43Q775 39 794.5 38Q814 37 841 37Q857 37 873.5 37.5Q890 38 907 38Q909 34 910 22Q911 10 918 7ZM1144 33L1185 4Q1213 8 1223 11Q1244 18 1249 37Q1273 2 1318 2Q1331 2 1343 5L1353 12Q1342 23 1335 30Q1320 44 1324 56Q1321 47 1309.5 40Q1298 33 1286 33Q1280 33 1270 37Q1259 48 1259 59Q1259 63 1263 71Q1273 84 1292 84Q1301 84 1308 80L1317 70L1359 110Q1341 115 1330.5 117Q1320 119 1307 119Q1289 119 1277 111L1258 85Q1246 96 1235 107Q1222 117 1207 119Q1185 119 1180 118Q1156 113 1144 89Q1127 122 1081 122Q1062 122 1048 115L1043 112Q1053 102 1064 90Q1075 78 1073 65Q1078 74 1087.5 81Q1097 88 1107 88Q1117 88 1124 81Q1127 76 1131 70Q1135 64 1135 59Q1135 51 1127 47Q1116 36 1102 36Q1095 36 1090 38.5Q1085 41 1082.5 49Q1080 57 1073 55Q1074 42 1063.5 29Q1053 16 1042 14Q1055 8 1065 5.5Q1075 3 1087 3Q1097 3 1106 6ZM1463 3Q1483 0 1494 13L1493 30L1651 34L1647 42Q1632 42 1599.5 43Q1567 44 1551 44Q1525 44 1502.5 42Q1480 40 1459 33Q1455 28 1455 20Q1455 8 1463 3ZM723 29Q727 23 732 23Q738 23 741.5 30.5Q745 38 742 44Q735 51 725 49Q723 48 723 29ZM1033 28L1054 55Q1057 71 1045 85.5Q1033 100 1018 103Q1003 106 988 88Q978 77 973 75Q930 71 870.5 69Q811 67 753 67Q712 67 670.5 67.5Q629 68 588 68Q585 80 576.5 83.5Q568 87 553 87L537 66L0 70L4 63L540 63Q548 42 567 42Q575 42 581 48Q579 54 584.5 59.5Q590 65 595 63L942 59Q961 64 981.5 42.5Q1002 21 1013 21Q1022 21 1033 28ZM674 42Q674 31 686 31Q695 31 699 38Q701 42 698 45Q695 48 692 51Q679 53 674 42ZM1358 34Q1368 21 1382 21Q1395 21 1420 37Q1437 48 1442 50Q1473 53 1520.5 54Q1568 55 1574 55Q1599 55 1648.5 54Q1698 53 1722 53Q1721 49 1716.5 43.5Q1712 38 1713 33Q1716 24 1728 26Q1738 32 1735 43L1722 53Q1725 52 1728.5 52Q1732 52 1733 52Q1743 52 1766 56Q1789 60 1801 60Q1817 60 1828.5 54Q1840 48 1848 34L1881 58L2406 58Q2284 58 2093.5 60.5Q1903 63 1870 63Q1868 69 1864 74Q1855 84 1844 84Q1836 84 1832 77Q1822 68 1805 64.5Q1788 61 1766 61Q1758 61 1750 61.5Q1742 62 1735 62L1732 90L1713 87Q1711 74 1722 66L1438 71Q1429 73 1411 88Q1393 103 1383 103Q1373 103 1363 93Q1356 81 1352 73.5Q1348 66 1348 56Q1348 44 1358 34ZM1662 37Q1659 29 1663 25Q1667 21 1675 21Q1688 21 1688 33Q1689 37 1687 40Q1682 44 1680 46Q1674 49 1662 37ZM680 78Q698 74 696 88Q698 96 686 101Q679 97 675 96ZM731 78Q735 76 747 88Q747 100 740 104L723 97ZM938 88L953 100Q950 108 948 114Q946 120 938 122Q924 126 913.5 116Q903 106 908 93L756 87Q785 87 813 86Q841 85 870 84Q907 84 938 88ZM1659 88Q1658 81 1664 75.5Q1670 70 1677 70Q1686 70 1689 79Q1691 84 1689 88Q1682 97 1679 101Q1671 105 1665.5 100.5Q1660 96 1659 88ZM1652 81L1648 88L1493 90Q1495 98 1495 102Q1495 114 1483 121Q1474 119 1465 114Q1456 109 1453 100Q1452 90 1462.5 85Q1473 80 1487 78ZM1241 48Q1233 17 1194 17Q1161 17 1151 43Q1150 48 1150 58Q1150 75 1154.5 86.5Q1159 98 1174 104Q1189 110 1202 110Q1211 110 1218 106.5Q1225 103 1229.5 93Q1234 83 1238.5 74.5Q1243 66 1243 59Q1243 56 1241 48ZM1182 38Q1192 38 1203 38Q1221 38 1223 53Q1226 79 1207 86Q1184 89 1173 73Q1172 67 1173 56.5Q1174 46 1182 38Z';
+const TACTEING_ROS_PATH =
+  'M689 416Q785 416 864 460Q942 504 985 585Q987 588 979 594Q936 545 876 518Q816 490 751 490Q700 490 655 507Q607 522 542 563Q453 619 433 629Q369 661 316 661Q294 661 276 658Q258 655 235 646Q212 631 197 610Q182 588 182 563Q182 558 184 548Q193 523 207 505Q225 482 248 479Q257 482 288 506Q313 525 334 525Q389 525 450 498Q511 471 568 445Q637 416 689 416ZM767 514Q821 514 863 528Q904 542 939 576L939 585Q887 578 835 570Q815 570 795 576Q728 594 653 644Q588 692 523 739Q444 795 384 817Q335 833 282 833Q202 833 130 797Q57 760 0 695Q5 679 27 679Q36 679 46 680Q56 681 67 682Q71 682 76 682Q80 680 81 680Q96 680 131 669Q166 658 183 658Q198 658 209 663Q219 667 232 683Q244 698 267 706Q289 713 316 713Q330 713 346 712Q361 710 382 706Q436 689 508 638Q611 565 629 555Q702 514 767 514ZM879 605Q906 608 925 627Q940 643 951 671Q951 695 949 710Q946 725 935 736Q912 756 889 768Q865 779 839 779Q833 779 821 777Q769 769 742 725Q737 713 737 700Q737 686 742 674Q753 657 776 657Q781 658 784 658Q800 674 826 674Q836 674 845 671Q856 670 864 658Q872 643 875 637Q872 620 872 614Q872 608 879 605ZM829 543Q820 541 810 541Q799 541 794 541Q717 541 632 593Q405 733 387 737Q369 741 348 744Q327 747 314 747Q273 747 243 734Q212 721 190 690Q157 695 124 700Q89 707 64 723Q79 735 103 749Q119 758 175 783Q203 793 229 797Q254 801 280 801Q369 801 468 740Q553 681 639 621Q743 552 829 543ZM829 467Q803 455 774 449Q744 443 719 443Q648 443 553 484Q473 520 394 555Q365 564 336 564Q305 564 280 555Q254 545 233 525Q218 535 218 557Q218 563 219 569Q220 575 221 580Q229 595 242 606Q254 616 269 620Q278 621 287 622Q296 622 305 622Q375 622 459 579Q530 540 601 500Q687 456 754 456Q775 456 791 458Q807 460 829 467ZM924 702Q927 693 927 685Q927 672 921 660Q915 647 905 637Q905 652 893 668Q881 683 875 690Q862 703 839 707Q815 711 786 711Q804 745 848 745Q875 745 895 735Q914 725 924 702ZM1274 0L1286 0Q1327 39 1350 88Q1373 136 1373 193Q1373 223 1366 250Q1366 292 1330 364Q1293 436 1293 473Q1293 500 1304 525Q1347 474 1380 456Q1412 437 1444 437Q1462 437 1486 445Q1511 461 1527 485Q1543 508 1546 536Q1546 567 1536 588Q1525 608 1499 618Q1494 622 1483 622Q1472 622 1469 623Q1480 608 1485 601Q1494 587 1494 576Q1494 566 1486 558Q1456 527 1411 527Q1401 527 1383 531Q1341 555 1321 601Q1301 646 1301 699Q1301 720 1304 741L1318 748Q1348 741 1443 714Q1576 676 1659 676Q1665 668 1665 655Q1665 638 1652 624Q1638 609 1621 606Q1616 606 1611 601Q1614 591 1643 587Q1671 583 1671 565L1669 553L1616 510Q1617 500 1643 493Q1669 486 1669 477Q1669 469 1654 455Q1651 439 1628 436Q1605 432 1607 416Q1632 409 1645 405Q1671 396 1671 382Q1671 373 1659 358Q1594 284 1594 190Q1594 131 1621 72Q1641 39 1652 24Q1663 8 1676 0Q1719 45 1743 96Q1767 146 1767 202Q1767 215 1767 228Q1764 240 1763 245Q1749 286 1743 301Q1722 352 1694 390Q1696 402 1696 410Q1696 421 1693 444Q1690 467 1690 478Q1690 493 1693 501Q1695 508 1703 515Q1727 482 1741 466Q1766 437 1794 437Q1802 437 1806 438Q1828 438 1852 457Q1868 470 1886 493Q1887 503 1889 512Q1890 520 1890 532Q1890 561 1881 584Q1871 606 1849 623L1843 623Q1840 602 1838 581Q1833 558 1815 551Q1796 543 1781 543Q1755 543 1733 560Q1710 576 1698 601Q1698 612 1694 629Q1690 646 1690 655Q1690 660 1692 666Q1693 672 1694 676Q1707 692 1741 695Q1774 698 1784 705Q1817 726 1850 746Q1886 773 1886 813Q1878 815 1874 815Q1859 815 1840 801Q1794 767 1780 765Q1752 753 1720 753Q1690 753 1582 791Q1531 809 1496 809Q1453 820 1411 827Q1369 833 1325 833Q1268 833 1224 821Q1180 809 1145 782Q1110 754 1088 720Q1065 685 1058 645Q1058 587 1069 547Q1079 507 1113 476Q1131 466 1149 455Q1163 449 1174 450Q1170 467 1153 483Q1110 523 1106 536Q1096 556 1096 581Q1096 602 1102 629Q1105 643 1109 657Q1135 698 1167 722Q1205 751 1244 751Q1255 751 1269 748Q1278 744 1278 738Q1278 733 1272 725Q1265 716 1263 714Q1260 712 1241 703Q1221 693 1217 683L1264 671Q1266 653 1255 633Q1244 613 1226 606L1217 606Q1219 593 1236 593L1250 593Q1269 593 1274 580L1221 525Q1240 519 1251 516Q1262 513 1269 505Q1259 491 1250 476Q1239 462 1221 455Q1225 449 1248 445Q1271 440 1274 426Q1276 411 1276 407Q1276 388 1264 369Q1245 339 1226 308Q1213 284 1207 256Q1201 228 1201 200Q1201 148 1221 97Q1240 45 1274 0ZM1691 308Q1693 310 1696 311Q1700 300 1700 261Q1700 215 1696 169Q1692 123 1686 123Q1684 123 1681 130Q1672 160 1672 196Q1672 227 1677 255Q1681 282 1691 308ZM1304 336Q1306 342 1310 342Q1315 342 1315 311Q1315 261 1306 194Q1296 126 1287 126Q1285 126 1282 137Q1278 148 1276 167Q1274 185 1274 202Q1274 237 1282 272Q1289 306 1304 336ZM2312 421Q2357 432 2414 454Q2497 487 2580 519Q2594 522 2599 523Q2603 524 2614 524Q2647 524 2674 509Q2700 494 2722 466Q2740 466 2756 476Q2772 486 2779 500Q2786 513 2791 529Q2796 545 2796 560Q2796 577 2789 590Q2771 628 2730 642Q2713 648 2654 655Q2582 655 2498 614Q2427 575 2356 536Q2271 494 2203 494Q2176 494 2155 498Q2096 512 2053 534Q2000 560 1966 600Q1959 597 1959 592Q1959 588 1964 581Q1969 573 1969 570Q2011 494 2085 455Q2159 416 2248 416Q2259 416 2269 417Q2279 417 2312 421ZM2155 522Q2162 522 2171 522Q2179 521 2182 521Q2259 521 2345 568Q2417 613 2490 657Q2576 705 2648 705Q2685 705 2726 693Q2743 674 2767 662Q2790 649 2815 649Q2823 649 2831 649Q2839 652 2842 653Q2854 661 2872 664Q2890 667 2908 667L2940 667Q2957 667 2968 669Q2978 670 2989 674L2987 686Q2930 756 2852 795Q2773 833 2685 833Q2635 833 2589 820Q2520 806 2428 743Q2351 691 2274 638Q2182 584 2104 584Q2067 584 2025 596Q2017 600 2010 597Q2002 593 1998 590Q2022 558 2068 542Q2095 532 2155 522ZM2064 617Q2068 624 2070 640Q2072 656 2076 662Q2093 686 2124 686Q2134 686 2145 683Q2156 674 2164 670Q2172 666 2182 666Q2190 666 2198 671Q2216 686 2216 710Q2216 721 2214 727Q2207 748 2187 764Q2182 768 2148 788Q2089 788 2068 783Q2025 773 2005 736Q1995 716 1995 693Q1995 680 2001 664Q2006 648 2024 636Q2042 623 2064 617ZM2679 743Q2672 744 2663 744Q2654 744 2650 744Q2577 744 2497 702Q2489 698 2360 618Q2275 565 2212 552Q2192 549 2168 549Q2145 549 2124 552Q2206 552 2294 604Q2370 657 2446 709Q2538 772 2610 786Q2654 797 2695 797Q2827 797 2916 710Q2863 692 2794 680Q2781 709 2745 725Q2720 736 2679 743ZM2458 514Q2410 483 2351 463Q2292 443 2237 443Q2178 443 2129 466Q2167 457 2201 457Q2268 457 2344 493Q2409 529 2475 564Q2555 606 2615 615Q2635 618 2657 618Q2691 618 2716 609Q2741 600 2755 576Q2758 565 2758 554Q2758 527 2741 510L2720 534Q2681 563 2627 563Q2589 563 2539 547Q2502 535 2458 514ZM2083 710Q2069 704 2055 684Q2045 669 2035 653L2023 676Q2017 714 2050 743Q2076 757 2104 757Q2117 757 2124 755Q2147 745 2150 743Q2165 733 2165 719Q2154 722 2143 722Q2130 722 2112 717Q2093 712 2083 710Z';
+
+const cachedDividerPngMap = {};
+
+/**
+ * Render an authentic Khmer ornamental SVG path into crisp PNG bytes via offscreen Canvas
+ * so Mobile Excel viewers (which lack the desktop Tacteing font) show the true flourish instead of literal '3'.
+ */
+async function renderSvgPathToPngBytes({ pathD, viewW, viewH, outW, outH, color = '#000000' }) {
+  const key = `${viewW}x${viewH}_${outW}x${outH}_${color}`;
+  if (cachedDividerPngMap[key]) return cachedDividerPngMap[key];
+  try {
+    if (typeof document === 'undefined' || typeof Path2D === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, outW, outH);
+    ctx.save();
+    ctx.scale(outW / viewW, outH / viewH);
+    ctx.fillStyle = color;
+    ctx.fill(new Path2D(pathD));
+    ctx.restore();
+
+    const bytes = await new Promise((resolve) => {
+      if (typeof canvas.toBlob === 'function') {
+        canvas.toBlob(async (blob) => {
+          if (!blob) {
+            resolve(null);
+            return;
+          }
+          try {
+            resolve(new Uint8Array(await blob.arrayBuffer()));
+          } catch {
+            resolve(null);
+          }
+        }, 'image/png');
+      } else {
+        try {
+          const dataUrl = canvas.toDataURL('image/png');
+          const bin = atob(dataUrl.split(',')[1] || '');
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          resolve(arr);
+        } catch {
+          resolve(null);
+        }
+      }
+    });
+    if (bytes && bytes.length > 0) {
+      cachedDividerPngMap[key] = bytes;
+      return bytes;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function loadRoyalDividerPngBytes(color = '#000000') {
+  return renderSvgPathToPngBytes({
+    pathD: TACTEING_CHAR_3_PATH,
+    viewW: 2406,
+    viewH: 126,
+    outW: 480,
+    outH: 26,
+    color
+  });
+}
+
+function loadRosFlourishPngBytes(color = '#000000') {
+  return renderSvgPathToPngBytes({
+    pathD: TACTEING_ROS_PATH,
+    viewW: 2989,
+    viewH: 833,
+    outW: 312,
+    outH: 88,
+    color
+  });
+}
+
+/**
+ * Compute centered anchor { col, colOff } across columns [startCol..endCol] for an image of width imgWidthEmu
+ */
+function computeSpanCenterAnchor(colWidths = [], startCol = 0, endCol = 0, imgWidthEmu = 1066800) {
+  const EMU_PER_COL_UNIT = 71437;
+  let spanEmu = 0;
+  for (let c = startCol; c <= endCol; c++) {
+    spanEmu += (colWidths[c] || 12) * EMU_PER_COL_UNIT;
+  }
+  let rem = Math.max(0, Math.round((spanEmu - imgWidthEmu) / 2));
+  for (let c = startCol; c <= endCol; c++) {
+    const colEmu = (colWidths[c] || 12) * EMU_PER_COL_UNIT;
+    if (rem < colEmu || c === endCol) {
+      return { col: c, colOff: Math.max(0, Math.round(rem)) };
+    }
+    rem -= colEmu;
+  }
+  return { col: startCol, colOff: 0 };
+}
+
+/**
+ * Estimate wrapped Excel row height (pt) for Khmer prose/cells so multi-line text never gets clipped
+ */
+function estimateExcelRowHeight(text = '', colSpanWidth = 80, { minHeight = 24, lineHeightPt = 18, padPt = 7, fontSizePt = 11 } = {}) {
+  const cleaned = stripInlineFormatMarkers(String(text || ''));
+  if (!cleaned.trim()) return minHeight;
+  const effCharsPerLine = Math.max(6, Math.floor(colSpanWidth * (11 / fontSizePt) * 0.88));
+  const rawLines = cleaned.split(/\r?\n/);
+  let totalVisualLines = 0;
+  for (const ln of rawLines) {
+    // Khmer subscripts & combining vowels have ~0 horizontal advance width
+    const visualStr = ln
+      .replace(/\u17D2[\u1780-\u17A2]/g, '')
+      .replace(/[\u17B7-\u17BD\u17C6\u17C9-\u17D3\u17DD\u200B]/g, '')
+      .trim();
+    totalVisualLines += visualStr ? Math.max(1, Math.ceil(visualStr.length / effCharsPerLine)) : 1;
+  }
+  return Math.min(409, Math.max(minHeight, Math.ceil(totalVisualLines * lineHeightPt + padPt)));
+}
+
+function estimateTableRowHeight(cellValues = [], colWidths = [], minHeight = 25) {
+  let maxH = minHeight;
+  for (let i = 0; i < cellValues.length; i++) {
+    const txt = String(cellValues[i] ?? '');
+    if (!txt.trim()) continue;
+    const h = estimateExcelRowHeight(txt, colWidths[i] || 14, { minHeight, lineHeightPt: 17.5, padPt: 7 });
+    if (h > maxH) maxH = h;
+  }
+  return maxH;
+}
+
+/**
+ * Parse inline **bold**, ==moul==, boldPhrases, and optional monastic titles into OOXML Excel rich-text runs.
+ * Returns null if the text has uniform plain formatting (so simple cells stay lightweight).
+ */
+function buildExcelRichRuns(
+  text = '',
+  {
+    boldPhrases = [],
+    highlightMonasticTitles = false,
+    baseFont = FONT_XL_SIEMREAP,
+    sizePt = 11,
+    color = 'FF000000'
+  } = {}
+) {
+  const rawStr = String(text ?? '');
+  if (!rawStr) return null;
+  const tokens = [
+    ...(highlightMonasticTitles ? ['ព្រះធម្មសាលវង្ស ព្រះអនុគណ', 'ព្រះធម្មសាលវង្ស', 'ព្រះអនុគណ'] : []),
+    ...(boldPhrases || []).filter(Boolean)
+  ];
+
+  const expandAutoTokens = (plainStr) => {
+    let parts = [{ text: plainStr, type: 'normal' }];
+    tokens.forEach((token) => {
+      const isMuol = token.includes('ព្រះអនុគណ') || token.includes('ព្រះធម្មសាលវង្ស');
+      const next = [];
+      parts.forEach((part) => {
+        if (part.type !== 'normal' || !part.text.includes(token)) {
+          next.push(part);
+          return;
+        }
+        const segs = part.text.split(token);
+        segs.forEach((seg, idx) => {
+          if (seg) next.push({ text: seg, type: 'normal' });
+          if (idx < segs.length - 1) next.push({ text: token, type: isMuol ? 'moul' : 'bold' });
+        });
+      });
+      parts = next;
+    });
+    return parts;
+  };
+
+  const inlineRe = /(\*\*[^*\n]+?\*\*|==[^=\n]+?==)/g;
+  const finalParts = [];
+  let lastIdx = 0;
+  let m;
+  while ((m = inlineRe.exec(rawStr)) !== null) {
+    if (m.index > lastIdx) {
+      finalParts.push(...expandAutoTokens(rawStr.slice(lastIdx, m.index)));
+    }
+    const tok = m[0];
+    if (tok.startsWith('**') && tok.endsWith('**')) {
+      finalParts.push({ text: tok.slice(2, -2), type: 'bold' });
+    } else if (tok.startsWith('==') && tok.endsWith('==')) {
+      finalParts.push({ text: tok.slice(2, -2), type: 'moul' });
+    }
+    lastIdx = m.index + tok.length;
+  }
+  if (lastIdx < rawStr.length) {
+    finalParts.push(...expandAutoTokens(rawStr.slice(lastIdx)));
+  }
+
+  const hasRichFormatting = finalParts.some((p) => p.type !== 'normal');
+  if (!hasRichFormatting) return null;
+
+  return finalParts
+    .filter((p) => p.text.length > 0)
+    .map((p) => ({
+      text: p.text,
+      font: p.type === 'moul' ? FONT_XL_MOUL : baseFont,
+      bold: p.type === 'bold',
+      sizePt,
+      color
+    }));
+}
+
+function splitMonkTitleAndNameExcel(fullName = '') {
+  const clean = String(fullName || '').trim();
+  const prefixes = ['ព្រះបុណ្ណមេធា ', 'ព្រះគ្រូរាជសីហោ ', 'ភិក្ខុ '];
+  for (const prefix of prefixes) {
+    if (clean.startsWith(prefix)) {
+      return { prefix, personal: clean.slice(prefix.length).trim() };
+    }
+  }
+  return { prefix: '', personal: clean };
+}
+
 /**
  * Style indices in xl/styles.xml:
- * 0: Default (Khmer OS Siemreap 11pt, left, vcenter)
- * 1: Moul Header 11pt Center (for Ministry / School / Kingdom / Signatures)
- * 2: Moul Main Title 13pt Center (for របាយការណ៍ ស្ដីពី ...)
- * 3: Moul Section Title 11.5pt Center Underline (for ចំណូល / ចំណាយ)
- * 4: Table Header (Khmer OS Siemreap 11pt Bold, Center, Border All, Fill #F8FAFC)
- * 5: Table Cell Center (Khmer OS Siemreap 11pt, Center, Border All)
- * 6: Table Cell Left (Khmer OS Siemreap 11pt, Left, Border All, Wrap)
- * 7: Table Cell Right (Khmer OS Siemreap 11pt, Right, Border All)
- * 8: Table Cell Right Bold (Khmer OS Siemreap 11pt Bold, Right, Border All)
- * 9: Subtotal Label (Khmer OS Muol Light 11pt, Center, Border All, Fill #FAFAFA)
- * 10: Subtotal Value Right Bold (Khmer OS Siemreap 11pt Bold, Right, Border All, Fill #FAFAFA)
- * 11: Subtotal Note Center Bold (Khmer OS Siemreap 10.5pt Bold, Center, Border All, Fill #FAFAFA)
- * 12: Summary Bold Left (Khmer OS Siemreap 11pt Bold, Left, vcenter)
- * 13: Center Normal (Khmer OS Siemreap 11pt, Center, vcenter — for dates & divider)
- * 14: Balance Box Positive (Khmer OS Siemreap 11pt Bold Green #15803D, Right, Border All, Fill #F0FDF4)
- * 15: Balance Box Deficit (Khmer OS Siemreap 11pt Bold Red #B91C1C, Right, Border All, Fill #FEF2F2)
+ * 0..26: Existing canonical PC/Desktop styles (UNTOUCHED)
+ * 27..47: Mobile WYSIWYG parity styles (Navy headers, Muol Left sections, Battambang body/tables, compact money, italic Moul, etc.)
  */
 function buildExcelStylesXml() {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="15">
+  <fonts count="30">
     <font>
       <sz val="11"/>
       <color rgb="FF000000"/>
@@ -122,6 +337,90 @@ function buildExcelStylesXml() {
       <color rgb="FFB91C1C"/>
       <name val="Khmer OS Muol Light"/>
     </font>
+    <font>
+      <sz val="13"/>
+      <color rgb="FF002060"/>
+      <name val="Khmer OS Muol Light"/>
+    </font>
+    <font>
+      <sz val="11.5"/>
+      <color rgb="FF002060"/>
+      <name val="Khmer OS Muol Light"/>
+    </font>
+    <font>
+      <sz val="11"/>
+      <color rgb="FF002060"/>
+      <name val="Khmer OS Muol Light"/>
+    </font>
+    <font>
+      <sz val="11"/>
+      <color rgb="FF002060"/>
+      <name val="Khmer OS Siemreap"/>
+    </font>
+    <font>
+      <sz val="11.5"/>
+      <color rgb="FF000000"/>
+      <name val="Khmer OS Muol Light"/>
+    </font>
+    <font>
+      <sz val="11"/>
+      <color rgb="FF000000"/>
+      <name val="Khmer OS Battambang"/>
+    </font>
+    <font>
+      <b/>
+      <sz val="11"/>
+      <color rgb="FF000000"/>
+      <name val="Khmer OS Battambang"/>
+    </font>
+    <font>
+      <sz val="9.5"/>
+      <color rgb="FF000000"/>
+      <name val="Khmer OS Siemreap"/>
+    </font>
+    <font>
+      <u val="single"/>
+      <sz val="9.5"/>
+      <color rgb="FF000000"/>
+      <name val="Khmer OS Muol Light"/>
+    </font>
+    <font>
+      <u val="single"/>
+      <sz val="9.5"/>
+      <color rgb="FFB91C1C"/>
+      <name val="Khmer OS Muol Light"/>
+    </font>
+    <font>
+      <u val="double"/>
+      <sz val="9.5"/>
+      <color rgb="FF000000"/>
+      <name val="Khmer OS Muol Light"/>
+    </font>
+    <font>
+      <u val="double"/>
+      <sz val="9.5"/>
+      <color rgb="FFB91C1C"/>
+      <name val="Khmer OS Muol Light"/>
+    </font>
+    <font>
+      <i/>
+      <sz val="11.5"/>
+      <color rgb="FF000000"/>
+      <name val="Khmer OS Muol Light"/>
+    </font>
+    <font>
+      <b/>
+      <i/>
+      <sz val="11"/>
+      <color rgb="FF000000"/>
+      <name val="Khmer OS Siemreap"/>
+    </font>
+    <font>
+      <b/>
+      <sz val="10.5"/>
+      <color rgb="FF000000"/>
+      <name val="Khmer OS Siemreap"/>
+    </font>
   </fonts>
   <fills count="6">
     <fill><patternFill patternType="none"/></fill>
@@ -171,7 +470,7 @@ function buildExcelStylesXml() {
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="27">
+  <cellXfs count="48">
     <!-- 0: Default (Wrapped) -->
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
       <alignment vertical="center" wrapText="1"/>
@@ -278,6 +577,90 @@ function buildExcelStylesXml() {
     <xf numFmtId="0" fontId="14" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center"/>
     </xf>
+    <!-- 27: Navy Moul 13pt Center -->
+    <xf numFmtId="0" fontId="15" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center"/>
+    </xf>
+    <!-- 28: Navy Moul 11.5pt Center -->
+    <xf numFmtId="0" fontId="16" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center" wrapText="1"/>
+    </xf>
+    <!-- 29: Navy Moul 11pt Center -->
+    <xf numFmtId="0" fontId="17" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center"/>
+    </xf>
+    <!-- 30: Navy Moul 11pt Left -->
+    <xf numFmtId="0" fontId="17" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="left" vertical="center"/>
+    </xf>
+    <!-- 31: Navy Siemreap 11pt Center -->
+    <xf numFmtId="0" fontId="18" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center"/>
+    </xf>
+    <!-- 32: Navy Moul 11.5pt Left Wrap -->
+    <xf numFmtId="0" fontId="16" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="left" vertical="center" wrapText="1"/>
+    </xf>
+    <!-- 33: Black Moul 11.5pt Left Wrap (Section headings I., II., ក., ខ.) -->
+    <xf numFmtId="0" fontId="19" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="left" vertical="center" wrapText="1"/>
+    </xf>
+    <!-- 34: Battambang 11pt Left Wrap (Ministry Full body) -->
+    <xf numFmtId="0" fontId="20" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="left" vertical="center" wrapText="1"/>
+    </xf>
+    <!-- 35: Battambang 11pt Bold Left Wrap (Ministry Full sub-headings) -->
+    <xf numFmtId="0" fontId="21" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="left" vertical="center" wrapText="1"/>
+    </xf>
+    <!-- 36: Battambang 11pt Center Border Wrap (Ministry Full table cells) -->
+    <xf numFmtId="0" fontId="20" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center" wrapText="1"/>
+    </xf>
+    <!-- 37: Battambang 11pt Left Border Wrap (Ministry Full table left cells) -->
+    <xf numFmtId="0" fontId="20" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="left" vertical="center" wrapText="1" indent="1"/>
+    </xf>
+    <!-- 38: Battambang 11pt Bold Center Border Wrap (Ministry Full numeric totals) -->
+    <xf numFmtId="0" fontId="21" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center" wrapText="1"/>
+    </xf>
+    <!-- 39: Compact Money 9.5pt Right Border -->
+    <xf numFmtId="0" fontId="22" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center"/>
+    </xf>
+    <!-- 40: Compact Subtotal Money 9.5pt Moul Single Underline Right Border -->
+    <xf numFmtId="0" fontId="23" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center"/>
+    </xf>
+    <!-- 41: Compact Subtotal Money Deficit 9.5pt Moul Red Single Underline Right Border -->
+    <xf numFmtId="0" fontId="24" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center"/>
+    </xf>
+    <!-- 42: Compact Balance Money 9.5pt Moul Double Underline Right Border -->
+    <xf numFmtId="0" fontId="25" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center"/>
+    </xf>
+    <!-- 43: Compact Balance Money Deficit 9.5pt Moul Red Double Underline Right Border -->
+    <xf numFmtId="0" fontId="26" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center"/>
+    </xf>
+    <!-- 44: Italic Moul 11.5pt Right (Welcome Speech finalThanksLine) -->
+    <xf numFmtId="0" fontId="27" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center" wrapText="1"/>
+    </xf>
+    <!-- 45: Bold Italic Siemreap 11pt Right (Admin Report ជាទីគោរពសក្ការៈដ៏ខ្ពង់ខ្ពស់!) -->
+    <xf numFmtId="0" fontId="28" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="right" vertical="center" wrapText="1"/>
+    </xf>
+    <!-- 46: Bold Siemreap 10.5pt Center Border (School History numeric total cells) -->
+    <xf numFmtId="0" fontId="29" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center" wrapText="1"/>
+    </xf>
+    <!-- 47: Battambang 11pt Center (Ministry Full dates/signatures) -->
+    <xf numFmtId="0" fontId="20" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center"/>
+    </xf>
   </cellXfs>
 </styleSheet>`;
 }
@@ -297,11 +680,38 @@ function cellRef(row1, col0) {
   return `${colLetter(col0)}${row1}`;
 }
 
+function renderExcelRichRunsXml(richRuns = []) {
+  return richRuns
+    .map((run) => {
+      const font = run.font || FONT_XL_SIEMREAP;
+      const bXml = run.bold && font !== FONT_XL_MOUL ? '<b/>' : '';
+      const iXml = run.italic ? '<i/>' : '';
+      const rawColor = String(run.color || 'FF000000').replace(/^#/, '');
+      const argb = rawColor.length === 6 ? `FF${rawColor.toUpperCase()}` : rawColor.toUpperCase();
+      const szPt = run.sizePt || 11;
+      const uXml = run.underline ? '<u/>' : '';
+      return `<r><rPr><rFont val="${escapeXml(font)}"/>${bXml}${iXml}<color rgb="${argb}"/><sz val="${szPt}"/>${uXml}</rPr><t xml:space="preserve">${escapeXml(run.text || '')}</t></r>`;
+    })
+    .join('');
+}
+
 /**
  * Package a styled worksheet into a valid .xlsx file and trigger browser download
  */
-function downloadStyledXlsx({ sheetName = 'របាយការណ៍', colWidths = [], rows = [], merges = [], fileName = 'Report.xlsx', logoBytes = null, orientation = 'portrait' }) {
+function downloadStyledXlsx({
+  sheetName = 'របាយការណ៍',
+  colWidths = [],
+  rows = [],
+  merges = [],
+  fileName = 'Report.xlsx',
+  logoBytes = null,
+  orientation = 'portrait',
+  logoPlacement = null,
+  extraImages = []
+}) {
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
+  const validExtraImages = (extraImages || []).filter((img) => img && img.bytes && img.bytes.length > 0);
+  const hasDrawings = hasLogo || validExtraImages.length > 0;
   const colsXml = colWidths.map((w, i) => (
     `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`
   )).join('');
@@ -313,9 +723,12 @@ function downloadStyledXlsx({ sheetName = 'របាយការណ៍', colWidt
       if (!cell) return '';
       const ref = cellRef(rNum, cIdx);
       const styleIdx = cell.s ?? 0;
+      if (Array.isArray(cell.richRuns) && cell.richRuns.length > 0) {
+        return `<c r="${ref}" s="${styleIdx}" t="inlineStr"><is>${renderExcelRichRunsXml(cell.richRuns)}</is></c>`;
+      }
       const valStr = String(cell.v ?? '');
       if (!valStr && styleIdx === 0) return '';
-      return `<c r="${ref}" s="${styleIdx}" t="inlineStr"><is><t>${escapeXml(valStr)}</t></is></c>`;
+      return `<c r="${ref}" s="${styleIdx}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(valStr)}</t></is></c>`;
     }).join('');
     return `<row r="${rNum}"${htAttr}>${cellsXml}</row>`;
   }).join('');
@@ -336,18 +749,18 @@ function downloadStyledXlsx({ sheetName = 'របាយការណ៍', colWidt
   <printOptions horizontalCentered="1"/>
   <pageMargins left="0.3" right="0.3" top="0.45" bottom="0.45" header="0.2" footer="0.2"/>
   <pageSetup paperSize="9" orientation="${orientation}" fitToWidth="1" fitToHeight="0"/>
-  ${hasLogo ? '<drawing r:id="rId1"/>' : ''}
+  ${hasDrawings ? '<drawing r:id="rId1"/>' : ''}
 </worksheet>`;
 
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
-  ${hasLogo ? '<Default Extension="png" ContentType="image/png"/>' : ''}
+  ${hasDrawings ? '<Default Extension="png" ContentType="image/png"/>' : ''}
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
-  ${hasLogo ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : ''}
+  ${hasDrawings ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : ''}
 </Types>`;
 
   const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -377,12 +790,99 @@ function downloadStyledXlsx({ sheetName = 'របាយការណ៍', colWidt
     { path: 'xl/worksheets/sheet1.xml', data: sheetXml }
   ];
 
-  if (hasLogo) {
-    // Calculate horizontal offset in Column B (index 1) so the 480,000 EMU logo is centered across A1:C1
-    const totalLeftEmu = ((colWidths[0] || 8) + (colWidths[1] || 28) + (colWidths[2] || 12)) * 71437;
-    const col0Emu = (colWidths[0] || 8) * 71437;
-    const logoSizeEmu = 480000;
-    const logoColOff = Math.max(0, Math.round((totalLeftEmu / 2) - (logoSizeEmu / 2) - col0Emu));
+  if (hasDrawings) {
+    const drawingItems = [];
+    if (hasLogo) {
+      if (logoPlacement) {
+        drawingItems.push({
+          id: 2,
+          rId: 'rIdLogo',
+          mediaName: 'logo.png',
+          name: 'Official School Logo',
+          bytes: logoBytes,
+          col: logoPlacement.col ?? 1,
+          colOff: logoPlacement.colOff ?? 0,
+          row: logoPlacement.row ?? 0,
+          rowOff: logoPlacement.rowOff ?? 28575,
+          cx: logoPlacement.cx ?? 480000,
+          cy: logoPlacement.cy ?? 480000
+        });
+      } else {
+        // Default exact PC placement: centered across A1:C1
+        const totalLeftEmu = ((colWidths[0] || 8) + (colWidths[1] || 28) + (colWidths[2] || 12)) * 71437;
+        const col0Emu = (colWidths[0] || 8) * 71437;
+        const logoSizeEmu = 480000;
+        const logoColOff = Math.max(0, Math.round((totalLeftEmu / 2) - (logoSizeEmu / 2) - col0Emu));
+        drawingItems.push({
+          id: 2,
+          rId: 'rIdLogo',
+          mediaName: 'logo.png',
+          name: 'Official School Logo',
+          bytes: logoBytes,
+          col: 1,
+          colOff: logoColOff,
+          row: 0,
+          rowOff: 28575,
+          cx: logoSizeEmu,
+          cy: logoSizeEmu
+        });
+      }
+    }
+
+    validExtraImages.forEach((img, idx) => {
+      const picId = 3 + idx;
+      drawingItems.push({
+        id: picId,
+        rId: `rIdImg${idx + 1}`,
+        mediaName: `img${idx + 1}.png`,
+        name: img.name || `Graphic ${idx + 1}`,
+        bytes: img.bytes,
+        col: img.col ?? 0,
+        colOff: img.colOff ?? 0,
+        row: img.row ?? 0,
+        rowOff: img.rowOff ?? 0,
+        cx: img.cx ?? 1066800,
+        cy: img.cy ?? 76200
+      });
+    });
+
+    const anchorsXml = drawingItems
+      .map(
+        (item) => `  <xdr:oneCellAnchor>
+    <xdr:from>
+      <xdr:col>${item.col}</xdr:col>
+      <xdr:colOff>${item.colOff}</xdr:colOff>
+      <xdr:row>${item.row}</xdr:row>
+      <xdr:rowOff>${item.rowOff}</xdr:rowOff>
+    </xdr:from>
+    <xdr:ext cx="${item.cx}" cy="${item.cy}"/>
+    <xdr:pic>
+      <xdr:nvPicPr>
+        <xdr:cNvPr id="${item.id}" name="${escapeXml(item.name)}"/>
+        <xdr:cNvPicPr>
+          <a:picLocks noChangeAspect="1"/>
+        </xdr:cNvPicPr>
+      </xdr:nvPicPr>
+      <xdr:blipFill>
+        <a:blip r:embed="${item.rId}"/>
+        <a:stretch>
+          <a:fillRect/>
+        </a:stretch>
+      </xdr:blipFill>
+      <xdr:spPr>
+        <a:xfrm>
+          <a:off x="0" y="0"/>
+          <a:ext cx="${item.cx}" cy="${item.cy}"/>
+        </a:xfrm>
+        <a:prstGeom prst="rect">
+          <a:avLst/>
+        </a:prstGeom>
+      </xdr:spPr>
+    </xdr:pic>
+    <xdr:clientData/>
+  </xdr:oneCellAnchor>`
+      )
+      .join('\n');
 
     const sheetRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -391,51 +891,24 @@ function downloadStyledXlsx({ sheetName = 'របាយការណ៍', colWidt
 
     const drawingXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <xdr:oneCellAnchor>
-    <xdr:from>
-      <xdr:col>1</xdr:col>
-      <xdr:colOff>${logoColOff}</xdr:colOff>
-      <xdr:row>0</xdr:row>
-      <xdr:rowOff>28575</xdr:rowOff>
-    </xdr:from>
-    <xdr:ext cx="${logoSizeEmu}" cy="${logoSizeEmu}"/>
-    <xdr:pic>
-      <xdr:nvPicPr>
-        <xdr:cNvPr id="2" name="Official School Logo"/>
-        <xdr:cNvPicPr>
-          <a:picLocks noChangeAspect="1"/>
-        </xdr:cNvPicPr>
-      </xdr:nvPicPr>
-      <xdr:blipFill>
-        <a:blip r:embed="rIdLogo"/>
-        <a:stretch>
-          <a:fillRect/>
-        </a:stretch>
-      </xdr:blipFill>
-      <xdr:spPr>
-        <a:xfrm>
-          <a:off x="0" y="0"/>
-          <a:ext cx="${logoSizeEmu}" cy="${logoSizeEmu}"/>
-        </a:xfrm>
-        <a:prstGeom prst="rect">
-          <a:avLst/>
-        </a:prstGeom>
-      </xdr:spPr>
-    </xdr:pic>
-    <xdr:clientData/>
-  </xdr:oneCellAnchor>
+${anchorsXml}
 </xdr:wsDr>`;
 
     const drawingRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/logo.png"/>
+${drawingItems
+  .map(
+    (item) =>
+      `  <Relationship Id="${item.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${item.mediaName}"/>`
+  )
+  .join('\n')}
 </Relationships>`;
 
     entries.push(
       { path: 'xl/worksheets/_rels/sheet1.xml.rels', data: sheetRelsXml },
       { path: 'xl/drawings/drawing1.xml', data: drawingXml },
       { path: 'xl/drawings/_rels/drawing1.xml.rels', data: drawingRelsXml },
-      { path: 'xl/media/logo.png', data: logoBytes }
+      ...drawingItems.map((item) => ({ path: `xl/media/${item.mediaName}`, data: item.bytes }))
     );
   }
 
@@ -452,11 +925,15 @@ function downloadStyledXlsx({ sheetName = 'របាយការណ៍', colWidt
 /**
  * Helper to append the official Ministry & Kingdom 2-column header to rows + merges
  */
-function appendOfficialHeader(rows, merges, numCols, metadata = {}, includeSalaprefix = false, hasLogo = false) {
-  const ministry = metadata.ministry || 'មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម';
-  const rawSchool = metadata.school || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
-  const school = String(rawSchool).replace(/^សាលា(?=ពុទ្ធិក)/, '');
-  const location = metadata.location || 'ក្រុងកំពង់ចាម';
+function appendOfficialHeader(rows, merges, numCols, metadata = {}, includeSalaprefix = false, hasLogo = false, headerOpts = {}) {
+  const isMobileWysiwyg = Boolean(headerOpts.mobileWysiwyg);
+  const ministry = headerOpts.ministryOverride || metadata.ministry || 'មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម';
+  const rawSchool = headerOpts.schoolOverride || metadata.school || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+  const school = headerOpts.preserveSchoolPrefix
+    ? String(rawSchool)
+    : String(rawSchool).replace(/^សាលា(?=ពុទ្ធិក)/, '');
+  const location = headerOpts.locationOverride || metadata.location || 'ក្រុងកំពង់ចាម';
+  const leftStyle = headerOpts.leftStyle ?? 1;
 
   const leftEndCol = numCols <= 4 ? 1 : 2; // A..B for 4-col Ministry Summary, A..C for 5-8 col sheets
   const rightStartCol = leftEndCol + 1; // Never overlaps left or produces single-cell D1:D1 corrupt merges
@@ -465,7 +942,7 @@ function appendOfficialHeader(rows, merges, numCols, metadata = {}, includeSalap
   const makeHeaderRow = (leftText, rightText, rightStyle = 1, height = 24) => {
     const rNum = rows.length + 1;
     const cells = new Array(numCols).fill(null);
-    cells[0] = { v: leftText, s: 1 };
+    cells[0] = { v: leftText, s: leftStyle };
     cells[rightStartCol] = { v: rightText, s: rightStyle };
     rows.push({ height, cells });
     if (leftEndCol > 0) {
@@ -474,22 +951,116 @@ function appendOfficialHeader(rows, merges, numCols, metadata = {}, includeSalap
     if (rightStartCol < lastCol) {
       merges.push(`${cellRef(rNum, rightStartCol)}:${cellRef(rNum, lastCol)}`);
     }
+    return rNum - 1; // 0-based row index
   };
 
+  const usePngDivider = Boolean(isMobileWysiwyg && headerOpts.dividerPngBytes && headerOpts.extraImages && headerOpts.colWidths);
+  const dividerCellText = isMobileWysiwyg ? (usePngDivider ? '' : '────❖────') : '3';
+  const dividerCellStyle = isMobileWysiwyg ? 13 : 24;
+
+  let dividerRow0 = -1;
   if (hasLogo) {
     // Row 1: Left A1:C1 hosts the centered Logo; Right D1:lastCol has ព្រះរាជាណាចក្រកម្ពុជា bottom-aligned (s: 22 = 14pt) right above Row 2
     makeHeaderRow('', 'ព្រះរាជាណាចក្រកម្ពុជា', 22, 44);
     makeHeaderRow(ministry, 'ជាតិ សាសនា ព្រះមហាក្សត្រ', 25, 24);
-    makeHeaderRow(school, '3', 24, 24);
+    dividerRow0 = makeHeaderRow(school, dividerCellText, dividerCellStyle, 24);
     makeHeaderRow(location, '', 1, 22);
   } else {
     makeHeaderRow(ministry, 'ព្រះរាជាណាចក្រកម្ពុជា', 2, 24);
     makeHeaderRow(school, 'ជាតិ សាសនា ព្រះមហាក្សត្រ', 25, 24);
-    makeHeaderRow(location, '3', 24, 24);
+    dividerRow0 = makeHeaderRow(location, dividerCellText, dividerCellStyle, 24);
+  }
+
+  if (usePngDivider && dividerRow0 >= 0) {
+    const divCx = 1066800; // 112px
+    const divCy = 76200; // 8px
+    const anchor = computeSpanCenterAnchor(headerOpts.colWidths, rightStartCol, lastCol, divCx);
+    headerOpts.extraImages.push({
+      bytes: headerOpts.dividerPngBytes,
+      col: anchor.col,
+      colOff: anchor.colOff,
+      row: dividerRow0,
+      rowOff: 114300, // vertically centered inside 24pt row
+      cx: divCx,
+      cy: divCy,
+      name: 'Khmer Royal Divider'
+    });
   }
 
   // Blank spacer row
   rows.push({ height: 10, cells: [] });
+}
+
+/**
+ * Centered Navy Kingdom/Motto + PNG Royal Divider + Left Monastic School Header (Mobile WYSIWYG for Admin Report & Welcome Speech)
+ * Returns optional logoPlacement override for downloadStyledXlsx.
+ */
+function appendCenteredNavyHeader({
+  rows,
+  merges,
+  numCols,
+  colWidths,
+  extraImages,
+  dividerPngBytes,
+  hasLogo = false,
+  logoSize = { cx: 480000, cy: 480000 },
+  leftLines = [], // [{ text, style }]
+  leftEndCol = 2
+}) {
+  const pushCenterRow = (text, s, height = 24) => {
+    const rNum = rows.length + 1;
+    rows.push({ height, cells: [{ v: text, s }] });
+    merges.push(`${cellRef(rNum, 0)}:${cellRef(rNum, numCols - 1)}`);
+    return rNum - 1;
+  };
+
+  pushCenterRow('ព្រះរាជាណាចក្រកម្ពុជា', 27, 26);
+  pushCenterRow('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', 28, 24);
+
+  const hasPng = Boolean(dividerPngBytes && dividerPngBytes.length > 0);
+  const divRow0 = pushCenterRow(hasPng ? '' : '────❖────', 31, 18);
+  if (hasPng) {
+    const divCx = 1143000; // 120px
+    const divCy = 76200; // 8px
+    const anchor = computeSpanCenterAnchor(colWidths, 0, numCols - 1, divCx);
+    extraImages.push({
+      bytes: dividerPngBytes,
+      col: anchor.col,
+      colOff: anchor.colOff,
+      row: divRow0,
+      rowOff: 76200,
+      cx: divCx,
+      cy: divCy,
+      name: 'Khmer Navy Royal Divider'
+    });
+  }
+
+  let logoPlacement = null;
+  if (hasLogo) {
+    const logoRowHeightPt = Math.max(44, Math.ceil(logoSize.cy / 12700) + 6);
+    const logoRow0 = rows.length;
+    rows.push({ height: logoRowHeightPt, cells: [] });
+    const anchor = computeSpanCenterAnchor(colWidths, 0, leftEndCol, logoSize.cx);
+    logoPlacement = {
+      col: anchor.col,
+      colOff: anchor.colOff,
+      row: logoRow0,
+      rowOff: 25400,
+      cx: logoSize.cx,
+      cy: logoSize.cy
+    };
+  }
+
+  leftLines.forEach(({ text, style, height = 22 }) => {
+    const rNum = rows.length + 1;
+    rows.push({ height, cells: [{ v: text, s: style }] });
+    if (leftEndCol > 0) {
+      merges.push(`${cellRef(rNum, 0)}:${cellRef(rNum, leftEndCol)}`);
+    }
+  });
+
+  rows.push({ height: 8, cells: [] });
+  return logoPlacement;
 }
 
 /**
@@ -550,11 +1121,19 @@ function appendOfficialSignatures(rows, merges, numCols, metadata = {}, reportDa
  * 1. Export Leave Records to Styled Official Excel (.xlsx) matching OfficialLeaveDocument.jsx
  */
 export async function exportLeaveToExcel(records = [], monthLabel = 'កក្កដា ២០២៦', metadata = {}, options = {}) {
-  const logoBytes = options.logoBytes || (await loadOfficialLogoBytes());
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, dividerPngBytes] = await Promise.all([
+    options.logoBytes || loadOfficialLogoBytes(),
+    isMobileWysiwyg ? loadRoyalDividerPngBytes('#000000') : Promise.resolve(null)
+  ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const numCols = 7;
+  const colWidths = options.compactReasonColumn
+    ? [6, 22, 9, 28, 13, 17, 10]
+    : [6, 23, 9, 26, 13, 15, 10];
   const rows = [];
   const merges = [];
+  const extraImages = [];
   const monthKey = options.monthKey || metadata.currentMonth || '2026-07';
   const useKhmer = options.useKhmerNumerals !== false;
   const fmt = (n) => (useKhmer ? toKhmerDigits(n) : String(n));
@@ -567,7 +1146,15 @@ export async function exportLeaveToExcel(records = [], monthLabel = 'កក្�
   });
 
   // 1. Official Ministry & Kingdom Header
-  appendOfficialHeader(rows, merges, numCols, metadata, false, hasLogo);
+  appendOfficialHeader(
+    rows,
+    merges,
+    numCols,
+    metadata,
+    false,
+    hasLogo,
+    isMobileWysiwyg ? { mobileWysiwyg: true, dividerPngBytes, extraImages, colWidths } : {}
+  );
 
   // 2. Centered 3-Line Report Title (matching OfficialLeaveDocument.jsx)
   const title1Row = rows.length + 1;
@@ -607,16 +1194,25 @@ export async function exportLeaveToExcel(records = [], monthLabel = 'កក្�
       const normalizedDate = normalizeRecordDateStr(r.date || '');
       const cleanDate = useKhmer ? toKhmerDigits(normalizedDate) : normalizedDate;
       const cleanReasonText = String(r.reason || '').replace(/\s+/g, ' ').trim();
+      const rowVals = [
+        fmt(idx + 1),
+        r.name || '',
+        useKhmer ? toKhmerDigits(r.grade || '') : (r.grade || ''),
+        cleanReasonText,
+        r.duration || '',
+        cleanDate,
+        r.note || ''
+      ];
       rows.push({
-        height: 25,
+        height: isMobileWysiwyg ? estimateTableRowHeight(rowVals, colWidths, 25) : 25,
         cells: [
-          { v: fmt(idx + 1), s: 5 },
-          { v: r.name || '', s: 6 },
-          { v: useKhmer ? toKhmerDigits(r.grade || '') : (r.grade || ''), s: 5 },
-          { v: cleanReasonText, s: 6 },
-          { v: r.duration || '', s: 5 },
-          { v: cleanDate, s: 5 },
-          { v: r.note || '', s: 5 }
+          { v: rowVals[0], s: 5 },
+          { v: rowVals[1], s: 6 },
+          { v: rowVals[2], s: 5 },
+          { v: rowVals[3], s: 6 },
+          { v: rowVals[4], s: 5 },
+          { v: rowVals[5], s: 5 },
+          { v: rowVals[6], s: 5 }
         ]
       });
     });
@@ -628,7 +1224,7 @@ export async function exportLeaveToExcel(records = [], monthLabel = 'កក្�
   const monthNameOnly = String(monthLabel || '').trim().split(/\s+/)[0] || monthLabel;
   const sumText = options.customSummaryText || `ចំនួនសមណសិស្សសុំច្បាប់ក្នុងខែ${monthNameOnly} សរុប ${fmt(sortedRecords.length)}អង្គ`;
   rows.push({
-    height: 24,
+    height: isMobileWysiwyg ? estimateExcelRowHeight(sumText, colWidths.reduce((a, b) => a + b, 0), { minHeight: 24 }) : 24,
     cells: [{ v: sumText, s: 0 }]
   });
   merges.push(`${cellRef(sumRowNum, 0)}:${cellRef(sumRowNum, numCols - 1)}`);
@@ -638,13 +1234,12 @@ export async function exportLeaveToExcel(records = [], monthLabel = 'កក្�
 
   downloadStyledXlsx({
     sheetName: 'ច្បាប់សមណសិស្ស',
-    colWidths: options.compactReasonColumn
-      ? [6, 22, 9, 28, 13, 17, 10]
-      : [6, 23, 9, 26, 13, 15, 10],
+    colWidths,
     rows,
     merges,
     fileName: `របាយការណ៍ច្បាប់សមណសិស្ស_${String(monthLabel).replace(/\s+/g, '_')}.xlsx`,
-    logoBytes
+    logoBytes,
+    ...(isMobileWysiwyg ? { extraImages } : {})
   });
 }
 
@@ -652,11 +1247,17 @@ export async function exportLeaveToExcel(records = [], monthLabel = 'កក្�
  * 2. Export ID Card Purchase Records to Styled Official Excel (.xlsx) matching OfficialIdCardDocument.jsx
  */
 export async function exportIdCardToExcel(records = [], monthLabel = 'កក្កដា ២០២៦', metadata = {}, options = {}) {
-  const logoBytes = options.logoBytes || (await loadOfficialLogoBytes());
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, dividerPngBytes] = await Promise.all([
+    options.logoBytes || loadOfficialLogoBytes(),
+    isMobileWysiwyg ? loadRoyalDividerPngBytes('#000000') : Promise.resolve(null)
+  ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const numCols = 7;
+  const colWidths = [6, 22, 10, 19, 10, 16, 16];
   const rows = [];
   const merges = [];
+  const extraImages = [];
   const monthKey = options.monthKey || metadata.currentMonth || '2026-07';
   const useKhmer = options.useKhmerNumerals !== false;
   const fmt = (n) => (useKhmer ? toKhmerDigits(n) : String(n));
@@ -670,7 +1271,15 @@ export async function exportIdCardToExcel(records = [], monthLabel = 'កក្�
   });
 
   // 1. Official Ministry & Kingdom Header
-  appendOfficialHeader(rows, merges, numCols, metadata, false, hasLogo);
+  appendOfficialHeader(
+    rows,
+    merges,
+    numCols,
+    metadata,
+    false,
+    hasLogo,
+    isMobileWysiwyg ? { mobileWysiwyg: true, dividerPngBytes, extraImages, colWidths } : {}
+  );
 
   // 2. Centered 3-Line Report Title (matching OfficialIdCardDocument.jsx)
   const title1Row = rows.length + 1;
@@ -708,22 +1317,33 @@ export async function exportIdCardToExcel(records = [], monthLabel = 'កក្�
     sortedRecords.forEach((r, idx) => {
       const normalizedDate = normalizeRecordDateStr(r.date || '');
       const displayDate = useKhmer ? toKhmerDigits(normalizedDate) : normalizedDate;
+      const priceText = formatKhmerCurrency(r.price || 0, useKhmer);
+      const rowVals = [
+        fmt(idx + 1),
+        r.name || '',
+        useKhmer ? toKhmerDigits(r.grade || '') : (r.grade || ''),
+        r.item || 'មួយឈុត',
+        fmt(r.qty || 1),
+        priceText,
+        displayDate
+      ];
       rows.push({
-        height: 25,
+        height: isMobileWysiwyg ? estimateTableRowHeight(rowVals, colWidths, 25) : 25,
         cells: [
-          { v: fmt(idx + 1), s: 5 },
-          { v: r.name || '', s: 6 },
-          { v: useKhmer ? toKhmerDigits(r.grade || '') : (r.grade || ''), s: 5 },
-          { v: r.item || 'មួយឈុត', s: 5 },
-          { v: fmt(r.qty || 1), s: 5 },
-          { v: formatKhmerCurrency(r.price || 0, useKhmer), s: 7 },
-          { v: displayDate, s: 5 }
+          { v: rowVals[0], s: 5 },
+          { v: rowVals[1], s: 6 },
+          { v: rowVals[2], s: 5 },
+          { v: rowVals[3], s: 5 },
+          { v: rowVals[4], s: 5 },
+          { v: rowVals[5], s: isMobileWysiwyg && priceText.length > 13 ? 39 : 7 },
+          { v: rowVals[6], s: 5 }
         ]
       });
     });
   }
 
   // 5. Total Footer Row inside table (សរុប merged A..E)
+  const totalAmountText = formatKhmerCurrency(totalAmount, useKhmer);
   const totalRowNum = rows.length + 1;
   rows.push({
     height: 27,
@@ -733,7 +1353,7 @@ export async function exportIdCardToExcel(records = [], monthLabel = 'កក្�
       { v: '', s: 9 },
       { v: '', s: 9 },
       { v: '', s: 9 },
-      { v: formatKhmerCurrency(totalAmount, useKhmer), s: 18 },
+      { v: totalAmountText, s: isMobileWysiwyg && totalAmountText.length > 13 ? 40 : 18 },
       { v: '', s: 9 }
     ]
   });
@@ -743,10 +1363,10 @@ export async function exportIdCardToExcel(records = [], monthLabel = 'កក្�
   rows.push({ height: 10, cells: [] });
   const sumRowNum = rows.length + 1;
   const sumText = options.customSummaryText || (
-    `សរុបសមណសិស្សទិញ (ID) កាត ចំនួន ${fmt(sortedRecords.length)} អង្គ សរុបទឹកប្រាក់ចំនួន ${formatKhmerCurrency(totalAmount, useKhmer)}។`
+    `សរុបសមណសិស្សទិញ (ID) កាត ចំនួន ${fmt(sortedRecords.length)} អង្គ សរុបទឹកប្រាក់ចំនួន ${totalAmountText}។`
   );
   rows.push({
-    height: 24,
+    height: isMobileWysiwyg ? estimateExcelRowHeight(sumText, colWidths.reduce((a, b) => a + b, 0), { minHeight: 24 }) : 24,
     cells: [{ v: sumText, s: 0 }]
   });
   merges.push(`${cellRef(sumRowNum, 0)}:${cellRef(sumRowNum, numCols - 1)}`);
@@ -756,11 +1376,12 @@ export async function exportIdCardToExcel(records = [], monthLabel = 'កក្�
 
   downloadStyledXlsx({
     sheetName: 'ទិញកាត ID',
-    colWidths: [6, 22, 10, 19, 10, 16, 16],
+    colWidths,
     rows,
     merges,
     fileName: `តារាងបង់ថ្លៃទិញកាត_ID_${String(monthLabel).replace(/\s+/g, '_')}.xlsx`,
-    logoBytes
+    logoBytes,
+    ...(isMobileWysiwyg ? { extraImages } : {})
   });
 }
 
@@ -768,11 +1389,17 @@ export async function exportIdCardToExcel(records = [], monthLabel = 'កក្�
  * 3. Export Financial Records (Income + Expense) to Styled Official Excel (.xlsx) matching OfficialFinanceDocument.jsx
  */
 export async function exportFinanceToExcel(financeData = { income: [], expense: [] }, monthLabel = 'កក្កដា ២០២៦', metadata = {}, options = {}) {
-  const logoBytes = options.logoBytes || (await loadOfficialLogoBytes());
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, dividerPngBytes] = await Promise.all([
+    options.logoBytes || loadOfficialLogoBytes(),
+    isMobileWysiwyg ? loadRoyalDividerPngBytes('#000000') : Promise.resolve(null)
+  ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const numCols = 6;
+  const colWidths = [6, 44, 15, 13, 16, 15];
   const rows = [];
   const merges = [];
+  const extraImages = [];
   const monthKey = options.monthKey || metadata.currentMonth || '2026-07';
   const useKhmer = options.useKhmerNumerals !== false;
   const fmt = (n) => (useKhmer ? toKhmerDigits(n) : String(n));
@@ -799,7 +1426,15 @@ export async function exportFinanceToExcel(financeData = { income: [], expense: 
   });
 
   // 1. Official Ministry & Kingdom Header
-  appendOfficialHeader(rows, merges, numCols, metadata, false, hasLogo);
+  appendOfficialHeader(
+    rows,
+    merges,
+    numCols,
+    metadata,
+    false,
+    hasLogo,
+    isMobileWysiwyg ? { mobileWysiwyg: true, preserveSchoolPrefix: true, dividerPngBytes, extraImages, colWidths } : {}
+  );
 
   // 2. Centered 3-Line Report Title (matching OfficialFinanceDocument.jsx)
   const rTitle1 = rows.length + 1;
@@ -818,6 +1453,8 @@ export async function exportFinanceToExcel(financeData = { income: [], expense: 
   rows.push(makeTableTopSpacerRow(numCols, 10));
 
   const tableHeaders = ['ល.រ', 'បរិយាយ', 'ចំនួន', 'តម្លៃរាយ', 'តម្លៃសរុប', 'ផ្សេងៗ'];
+  const pickMoneyStyle = (txt, normalStyle, compactStyle, threshold = 13) =>
+    isMobileWysiwyg && String(txt || '').trim().length > threshold ? compactStyle : normalStyle;
 
   // 3. Section 1: ចំណូល (Income) inside Unified 6-Column Table
   if (showIncomeTable) {
@@ -834,18 +1471,20 @@ export async function exportFinanceToExcel(financeData = { income: [], expense: 
     });
 
     incomeList.forEach((item, idx) => {
+      const unitText = item.unitPrice ? formatMoney(item.unitPrice, item.currency, useKhmer) : '';
       const displayTotal = item.totalLabel && (!item.total || Number(item.total) === 0)
         ? (useKhmer ? toKhmerDigits(item.totalLabel) : item.totalLabel)
         : formatMoney(item.total, item.currency, useKhmer);
+      const rowVals = [fmt(idx + 1), item.desc || '', item.qty || '', unitText, displayTotal, item.note || ''];
       rows.push({
-        height: 23,
+        height: isMobileWysiwyg ? estimateTableRowHeight(rowVals, colWidths, 24) : 23,
         cells: [
-          { v: fmt(idx + 1), s: 5 },
-          { v: item.desc || '', s: 6 },
-          { v: item.qty || '', s: 5 },
-          { v: item.unitPrice ? formatMoney(item.unitPrice, item.currency, useKhmer) : '', s: 7 },
-          { v: displayTotal, s: 7 },
-          { v: item.note || '', s: 5 }
+          { v: rowVals[0], s: 5 },
+          { v: rowVals[1], s: 6 },
+          { v: rowVals[2], s: 5 },
+          { v: rowVals[3], s: pickMoneyStyle(unitText, 7, 39, 11) },
+          { v: rowVals[4], s: pickMoneyStyle(displayTotal, 7, 39, 13) },
+          { v: rowVals[5], s: 5 }
         ]
       });
     });
@@ -854,15 +1493,16 @@ export async function exportFinanceToExcel(financeData = { income: [], expense: 
     const inKindNote = incomeList.some(it => it?.totalLabel)
       ? incomeList.map(it => it.totalLabel).filter(Boolean).join(', ')
       : '';
+    const subIncText = formatCurrencyTotals(incomeTotals, useKhmer);
     const subIncRow = rows.length + 1;
     rows.push({
-      height: 25,
+      height: isMobileWysiwyg ? Math.max(26, estimateExcelRowHeight(inKindNote, colWidths[5], { minHeight: 26 })) : 25,
       cells: [
         { v: 'សរុបចំណូល', s: 9 },
         { v: '', s: 9 },
         { v: '', s: 9 },
         { v: '', s: 9 },
-        { v: formatCurrencyTotals(incomeTotals, useKhmer), s: 18 },
+        { v: subIncText, s: pickMoneyStyle(subIncText, 18, 40, 13) },
         { v: inKindNote, s: 5 }
       ]
     });
@@ -884,33 +1524,36 @@ export async function exportFinanceToExcel(financeData = { income: [], expense: 
     });
 
     expenseList.forEach((item, idx) => {
+      const unitText = item.unitPrice ? formatMoney(item.unitPrice, item.currency, useKhmer) : '';
       const displayTotal = item.totalLabel && (!item.total || Number(item.total) === 0)
         ? (useKhmer ? toKhmerDigits(item.totalLabel) : item.totalLabel)
         : formatMoney(item.total, item.currency, useKhmer);
+      const rowVals = [fmt(idx + 1), item.desc || '', item.qty || '', unitText, displayTotal, item.note || ''];
       rows.push({
-        height: 23,
+        height: isMobileWysiwyg ? estimateTableRowHeight(rowVals, colWidths, 24) : 23,
         cells: [
-          { v: fmt(idx + 1), s: 5 },
-          { v: item.desc || '', s: 6 },
-          { v: item.qty || '', s: 5 },
-          { v: item.unitPrice ? formatMoney(item.unitPrice, item.currency, useKhmer) : '', s: 7 },
-          { v: displayTotal, s: 7 },
-          { v: item.note || '', s: 5 }
+          { v: rowVals[0], s: 5 },
+          { v: rowVals[1], s: 6 },
+          { v: rowVals[2], s: 5 },
+          { v: rowVals[3], s: pickMoneyStyle(unitText, 7, 39, 11) },
+          { v: rowVals[4], s: pickMoneyStyle(displayTotal, 7, 39, 13) },
+          { v: rowVals[5], s: 5 }
         ]
       });
     });
 
     // Subtotal Expense Row (សរុបចំណាយ merged A..D)
     const expLabelStyle = isDeficit ? 26 : 9;
+    const subExpText = formatExpenseTotals(expenseTotals, isDeficit, useKhmer);
     const subExpRow = rows.length + 1;
     rows.push({
-      height: 25,
+      height: 26,
       cells: [
         { v: 'សរុបចំណាយ', s: expLabelStyle },
         { v: '', s: expLabelStyle },
         { v: '', s: expLabelStyle },
         { v: '', s: expLabelStyle },
-        { v: formatExpenseTotals(expenseTotals, isDeficit, useKhmer), s: isDeficit ? 19 : 18 },
+        { v: subExpText, s: pickMoneyStyle(subExpText, isDeficit ? 19 : 18, isDeficit ? 41 : 40, 13) },
         { v: '', s: 9 }
       ]
     });
@@ -922,11 +1565,12 @@ export async function exportFinanceToExcel(financeData = { income: [], expense: 
 
   downloadStyledXlsx({
     sheetName: 'ចំណូល-ចំណាយ',
-    colWidths: [6, 44, 15, 13, 16, 15],
+    colWidths,
     rows,
     merges,
     fileName: `របាយការណ៍ចំណូលចំណាយ_${String(monthLabel).replace(/\s+/g, '_')}.xlsx`,
-    logoBytes
+    logoBytes,
+    ...(isMobileWysiwyg ? { extraImages } : {})
   });
 }
 
@@ -940,11 +1584,17 @@ export async function exportFinanceSummaryReportToExcel(
   metadata = {},
   options = {}
 ) {
-  const logoBytes = options.logoBytes || (await loadOfficialLogoBytes());
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, dividerPngBytes] = await Promise.all([
+    options.logoBytes || loadOfficialLogoBytes(),
+    isMobileWysiwyg ? loadRoyalDividerPngBytes('#000000') : Promise.resolve(null)
+  ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const numCols = 5;
+  const colWidths = [8, 46, 17, 22, 20];
   const rows = [];
   const merges = [];
+  const extraImages = [];
   const monthKey = options.monthKey || metadata.currentMonth || '2026-07';
   const useKhmer = options.useKhmerNumerals !== false;
 
@@ -965,9 +1615,19 @@ export async function exportFinanceSummaryReportToExcel(
   });
 
   const { isDeficit } = summaryModel;
+  const pickSummaryMoneyStyle = (txt, normalStyle, compactStyle, threshold = 16) =>
+    isMobileWysiwyg && String(txt || '').trim().length > threshold ? compactStyle : normalStyle;
 
   // 1. Official Ministry & Kingdom Header
-  appendOfficialHeader(rows, merges, numCols, metadata, false, hasLogo);
+  appendOfficialHeader(
+    rows,
+    merges,
+    numCols,
+    metadata,
+    false,
+    hasLogo,
+    isMobileWysiwyg ? { mobileWysiwyg: true, preserveSchoolPrefix: true, dividerPngBytes, extraImages, colWidths } : {}
+  );
 
   // 2. Centered 3-Line Report Title
   const rTitle1 = rows.length + 1;
@@ -993,13 +1653,14 @@ export async function exportFinanceSummaryReportToExcel(
 
   // Income Rows 1 & 2
   summaryModel.incomeRows.forEach(r => {
+    const rowVals = [r.no, r.desc, r.qty, r.amountText, r.note || ''];
     rows.push({
-      height: 28,
+      height: isMobileWysiwyg ? estimateTableRowHeight(rowVals, colWidths, 28) : 28,
       cells: [
         { v: r.no, s: 5 },
         { v: r.desc, s: 6 },
         { v: r.qty, s: 5 },
-        { v: r.amountText, s: 7 },
+        { v: r.amountText, s: pickSummaryMoneyStyle(r.amountText, 7, 39, 16) },
         { v: r.note || '', s: 5 }
       ]
     });
@@ -1008,12 +1669,12 @@ export async function exportFinanceSummaryReportToExcel(
   // Subtotal Income Row (merged A..C)
   const subIncRow = rows.length + 1;
   rows.push({
-    height: 30,
+    height: isMobileWysiwyg ? Math.max(30, estimateExcelRowHeight(summaryModel.inKindNotes || '', colWidths[4], { minHeight: 30 })) : 30,
     cells: [
       { v: summaryModel.totalIncomeLabel, s: 9 },
       { v: '', s: 9 },
       { v: '', s: 9 },
-      { v: summaryModel.totalIncomeText, s: 18 },
+      { v: summaryModel.totalIncomeText, s: pickSummaryMoneyStyle(summaryModel.totalIncomeText, 18, 40, 16) },
       { v: summaryModel.inKindNotes || '', s: 5 }
     ]
   });
@@ -1021,13 +1682,14 @@ export async function exportFinanceSummaryReportToExcel(
 
   // Expense Rows 1 & 2
   summaryModel.expenseRows.forEach(r => {
+    const rowVals = [r.no, r.desc, r.qty, r.amountText, r.note || ''];
     rows.push({
-      height: 28,
+      height: isMobileWysiwyg ? estimateTableRowHeight(rowVals, colWidths, 28) : 28,
       cells: [
         { v: r.no, s: 5 },
         { v: r.desc, s: 6 },
         { v: r.qty, s: 5 },
-        { v: r.amountText, s: 7 },
+        { v: r.amountText, s: pickSummaryMoneyStyle(r.amountText, 7, 39, 16) },
         { v: r.note || '', s: 5 }
       ]
     });
@@ -1042,7 +1704,7 @@ export async function exportFinanceSummaryReportToExcel(
       { v: summaryModel.totalExpenseLabel, s: deficitLabelStyle },
       { v: '', s: deficitLabelStyle },
       { v: '', s: deficitLabelStyle },
-      { v: summaryModel.totalExpenseText, s: isDeficit ? 19 : 18 },
+      { v: summaryModel.totalExpenseText, s: pickSummaryMoneyStyle(summaryModel.totalExpenseText, isDeficit ? 19 : 18, isDeficit ? 41 : 40, 16) },
       { v: '', s: 5 }
     ]
   });
@@ -1051,12 +1713,12 @@ export async function exportFinanceSummaryReportToExcel(
   // Final Net Balance Row (merged A..C, double-underlined Moul value)
   const balRow = rows.length + 1;
   rows.push({
-    height: 32,
+    height: isMobileWysiwyg ? Math.max(32, estimateExcelRowHeight(summaryModel.inKindNotes || '', colWidths[4], { minHeight: 32 })) : 32,
     cells: [
       { v: summaryModel.balanceLabel, s: deficitLabelStyle },
       { v: '', s: deficitLabelStyle },
       { v: '', s: deficitLabelStyle },
-      { v: summaryModel.balanceText, s: isDeficit ? 21 : 20 },
+      { v: summaryModel.balanceText, s: pickSummaryMoneyStyle(summaryModel.balanceText, isDeficit ? 21 : 20, isDeficit ? 43 : 42, 16) },
       { v: summaryModel.inKindNotes || '', s: 5 }
     ]
   });
@@ -1067,12 +1729,13 @@ export async function exportFinanceSummaryReportToExcel(
 
   downloadStyledXlsx({
     sheetName: 'សង្ខេបចំណូលចំណាយ',
-    colWidths: [8, 46, 17, 22, 20],
+    colWidths,
     rows,
     merges,
     fileName: `របាយការណ៍ចំណូលចំណាយសង្ខេប_${String(monthLabel).replace(/\s+/g, '_')}.xlsx`,
     logoBytes,
-    orientation: 'landscape'
+    orientation: 'landscape',
+    ...(isMobileWysiwyg ? { extraImages } : {})
   });
 }
 
@@ -1098,9 +1761,13 @@ export async function exportFinanceDualExcel(
 /**
  * Export Administrative Narrative Report (Monthly / Semester 1 / Semester 2 / Annual) to Styled Excel (.xlsx)
  */
-export async function exportAdminReportToExcel(displayModel, metadata = {}) {
+export async function exportAdminReportToExcel(displayModel, metadata = {}, options = {}) {
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
   const includeHist = Boolean(displayModel.includeHistory && displayModel.schoolHistory);
-  const logoBytes = includeHist ? null : await loadOfficialLogoBytes();
+  const [logoBytes, dividerPngBytes] = await Promise.all([
+    includeHist ? Promise.resolve(null) : loadOfficialLogoBytes(),
+    isMobileWysiwyg ? loadRoyalDividerPngBytes('#002060') : Promise.resolve(null)
+  ]);
   const hasLogo = Boolean(!includeHist && logoBytes && logoBytes.length > 0);
   const resolvedOrder = displayModel.resolvedOrder || {
     top: includeHist
@@ -1127,67 +1794,158 @@ export async function exportAdminReportToExcel(displayModel, metadata = {}) {
   };
   const rows = [];
   const merges = [];
+  const extraImages = [];
   const numCols = includeHist ? 8 : 5;
+  const colWidths = includeHist ? [7, 18, 15, 15, 15, 15, 16, 12] : [12, 30, 19, 19, 19];
+  const fullSpanWidth = colWidths.reduce((a, b) => a + b, 0);
   const fmtNum = (n) => toKhmerDigits(n);
 
-  const pushFullRow = (text, styleIdx = 0, height = 24) => {
+  const pushFullRow = (text, styleIdx = 0, height = 24, richOpts = null) => {
     const rNum = rows.length + 1;
+    const rawStr = String(text ?? '');
+    const cleanStr = stripInlineFormatMarkers(rawStr);
+    const resolvedHeight = isMobileWysiwyg
+      ? estimateExcelRowHeight(cleanStr, fullSpanWidth, { minHeight: height })
+      : height;
+    let cellObj = { v: cleanStr, s: styleIdx };
+    if (isMobileWysiwyg && richOpts) {
+      if (Array.isArray(richOpts.explicitRuns) && richOpts.explicitRuns.length > 0) {
+        cellObj = { s: styleIdx, richRuns: richOpts.explicitRuns };
+      } else {
+        const runs = buildExcelRichRuns(rawStr, richOpts);
+        if (runs) cellObj = { s: styleIdx, richRuns: runs };
+      }
+    }
     rows.push({
-      height,
-      cells: [{ v: stripInlineFormatMarkers(text), s: styleIdx }]
+      height: resolvedHeight,
+      cells: [cellObj]
     });
     merges.push(`${cellRef(rNum, 0)}:${cellRef(rNum, numCols - 1)}`);
   };
 
+  const pushSectionRow = (headingText) => {
+    if (!isMobileWysiwyg) {
+      pushFullRow(headingText, 12, 26);
+      return;
+    }
+    const rm = String(headingText || '').match(/^([IVX]+\.)\s*(.*)$/);
+    if (rm) {
+      pushFullRow(headingText, 33, 26, {
+        explicitRuns: [
+          { text: `${rm[1]} `, font: FONT_XL_ROMAN, sizePt: 11.5, bold: true },
+          { text: rm[2], font: FONT_XL_MOUL, sizePt: 11.5 }
+        ]
+      });
+    } else {
+      pushFullRow(headingText, 33, 26);
+    }
+  };
+
   // 1. Official Ministry & Kingdom Header
-  appendOfficialHeader(rows, merges, numCols, metadata, true, hasLogo);
+  let logoPlacement = null;
+  if (isMobileWysiwyg) {
+    logoPlacement = appendCenteredNavyHeader({
+      rows,
+      merges,
+      numCols,
+      colWidths,
+      extraImages,
+      dividerPngBytes,
+      hasLogo,
+      logoSize: { cx: 476250, cy: 476250 },
+      leftEndCol: includeHist ? 3 : 2,
+      leftLines: [
+        { text: 'សាលាអនុគណក្រុងកំពង់ចាម', style: 29, height: 22 },
+        { text: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', style: 29, height: 22 },
+        { text: `លេខ ${displayModel.docNumber || '......................'}ព.ប.ហ.ណ`, style: 31, height: 22 }
+      ]
+    });
+  } else {
+    appendOfficialHeader(rows, merges, numCols, metadata, true, hasLogo);
+  }
 
   // 2. Salutation & Recipient
-  pushFullRow('សូមក្រាបថ្វាយបង្គំ', 1, 24);
-  pushFullRow(displayModel.recipientTitle, 2, 26);
-  pushFullRow('ជាទីគោរពសក្ការៈដ៏ខ្ពង់ខ្ពស់!', 13, 22);
+  pushFullRow('សូមក្រាបថ្វាយបង្គំ', isMobileWysiwyg ? 27 : 1, 24);
+  pushFullRow(displayModel.recipientTitle, isMobileWysiwyg ? 28 : 2, 26);
+  pushFullRow('ជាទីគោរពសក្ការៈដ៏ខ្ពង់ខ្ពស់!', isMobileWysiwyg ? 45 : 13, 22);
   rows.push({ height: 10, cells: [] });
 
   // 3. Subject & Intro
-  pushFullRow(`កម្មវត្ថុ៖ ${displayModel.subjectText}`, 12, 36);
-  pushFullRow(displayModel.introParagraph, 0, 42);
+  if (isMobileWysiwyg) {
+    const subjBody = String(displayModel.subjectText || '');
+    const subjBodyRuns = buildExcelRichRuns(subjBody, {
+      boldPhrases: [displayModel.periodTitlePhrase],
+      highlightMonasticTitles: true,
+      baseFont: FONT_XL_SIEMREAP,
+      sizePt: 11
+    }) || [{ text: stripInlineFormatMarkers(subjBody), font: FONT_XL_SIEMREAP, sizePt: 11 }];
+    pushFullRow(`កម្មវត្ថុ៖ ${subjBody}`, 0, 32, {
+      explicitRuns: [{ text: 'កម្មវត្ថុ៖ ', font: FONT_XL_MOUL, sizePt: 11 }, ...subjBodyRuns]
+    });
+    pushFullRow(displayModel.introParagraph, 0, 36, {
+      boldPhrases: [displayModel.inPeriodPhrase],
+      highlightMonasticTitles: true
+    });
+  } else {
+    pushFullRow(`កម្មវត្ថុ៖ ${displayModel.subjectText}`, 12, 36);
+    pushFullRow(displayModel.introParagraph, 0, 42);
+  }
   rows.push({ height: 10, cells: [] });
+
+  const richBodyOpts = isMobileWysiwyg ? { highlightMonasticTitles: false } : null;
+  const richMonasticOpts = isMobileWysiwyg ? { highlightMonasticTitles: true } : null;
 
   // Dynamic Option-B Ordered Sections (I..VII, ក..ង, ១-..៣-)
   (resolvedOrder.top || []).forEach(topKey => {
     if (topKey === 'background' && includeHist && displayModel.schoolHistory) {
-      pushFullRow(`${secNums.background || 'I'}. សាវតារ`, 12, 26);
+      pushSectionRow(`${secNums.background || 'I'}. សាវតារ`);
       (displayModel.schoolHistory.backgroundParagraphs || []).forEach(p => {
         const ht = Math.max(42, Math.ceil(String(p || '').length / 100) * 20);
-        pushFullRow(p, 0, ht);
+        pushFullRow(p, 0, isMobileWysiwyg ? 28 : ht, richBodyOpts);
       });
       rows.push({ height: 8, cells: [] });
     } else if (topKey === 'management') {
-      pushFullRow(`${secNums.management}.តួនាទី និងភារកិច្ចគណៈគ្រប់គ្រងសាលា`, 12, 26);
-      pushFullRow(displayModel.section1Intro, 0, 38);
+      pushSectionRow(`${secNums.management}. តួនាទី និងភារកិច្ចគណៈគ្រប់គ្រងសាលា`);
+      pushFullRow(displayModel.section1Intro, 0, isMobileWysiwyg ? 28 : 38, richMonasticOpts);
       (displayModel.managementRoles || []).forEach((m, idx) => {
-        pushFullRow(`${fmtNum(idx + 1)}. ${m.name}     ${m.role}`, 0, 24);
+        if (isMobileWysiwyg) {
+          const { prefix, personal } = splitMonkTitleAndNameExcel(m.name);
+          const roleRuns = [
+            { text: '- ', font: FONT_XL_SIEMREAP, sizePt: 11 },
+            ...(prefix ? [{ text: prefix, font: FONT_XL_SIEMREAP, sizePt: 11 }] : []),
+            { text: personal, font: FONT_XL_MOUL, sizePt: 11 },
+            { text: `     ${m.role || ''}`, font: FONT_XL_SIEMREAP, sizePt: 11 }
+          ];
+          pushFullRow(`- ${m.name}     ${m.role}`, 0, 24, { explicitRuns: roleRuns });
+        } else {
+          pushFullRow(`${fmtNum(idx + 1)}. ${m.name}     ${m.role}`, 0, 24);
+        }
       });
       rows.push({ height: 8, cells: [] });
     } else if (topKey === 'stats') {
-      pushFullRow(`${secNums.stats}.ស្ថិតិ គណៈគ្រប់គ្រង គ្រូ និងសមណសិស្ស`, 12, 26);
+      pushSectionRow(`${secNums.stats}. ស្ថិតិ គណៈគ្រប់គ្រង គ្រូ និងសមណសិស្ស`);
       pushFullRow('ក-គណៈគ្រប់គ្រង មន្ត្រី គ្រូ', 12, 24);
+      const statBullet = isMobileWysiwyg ? '-' : '❖';
       (displayModel.staffStats || []).forEach(line => {
-        pushFullRow(`❖ ${line}`, 0, 24);
+        pushFullRow(`${statBullet} ${line}`, 0, 24, richBodyOpts);
       });
       pushFullRow('ខ-ចំនួនថ្នាក់ សមណសិស្ស', 12, 24);
       (displayModel.studentStatLines || []).forEach(line => {
-        pushFullRow(`❖ ${line}`, 0, 24);
+        pushFullRow(`${statBullet} ${line}`, 0, 24, richBodyOpts);
       });
       rows.push({ height: 8, cells: [] });
     } else if (topKey === 'progress') {
-      pushFullRow(displayModel.section3Heading, 12, 26);
+      const cleanSec3 = isMobileWysiwyg
+        ? `${secNums.progress}. ${String(displayModel.section3Heading || '').replace(/^[IVX]+\.+\s*/, '')}`
+        : displayModel.section3Heading;
+      pushSectionRow(cleanSec3);
       (resolvedOrder.progressSub || []).forEach(subKey => {
         if (subKey === 'activities') {
           pushFullRow(displayModel.section3SubAHeading, 12, 24);
+          const actBullet = isMobileWysiwyg ? '❖' : '-';
           (displayModel.activities || []).forEach(line => {
             const ht = line.length > 95 ? 42 : 24;
-            pushFullRow(`- ${line}`, 0, ht);
+            pushFullRow(`${actBullet} ${line}`, 0, isMobileWysiwyg ? 24 : ht, richBodyOpts);
           });
         } else if (subKey === 'admin_docs') {
           pushFullRow(
@@ -1197,7 +1955,7 @@ export async function exportAdminReportToExcel(displayModel, metadata = {}) {
             24
           );
           (displayModel.adminDocLines || []).forEach(line => {
-            pushFullRow(`- ${line}`, 0, 24);
+            pushFullRow(`- ${line}`, 0, 24, richBodyOpts);
           });
         } else if (subKey === 'history_table' && includeHist && displayModel.schoolHistory) {
           if (displayModel.schoolHistory.tableIntro) {
@@ -1205,7 +1963,16 @@ export async function exportAdminReportToExcel(displayModel, metadata = {}) {
               .trim()
               .replace(/^[ក-អ]\.\s*/, '');
             const prefix = displayModel.section3HistoryPrefix || 'គ.';
-            pushFullRow(`${prefix} ${rawIntro}`, 0, 42);
+            if (isMobileWysiwyg) {
+              const introBodyRuns = buildExcelRichRuns(rawIntro, { baseFont: FONT_XL_SIEMREAP, sizePt: 11 }) || [
+                { text: stripInlineFormatMarkers(rawIntro), font: FONT_XL_SIEMREAP, sizePt: 11 }
+              ];
+              pushFullRow(`${prefix} ${rawIntro}`, 0, 32, {
+                explicitRuns: [{ text: `${prefix} `, font: FONT_XL_SIEMREAP, sizePt: 11, bold: true }, ...introBodyRuns]
+              });
+            } else {
+              pushFullRow(`${prefix} ${rawIntro}`, 0, 42);
+            }
           }
           rows.push({
             height: 26,
@@ -1228,17 +1995,18 @@ export async function exportAdminReportToExcel(displayModel, metadata = {}) {
           });
           if (displayModel.schoolHistory.totals) {
             const t = displayModel.schoolHistory.totals;
+            const totNumS = isMobileWysiwyg ? 46 : 9;
             rows.push({
               height: 26,
               cells: [
-                { v: '', s: 9 },
+                { v: '', s: totNumS },
                 { v: t.label, s: 9 },
-                { v: t.kgText, s: 9 },
-                { v: t.g1Text, s: 9 },
-                { v: t.g2Text, s: 9 },
-                { v: t.g3Text, s: 9 },
-                { v: t.grandTotalText, s: 9 },
-                { v: '', s: 9 }
+                { v: t.kgText, s: totNumS },
+                { v: t.g1Text, s: totNumS },
+                { v: t.g2Text, s: totNumS },
+                { v: t.g3Text, s: totNumS },
+                { v: t.grandTotalText, s: totNumS },
+                { v: '', s: totNumS }
               ]
             });
           }
@@ -1247,13 +2015,13 @@ export async function exportAdminReportToExcel(displayModel, metadata = {}) {
           pushFullRow(displayModel.section3SubCHeading, 12, 24);
           pushFullRow(displayModel.section3SubDHeading, 12, 24);
           (displayModel.appendixItems || []).forEach((line, idx) => {
-            pushFullRow(`${fmtNum(idx + 1)}. ${line}`, 0, 24);
+            pushFullRow(isMobileWysiwyg ? `- ${line}` : `${fmtNum(idx + 1)}. ${line}`, 0, 24, richBodyOpts);
           });
         }
       });
       rows.push({ height: 8, cells: [] });
     } else if (topKey === 'challenges') {
-      pushFullRow(`${secNums.challenges}.បញ្ហាប្រឈម ដំណោះស្រាយ និងសំណូមពរ`, 12, 26);
+      pushSectionRow(`${secNums.challenges}. បញ្ហាប្រឈម ដំណោះស្រាយ និងសំណូមពរ`);
       const subDataMap = {
         challenges: { heading: chalHeadings.challenges, items: displayModel.challenges || [] },
         solutions: { heading: chalHeadings.solutions, items: displayModel.solutions || [] },
@@ -1265,53 +2033,84 @@ export async function exportAdminReportToExcel(displayModel, metadata = {}) {
         pushFullRow(cfg.heading, 12, 24);
         cfg.items.forEach(line => {
           const ht = line.length > 95 ? 38 : 24;
-          pushFullRow(`- ${line}`, 0, ht);
+          pushFullRow(`- ${line}`, 0, isMobileWysiwyg ? 24 : ht, richBodyOpts);
         });
       });
       rows.push({ height: 8, cells: [] });
     } else if (topKey === 'directions') {
-      pushFullRow(`${secNums.directions}.ទិសដៅបន្ត`, 12, 26);
+      pushSectionRow(`${secNums.directions}. ទិសដៅបន្ត`);
       (displayModel.directions || []).forEach(line => {
-        pushFullRow(`- ${line}`, 0, 24);
+        pushFullRow(`- ${line}`, 0, 24, richBodyOpts);
       });
       rows.push({ height: 8, cells: [] });
     } else if (topKey === 'conclusion') {
-      pushFullRow(`${secNums.conclusion}.សន្និដ្ឋាន`, 12, 26);
-      pushFullRow(displayModel.conclusionText, 0, 48);
+      pushSectionRow(`${secNums.conclusion}. សន្និដ្ឋាន`);
+      pushFullRow(displayModel.conclusionText, 0, isMobileWysiwyg ? 32 : 48, richMonasticOpts);
       rows.push({ height: 8, cells: [] });
     }
   });
 
   // Closing & Right-side Lunar/Solar Dates & Signer
-  pushFullRow(displayModel.closingLine1, 0, 24);
-  pushFullRow(displayModel.closingLine2, 0, 24);
+  pushFullRow(displayModel.closingLine1, 0, 24, richMonasticOpts);
+  pushFullRow(displayModel.closingLine2, 0, 24, richMonasticOpts);
   rows.push({ height: 12, cells: [] });
-  pushFullRow(displayModel.lunarDateLine, 13, 22);
-  pushFullRow(displayModel.solarDateLine, 13, 22);
-  pushFullRow(displayModel.signerTitle || 'ព្រះនាយក', 1, 26);
+  if (isMobileWysiwyg) {
+    const rightStart = Math.floor(numCols / 2);
+    const pushRightHalfRow = (text, s, height = 23) => {
+      const rNum = rows.length + 1;
+      const cells = new Array(numCols).fill(null);
+      cells[rightStart] = { v: text || '', s };
+      rows.push({ height, cells });
+      if (rightStart < numCols - 1) {
+        merges.push(`${cellRef(rNum, rightStart)}:${cellRef(rNum, numCols - 1)}`);
+      }
+    };
+    pushRightHalfRow(displayModel.lunarDateLine, 13, 22);
+    pushRightHalfRow(displayModel.solarDateLine, 13, 22);
+    pushRightHalfRow(displayModel.signerTitle || 'ព្រះនាយក', 1, 26);
+  } else {
+    pushFullRow(displayModel.lunarDateLine, 13, 22);
+    pushFullRow(displayModel.solarDateLine, 13, 22);
+    pushFullRow(displayModel.signerTitle || 'ព្រះនាយក', 1, 26);
+  }
 
   downloadStyledXlsx({
     sheetName: 'របាយការណ៍រដ្ឋបាល',
-    colWidths: includeHist ? [7, 18, 15, 15, 15, 15, 16, 12] : [12, 30, 19, 19, 19],
+    colWidths,
     rows,
     merges,
     fileName: `របាយការណ៍_${displayModel.shortFileNameTag}.xlsx`,
-    logoBytes
+    logoBytes,
+    ...(isMobileWysiwyg ? { logoPlacement, extraImages } : {})
   });
 }
 
 /**
  * Export Ministry 10-Row Summary Report (របាយការណ៍សង្ខេបប្រចាំឆ្នាំ) to Styled Excel (.xlsx)
  */
-export async function exportMinistrySummaryToExcel(ministryModel, metadata = {}) {
+export async function exportMinistrySummaryToExcel(ministryModel, metadata = {}, options = {}) {
   if (!ministryModel) return;
-  const logoBytes = await loadOfficialLogoBytes();
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, dividerPngBytes] = await Promise.all([
+    loadOfficialLogoBytes(),
+    isMobileWysiwyg ? loadRoyalDividerPngBytes('#000000') : Promise.resolve(null)
+  ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const rows = [];
   const merges = [];
+  const extraImages = [];
   const numCols = 4;
+  const colWidths = [8, 42, 24, 28];
 
-  appendOfficialHeader(rows, merges, numCols, metadata, false, hasLogo);
+  appendOfficialHeader(
+    rows,
+    merges,
+    numCols,
+    metadata,
+    false,
+    hasLogo,
+    isMobileWysiwyg ? { mobileWysiwyg: true, dividerPngBytes, extraImages, colWidths } : {}
+  );
 
   const titleRow = rows.length + 1;
   rows.push({ height: 28, cells: [{ v: ministryModel.summaryReportTitle, s: 2 }] });
@@ -1329,8 +2128,11 @@ export async function exportMinistrySummaryToExcel(ministryModel, metadata = {})
     const descFull = [r.desc, ...(r.subDescLines || []).map(s => `   ${s}`)].join('\n');
     const countFull = [r.count, ...(r.subCountLines || [])].join('\n');
     const isMultiLine = Array.isArray(r.subDescLines) && r.subDescLines.length > 0;
+    const rowVals = [r.no, descFull, countFull, r.note || ''];
     rows.push({
-      height: isMultiLine ? 58 : 26,
+      height: isMobileWysiwyg
+        ? estimateTableRowHeight(rowVals, colWidths, isMultiLine ? 50 : 26)
+        : (isMultiLine ? 58 : 26),
       cells: [
         { v: r.no, s: 5 },
         { v: descFull, s: 6 },
@@ -1365,35 +2167,68 @@ export async function exportMinistrySummaryToExcel(ministryModel, metadata = {})
 
   downloadStyledXlsx({
     sheetName: 'សង្ខេបប្រចាំឆ្នាំ',
-    colWidths: [8, 42, 24, 28],
+    colWidths,
     rows,
     merges,
     fileName: `របាយការណ៍_${ministryModel.shortSummaryFileNameTag}.xlsx`,
-    logoBytes
+    logoBytes,
+    ...(isMobileWysiwyg ? { extraImages } : {})
   });
 }
 
 /**
  * Export Ministry Full Annual Report (របាយការណ៍ប្រចាំឆ្នាំ — មន្ទីរ) to Styled Excel (.xlsx)
  */
-export async function exportMinistryReportToExcel(ministryModel, metadata = {}) {
+export async function exportMinistryReportToExcel(ministryModel, metadata = {}, options = {}) {
   if (!ministryModel) return;
-  const logoBytes = await loadOfficialLogoBytes();
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, dividerPngBytes] = await Promise.all([
+    loadOfficialLogoBytes(),
+    isMobileWysiwyg ? loadRoyalDividerPngBytes('#000000') : Promise.resolve(null)
+  ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const rows = [];
   const merges = [];
+  const extraImages = [];
   const numCols = 7;
+  const colWidths = [8, 28, 18, 18, 16, 16, 14];
+  const fullSpanWidth = colWidths.reduce((a, b) => a + b, 0);
 
-  const pushFullRow = (text, styleIdx = 0, height = 24) => {
+  const secStyle = isMobileWysiwyg ? 33 : 12;
+  const subStyle = isMobileWysiwyg ? 35 : 12;
+  const bodyStyle = isMobileWysiwyg ? 34 : 0;
+  const tblCenterS = isMobileWysiwyg ? 36 : 5;
+  const tblLeftS = isMobileWysiwyg ? 37 : 6;
+  const tblTotNumS = isMobileWysiwyg ? 38 : 9;
+
+  const pushFullRow = (text, styleIdx = bodyStyle, height = 24, allowRich = false) => {
     const rNum = rows.length + 1;
+    const rawStr = String(text ?? '');
+    const cleanStr = stripInlineFormatMarkers(rawStr);
+    const resolvedHeight = isMobileWysiwyg
+      ? estimateExcelRowHeight(cleanStr, fullSpanWidth, { minHeight: height })
+      : height;
+    let cellObj = { v: cleanStr, s: styleIdx };
+    if (isMobileWysiwyg && allowRich) {
+      const runs = buildExcelRichRuns(rawStr, { baseFont: FONT_XL_BATTAMBANG, sizePt: 11 });
+      if (runs) cellObj = { s: styleIdx, richRuns: runs };
+    }
     rows.push({
-      height,
-      cells: [{ v: stripInlineFormatMarkers(text), s: styleIdx }]
+      height: resolvedHeight,
+      cells: [cellObj]
     });
     merges.push(`${cellRef(rNum, 0)}:${cellRef(rNum, numCols - 1)}`);
   };
 
-  appendOfficialHeader(rows, merges, numCols, metadata, false, hasLogo);
+  appendOfficialHeader(
+    rows,
+    merges,
+    numCols,
+    metadata,
+    false,
+    hasLogo,
+    isMobileWysiwyg ? { mobileWysiwyg: true, dividerPngBytes, extraImages, colWidths } : {}
+  );
 
   pushFullRow('របាយការណ៍', 2, 24);
   pushFullRow('ស្តីពី', 2, 23);
@@ -1401,51 +2236,44 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
   rows.push({ height: 8, cells: [] });
 
   // ក.ព័ត៌មានទូទៅ
-  pushFullRow('ក.ព័ត៌មានទូទៅ', 12, 26);
+  pushFullRow('ក.ព័ត៌មានទូទៅ', secStyle, 26);
   (ministryModel.generalInfoLines || []).forEach(r => {
     const txt = r.value ? `-${r.label}     ${r.value}` : `-${r.label}`;
-    pushFullRow(txt, 0, 24);
+    pushFullRow(txt, bodyStyle, 24, true);
   });
 
   // ខ, គ, ឃ, ង, ង.១, ង.២
-  pushFullRow('ខ.អំពីសកម្មភាពនៅក្នុងសាលា៖ (គ្រូ និង សមណសិស្ស សិស្ស)', 12, 26);
-  pushFullRow('ខ.១. សកម្មភាពរបស់គ្រូ', 12, 24);
-  (ministryModel.teacherActivities || []).forEach(l => pushFullRow(`-${l}`, 0, 24));
-  pushFullRow('ខ.២. សកម្មភាពសមណសិស្ស សិស្ស', 12, 24);
-  (ministryModel.studentActivities || []).forEach(l => pushFullRow(`-${l}`, 0, 24));
+  pushFullRow('ខ.អំពីសកម្មភាពនៅក្នុងសាលា៖ (គ្រូ និង សមណសិស្ស សិស្ស)', secStyle, 26);
+  pushFullRow('ខ.១. សកម្មភាពរបស់គ្រូ', subStyle, 24);
+  (ministryModel.teacherActivities || []).forEach(l => pushFullRow(`-${l}`, bodyStyle, 24, true));
+  pushFullRow('ខ.២. សកម្មភាពសមណសិស្ស សិស្ស', subStyle, 24);
+  (ministryModel.studentActivities || []).forEach(l => pushFullRow(`-${l}`, bodyStyle, 24, true));
 
-  pushFullRow('គ.អំពីសកម្មភាពនៅក្រៅសាលា (គ្រូ និង សមណសិស្ស សិស្ស)', 12, 26);
-  (ministryModel.outsideActivities || []).forEach(l => pushFullRow(`-${l}`, 0, 24));
+  pushFullRow('គ.អំពីសកម្មភាពនៅក្រៅសាលា (គ្រូ និង សមណសិស្ស សិស្ស)', secStyle, 26);
+  (ministryModel.outsideActivities || []).forEach(l => pushFullRow(`-${l}`, bodyStyle, 24, true));
 
-  pushFullRow('ឃ.អំពីការទទួលខុសត្រូវរបស់ព្រះគ្រូចៅអធិការ ឬអាណាព្យាបាល៖', 12, 26);
-  pushFullRow('ឃ.១. ការទទួលខុសត្រូវរបស់ព្រះគ្រូចៅអធិការ', 12, 24);
-  (ministryModel.abbotResponsibilities || []).forEach(l => pushFullRow(`-${l}`, 0, l.length > 90 ? 38 : 24));
+  pushFullRow('ឃ.អំពីការទទួលខុសត្រូវរបស់ព្រះគ្រូចៅអធិការ ឬអាណាព្យាបាល៖', secStyle, 26);
+  pushFullRow('ឃ.១. ការទទួលខុសត្រូវរបស់ព្រះគ្រូចៅអធិការ', subStyle, 24);
+  (ministryModel.abbotResponsibilities || []).forEach(l => pushFullRow(`-${l}`, bodyStyle, isMobileWysiwyg ? 24 : (l.length > 90 ? 38 : 24), true));
 
-  pushFullRow('ង.អំពីសកម្មភាពគណៈគ្រប់គ្រង (ទាំងក្នុង និងក្រៅសាលា)', 12, 26);
-  (ministryModel.managementActivities || []).forEach(l => pushFullRow(`-${l}`, 0, l.length > 90 ? 44 : 24));
-  pushFullRow('ង.១. ពុទ្ធិកបណ្ណាល័យ', 12, 24);
-  (ministryModel.libraryLines || []).forEach(l => pushFullRow(`-${l}`, 0, 24));
-  pushFullRow('ង.២. ការទទួលជំនួយពីសប្បុរសជន', 12, 24);
-  (ministryModel.donationLines || []).forEach(l => pushFullRow(`-${l}`, 0, 24));
+  pushFullRow('ង.អំពីសកម្មភាពគណៈគ្រប់គ្រង (ទាំងក្នុង និងក្រៅសាលា)', secStyle, 26);
+  (ministryModel.managementActivities || []).forEach(l => pushFullRow(`-${l}`, bodyStyle, isMobileWysiwyg ? 24 : (l.length > 90 ? 44 : 24), true));
+  pushFullRow('ង.១. ពុទ្ធិកបណ្ណាល័យ', subStyle, 24);
+  (ministryModel.libraryLines || []).forEach(l => pushFullRow(`-${l}`, bodyStyle, 24, true));
+  pushFullRow('ង.២. ការទទួលជំនួយពីសប្បុរសជន', subStyle, 24);
+  (ministryModel.donationLines || []).forEach(l => pushFullRow(`-${l}`, bodyStyle, 24, true));
 
   const appendHourlySemTable = (title, tblData) => {
-    pushFullRow(title, 12, 26);
+    pushFullRow(title, secStyle, 26);
     rows.push({
       height: 26,
       cells: ['ល.រ', 'បរិយាយ', 'ចំណូលរួម', 'ចំណាយ', 'ចំនួនម៉ោង', 'សមតុល្យ', 'ផ្សេងៗ'].map(h => ({ v: h, s: 4 }))
     });
     (tblData?.rows || []).forEach(r => {
+      const vals = [r.no, r.label, r.incomeText, r.expenseText, r.hoursText, r.balanceText, r.note || ''];
       rows.push({
-        height: 24,
-        cells: [
-          { v: r.no, s: 5 },
-          { v: r.label, s: 5 },
-          { v: r.incomeText, s: 5 },
-          { v: r.expenseText, s: 5 },
-          { v: r.hoursText, s: 5 },
-          { v: r.balanceText, s: 5 },
-          { v: r.note || '', s: 5 }
-        ]
+        height: isMobileWysiwyg ? estimateTableRowHeight(vals, colWidths, 24) : 24,
+        cells: vals.map(v => ({ v, s: tblCenterS }))
       });
     });
     const totR = rows.length + 1;
@@ -1454,11 +2282,11 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       cells: [
         { v: 'សមតុល្យសាច់ប្រាក់ចំណូល និងចំណាយនៅសល់', s: 9 },
         { v: '', s: 9 },
-        { v: tblData?.sumIncomeText, s: 9 },
-        { v: tblData?.sumExpenseText, s: 9 },
-        { v: tblData?.sumHoursText, s: 9 },
-        { v: tblData?.totalBalanceText, s: 9 },
-        { v: '', s: 9 }
+        { v: tblData?.sumIncomeText, s: tblTotNumS },
+        { v: tblData?.sumExpenseText, s: tblTotNumS },
+        { v: tblData?.sumHoursText, s: tblTotNumS },
+        { v: tblData?.totalBalanceText, s: tblTotNumS },
+        { v: '', s: tblTotNumS }
       ]
     });
     merges.push(`${cellRef(totR, 0)}:${cellRef(totR, 1)}`);
@@ -1468,7 +2296,7 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
   appendHourlySemTable('ច.១ ចំណូល-ចំណាយ ប្រាក់ម៉ោង ប្រចាំឆមាសទី២', ministryModel.hourlySem2);
 
   // ច.២
-  pushFullRow(`ច.២ ចំណូលចំណាយប្រាក់ម៉ោងប្រចាំឆ្នាំ ${ministryModel.yearKhmer}`, 12, 26);
+  pushFullRow(`ច.២ ចំណូលចំណាយប្រាក់ម៉ោងប្រចាំឆ្នាំ ${ministryModel.yearKhmer}`, secStyle, 26);
   const hAnnHdrR = rows.length + 1;
   rows.push({
     height: 26,
@@ -1477,17 +2305,10 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
   merges.push(`${cellRef(hAnnHdrR, 5)}:${cellRef(hAnnHdrR, 6)}`);
   (ministryModel.hourlyAnnual?.rows || []).forEach(r => {
     const rNum = rows.length + 1;
+    const vals = [r.no, r.label, r.incomeText, r.expenseText, r.hoursText, r.balanceText, ''];
     rows.push({
-      height: 24,
-      cells: [
-        { v: r.no, s: 5 },
-        { v: r.label, s: 5 },
-        { v: r.incomeText, s: 5 },
-        { v: r.expenseText, s: 5 },
-        { v: r.hoursText, s: 5 },
-        { v: r.balanceText, s: 5 },
-        { v: '', s: 5 }
-      ]
+      height: isMobileWysiwyg ? estimateTableRowHeight(vals, colWidths, 24) : 24,
+      cells: vals.map(v => ({ v, s: tblCenterS }))
     });
     merges.push(`${cellRef(rNum, 5)}:${cellRef(rNum, 6)}`);
   });
@@ -1497,11 +2318,11 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
     cells: [
       { v: 'សមតុល្យសាច់ប្រាក់ចំណូល និងចំណាយនៅសល់', s: 9 },
       { v: '', s: 9 },
-      { v: ministryModel.hourlyAnnual?.sumIncomeText, s: 9 },
-      { v: ministryModel.hourlyAnnual?.sumExpenseText, s: 9 },
-      { v: ministryModel.hourlyAnnual?.sumHoursText, s: 9 },
-      { v: ministryModel.hourlyAnnual?.totalBalanceText, s: 9 },
-      { v: '', s: 9 }
+      { v: ministryModel.hourlyAnnual?.sumIncomeText, s: tblTotNumS },
+      { v: ministryModel.hourlyAnnual?.sumExpenseText, s: tblTotNumS },
+      { v: ministryModel.hourlyAnnual?.sumHoursText, s: tblTotNumS },
+      { v: ministryModel.hourlyAnnual?.totalBalanceText, s: tblTotNumS },
+      { v: '', s: tblTotNumS }
     ]
   });
   merges.push(`${cellRef(hAnnTotR, 0)}:${cellRef(hAnnTotR, 1)}`);
@@ -1509,7 +2330,7 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
 
   // ច.៣ & ច.៤ Office Supplies Semester Tables
   const appendOfficeSemTable = (title, semData) => {
-    pushFullRow(title, 12, 26);
+    pushFullRow(title, secStyle, 26);
     const expHdrR = rows.length + 1;
     rows.push({
       height: 24,
@@ -1528,22 +2349,23 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       const emptyR = rows.length + 1;
       rows.push({
         height: 24,
-        cells: Array.from({ length: numCols }, (_, i) => ({ v: i === 0 ? 'គ្មាន' : '', s: 5 }))
+        cells: Array.from({ length: numCols }, (_, i) => ({ v: i === 0 ? 'គ្មាន' : '', s: tblCenterS }))
       });
       merges.push(`${cellRef(emptyR, 0)}:${cellRef(emptyR, numCols - 1)}`);
     } else {
       (semData.expenseRows || []).forEach(r => {
         const expRowIdx = rows.length + 1;
+        const vals = [r.no, r.desc, r.qty, r.unitPriceText, r.amountText, r.note || '', ''];
         rows.push({
-          height: 24,
+          height: isMobileWysiwyg ? estimateTableRowHeight(vals, colWidths, 24) : 24,
           cells: [
-            { v: r.no, s: 5 },
-            { v: r.desc, s: 6 },
-            { v: r.qty, s: 5 },
-            { v: r.unitPriceText, s: 5 },
-            { v: r.amountText, s: 5 },
-            { v: r.note || '', s: 5 },
-            { v: '', s: 5 }
+            { v: r.no, s: tblCenterS },
+            { v: r.desc, s: tblLeftS },
+            { v: r.qty, s: tblCenterS },
+            { v: r.unitPriceText, s: tblCenterS },
+            { v: r.amountText, s: tblCenterS },
+            { v: r.note || '', s: tblCenterS },
+            { v: '', s: tblCenterS }
           ]
         });
         merges.push(`${cellRef(expRowIdx, 5)}:${cellRef(expRowIdx, 6)}`);
@@ -1558,9 +2380,9 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
         { v: '', s: 9 },
         { v: '', s: 9 },
         { v: '', s: 9 },
-        { v: semData?.totalExpenseText, s: 9 },
-        { v: '', s: 9 },
-        { v: '', s: 9 }
+        { v: semData?.totalExpenseText, s: tblTotNumS },
+        { v: '', s: tblTotNumS },
+        { v: '', s: tblTotNumS }
       ]
     });
     merges.push(`${cellRef(expTotR, 0)}:${cellRef(expTotR, 3)}`);
@@ -1584,22 +2406,23 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       const emptyIncR = rows.length + 1;
       rows.push({
         height: 24,
-        cells: Array.from({ length: numCols }, (_, i) => ({ v: i === 0 ? 'គ្មាន' : '', s: 5 }))
+        cells: Array.from({ length: numCols }, (_, i) => ({ v: i === 0 ? 'គ្មាន' : '', s: tblCenterS }))
       });
       merges.push(`${cellRef(emptyIncR, 0)}:${cellRef(emptyIncR, numCols - 1)}`);
     } else {
       (semData.incomeRows || []).forEach(r => {
         const incRowNum = rows.length + 1;
+        const vals = [r.no, r.desc, r.khrText, r.usdText, r.note || '', '', ''];
         rows.push({
-          height: 24,
+          height: isMobileWysiwyg ? estimateTableRowHeight(vals, colWidths, 24) : 24,
           cells: [
-            { v: r.no, s: 5 },
-            { v: r.desc, s: 6 },
-            { v: r.khrText, s: 5 },
-            { v: r.usdText, s: 5 },
-            { v: r.note || '', s: 5 },
-            { v: '', s: 5 },
-            { v: '', s: 5 }
+            { v: r.no, s: tblCenterS },
+            { v: r.desc, s: tblLeftS },
+            { v: r.khrText, s: tblCenterS },
+            { v: r.usdText, s: tblCenterS },
+            { v: r.note || '', s: tblCenterS },
+            { v: '', s: tblCenterS },
+            { v: '', s: tblCenterS }
           ]
         });
         merges.push(`${cellRef(incRowNum, 4)}:${cellRef(incRowNum, 6)}`);
@@ -1612,11 +2435,11 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       cells: [
         { v: 'សរុបចំណូល', s: 9 },
         { v: '', s: 9 },
-        { v: semData?.totalIncomeKHRText, s: 9 },
-        { v: semData?.totalIncomeUSDText, s: 9 },
-        { v: semData?.inKindSummary || '', s: 5 },
-        { v: '', s: 5 },
-        { v: '', s: 5 }
+        { v: semData?.totalIncomeKHRText, s: tblTotNumS },
+        { v: semData?.totalIncomeUSDText, s: tblTotNumS },
+        { v: semData?.inKindSummary || '', s: tblCenterS },
+        { v: '', s: tblCenterS },
+        { v: '', s: tblCenterS }
       ]
     });
     merges.push(`${cellRef(incTotR, 0)}:${cellRef(incTotR, 1)}`);
@@ -1633,7 +2456,7 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
   );
 
   // ច.៥
-  pushFullRow(`ច.៥ ចំណូល ចំណាយ លើសម្ភារៈការិយាល័យ ប្រចាំឆ្នាំ ${ministryModel.yearKhmer}`, 12, 26);
+  pushFullRow(`ច.៥ ចំណូល ចំណាយ លើសម្ភារៈការិយាល័យ ប្រចាំឆ្នាំ ${ministryModel.yearKhmer}`, secStyle, 26);
   const offHdrR = rows.length + 1;
   rows.push({
     height: 26,
@@ -1642,17 +2465,10 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
   merges.push(`${cellRef(offHdrR, 4)}:${cellRef(offHdrR, 6)}`);
   (ministryModel.officeAnnual?.rows || []).forEach(r => {
     const rNum = rows.length + 1;
+    const vals = [r.no, r.label, r.incomeText, r.expenseText, r.note || '', '', ''];
     rows.push({
-      height: 24,
-      cells: [
-        { v: r.no, s: 5 },
-        { v: r.label, s: 5 },
-        { v: r.incomeText, s: 5 },
-        { v: r.expenseText, s: 5 },
-        { v: r.note || '', s: 5 },
-        { v: '', s: 5 },
-        { v: '', s: 5 }
-      ]
+      height: isMobileWysiwyg ? estimateTableRowHeight(vals, colWidths, 24) : 24,
+      cells: vals.map(v => ({ v, s: tblCenterS }))
     });
     merges.push(`${cellRef(rNum, 4)}:${cellRef(rNum, 6)}`);
   });
@@ -1662,29 +2478,29 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
     cells: [
       { v: 'សរុបទាំងពីរឆមាស', s: 9 },
       { v: '', s: 9 },
-      { v: ministryModel.officeAnnual?.totalIncomeText, s: 9 },
-      { v: ministryModel.officeAnnual?.totalExpenseText, s: 9 },
-      { v: ministryModel.officeAnnual?.inKindSummary || '', s: 5 },
-      { v: '', s: 5 },
-      { v: '', s: 5 }
+      { v: ministryModel.officeAnnual?.totalIncomeText, s: tblTotNumS },
+      { v: ministryModel.officeAnnual?.totalExpenseText, s: tblTotNumS },
+      { v: ministryModel.officeAnnual?.inKindSummary || '', s: tblCenterS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS }
     ]
   });
   merges.push(`${cellRef(offTotR, 0)}:${cellRef(offTotR, 1)}`);
   merges.push(`${cellRef(offTotR, 4)}:${cellRef(offTotR, 6)}`);
 
   // ចំណូល ចំណាយ កម្មវិធីចែកបណ្ណសរសើរ
-  pushFullRow('ចំណូល ចំណាយ កម្មវិធីចែកបណ្ណសរសើរ', 12, 26);
+  pushFullRow('ចំណូល ចំណាយ កម្មវិធីចែកបណ្ណសរសើរ', secStyle, 26);
   const awRow1 = rows.length + 1;
   rows.push({
     height: 24,
     cells: [
-      { v: '១', s: 5 },
-      { v: 'ចំណូលពីការចែកបណ្ណសរសើរ', s: 6 },
-      { v: ministryModel.awardCeremonyTable?.income1Text, s: 5 },
-      { v: '', s: 5 },
-      { v: '', s: 5 },
-      { v: '', s: 5 },
-      { v: '', s: 5 }
+      { v: '១', s: tblCenterS },
+      { v: 'ចំណូលពីការចែកបណ្ណសរសើរ', s: tblLeftS },
+      { v: ministryModel.awardCeremonyTable?.income1Text, s: tblCenterS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS }
     ]
   });
   merges.push(`${cellRef(awRow1, 2)}:${cellRef(awRow1, 6)}`);
@@ -1692,13 +2508,13 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
   rows.push({
     height: 24,
     cells: [
-      { v: '២', s: 5 },
-      { v: 'ចំណូលពីវត្ត', s: 6 },
-      { v: ministryModel.awardCeremonyTable?.income2Text, s: 5 },
-      { v: '', s: 5 },
-      { v: '', s: 5 },
-      { v: '', s: 5 },
-      { v: '', s: 5 }
+      { v: '២', s: tblCenterS },
+      { v: 'ចំណូលពីវត្ត', s: tblLeftS },
+      { v: ministryModel.awardCeremonyTable?.income2Text, s: tblCenterS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS }
     ]
   });
   merges.push(`${cellRef(awRow2, 2)}:${cellRef(awRow2, 6)}`);
@@ -1708,11 +2524,11 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
     cells: [
       { v: 'ចំណូលសរុបក្នុងកម្មវិធីចែកបណ្ណសរសើរ', s: 9 },
       { v: '', s: 9 },
-      { v: ministryModel.awardCeremonyTable?.totalIncomeText, s: 9 },
-      { v: '', s: 9 },
-      { v: '', s: 9 },
-      { v: '', s: 9 },
-      { v: '', s: 9 }
+      { v: ministryModel.awardCeremonyTable?.totalIncomeText, s: tblTotNumS },
+      { v: '', s: tblTotNumS },
+      { v: '', s: tblTotNumS },
+      { v: '', s: tblTotNumS },
+      { v: '', s: tblTotNumS }
     ]
   });
   merges.push(`${cellRef(awIncTotR, 0)}:${cellRef(awIncTotR, 1)}`);
@@ -1724,18 +2540,18 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
     cells: [
       { v: 'ចំណាយសរុបក្នុងកម្មវិធីចែកបណ្ណសរសើរ', s: 9 },
       { v: '', s: 9 },
-      { v: ministryModel.awardCeremonyTable?.totalExpenseText, s: 9 },
-      { v: '', s: 9 },
-      { v: '', s: 9 },
-      { v: '', s: 9 },
-      { v: '', s: 9 }
+      { v: ministryModel.awardCeremonyTable?.totalExpenseText, s: tblTotNumS },
+      { v: '', s: tblTotNumS },
+      { v: '', s: tblTotNumS },
+      { v: '', s: tblTotNumS },
+      { v: '', s: tblTotNumS }
     ]
   });
   merges.push(`${cellRef(awExpTotR, 0)}:${cellRef(awExpTotR, 1)}`);
   merges.push(`${cellRef(awExpTotR, 2)}:${cellRef(awExpTotR, 6)}`);
 
   // ចំណូល ចំណាយ សរុបរួមប្រចាំឆ្នាំ
-  pushFullRow(`ចំណូល ចំណាយ សរុបរួមប្រចាំឆ្នាំ${ministryModel.yearKhmer}`, 12, 26);
+  pushFullRow(`ចំណូល ចំណាយ សរុបរួមប្រចាំឆ្នាំ${ministryModel.yearKhmer}`, secStyle, 26);
   const grHdrR = rows.length + 1;
   rows.push({
     height: 26,
@@ -1746,13 +2562,13 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
   rows.push({
     height: 24,
     cells: [
-      { v: '១', s: 5 },
-      { v: 'ចំណូលរួមប្រចាំឆ្នាំ', s: 6 },
-      { v: ministryModel.grandAnnualTable?.incomeKHRText, s: 9 },
-      { v: ministryModel.grandAnnualTable?.incomeUSDText, s: 9 },
-      { v: '', s: 5 },
-      { v: '', s: 5 },
-      { v: '', s: 5 }
+      { v: '១', s: tblCenterS },
+      { v: 'ចំណូលរួមប្រចាំឆ្នាំ', s: tblLeftS },
+      { v: ministryModel.grandAnnualTable?.incomeKHRText, s: tblTotNumS },
+      { v: ministryModel.grandAnnualTable?.incomeUSDText, s: tblTotNumS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS }
     ]
   });
   merges.push(`${cellRef(grRow1, 4)}:${cellRef(grRow1, 6)}`);
@@ -1760,13 +2576,13 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
   rows.push({
     height: 24,
     cells: [
-      { v: '២', s: 5 },
-      { v: 'ចំណាយរួមប្រចាំឆ្នាំ', s: 6 },
-      { v: ministryModel.grandAnnualTable?.expenseKHRText, s: 9 },
-      { v: ministryModel.grandAnnualTable?.expenseUSDText, s: 9 },
-      { v: '', s: 5 },
-      { v: '', s: 5 },
-      { v: '', s: 5 }
+      { v: '២', s: tblCenterS },
+      { v: 'ចំណាយរួមប្រចាំឆ្នាំ', s: tblLeftS },
+      { v: ministryModel.grandAnnualTable?.expenseKHRText, s: tblTotNumS },
+      { v: ministryModel.grandAnnualTable?.expenseUSDText, s: tblTotNumS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS }
     ]
   });
   merges.push(`${cellRef(grRow2, 4)}:${cellRef(grRow2, 6)}`);
@@ -1778,81 +2594,136 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       { v: '', s: 9 },
       { v: ministryModel.grandAnnualTable?.balanceKHRText, s: 9 },
       { v: ministryModel.grandAnnualTable?.balanceUSDText, s: 9 },
-      { v: ministryModel.grandAnnualTable?.balanceNote, s: 5 },
-      { v: '', s: 5 },
-      { v: '', s: 5 }
+      { v: ministryModel.grandAnnualTable?.balanceNote, s: tblCenterS },
+      { v: '', s: tblCenterS },
+      { v: '', s: tblCenterS }
     ]
   });
   merges.push(`${cellRef(grTotR, 0)}:${cellRef(grTotR, 1)}`);
   merges.push(`${cellRef(grTotR, 4)}:${cellRef(grTotR, 6)}`);
 
   // ឆ, ជ, ឈ, ញ, ដ
-  pushFullRow('ឆ.អំពីសកម្មភាពគ្រូបង្រៀន (ជាមួយសមណសិស្ស សិស្ស ក្នុង និងក្រៅសាលា)', 12, 26);
-  (ministryModel.teacherRelations || []).forEach(l => pushFullRow(`-${l}`, 0, 24));
-  pushFullRow('ជ.បញ្ហាប្រឈម', 12, 26);
-  (ministryModel.challenges || []).forEach(l => pushFullRow(`-${l}`, 0, 24));
-  pushFullRow('ឈ. ដំណោះស្រាយ', 12, 26);
-  (ministryModel.solutions || []).forEach(l => pushFullRow(`-${l}`, 0, 24));
-  pushFullRow('ញ.សេចក្ដីសន្និដ្ឋាន', 12, 26);
-  (ministryModel.conclusionParas || []).forEach(p => pushFullRow(p, 0, 44));
-  pushFullRow('ដ.សំណូមពរ', 12, 26);
-  (ministryModel.requests || []).forEach(l => pushFullRow(`-${l}`, 0, 24));
+  pushFullRow('ឆ.អំពីសកម្មភាពគ្រូបង្រៀន (ជាមួយសមណសិស្ស សិស្ស ក្នុង និងក្រៅសាលា)', secStyle, 26);
+  (ministryModel.teacherRelations || []).forEach(l => pushFullRow(`-${l}`, bodyStyle, 24, true));
+  pushFullRow('ជ.បញ្ហាប្រឈម', secStyle, 26);
+  (ministryModel.challenges || []).forEach(l => pushFullRow(`-${l}`, bodyStyle, 24, true));
+  pushFullRow('ឈ. ដំណោះស្រាយ', secStyle, 26);
+  (ministryModel.solutions || []).forEach(l => pushFullRow(`-${l}`, bodyStyle, 24, true));
+  pushFullRow('ញ.សេចក្ដីសន្និដ្ឋាន', secStyle, 26);
+  (ministryModel.conclusionParas || []).forEach(p => pushFullRow(p, bodyStyle, isMobileWysiwyg ? 28 : 44, true));
+  pushFullRow('ដ.សំណូមពរ', secStyle, 26);
+  (ministryModel.requests || []).forEach(l => pushFullRow(`-${l}`, bodyStyle, 24, true));
 
   rows.push({ height: 12, cells: [] });
-  pushFullRow(ministryModel.lunarDateLine || '', 13, 22);
-  pushFullRow(ministryModel.solarDateLine || '', 13, 22);
-  pushFullRow(ministryModel.reporterTitle || 'អ្នកធ្វើរបាយការណ៍', 1, 24);
-  pushFullRow(`លេខ ${ministryModel.docNumber || '.....................................'}`, 13, 22);
-  pushFullRow('បានឃើញ និងឯកភាព', 1, 24);
-  pushFullRow(ministryModel.signerTitle || 'ព្រះនាយក', 1, 26);
+  if (isMobileWysiwyg) {
+    // 2-column side-by-side signature block matching OfficialMinistryFullDocument.jsx
+    const pushTwoColSig = (leftText, leftS, rightText, rightS, height = 24) => {
+      const rNum = rows.length + 1;
+      const cells = new Array(numCols).fill(null);
+      cells[0] = { v: leftText || '', s: leftS };
+      cells[3] = { v: rightText || '', s: rightS };
+      rows.push({ height, cells });
+      merges.push(`${cellRef(rNum, 0)}:${cellRef(rNum, 2)}`);
+      merges.push(`${cellRef(rNum, 3)}:${cellRef(rNum, 6)}`);
+    };
+    pushTwoColSig('', 47, ministryModel.lunarDateLine || '', 47, 23);
+    pushTwoColSig(`លេខ ${ministryModel.docNumber || '.....................................'}`, 47, ministryModel.solarDateLine || '', 47, 23);
+    pushTwoColSig('បានឃើញ និងឯកភាព', 1, ministryModel.reporterTitle || 'អ្នកធ្វើរបាយការណ៍', 1, 25);
+    pushTwoColSig(ministryModel.signerTitle || 'ព្រះនាយក', 1, '', 47, 25);
+    rows.push({ height: 10, cells: [] });
+  } else {
+    pushFullRow(ministryModel.lunarDateLine || '', 13, 22);
+    pushFullRow(ministryModel.solarDateLine || '', 13, 22);
+    pushFullRow(ministryModel.reporterTitle || 'អ្នកធ្វើរបាយការណ៍', 1, 24);
+    pushFullRow(`លេខ ${ministryModel.docNumber || '.....................................'}`, 13, 22);
+    pushFullRow('បានឃើញ និងឯកភាព', 1, 24);
+    pushFullRow(ministryModel.signerTitle || 'ព្រះនាយក', 1, 26);
+  }
 
-  pushFullRow('ចម្លងប្រគេនជូន', 12, 24);
-  (ministryModel.ccList || []).forEach(cc => pushFullRow(`-${cc}`, 0, 22));
+  pushFullRow('ចម្លងប្រគេនជូន', subStyle, 24);
+  (ministryModel.ccList || []).forEach(cc => pushFullRow(`-${cc}`, bodyStyle, 22, true));
 
   downloadStyledXlsx({
     sheetName: 'របាយការណ៍មន្ទីរ',
-    colWidths: [8, 28, 18, 18, 16, 16, 14],
+    colWidths,
     rows,
     merges,
     fileName: `របាយការណ៍_${ministryModel.shortFullFileNameTag}.xlsx`,
-    logoBytes
+    logoBytes,
+    ...(isMobileWysiwyg ? { extraImages } : {})
   });
 }
 
 /**
  * Export Standalone School History Report (របាយការណ៍ស្ដីពី ប្រវត្តិសាលា) to Styled Excel (.xlsx)
  */
-export async function exportSchoolHistoryToExcel(historyModel, metadata = {}) {
+export async function exportSchoolHistoryToExcel(historyModel, metadata = {}, options = {}) {
   if (!historyModel) return;
-  const logoBytes = await loadOfficialLogoBytes();
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, dividerPngBytes] = await Promise.all([
+    loadOfficialLogoBytes(),
+    isMobileWysiwyg ? loadRoyalDividerPngBytes('#000000') : Promise.resolve(null)
+  ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const rows = [];
   const merges = [];
+  const extraImages = [];
   const numCols = 8;
+  const colWidths = [7, 18, 15, 15, 15, 15, 16, 12];
+  const fullSpanWidth = colWidths.reduce((a, b) => a + b, 0);
 
-  const pushFullRow = (text, styleIdx = 0, height = 24) => {
+  const pushFullRow = (text, styleIdx = 0, height = 24, allowRich = false) => {
     const rNum = rows.length + 1;
+    const rawStr = String(text ?? '');
+    const cleanStr = stripInlineFormatMarkers(rawStr);
+    const resolvedHeight = isMobileWysiwyg
+      ? estimateExcelRowHeight(cleanStr, fullSpanWidth, { minHeight: height })
+      : height;
+    let cellObj = { v: cleanStr, s: styleIdx };
+    if (isMobileWysiwyg && allowRich) {
+      const runs = buildExcelRichRuns(rawStr, { baseFont: FONT_XL_SIEMREAP, sizePt: 11 });
+      if (runs) cellObj = { s: styleIdx, richRuns: runs };
+    }
     rows.push({
-      height,
-      cells: [{ v: stripInlineFormatMarkers(text), s: styleIdx }]
+      height: resolvedHeight,
+      cells: [cellObj]
     });
     merges.push(`${cellRef(rNum, 0)}:${cellRef(rNum, numCols - 1)}`);
   };
 
-  appendOfficialHeader(rows, merges, numCols, metadata, false, hasLogo);
+  appendOfficialHeader(
+    rows,
+    merges,
+    numCols,
+    metadata,
+    false,
+    hasLogo,
+    isMobileWysiwyg
+      ? {
+          mobileWysiwyg: true,
+          dividerPngBytes,
+          extraImages,
+          colWidths,
+          leftStyle: 29,
+          ministryOverride: 'មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម',
+          schoolOverride: 'សាលាពុទ្ធិកបឋមសិក្សា កម្រង ហ៊ុន ណេង',
+          preserveSchoolPrefix: true
+        }
+      : {}
+  );
 
-  pushFullRow('របាយការណ៍', 1, 26);
-  pushFullRow('ស្ដីពី', 1, 24);
-  pushFullRow(historyModel.title || 'ប្រវត្តិសាលាពុទ្ធិកសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', 2, 28);
+  pushFullRow('របាយការណ៍', isMobileWysiwyg ? 27 : 1, 26);
+  pushFullRow('ស្ដីពី', isMobileWysiwyg ? 28 : 1, 24);
+  pushFullRow(historyModel.title || 'ប្រវត្តិសាលាពុទ្ធិកសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', isMobileWysiwyg ? 28 : 2, 28);
   rows.push({ height: 8, cells: [] });
 
-  pushFullRow('១.១. សាវតារ', 12, 26);
+  pushFullRow('១.១. សាវតារ', isMobileWysiwyg ? 32 : 12, 26);
   (historyModel.backgroundParagraphs || []).forEach(p => {
     const ht = Math.max(44, Math.ceil(String(p || '').length / 100) * 20);
-    pushFullRow(p, 0, ht);
+    pushFullRow(p, 0, isMobileWysiwyg ? 28 : ht, true);
   });
   if (historyModel.tableIntro) {
-    pushFullRow(historyModel.tableIntro, 0, 42);
+    pushFullRow(historyModel.tableIntro, 0, isMobileWysiwyg ? 28 : 42, true);
   }
   rows.push({ height: 8, cells: [] });
 
@@ -1877,127 +2748,238 @@ export async function exportSchoolHistoryToExcel(historyModel, metadata = {}) {
   });
   if (historyModel.totals) {
     const t = historyModel.totals;
+    const totNumS = isMobileWysiwyg ? 46 : 9;
     rows.push({
       height: 26,
       cells: [
-        { v: '', s: 9 },
+        { v: '', s: totNumS },
         { v: t.label, s: 9 },
-        { v: t.kgText, s: 9 },
-        { v: t.g1Text, s: 9 },
-        { v: t.g2Text, s: 9 },
-        { v: t.g3Text, s: 9 },
-        { v: t.grandTotalText, s: 9 },
-        { v: '', s: 9 }
+        { v: t.kgText, s: totNumS },
+        { v: t.g1Text, s: totNumS },
+        { v: t.g2Text, s: totNumS },
+        { v: t.g3Text, s: totNumS },
+        { v: t.grandTotalText, s: totNumS },
+        { v: '', s: totNumS }
       ]
     });
   }
 
   rows.push({ height: 14, cells: [] });
-  pushFullRow(historyModel.lunarDateLine || '', 13, 22);
-  pushFullRow(historyModel.solarDateLine || '', 13, 22);
-  pushFullRow(historyModel.signerTitle || 'នាយកសាលា', 1, 26);
+  if (isMobileWysiwyg) {
+    const pushRightHalfRow = (text, s, height = 23) => {
+      const rNum = rows.length + 1;
+      const cells = new Array(numCols).fill(null);
+      cells[4] = { v: text || '', s };
+      rows.push({ height, cells });
+      merges.push(`${cellRef(rNum, 4)}:${cellRef(rNum, 7)}`);
+    };
+    pushRightHalfRow(historyModel.lunarDateLine || '', 13, 22);
+    pushRightHalfRow(historyModel.solarDateLine || '', 13, 22);
+    pushRightHalfRow(historyModel.signerTitle || 'នាយកសាលា', 1, 26);
+  } else {
+    pushFullRow(historyModel.lunarDateLine || '', 13, 22);
+    pushFullRow(historyModel.solarDateLine || '', 13, 22);
+    pushFullRow(historyModel.signerTitle || 'នាយកសាលា', 1, 26);
+  }
 
   downloadStyledXlsx({
     sheetName: 'ប្រវត្តិសាលា',
-    colWidths: [7, 18, 15, 15, 15, 15, 16, 12],
+    colWidths,
     rows,
     merges,
     fileName: `របាយការណ៍_${historyModel.shortFileNameTag}.xlsx`,
-    logoBytes
+    logoBytes,
+    ...(isMobileWysiwyg ? { extraImages } : {})
   });
 }
 
 /**
  * Export Welcome Speech (កិច្ចស្វាគមន៍ — ក្នុងប៊ូតុង ចែកបណ្ណសរសើរ) to Styled Excel (.xlsx)
  */
-export async function exportWelcomeSpeechToExcel(welcomeModel, metadata = {}) {
+export async function exportWelcomeSpeechToExcel(welcomeModel, metadata = {}, options = {}) {
   if (!welcomeModel) return;
-  const logoBytes = await loadRedOfficialLogoBytes();
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, navyDividerPngBytes, rosFlourishPngBytes] = await Promise.all([
+    loadRedOfficialLogoBytes(),
+    isMobileWysiwyg ? loadRoyalDividerPngBytes('#002060') : Promise.resolve(null),
+    isMobileWysiwyg ? loadRosFlourishPngBytes('#000000') : Promise.resolve(null)
+  ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const rows = [];
   const merges = [];
+  const extraImages = [];
   const numCols = 6;
+  const colWidths = [10, 22, 20, 20, 20, 18];
+  const fullSpanWidth = colWidths.reduce((a, b) => a + b, 0);
 
-  const pushFullRow = (text, styleIdx = 0, height = 24) => {
+  const pushFullRow = (text, styleIdx = 0, height = 24, richOpts = null) => {
     const rNum = rows.length + 1;
+    const rawStr = String(text ?? '');
+    const cleanStr = stripInlineFormatMarkers(rawStr);
+    const resolvedHeight = isMobileWysiwyg
+      ? estimateExcelRowHeight(cleanStr, fullSpanWidth, { minHeight: height })
+      : height;
+    let cellObj = { v: cleanStr, s: styleIdx };
+    if (isMobileWysiwyg && richOpts) {
+      if (Array.isArray(richOpts.explicitRuns) && richOpts.explicitRuns.length > 0) {
+        cellObj = { s: styleIdx, richRuns: richOpts.explicitRuns };
+      } else {
+        const runs = buildExcelRichRuns(rawStr, richOpts);
+        if (runs) cellObj = { s: styleIdx, richRuns: runs };
+      }
+    }
     rows.push({
-      height,
-      cells: [{ v: stripInlineFormatMarkers(text), s: styleIdx }]
+      height: resolvedHeight,
+      cells: [cellObj]
     });
     merges.push(`${cellRef(rNum, 0)}:${cellRef(rNum, numCols - 1)}`);
   };
 
-  appendOfficialHeader(rows, merges, numCols, metadata, false, hasLogo);
+  let logoPlacement = null;
+  if (isMobileWysiwyg) {
+    logoPlacement = appendCenteredNavyHeader({
+      rows,
+      merges,
+      numCols,
+      colWidths,
+      extraImages,
+      dividerPngBytes: navyDividerPngBytes,
+      hasLogo,
+      logoSize: { cx: 520000, cy: 638000 }, // 70x86px exact aspect ratio of /logo-red.png
+      leftEndCol: 2,
+      leftLines: [
+        { text: 'មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម', style: 30, height: 22 },
+        { text: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', style: 30, height: 22 },
+        { text: 'ក្រុងកំពង់ចាម', style: 29, height: 22 }
+      ]
+    });
+  } else {
+    appendOfficialHeader(rows, merges, numCols, metadata, false, hasLogo);
+  }
 
-  pushFullRow(welcomeModel.welcomeTitle || 'របាយការណ៍ស្វាគមន៍', 2, 26);
-  (welcomeModel.eventSubtitleLines || []).forEach((ln) => pushFullRow(ln, 1, 24));
-  if (welcomeModel.eventDateLine) pushFullRow(welcomeModel.eventDateLine, 1, 22);
-  rows.push({ height: 8, cells: [] });
+  pushFullRow(welcomeModel.welcomeTitle || 'របាយការណ៍ស្វាគមន៍', isMobileWysiwyg ? 28 : 2, 26);
+  (welcomeModel.eventSubtitleLines || []).forEach((ln, idx) =>
+    pushFullRow(ln, isMobileWysiwyg ? (idx === 0 ? 28 : 29) : 1, 24)
+  );
+  if (welcomeModel.eventDateLine) pushFullRow(welcomeModel.eventDateLine, isMobileWysiwyg ? 31 : 1, 22);
+
+  if (isMobileWysiwyg) {
+    const rosRow0 = rows.length;
+    const hasRos = Boolean(rosFlourishPngBytes && rosFlourishPngBytes.length > 0);
+    pushFullRow(hasRos ? '' : '────❖────', 13, 22);
+    if (hasRos) {
+      const rosCx = 742950; // 78px
+      const rosCy = 209550; // 22px
+      const anchor = computeSpanCenterAnchor(colWidths, 0, numCols - 1, rosCx);
+      extraImages.push({
+        bytes: rosFlourishPngBytes,
+        col: anchor.col,
+        colOff: anchor.colOff,
+        row: rosRow0,
+        rowOff: 38100,
+        cx: rosCx,
+        cy: rosCy,
+        name: 'Khmer Ros Flourish'
+      });
+    }
+  } else {
+    rows.push({ height: 8, cells: [] });
+  }
+
+  const richOpts = isMobileWysiwyg ? { baseFont: FONT_XL_SIEMREAP, sizePt: 11 } : null;
 
   (welcomeModel.salutationLines || []).forEach((line) => {
     const ht = Math.max(26, Math.ceil(String(line || '').length / 95) * 20);
-    pushFullRow(`➢ ${line}`, 0, ht);
+    pushFullRow(`➢ ${line}`, 0, isMobileWysiwyg ? 24 : ht, richOpts);
   });
   if (welcomeModel.openingWelcomeParagraph) {
     const ht = Math.max(44, Math.ceil(String(welcomeModel.openingWelcomeParagraph || '').length / 95) * 20);
-    pushFullRow(welcomeModel.openingWelcomeParagraph, 0, ht);
+    pushFullRow(welcomeModel.openingWelcomeParagraph, 0, isMobileWysiwyg ? 28 : ht, richOpts);
   }
   rows.push({ height: 8, cells: [] });
 
   if (welcomeModel.backgroundHeading) {
-    String(welcomeModel.backgroundHeading).split(/\r?\n/).forEach((ln) => pushFullRow(ln, 12, 24));
+    String(welcomeModel.backgroundHeading).split(/\r?\n/).forEach((ln) => pushFullRow(ln, isMobileWysiwyg ? 33 : 12, 24));
   }
   (welcomeModel.backgroundParagraphs || []).forEach((p) => {
     const ht = Math.max(44, Math.ceil(String(p || '').length / 100) * 20);
-    pushFullRow(p, 0, ht);
+    pushFullRow(p, 0, isMobileWysiwyg ? 28 : ht, richOpts);
   });
   if (welcomeModel.trainedStudentsSummaryLine) {
-    pushFullRow(`✓ ${welcomeModel.trainedStudentsSummaryLine}`, 0, 26);
+    if (isMobileWysiwyg) {
+      const rawTrained = String(welcomeModel.trainedStudentsSummaryLine || '');
+      const trainedMatch = rawTrained.match(/^(.*?)([០-៩0-9]+[\s,]+[០-៩0-9]+)(.*)$/);
+      if (trainedMatch) {
+        const preRuns = buildExcelRichRuns(trainedMatch[1], richOpts) || [
+          { text: stripInlineFormatMarkers(trainedMatch[1]), font: FONT_XL_SIEMREAP, sizePt: 11 }
+        ];
+        const postRuns = buildExcelRichRuns(trainedMatch[3], richOpts) || [
+          { text: stripInlineFormatMarkers(trainedMatch[3]), font: FONT_XL_SIEMREAP, sizePt: 11 }
+        ];
+        pushFullRow(`✓ ${rawTrained}`, 0, 28, {
+          explicitRuns: [
+            { text: '✓ ', font: FONT_XL_SIEMREAP, sizePt: 11 },
+            ...preRuns,
+            { text: trainedMatch[2], font: FONT_XL_SIEMREAP, sizePt: 13 },
+            ...postRuns
+          ]
+        });
+      } else {
+        pushFullRow(`✓ ${rawTrained}`, 0, 26, richOpts);
+      }
+    } else {
+      pushFullRow(`✓ ${welcomeModel.trainedStudentsSummaryLine}`, 0, 26);
+    }
   }
   rows.push({ height: 8, cells: [] });
 
-  if (welcomeModel.reportTransitionSalutation) pushFullRow(welcomeModel.reportTransitionSalutation, 12, 24);
-  if (welcomeModel.reportTransitionIntro) pushFullRow(welcomeModel.reportTransitionIntro, 0, 38);
+  if (welcomeModel.reportTransitionSalutation) {
+    pushFullRow(welcomeModel.reportTransitionSalutation, isMobileWysiwyg ? 33 : 12, 24);
+  }
+  if (welcomeModel.reportTransitionIntro) {
+    pushFullRow(welcomeModel.reportTransitionIntro, 0, isMobileWysiwyg ? 28 : 38, richOpts);
+  }
 
   pushFullRow(welcomeModel.section1Heading || '១.ស្ថានភាពបុគ្គលិក និងសមណៈសិស្ស/សិស្ស', 12, 26);
   (welcomeModel.staffStatLines || []).forEach((line) => {
-    pushFullRow(`✓ ${String(line).replace(/\s*\|\s*/g, '   ')}`, 0, 24);
+    pushFullRow(`✓ ${String(line).replace(/\s*\|\s*/g, '   ')}`, 0, 24, richOpts);
   });
   (welcomeModel.studentStatLines || []).forEach((line) => {
     const clean = String(line).replace(/\s*\|\s*/g, '   ');
-    pushFullRow(/^❖/.test(clean.trim()) ? clean.trim() : `✓ ${clean}`, 0, 24);
+    pushFullRow(/^❖/.test(clean.trim()) ? clean.trim() : `✓ ${clean}`, 0, 24, richOpts);
   });
   rows.push({ height: 8, cells: [] });
 
   pushFullRow(welcomeModel.section2Heading || '២.លទ្ធផលសិក្សា និងស្នាដៃលេចធ្លោ', 12, 26);
   (welcomeModel.achievementLines || []).forEach((line) => {
     const ht = Math.max(28, Math.ceil(String(line || '').length / 95) * 20);
-    pushFullRow(`✓ ${line}`, 0, ht);
+    pushFullRow(`✓ ${line}`, 0, isMobileWysiwyg ? 24 : ht, richOpts);
   });
 
   pushFullRow(welcomeModel.section3Heading || '៣.គោលបំណងនៃកម្មវិធីនាថ្ងៃនេះ', 12, 26);
-  if (welcomeModel.section3Intro) pushFullRow(welcomeModel.section3Intro, 0, 24);
+  if (welcomeModel.section3Intro) pushFullRow(welcomeModel.section3Intro, 0, 24, richOpts);
   (welcomeModel.purposeLines || []).forEach((line) => {
     const ht = Math.max(26, Math.ceil(String(line || '').length / 95) * 20);
-    pushFullRow(`✓ ${line}`, 0, ht);
+    pushFullRow(`✓ ${line}`, 0, isMobileWysiwyg ? 24 : ht, richOpts);
   });
   rows.push({ height: 8, cells: [] });
 
   (welcomeModel.conclusionParagraphs || []).forEach((p) => {
     const ht = Math.max(42, Math.ceil(String(p || '').length / 100) * 20);
-    pushFullRow(p, 0, ht);
+    pushFullRow(p, 0, isMobileWysiwyg ? 28 : ht, richOpts);
   });
   if (welcomeModel.finalThanksLine) {
-    pushFullRow(welcomeModel.finalThanksLine, 13, 26);
+    pushFullRow(welcomeModel.finalThanksLine, isMobileWysiwyg ? 44 : 13, 26);
   }
 
   downloadStyledXlsx({
     sheetName: 'របាយការណ៍ស្វាគមន៍',
-    colWidths: [10, 22, 20, 20, 20, 18],
+    colWidths,
     rows,
     merges,
     fileName: `${welcomeModel.shortFileNameTag || 'របាយការណ៍ស្វាគមន៍'}.xlsx`,
-    logoBytes
+    logoBytes,
+    ...(isMobileWysiwyg ? { logoPlacement, extraImages } : {})
   });
 }
 

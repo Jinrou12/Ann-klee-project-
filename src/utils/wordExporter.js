@@ -23,6 +23,7 @@ const FONT_MOUL = 'Khmer OS Muol Light';
 const FONT_SIEMREAP = 'Khmer OS Siemreap';
 const FONT_BATTAMBANG = 'Khmer OS Battambang';
 const FONT_TACTEING = 'Tacteing';
+const FONT_ROMAN = 'Times New Roman';
 
 /**
  * Create the authentic Khmer ornamental divider paragraph using character '3' in Font "Tacteing"
@@ -65,6 +66,7 @@ function wParagraph(text, {
   color = '000000',
   spaceBefore = 0,
   spaceAfter = 0,
+  lineSpacing = 240,
   indentLeft = 0,
   firstLine = 0,
   keepNext = false
@@ -86,7 +88,7 @@ function wParagraph(text, {
   return `<w:p>
     <w:pPr>
       ${keepXml}
-      <w:spacing w:before="${spaceBefore}" w:after="${spaceAfter}" w:line="240" w:lineRule="auto"/>
+      <w:spacing w:before="${spaceBefore}" w:after="${spaceAfter}" w:line="${lineSpacing}" w:lineRule="auto"/>
       ${indXml}
       <w:jc w:val="${align}"/>
     </w:pPr>
@@ -251,7 +253,8 @@ function buildWordOfficialHeader(
   headerOpts = {}
 ) {
   const ministry = metadata.ministry || 'មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម';
-  const school = String(metadata.school || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង').replace(/^សាលា(?=ពុទ្ធិក)/, '');
+  const rawSchool = String(metadata.school || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង');
+  const school = headerOpts.preserveSchoolPrefix ? rawSchool : rawSchool.replace(/^សាលា(?=ពុទ្ធិក)/, '');
   const location = metadata.location || 'ក្រុងកំពង់ចាម';
   const logoEmu = headerOpts.logoEmu || 420000;
   const lineSpaceAfter = headerOpts.lineSpaceAfter || 0;
@@ -357,7 +360,95 @@ function fitColumns(widths, total = OFFICIAL_CONTENT_DXA) {
 }
 
 const TACTEING_FONT_GUID = '{4B544143-5445-494E-4746-4F4E54303031}';
+const EMBEDDED_FONT_SPECS = {
+  tacteing: {
+    url: '/fonts/Tacteing.ttf',
+    name: FONT_TACTEING,
+    rId: 'rIdTacteing',
+    fileName: 'Tacteing.odttf',
+    guid: TACTEING_FONT_GUID
+  },
+  moul: {
+    url: '/fonts/KhmerOSmuollight.ttf',
+    name: FONT_MOUL,
+    rId: 'rIdKhmerMoul',
+    fileName: 'KhmerOSmuollight.odttf',
+    guid: '{4B484D4F-554C-4C49-4748-543030303032}'
+  },
+  siemreap: {
+    url: '/fonts/KhmerOSsiemreap.ttf',
+    name: FONT_SIEMREAP,
+    rId: 'rIdKhmerSiemreap',
+    fileName: 'KhmerOSsiemreap.odttf',
+    guid: '{4B485349-454D-5245-4150-303030303033}'
+  },
+  battambang: {
+    url: '/fonts/KhmerOSbattambang.ttf',
+    name: FONT_BATTAMBANG,
+    rId: 'rIdKhmerBattambang',
+    fileName: 'KhmerOSbattambang.odttf',
+    guid: '{4B484241-5454-414D-4241-4E4730303034}'
+  }
+};
 let cachedTacteingOdttfBytes = null;
+const cachedOdttfFontBytes = {};
+
+/**
+ * Obfuscate raw TrueType font bytes per ECMA-376 Part 1 §17.8.1 (XOR first 32 bytes with reversed 16-byte GUID)
+ */
+function obfuscateTtfToOdttf(raw, guid) {
+  if (!raw || raw.length < 64) return null;
+  const hex = String(guid || '').replace(/[{}-]/g, '');
+  if (hex.length !== 32) return null;
+  const key = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) {
+    key[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  const odttf = new Uint8Array(raw);
+  for (let i = 0; i < 16; i++) {
+    const k = key[15 - i];
+    odttf[i] ^= k;
+    odttf[i + 16] ^= k;
+  }
+  return odttf;
+}
+
+/**
+ * Load and cache an obfuscated .odttf font by spec key ('tacteing' | 'moul' | 'siemreap' | 'battambang')
+ */
+async function loadEmbeddedOdttfFont(fontKey) {
+  const spec = EMBEDDED_FONT_SPECS[fontKey];
+  if (!spec) return null;
+  if (cachedOdttfFontBytes[fontKey]) return cachedOdttfFontBytes[fontKey];
+  try {
+    if (typeof fetch !== 'function') return null;
+    const res = await fetch(spec.url, { cache: 'force-cache' });
+    if (!res.ok) return null;
+    const raw = new Uint8Array(await res.arrayBuffer());
+    const odttf = obfuscateTtfToOdttf(raw, spec.guid);
+    if (!odttf) return null;
+    cachedOdttfFontBytes[fontKey] = odttf;
+    if (fontKey === 'tacteing') {
+      cachedTacteingOdttfBytes = odttf;
+    }
+    return odttf;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Load multiple embedded Khmer/Tacteing fonts for Mobile WYSIWYG Word exports so phones without
+ * Khmer OS desktop fonts installed still render exact Muol Light / Siemreap / Battambang / Tacteing glyphs.
+ */
+async function loadMobileEmbeddedFonts(fontKeys = ['tacteing', 'moul', 'siemreap']) {
+  const results = await Promise.all(fontKeys.map(async (k) => [k, await loadEmbeddedOdttfFont(k)]));
+  const map = {};
+  for (const [k, bytes] of results) {
+    if (bytes && bytes.length > 0) map[k] = bytes;
+  }
+  return map;
+}
 
 /**
  * Load /fonts/Tacteing.ttf and obfuscate the first 32 bytes per ECMA-376 Part 1 §17.8.1
@@ -365,28 +456,7 @@ let cachedTacteingOdttfBytes = null;
  */
 async function loadTacteingOdttfBytes() {
   if (cachedTacteingOdttfBytes) return cachedTacteingOdttfBytes;
-  try {
-    if (typeof fetch !== 'function') return null;
-    const res = await fetch('/fonts/Tacteing.ttf', { cache: 'force-cache' });
-    if (!res.ok) return null;
-    const raw = new Uint8Array(await res.arrayBuffer());
-    if (raw.length < 64) return null;
-    const hex = TACTEING_FONT_GUID.replace(/[{}-]/g, '');
-    const key = new Uint8Array(16);
-    for (let i = 0; i < 16; i++) {
-      key[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-    }
-    const odttf = new Uint8Array(raw);
-    for (let i = 0; i < 16; i++) {
-      const k = key[15 - i];
-      odttf[i] ^= k;
-      odttf[i + 16] ^= k;
-    }
-    cachedTacteingOdttfBytes = odttf;
-    return cachedTacteingOdttfBytes;
-  } catch {
-    return null;
-  }
+  return loadEmbeddedOdttfFont('tacteing');
 }
 
 /**
@@ -395,11 +465,26 @@ async function loadTacteingOdttfBytes() {
  * options.headerXml    — optional word/header1.xml body (e.g. full-page background watermark)
  * options.footerXml    — optional word/footer1.xml body (e.g. page number)
  * options.headerMedia  — optional { path, bytes, ext, contentType } image referenced by rIdBg in header1.xml
+ * options.embeddedFonts — optional map { tacteing?, moul?, siemreap?, battambang? } of obfuscated .odttf Uint8Arrays (Mobile WYSIWYG)
  */
 function downloadDocxDocument(bodyContentXml, fileName = 'Report.docx', logoBytes = null, options = {}) {
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
-  const tacteingOdttf = options.tacteingOdttf || cachedTacteingOdttfBytes;
-  const hasEmbeddedTacteing = Boolean(tacteingOdttf && tacteingOdttf.length > 0);
+  const embeddedMap = {};
+  if (options.embeddedFonts && typeof options.embeddedFonts === 'object') {
+    for (const key of Object.keys(EMBEDDED_FONT_SPECS)) {
+      const b = options.embeddedFonts[key];
+      if (b && b.length > 0) embeddedMap[key] = b;
+    }
+  }
+  if (!embeddedMap.tacteing) {
+    const tacteingOdttf = options.tacteingOdttf || cachedTacteingOdttfBytes;
+    if (tacteingOdttf && tacteingOdttf.length > 0) {
+      embeddedMap.tacteing = tacteingOdttf;
+    }
+  }
+  const embeddedFontKeys = Object.keys(embeddedMap);
+  const hasAnyEmbeddedFonts = embeddedFontKeys.length > 0;
+  const includeRomanFont = Boolean(options.includeRomanFont);
   const m = { ...OFFICIAL_PAGE_MARGINS, ...(options.pageMargins || {}) };
   const pgSz = options.pageSize || { w: 11906, h: 16838 };
   const hasHeader = Boolean(options.headerXml);
@@ -449,11 +534,27 @@ function downloadDocxDocument(bodyContentXml, fileName = 'Report.docx', logoByte
 
   const settingsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  ${hasEmbeddedTacteing ? '<w:embedTrueTypeFonts/>' : ''}
+  ${hasAnyEmbeddedFonts ? '<w:embedTrueTypeFonts/>' : ''}
   <w:compat>
     <w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>
   </w:compat>
 </w:settings>`;
+
+  const embedTag = (key) =>
+    embeddedMap[key]
+      ? `<w:embedRegular r:id="${EMBEDDED_FONT_SPECS[key].rId}" w:fontKey="${EMBEDDED_FONT_SPECS[key].guid}"/>`
+      : '';
+
+  const romanFontXml = includeRomanFont
+    ? `
+  <w:font w:name="${FONT_ROMAN}">
+    <w:panose1 w:val="02020603050405020304"/>
+    <w:charset w:val="00"/>
+    <w:family w:val="roman"/>
+    <w:pitch w:val="variable"/>
+    <w:sig w:usb0="E0002EFF" w:usb1="C000785B" w:usb2="00000009" w:usb3="00000000" w:csb0="000001FF" w:csb1="00000000"/>
+  </w:font>`
+    : '';
 
   const fontTableXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:fonts xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
@@ -463,6 +564,7 @@ function downloadDocxDocument(bodyContentXml, fileName = 'Report.docx', logoByte
     <w:family w:val="auto"/>
     <w:pitch w:val="variable"/>
     <w:sig w:usb0="A00000EF" w:usb1="5000204A" w:usb2="00010000" w:usb3="00000000" w:csb0="00000111" w:csb1="00000000"/>
+    ${embedTag('moul')}
   </w:font>
   <w:font w:name="Khmer OS Siemreap">
     <w:panose1 w:val="02000500000000020004"/>
@@ -470,6 +572,7 @@ function downloadDocxDocument(bodyContentXml, fileName = 'Report.docx', logoByte
     <w:family w:val="auto"/>
     <w:pitch w:val="variable"/>
     <w:sig w:usb0="A00000EF" w:usb1="5000204A" w:usb2="00010000" w:usb3="00000000" w:csb0="00000111" w:csb1="00000000"/>
+    ${embedTag('siemreap')}
   </w:font>
   <w:font w:name="Khmer OS Battambang">
     <w:panose1 w:val="02000500000000020004"/>
@@ -477,6 +580,7 @@ function downloadDocxDocument(bodyContentXml, fileName = 'Report.docx', logoByte
     <w:family w:val="auto"/>
     <w:pitch w:val="variable"/>
     <w:sig w:usb0="A00000EF" w:usb1="5000204A" w:usb2="00010000" w:usb3="00000000" w:csb0="00000111" w:csb1="00000000"/>
+    ${embedTag('battambang')}
   </w:font>
   <w:font w:name="Tacteing">
     <w:panose1 w:val="00000000000000000000"/>
@@ -484,15 +588,15 @@ function downloadDocxDocument(bodyContentXml, fileName = 'Report.docx', logoByte
     <w:family w:val="auto"/>
     <w:pitch w:val="variable"/>
     <w:sig w:usb0="00000003" w:usb1="00000000" w:usb2="00000000" w:usb3="00000000" w:csb0="00000001" w:csb1="00000000"/>
-    ${hasEmbeddedTacteing ? `<w:embedRegular r:id="rIdTacteing" w:fontKey="${TACTEING_FONT_GUID}"/>` : ''}
-  </w:font>
+    ${embedTag('tacteing')}
+  </w:font>${romanFontXml}
 </w:fonts>`;
 
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
-  ${hasEmbeddedTacteing ? '<Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/>' : ''}
+  ${hasAnyEmbeddedFonts ? '<Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/>' : ''}
   ${hasLogo ? '<Default Extension="png" ContentType="image/png"/>' : ''}
   ${headerMedia && headerMedia.ext !== 'png' ? `<Default Extension="${headerMedia.ext}" ContentType="${headerMedia.contentType}"/>` : ''}
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
@@ -528,15 +632,26 @@ function downloadDocxDocument(bodyContentXml, fileName = 'Report.docx', logoByte
     { path: 'word/fontTable.xml', data: fontTableXml }
   ];
 
-  if (hasEmbeddedTacteing) {
+  if (hasAnyEmbeddedFonts) {
+    const fontRelsRows = embeddedFontKeys
+      .map((key) => {
+        const spec = EMBEDDED_FONT_SPECS[key];
+        return `  <Relationship Id="${spec.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="fonts/${spec.fileName}"/>`;
+      })
+      .join('\n');
     entries.push({
       path: 'word/_rels/fontTable.xml.rels',
       data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rIdTacteing" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="fonts/Tacteing.odttf"/>
+${fontRelsRows}
 </Relationships>`
     });
-    entries.push({ path: 'word/fonts/Tacteing.odttf', data: tacteingOdttf });
+    for (const key of embeddedFontKeys) {
+      entries.push({
+        path: `word/fonts/${EMBEDDED_FONT_SPECS[key].fileName}`,
+        data: embeddedMap[key]
+      });
+    }
   }
 
   if (hasLogo) {
@@ -587,9 +702,11 @@ function downloadDocxDocument(bodyContentXml, fileName = 'Report.docx', logoByte
  * 1. Export Leave Records to Official Word (.docx) matching OfficialLeaveDocument.jsx
  */
 export async function exportLeaveToWord(records = [], monthLabel = 'កក្កដា ២០២៦', metadata = {}, options = {}) {
-  const [logoBytes, tacteingOdttf] = await Promise.all([
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, tacteingOdttf, embeddedFonts] = await Promise.all([
     options.logoBytes || loadOfficialLogoBytes(),
-    loadTacteingOdttfBytes()
+    isMobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    isMobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
   ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const monthKey = options.monthKey || metadata.currentMonth || '2026-07';
@@ -603,9 +720,17 @@ export async function exportLeaveToWord(records = [], monthLabel = 'កក្ក
     useKhmerNumerals: useKhmer
   });
 
-  const colWidths = fitColumns(options.compactReasonColumn
-    ? [520, 2080, 780, 2740, 1680, 1680, 940] // 1-line 2-reason & 1-line ចំនួនឈប់សរុប for Semester/Year
-    : [580, 2150, 920, 2550, 1480, 1680, 1040]);
+  const pageMargins = isMobileWysiwyg
+    ? { top: 794, right: 680, bottom: 794, left: 680 }
+    : OFFICIAL_PAGE_MARGINS;
+  const contentW = isMobileWysiwyg ? 11906 - pageMargins.left - pageMargins.right : OFFICIAL_CONTENT_DXA;
+
+  const colWidths = fitColumns(
+    options.compactReasonColumn
+      ? [520, 2080, 780, 2740, 1680, 1680, 940] // 1-line 2-reason & 1-line ចំនួនឈប់សរុប for Semester/Year
+      : [580, 2150, 920, 2550, 1480, 1680, 1040],
+    contentW
+  );
   const sixthColHeader = options.dateColumnHeader || (options.compactReasonColumn ? 'ចំនួនឈប់សរុប' : 'កាលបរិច្ឆេទ');
   const headers = ['ល.រ', 'គោត្តនាម-និងនាម', 'ថ្នាក់', 'មូលហេតុ', 'ចំនួនឈប់', sixthColHeader, 'ផ្សេងៗ'];
 
@@ -620,7 +745,7 @@ export async function exportLeaveToWord(records = [], monthLabel = 'កក្ក
     ? [
       `<w:tr>${wCell(
         wParagraph('មិនទាន់មានទិន្នន័យច្បាប់សម្រាប់ខែនេះនៅឡើយទេ។', { font: FONT_SIEMREAP, sizePt: 11, align: 'center' }),
-        { widthDxa: OFFICIAL_CONTENT_DXA, gridSpan: 7 }
+        { widthDxa: contentW, gridSpan: 7 }
       )}</w:tr>`
     ]
     : sortedRecords.map((r, idx) => {
@@ -646,23 +771,30 @@ export async function exportLeaveToWord(records = [], monthLabel = 'កក្ក
   const sumText = options.customSummaryText || `ចំនួនសមណសិស្សសុំច្បាប់ក្នុងខែ${monthNameOnly} សរុប ${fmt(sortedRecords.length)}អង្គ`;
 
   const bodyXml = [
-    buildWordOfficialHeader(metadata, false, hasLogo),
+    buildWordOfficialHeader(metadata, false, hasLogo, contentW, isMobileWysiwyg ? { logoEmu: 476250 } : {}),
     buildWordReportTitle(titleText),
     wTable(colWidths, [headerRowXml, ...dataRowsXml], { bordered: true }),
     wParagraph(sumText, { font: FONT_SIEMREAP, sizePt: 11, bold: false, align: 'left', indentLeft: 0, spaceBefore: 100, spaceAfter: 80, keepNext: true }),
-    buildWordOfficialSignatures(metadata, reportDates, false)
+    buildWordOfficialSignatures(metadata, reportDates, false, contentW)
   ].join('');
 
-  downloadDocxDocument(bodyXml, `របាយការណ៍ច្បាប់សមណសិស្ស_${String(monthLabel).replace(/\s+/g, '_')}.docx`, logoBytes, { tacteingOdttf });
+  downloadDocxDocument(
+    bodyXml,
+    `របាយការណ៍ច្បាប់សមណសិស្ស_${String(monthLabel).replace(/\s+/g, '_')}.docx`,
+    logoBytes,
+    isMobileWysiwyg ? { embeddedFonts, pageMargins } : { tacteingOdttf }
+  );
 }
 
 /**
  * 2. Export ID Card Purchase Records to Official Word (.docx) matching OfficialIdCardDocument.jsx
  */
 export async function exportIdCardToWord(records = [], monthLabel = 'កក្កដា ២០២៦', metadata = {}, options = {}) {
-  const [logoBytes, tacteingOdttf] = await Promise.all([
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, tacteingOdttf, embeddedFonts] = await Promise.all([
     options.logoBytes || loadOfficialLogoBytes(),
-    loadTacteingOdttfBytes()
+    isMobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    isMobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
   ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const monthKey = options.monthKey || metadata.currentMonth || '2026-07';
@@ -677,7 +809,12 @@ export async function exportIdCardToWord(records = [], monthLabel = 'កក្�
     useKhmerNumerals: useKhmer
   });
 
-  const colWidths = fitColumns([600, 2500, 1000, 2000, 1000, 1620, 1680]);
+  const pageMargins = isMobileWysiwyg
+    ? { top: 794, right: 680, bottom: 794, left: 680 }
+    : OFFICIAL_PAGE_MARGINS;
+  const contentW = isMobileWysiwyg ? 11906 - pageMargins.left - pageMargins.right : OFFICIAL_CONTENT_DXA;
+
+  const colWidths = fitColumns([600, 2500, 1000, 2000, 1000, 1620, 1680], contentW);
   const headers = ['ល.រ', 'គោត្តនាម-និងនាម', 'ថ្នាក់', 'បរិយាយ', 'ចំនួន', 'តម្លៃ', 'កាលបរិច្ឆេទ'];
 
   const headerRowXml = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>
@@ -698,7 +835,7 @@ export async function exportIdCardToWord(records = [], monthLabel = 'កក្�
     ? [
       `<w:tr>${wCell(
         wParagraph('មិនទាន់មានទិន្នន័យសមណសិស្សទិញកាត ID សម្រាប់ខែនេះនៅឡើយទេ។', { font: FONT_SIEMREAP, sizePt: 11, align: 'center' }),
-        { widthDxa: OFFICIAL_CONTENT_DXA, gridSpan: 7 }
+        { widthDxa: contentW, gridSpan: 7 }
       )}</w:tr>`
     ]
     : sortedRecords.map((r, idx) => {
@@ -732,23 +869,30 @@ export async function exportIdCardToWord(records = [], monthLabel = 'កក្�
   const sumText = options.customSummaryText || `សរុបសមណសិស្សទិញ (ID) កាត ចំនួន ${fmt(sortedRecords.length)} អង្គ សរុបទឹកប្រាក់ចំនួន ${formatKhmerCurrency(totalAmount, useKhmer)}។`;
 
   const bodyXml = [
-    buildWordOfficialHeader(metadata, false, hasLogo),
+    buildWordOfficialHeader(metadata, false, hasLogo, contentW, isMobileWysiwyg ? { logoEmu: 476250 } : {}),
     buildWordReportTitle(titleText),
     wTable(colWidths, [headerRowXml, ...dataRowsXml, totalRowXml], { bordered: true }),
     wParagraph(sumText, { font: FONT_SIEMREAP, sizePt: 11, bold: false, align: 'left', indentLeft: 0, spaceBefore: 100, spaceAfter: 80, keepNext: true }),
-    buildWordOfficialSignatures(metadata, reportDates, false)
+    buildWordOfficialSignatures(metadata, reportDates, false, contentW)
   ].join('');
 
-  downloadDocxDocument(bodyXml, `តារាងបង់ថ្លៃទិញកាត_ID_${String(monthLabel).replace(/\s+/g, '_')}.docx`, logoBytes, { tacteingOdttf });
+  downloadDocxDocument(
+    bodyXml,
+    `តារាងបង់ថ្លៃទិញកាត_ID_${String(monthLabel).replace(/\s+/g, '_')}.docx`,
+    logoBytes,
+    isMobileWysiwyg ? { embeddedFonts, pageMargins } : { tacteingOdttf }
+  );
 }
 
 /**
  * 3. Export Financial Records (Income + Expense) to Official Word (.docx) matching OfficialFinanceDocument.jsx & the 5 DOCX files
  */
 export async function exportFinanceToWord(financeData = { income: [], expense: [] }, monthLabel = 'កក្កដា ២០២៦', metadata = {}, options = {}) {
-  const [logoBytes, tacteingOdttf] = await Promise.all([
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, tacteingOdttf, embeddedFonts] = await Promise.all([
     options.logoBytes || loadOfficialLogoBytes(),
-    loadTacteingOdttfBytes()
+    isMobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    isMobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
   ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const monthKey = options.monthKey || metadata.currentMonth || '2026-07';
@@ -776,8 +920,13 @@ export async function exportFinanceToWord(financeData = { income: [], expense: [
     useKhmerNumerals: useKhmer
   });
 
+  const pageMargins = isMobileWysiwyg
+    ? { top: 794, right: 680, bottom: 794, left: 680 }
+    : OFFICIAL_PAGE_MARGINS;
+  const contentW = isMobileWysiwyg ? 11906 - pageMargins.left - pageMargins.right : OFFICIAL_CONTENT_DXA;
+
   // Column proportions matching OfficialFinanceDocument.jsx (5% | 40% | 12.5% | 12.5% | 18% | 12%) so long money & កុំព្យូទ័រ១គ្រឿង stay on 1 line
-  const colWidths = fitColumns([520, 4160, 1300, 1300, 1872, 1248]);
+  const colWidths = fitColumns([520, 4160, 1300, 1300, 1872, 1248], contentW);
   const firstFourWidth = colWidths.slice(0, 4).reduce((s, w) => s + w, 0);
   const tableHeaders = ['ល.រ', 'បរិយាយ', 'ចំនួន', 'តម្លៃរាយ', 'តម្លៃសរុប', 'ផ្សេងៗ'];
   const getWordMoneyPt = (txt, base = 11) => {
@@ -787,7 +936,7 @@ export async function exportFinanceToWord(financeData = { income: [], expense: [
     return Math.max(8, base - 2);
   };
 
-  const buildHeaderRow = () => `<w:tr>
+  const buildHeaderRow = (repeatHeader = false) => `<w:tr>${repeatHeader ? '<w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>' : ''}
     ${tableHeaders.map((h, i) => wCell(
     wParagraph(h, { font: FONT_MOUL, sizePt: 11, align: 'center' }),
     { widthDxa: colWidths[i] }
@@ -799,10 +948,15 @@ export async function exportFinanceToWord(financeData = { income: [], expense: [
     const displayTotal = item.totalLabel && (!item.total || Number(item.total) === 0)
       ? (useKhmer ? toKhmerDigits(item.totalLabel) : item.totalLabel)
       : formatMoney(item.total, item.currency, useKhmer);
+    const descLen = String(item.desc || '').length;
+    const descPt = isMobileWysiwyg
+      ? (descLen > 46 ? 9.5 : descLen > 38 ? 10.2 : 11)
+      : (descLen > 42 ? 10 : 11);
+    const qtyPt = isMobileWysiwyg && String(item.qty || '').length > 10 ? 9.8 : 11;
     const vals = [
       { text: fmt(idx + 1), align: 'center', sizePt: 11 },
-      { text: item.desc || '', align: 'left', sizePt: String(item.desc || '').length > 42 ? 10 : 11 },
-      { text: item.qty || '', align: 'center', sizePt: 11 },
+      { text: item.desc || '', align: 'left', sizePt: descPt },
+      { text: item.qty || '', align: 'center', sizePt: qtyPt },
       { text: unitPriceText, align: 'right', sizePt: getWordMoneyPt(unitPriceText, 11) },
       { text: displayTotal, align: 'right', sizePt: getWordMoneyPt(displayTotal, 11) },
       { text: item.note || '', align: 'center', sizePt: 11 }
@@ -813,50 +967,77 @@ export async function exportFinanceToWord(financeData = { income: [], expense: [
     )).join('')}</w:tr>`;
   });
 
-  const unifiedRowsXml = [];
+  const sectionBannerPt = isMobileWysiwyg ? 10 : 12;
+  const subtotalLabelPt = isMobileWysiwyg ? 9.5 : 11;
+  const subtotalValueBasePt = isMobileWysiwyg ? 11.5 : 11;
+
+  let incomeRowsXml = [];
+  let expenseRowsXml = [];
 
   if (showIncomeTable) {
-    const incTitleRowXml = `<w:tr>
-      ${wCell(wParagraph('ចំណូល', { font: FONT_MOUL, sizePt: 12, align: 'center' }), { widthDxa: OFFICIAL_CONTENT_DXA, gridSpan: 6 })}
+    const incTitleRowXml = `<w:tr>${isMobileWysiwyg ? '<w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>' : ''}
+      ${wCell(wParagraph('ចំណូល', { font: FONT_MOUL, sizePt: sectionBannerPt, align: 'center' }), { widthDxa: contentW, gridSpan: 6 })}
     </w:tr>`;
     const inKindNote = incomeList.some(it => it?.totalLabel)
       ? incomeList.map(it => it.totalLabel).filter(Boolean).join(', ')
       : '';
     const subIncText = formatCurrencyTotals(incomeTotals, useKhmer);
     const subIncRowXml = `<w:tr>
-      ${wCell(wParagraph('សរុបចំណូល', { font: FONT_MOUL, sizePt: 11, align: 'center' }), { widthDxa: firstFourWidth, gridSpan: 4 })}
-      ${wCell(wParagraph(subIncText, { font: FONT_MOUL, sizePt: getWordMoneyPt(subIncText, 11), underline: 'single', align: 'right' }), { widthDxa: colWidths[4] })}
+      ${wCell(wParagraph('សរុបចំណូល', { font: FONT_MOUL, sizePt: subtotalLabelPt, align: 'center' }), { widthDxa: firstFourWidth, gridSpan: 4 })}
+      ${wCell(wParagraph(subIncText, { font: FONT_MOUL, sizePt: getWordMoneyPt(subIncText, subtotalValueBasePt), underline: 'single', align: 'right' }), { widthDxa: colWidths[4] })}
       ${wCell(wParagraph(inKindNote, { font: FONT_SIEMREAP, sizePt: 10, align: 'center' }), { widthDxa: colWidths[5] })}
     </w:tr>`;
 
-    unifiedRowsXml.push(incTitleRowXml, buildHeaderRow(), ...buildItemRows(incomeList), subIncRowXml);
+    incomeRowsXml = [incTitleRowXml, buildHeaderRow(isMobileWysiwyg), ...buildItemRows(incomeList), subIncRowXml];
   }
 
   if (showExpenseTable) {
-    const expTitleRowXml = `<w:tr>
-      ${wCell(wParagraph('ចំណាយ', { font: FONT_MOUL, sizePt: 12, align: 'center' }), { widthDxa: OFFICIAL_CONTENT_DXA, gridSpan: 6 })}
+    const expTitleRowXml = `<w:tr>${isMobileWysiwyg ? '<w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>' : ''}
+      ${wCell(wParagraph('ចំណាយ', { font: FONT_MOUL, sizePt: sectionBannerPt, align: 'center' }), { widthDxa: contentW, gridSpan: 6 })}
     </w:tr>`;
     const subExpText = formatExpenseTotals(expenseTotals, isDeficit, useKhmer);
     const subExpRowXml = `<w:tr>
-      ${wCell(wParagraph('សរុបចំណាយ', { font: FONT_MOUL, sizePt: 11, align: 'center', color: isDeficit ? 'B91C1C' : '000000' }), { widthDxa: firstFourWidth, gridSpan: 4 })}
-      ${wCell(wParagraph(subExpText, { font: FONT_MOUL, sizePt: getWordMoneyPt(subExpText, 11), underline: 'single', align: 'right', color: isDeficit ? 'B91C1C' : '000000' }), { widthDxa: colWidths[4] })}
+      ${wCell(wParagraph('សរុបចំណាយ', { font: FONT_MOUL, sizePt: subtotalLabelPt, align: 'center', color: isDeficit ? 'B91C1C' : '000000' }), { widthDxa: firstFourWidth, gridSpan: 4 })}
+      ${wCell(wParagraph(subExpText, { font: FONT_MOUL, sizePt: getWordMoneyPt(subExpText, subtotalValueBasePt), underline: 'single', align: 'right', color: isDeficit ? 'B91C1C' : '000000' }), { widthDxa: colWidths[4] })}
       ${wCell(wParagraph('', { font: FONT_SIEMREAP, sizePt: 10, align: 'center' }), { widthDxa: colWidths[5] })}
     </w:tr>`;
 
-    unifiedRowsXml.push(expTitleRowXml, buildHeaderRow(), ...buildItemRows(expenseList), subExpRowXml);
+    expenseRowsXml = [expTitleRowXml, buildHeaderRow(isMobileWysiwyg), ...buildItemRows(expenseList), subExpRowXml];
   }
+
+  const tablesXml = isMobileWysiwyg
+    ? [
+        ...(incomeRowsXml.length > 0 ? [wTable(colWidths, incomeRowsXml, { bordered: true })] : []),
+        ...(incomeRowsXml.length > 0 && expenseRowsXml.length > 0 ? [wParagraph('', { sizePt: 2, spaceBefore: 0, spaceAfter: 40 })] : []),
+        ...(expenseRowsXml.length > 0 ? [wTable(colWidths, expenseRowsXml, { bordered: true })] : [])
+      ]
+    : (() => {
+        const unifiedRowsXml = [...incomeRowsXml, ...expenseRowsXml];
+        return unifiedRowsXml.length > 0 ? [wTable(colWidths, unifiedRowsXml, { bordered: true })] : [];
+      })();
 
   const title3Text = options.customPeriodTitle || `តារាងចំណូលចំណាយប្រចាំខែ${monthLabel}`;
 
   const bodyXml = [
-    buildWordOfficialHeader(metadata, false, hasLogo),
+    buildWordOfficialHeader(
+      metadata,
+      false,
+      hasLogo,
+      contentW,
+      isMobileWysiwyg ? { logoEmu: 476250, preserveSchoolPrefix: true } : {}
+    ),
     buildWordReportTitle(title3Text),
-    ...(unifiedRowsXml.length > 0 ? [wTable(colWidths, unifiedRowsXml, { bordered: true })] : []),
+    ...tablesXml,
     wParagraph('', { sizePt: 6, spaceAfter: 60 }),
-    buildWordOfficialSignatures(metadata, reportDates, true)
+    buildWordOfficialSignatures(metadata, reportDates, true, contentW)
   ].join('');
 
-  downloadDocxDocument(bodyXml, `របាយការណ៍ចំណូលចំណាយ_${String(monthLabel).replace(/\s+/g, '_')}.docx`, logoBytes, { tacteingOdttf });
+  downloadDocxDocument(
+    bodyXml,
+    `របាយការណ៍ចំណូលចំណាយ_${String(monthLabel).replace(/\s+/g, '_')}.docx`,
+    logoBytes,
+    isMobileWysiwyg ? { embeddedFonts, pageMargins } : { tacteingOdttf }
+  );
 }
 
 /**
@@ -869,9 +1050,11 @@ export async function exportFinanceSummaryReportToWord(
   metadata = {},
   options = {}
 ) {
-  const [logoBytes, tacteingOdttf] = await Promise.all([
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, tacteingOdttf, embeddedFonts] = await Promise.all([
     options.logoBytes || loadOfficialLogoBytes(),
-    loadTacteingOdttfBytes()
+    isMobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    isMobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
   ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const monthKey = options.monthKey || metadata.currentMonth || '2026-07';
@@ -929,13 +1112,15 @@ export async function exportFinanceSummaryReportToWord(
     )).join('')}</w:tr>`;
   };
 
+  const subtotalValBasePt = isMobileWysiwyg ? 12 : 11.5;
+
   const subtotalIncRowXml = `<w:tr>
     ${wCell(
     wParagraph(summaryModel.totalIncomeLabel, { font: FONT_MOUL, sizePt: 11.5, align: 'center', spaceBefore: 30, spaceAfter: 30 }),
     { widthDxa: mergedLabelWidth, gridSpan: 3 }
   )}
     ${wCell(
-    wParagraph(summaryModel.totalIncomeText, { font: FONT_MOUL, sizePt: getSummaryMoneyPt(summaryModel.totalIncomeText, 11.5), underline: 'single', align: 'right', spaceBefore: 30, spaceAfter: 30 }),
+    wParagraph(summaryModel.totalIncomeText, { font: FONT_MOUL, sizePt: getSummaryMoneyPt(summaryModel.totalIncomeText, subtotalValBasePt), underline: 'single', align: 'right', spaceBefore: 30, spaceAfter: 30 }),
     { widthDxa: colWidths[3] }
   )}
     ${wCell(
@@ -950,7 +1135,7 @@ export async function exportFinanceSummaryReportToWord(
     { widthDxa: mergedLabelWidth, gridSpan: 3 }
   )}
     ${wCell(
-    wParagraph(summaryModel.totalExpenseText, { font: FONT_MOUL, sizePt: getSummaryMoneyPt(summaryModel.totalExpenseText, 11.5), underline: 'single', align: 'right', color: deficitColor, spaceBefore: 30, spaceAfter: 30 }),
+    wParagraph(summaryModel.totalExpenseText, { font: FONT_MOUL, sizePt: getSummaryMoneyPt(summaryModel.totalExpenseText, subtotalValBasePt), underline: 'single', align: 'right', color: deficitColor, spaceBefore: 30, spaceAfter: 30 }),
     { widthDxa: colWidths[3] }
   )}
     ${wCell(
@@ -985,8 +1170,9 @@ export async function exportFinanceSummaryReportToWord(
 
   const bodyXml = [
     buildWordOfficialHeader(metadata, false, hasLogo, LANDSCAPE_CONTENT_DXA, {
-      logoEmu: 560000,
-      lineSpaceAfter: 60
+      logoEmu: isMobileWysiwyg ? 647700 : 560000,
+      lineSpaceAfter: 60,
+      preserveSchoolPrefix: isMobileWysiwyg
     }),
     buildWordReportTitle(summaryModel.reportTitle, { line1Pt: 14, line2Pt: 14, line3Pt: 12 }),
     wTable(colWidths, allTableRowsXml, { bordered: true }),
@@ -1004,7 +1190,7 @@ export async function exportFinanceSummaryReportToWord(
     `របាយការណ៍ចំណូលចំណាយសង្ខេប_${String(monthLabel).replace(/\s+/g, '_')}.docx`,
     logoBytes,
     {
-      tacteingOdttf,
+      ...(isMobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
       pageSize: { w: 16838, h: 11906, orient: 'landscape' },
       pageMargins: { top: 850, right: 856, bottom: 850, left: 856 }
     }
@@ -1038,16 +1224,19 @@ function wMultiRunParagraph(runs = [], {
   align = 'both',
   spaceBefore = 0,
   spaceAfter = 0,
+  lineSpacing = 240,
   indentLeft = 0,
   firstLine = 0,
   hanging = 0,
-  tabStops = []
+  tabStops = [],
+  keepNext = false
 } = {}) {
   const indAttrs = [
     indentLeft > 0 ? `w:left="${indentLeft}"` : '',
     hanging > 0 ? `w:hanging="${hanging}"` : (firstLine > 0 ? `w:firstLine="${firstLine}"` : '')
   ].filter(Boolean).join(' ');
   const indXml = indAttrs ? `<w:ind ${indAttrs}/>` : '';
+  const keepXml = keepNext ? '<w:keepNext/><w:keepLines/>' : '';
   const tabsXml = tabStops.length > 0
     ? `<w:tabs>${tabStops
         .map(t =>
@@ -1062,12 +1251,14 @@ function wMultiRunParagraph(runs = [], {
     const font = r.font || FONT_SIEMREAP;
     const halfPts = Math.round((r.sizePt || 12) * 2);
     const bXml = r.bold && font !== FONT_MOUL ? '<w:b/><w:bCs/>' : '';
+    const iXml = r.italic ? '<w:i/><w:iCs/>' : '';
     const colorXml = r.color && r.color !== '000000' ? `<w:color w:val="${r.color}"/>` : '';
     const uXml = r.underline ? '<w:u w:val="single"/>' : '';
     return `<w:r>
       <w:rPr>
         <w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}" w:eastAsia="${font}"/>
         ${bXml}
+        ${iXml}
         ${colorXml}
         <w:sz w:val="${halfPts}"/>
         <w:szCs w:val="${halfPts}"/>
@@ -1081,8 +1272,9 @@ function wMultiRunParagraph(runs = [], {
 
   return `<w:p>
     <w:pPr>
+      ${keepXml}
       ${tabsXml}
-      <w:spacing w:before="${spaceBefore}" w:after="${spaceAfter}" w:line="240" w:lineRule="auto"/>
+      <w:spacing w:before="${spaceBefore}" w:after="${spaceAfter}" w:line="${lineSpacing}" w:lineRule="auto"/>
       ${indXml}
       <w:jc w:val="${align}"/>
     </w:pPr>
@@ -1261,12 +1453,17 @@ const ADMIN_PAGE_NUMBER_FOOTER_XML = (() => {
 /**
  * Shared 8-column School History Training Table XML builder with auto-repeating header (<w:tblHeader/>)
  */
-function buildSchoolHistoryTableXml(historyModel, contentWidth) {
+function buildSchoolHistoryTableXml(historyModel, contentWidth, isMobileWysiwyg = false) {
   const cols = fitColumns([620, 1850, 1520, 1460, 1460, 1460, 1720, 825], contentWidth);
   const headers = ['ល.រ', 'ឆ្នាំសិក្សា', 'ថ្នាក់មត្តេយ្យ', 'ថ្នាក់ទី១', 'ថ្នាក់ទី២', 'ថ្នាក់ទី៣', 'សរុប', 'ផ្សេងៗ'];
+  const thPt = isMobileWysiwyg ? 9.6 : 10.5;
+  const tdPt = isMobileWysiwyg ? 10.5 : 11;
+  const totalLabelPt = isMobileWysiwyg ? 9.2 : 10;
+  const totalValPt = isMobileWysiwyg ? 10 : 10.5;
+
   const hdrRow = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${headers
     .map((h, i) =>
-      wCell(wParagraph(h, { font: FONT_MOUL, sizePt: 10.5, align: 'center', spaceBefore: 36, spaceAfter: 36 }), {
+      wCell(wParagraph(h, { font: FONT_MOUL, sizePt: thPt, align: 'center', spaceBefore: 36, spaceAfter: 36 }), {
         widthDxa: cols[i]
       })
     )
@@ -1276,7 +1473,7 @@ function buildSchoolHistoryTableXml(historyModel, contentWidth) {
     const vals = [r.no, r.academicYearDisplay, r.kgText, r.g1Text, r.g2Text, r.g3Text, r.totalText, r.note || ''];
     return `<w:tr><w:trPr><w:cantSplit/></w:trPr>${vals
       .map((val, i) =>
-        wCell(wParagraph(val, { font: FONT_SIEMREAP, sizePt: 11, align: 'center', spaceBefore: 24, spaceAfter: 24 }), {
+        wCell(wParagraph(val, { font: FONT_SIEMREAP, sizePt: tdPt, align: 'center', spaceBefore: 24, spaceAfter: 24 }), {
           widthDxa: cols[i]
         })
       )
@@ -1286,36 +1483,41 @@ function buildSchoolHistoryTableXml(historyModel, contentWidth) {
   const totals = historyModel?.totals;
   const totalRow = totals
     ? `<w:tr><w:trPr><w:cantSplit/></w:trPr>
-      ${wCell(wParagraph('', { font: FONT_SIEMREAP, sizePt: 10.5, align: 'center' }), { widthDxa: cols[0] })}
-      ${wCell(wParagraph(totals.label, { font: FONT_MOUL, sizePt: 10, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[1] })}
-      ${wCell(wParagraph(totals.kgText, { font: FONT_SIEMREAP, sizePt: 10.5, bold: true, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[2] })}
-      ${wCell(wParagraph(totals.g1Text, { font: FONT_SIEMREAP, sizePt: 10.5, bold: true, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[3] })}
-      ${wCell(wParagraph(totals.g2Text, { font: FONT_SIEMREAP, sizePt: 10.5, bold: true, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[4] })}
-      ${wCell(wParagraph(totals.g3Text, { font: FONT_SIEMREAP, sizePt: 10.5, bold: true, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[5] })}
-      ${wCell(wParagraph(totals.grandTotalText, { font: FONT_SIEMREAP, sizePt: 10.5, bold: true, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[6] })}
-      ${wCell(wParagraph('', { font: FONT_SIEMREAP, sizePt: 10.5, align: 'center' }), { widthDxa: cols[7] })}
+      ${wCell(wParagraph('', { font: FONT_SIEMREAP, sizePt: totalValPt, align: 'center' }), { widthDxa: cols[0] })}
+      ${wCell(wParagraph(totals.label, { font: FONT_MOUL, sizePt: totalLabelPt, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[1] })}
+      ${wCell(wParagraph(totals.kgText, { font: FONT_SIEMREAP, sizePt: totalValPt, bold: true, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[2] })}
+      ${wCell(wParagraph(totals.g1Text, { font: FONT_SIEMREAP, sizePt: totalValPt, bold: true, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[3] })}
+      ${wCell(wParagraph(totals.g2Text, { font: FONT_SIEMREAP, sizePt: totalValPt, bold: true, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[4] })}
+      ${wCell(wParagraph(totals.g3Text, { font: FONT_SIEMREAP, sizePt: totalValPt, bold: true, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[5] })}
+      ${wCell(wParagraph(totals.grandTotalText, { font: FONT_SIEMREAP, sizePt: totalValPt, bold: true, align: 'center', spaceBefore: 32, spaceAfter: 32 }), { widthDxa: cols[6] })}
+      ${wCell(wParagraph('', { font: FONT_SIEMREAP, sizePt: totalValPt, align: 'center' }), { widthDxa: cols[7] })}
     </w:tr>`
     : '';
 
   return wTable(cols, [hdrRow, ...dataRows, ...(totalRow ? [totalRow] : [])], { bordered: true });
 }
 
-export async function exportAdminReportToWord(displayModel, _metadata = {}) {
+export async function exportAdminReportToWord(displayModel, _metadata = {}, options = {}) {
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
   const includeHist = Boolean(displayModel.includeHistory && displayModel.schoolHistory);
-  const [logoBytes, bgBytes, tacteingOdttf] = await Promise.all([
+  const [logoBytes, bgBytes, tacteingOdttf, embeddedFonts] = await Promise.all([
     includeHist ? Promise.resolve(null) : loadOfficialLogoBytes(),
     loadPublicAssetBytes('/report-bg-pattern.jpg'),
-    loadTacteingOdttfBytes()
+    isMobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    isMobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
   ]);
   const hasLogo = Boolean(!includeHist && logoBytes && logoBytes.length > 0);
   const NAVY = '002060';
-  const SZ = 12;
+  const SZ = isMobileWysiwyg ? 11.5 : 12;
+  const LINE_SP = isMobileWysiwyg ? 320 : 240;
   const BODY_INDENT = 567; // list items
   const SUB_INDENT = 284; // ក / ខ / ១ / ២ sub-headings
   const FIRST_LINE = 1134; // paragraph first-line indent
 
-  const pageMargins = { top: 709, right: 425, bottom: 1134, left: 567, header: 720, footer: 284 };
-  const contentWidth = 11907 - pageMargins.left - pageMargins.right; // 10,915 dxa
+  const pageMargins = isMobileWysiwyg
+    ? { top: 540, right: 690, bottom: 720, left: 810, header: 420, footer: 284 }
+    : { top: 709, right: 425, bottom: 1134, left: 567, header: 720, footer: 284 };
+  const contentWidth = 11907 - pageMargins.left - pageMargins.right;
 
   const wUniformHeaderPara = (text, { font = FONT_MOUL, sizePt = 12, align = 'center' } = {}) => {
     const halfPts = Math.round(sizePt * 2);
@@ -1341,12 +1543,12 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
 
   const topKingdomParas = includeHist
     ? [
-        wUniformHeaderPara('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 13.5, align: 'center' }),
+        wUniformHeaderPara('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 13 : 13.5, align: 'center' }),
         wUniformHeaderPara('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 11.5, align: 'center' })
       ].join('')
     : [
-        wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 14, color: NAVY, align: 'center' }),
-        wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 12, color: NAVY, align: 'center' }),
+        wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 13 : 14, color: NAVY, align: 'center' }),
+        wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11.5 : 12, color: NAVY, align: 'center' }),
         wTacteingDividerParagraph({ color: NAVY, sizePt: 28 })
       ].join('');
 
@@ -1418,13 +1620,13 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
       </w:tbl>`;
   } else {
     const leftSchoolParas = [
-      ...(hasLogo ? [wLogoParagraph(460000)] : []),
-      wParagraph('សាលាអនុគណក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: SZ, color: NAVY, align: 'center' }),
-      wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: SZ, color: NAVY, align: 'center' }),
-      wParagraph(`លេខ ${displayModel.docNumber || '......................'}ព.ប.ហ.ណ`, { font: FONT_SIEMREAP, sizePt: SZ, color: NAVY, align: 'center' })
+      ...(hasLogo ? [wLogoParagraph(isMobileWysiwyg ? 476250 : 460000)] : []),
+      wParagraph('សាលាអនុគណក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11.25 : SZ, color: NAVY, align: 'center' }),
+      wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11 : SZ, color: NAVY, align: 'center' }),
+      wParagraph(`លេខ ${displayModel.docNumber || '......................'}ព.ប.ហ.ណ`, { font: FONT_SIEMREAP, sizePt: isMobileWysiwyg ? 11.25 : SZ, color: NAVY, align: 'center' })
     ].join('');
 
-    const leftColWidth = 6000;
+    const leftColWidth = isMobileWysiwyg ? 5800 : 6000;
     leftSchoolTableXml = wTable(
       [leftColWidth, contentWidth - leftColWidth],
       [`<w:tr>${wCell(leftSchoolParas, { widthDxa: leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}${wCell(wParagraph('', { sizePt: 11 }), { widthDxa: contentWidth - leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}</w:tr>`],
@@ -1435,9 +1637,9 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
   // Signature block at bottom right
   const sigLeftWidth = 4300;
   const sigRightXml = [
-    wParagraph(displayModel.lunarDateLine || '', { font: FONT_SIEMREAP, sizePt: SZ, align: 'center', keepNext: true }),
-    wParagraph(displayModel.solarDateLine || '', { font: FONT_SIEMREAP, sizePt: SZ, align: 'center', keepNext: true }),
-    wParagraph(displayModel.signerTitle || 'ព្រះនាយក', { font: FONT_MOUL, sizePt: SZ, align: 'center', spaceBefore: 40, spaceAfter: 0 })
+    wParagraph(displayModel.lunarDateLine || '', { font: FONT_SIEMREAP, sizePt: SZ, align: 'center', lineSpacing: LINE_SP, keepNext: true }),
+    wParagraph(displayModel.solarDateLine || '', { font: FONT_SIEMREAP, sizePt: SZ, align: 'center', lineSpacing: LINE_SP, keepNext: true }),
+    wParagraph(displayModel.signerTitle || 'ព្រះនាយក', { font: FONT_MOUL, sizePt: SZ, align: 'center', lineSpacing: LINE_SP, spaceBefore: 40, spaceAfter: 0 })
   ].join('');
 
   const signatureTableXml = wTable(
@@ -1446,27 +1648,53 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
     { bordered: false }
   );
 
-  const sectionHeading = (text) =>
-    wParagraph(text, { font: FONT_MOUL, sizePt: SZ, align: 'left', indentLeft: SUB_INDENT, spaceBefore: 60 });
+  const sectionHeading = (text) => {
+    if (isMobileWysiwyg) {
+      const rm = String(text || '').match(/^([IVX]+\.)\s*(.*)$/);
+      if (rm) {
+        return wMultiRunParagraph(
+          [
+            { text: `${rm[1]} `, font: FONT_ROMAN, sizePt: SZ, bold: true },
+            { text: rm[2], font: FONT_MOUL, sizePt: SZ }
+          ],
+          { align: 'left', indentLeft: SUB_INDENT, spaceBefore: 60, lineSpacing: LINE_SP, keepNext: true }
+        );
+      }
+    }
+    return wParagraph(text, { font: FONT_MOUL, sizePt: SZ, align: 'left', indentLeft: SUB_INDENT, spaceBefore: 60, lineSpacing: LINE_SP });
+  };
   const subHeading = (text, spaceBefore = 0) =>
-    wParagraph(text, { font: FONT_SIEMREAP, sizePt: SZ, bold: true, align: 'left', indentLeft: SUB_INDENT * 2, spaceBefore });
-  const listItem = (text, bullet = '-') =>
-    wMultiRunParagraph(
+    wParagraph(text, { font: FONT_SIEMREAP, sizePt: SZ, bold: true, align: 'left', indentLeft: SUB_INDENT * 2, spaceBefore, lineSpacing: LINE_SP });
+  const listItem = (text, bullet = '-') => {
+    if (isMobileWysiwyg) {
+      const hangIndent = 960;
+      return wMultiRunParagraph(
+        [
+          { text: bullet, font: FONT_SIEMREAP, sizePt: SZ },
+          { tab: true },
+          ...buildHighlightedRuns(preserveWordLineSpaces(text), [], SZ, FONT_SIEMREAP, false)
+        ],
+        { align: 'both', indentLeft: hangIndent, hanging: 220, tabStops: [hangIndent], lineSpacing: LINE_SP }
+      );
+    }
+    return wMultiRunParagraph(
       [
         { text: `${bullet} `, font: FONT_SIEMREAP, sizePt: SZ },
         ...buildHighlightedRuns(preserveWordLineSpaces(text), [], SZ, FONT_SIEMREAP, false)
       ],
       { align: 'both', indentLeft: BODY_INDENT + SUB_INDENT }
     );
+  };
   const bodyPara = (text, boldPhrases = [], explicitSpacesMode = false) =>
     String(text || '')
       .split(/\r?\n/)
       .map(ln => {
         const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, FIRST_LINE, explicitSpacesMode);
-        if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+        if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, lineSpacing: LINE_SP });
         return wMultiRunParagraph(buildHighlightedRuns(cleanLn, boldPhrases, SZ), {
           align: 'both',
-          firstLine
+          firstLine,
+          lineSpacing: LINE_SP
         });
       })
       .join('');
@@ -1476,11 +1704,12 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
       .split(/\r?\n/)
       .map(ln => {
         const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, 0, true);
-        if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, indentLeft: 1080 });
+        if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, indentLeft: 1080, lineSpacing: LINE_SP });
         return wMultiRunParagraph(buildHighlightedRuns(cleanLn, boldPhrases, SZ), {
           align: 'both',
           indentLeft: 1080,
-          firstLine
+          firstLine,
+          lineSpacing: LINE_SP
         });
       })
       .join('');
@@ -1498,17 +1727,18 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
               { tab: true },
               ...buildHighlightedRuns(preserveWordLineSpaces(ln), boldPhrases, SZ)
             ],
-            { align: 'both', indentLeft: 1080, hanging: 1080, tabStops: [1080], spaceAfter: isLast ? 60 : 0 }
+            { align: 'both', indentLeft: 1080, hanging: 1080, tabStops: [1080], spaceAfter: isLast ? 60 : 0, lineSpacing: LINE_SP }
           );
         }
         if (!cleanLn.trim()) {
-          return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, spaceAfter: isLast ? 60 : 0 });
+          return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, spaceAfter: isLast ? 60 : 0, lineSpacing: LINE_SP });
         }
         return wMultiRunParagraph(buildHighlightedRuns(cleanLn, boldPhrases, SZ), {
           align: 'both',
           indentLeft: 1080,
           firstLine,
-          spaceAfter: isLast ? 60 : 0
+          spaceAfter: isLast ? 60 : 0,
+          lineSpacing: LINE_SP
         });
       })
       .join('');
@@ -1554,6 +1784,7 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
       {
         align: 'left',
         indentLeft: 0,
+        lineSpacing: LINE_SP,
         tabStops: [
           { val: 'right', pos: dotPos },
           { val: 'left', pos: textPos }
@@ -1570,11 +1801,12 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
         ...(displayModel.schoolHistory.backgroundParagraphs || []).flatMap(p =>
           String(p || '').split(/\r?\n/).map(ln => {
             const { text: cleanP, firstLine } = resolveWordLineIndent(ln, FIRST_LINE, true);
-            if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+            if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, lineSpacing: LINE_SP });
             return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], SZ, FONT_SIEMREAP, false), {
               align: 'both',
               firstLine,
-              spaceAfter: 40
+              spaceAfter: 40,
+              lineSpacing: LINE_SP
             });
           })
         )
@@ -1587,11 +1819,12 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
           .split(/\r?\n/)
           .map(ln => {
             const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, 680, true);
-            if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+            if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, lineSpacing: LINE_SP });
             return wMultiRunParagraph(buildHighlightedRuns(cleanLn, [], SZ), {
               align: 'both',
               indentLeft: BODY_INDENT + SUB_INDENT,
-              firstLine
+              firstLine,
+              lineSpacing: LINE_SP
             });
           })
           .join(''),
@@ -1603,7 +1836,7 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
             { text: personal, font: FONT_MOUL, sizePt: SZ },
             { tab: true },
             { text: m.role || '', font: FONT_SIEMREAP, sizePt: SZ }
-          ], { align: 'left', indentLeft: BODY_INDENT + SUB_INDENT, tabStops: [roleTabPos] });
+          ], { align: 'left', indentLeft: BODY_INDENT + SUB_INDENT, tabStops: [roleTabPos], lineSpacing: LINE_SP });
         })
       ];
     }
@@ -1651,7 +1884,8 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
                     sizePt: SZ,
                     indentLeft: 0,
                     spaceBefore: isFirst ? 60 : 0,
-                    spaceAfter: isLast ? 60 : 0
+                    spaceAfter: isLast ? 60 : 0,
+                    lineSpacing: LINE_SP
                   })
                 );
                 return;
@@ -1670,7 +1904,8 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
                       indentLeft: 0,
                       firstLine: gSubLeft,
                       spaceBefore: 60,
-                      spaceAfter: isLast ? 60 : 0
+                      spaceAfter: isLast ? 60 : 0,
+                      lineSpacing: LINE_SP
                     }
                   )
                 );
@@ -1682,12 +1917,13 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
                   align: 'both',
                   indentLeft: 0,
                   firstLine,
-                  spaceAfter: isLast ? 60 : 0
+                  spaceAfter: isLast ? 60 : 0,
+                  lineSpacing: LINE_SP
                 })
               );
             });
           }
-          progressParts.push(buildSchoolHistoryTableXml(displayModel.schoolHistory, contentWidth));
+          progressParts.push(buildSchoolHistoryTableXml(displayModel.schoolHistory, contentWidth, isMobileWysiwyg));
           progressParts.push(wParagraph('', { sizePt: 6, spaceAfter: 40 }));
         } else if (subKey === 'appendix') {
           progressParts.push(renderAlignedLetterSubHead(displayModel.section3SubCHeading));
@@ -1730,7 +1966,7 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
   const bodyParts = [
     topKingdomParas,
     leftSchoolTableXml,
-    wParagraph('សូមក្រាបថ្វាយបង្គំ', { font: FONT_MOUL, sizePt: 14, color: NAVY, align: 'center', spaceBefore: 60 }),
+    wParagraph('សូមក្រាបថ្វាយបង្គំ', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 13 : 14, color: NAVY, align: 'center', spaceBefore: 60 }),
     wParagraph(displayModel.recipientTitle, { font: FONT_MOUL, sizePt: SZ, color: NAVY, align: 'center' }),
     wParagraph('ជាទីគោរពសក្ការៈដ៏ខ្ពង់ខ្ពស់!', { font: FONT_SIEMREAP, sizePt: SZ, bold: true, italic: true, align: 'right', spaceAfter: 120 }),
 
@@ -1755,7 +1991,7 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
     `របាយការណ៍_${displayModel.shortFileNameTag}.docx`,
     logoBytes,
     {
-      tacteingOdttf,
+      ...(isMobileWysiwyg ? { embeddedFonts, includeRomanFont: true } : { tacteingOdttf }),
       pageSize: { w: 11907, h: 16840 },
       pageMargins,
       headerXml: bgBytes ? ADMIN_WATERMARK_HEADER_XML : '',
@@ -1768,27 +2004,31 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
 /**
  * Export Ministry 1-Page Summary Report (របាយការណ៍សង្ខេបប្រចាំឆ្នាំ — Letter Portrait) to Word (.docx)
  */
-export async function exportMinistrySummaryToWord(ministryModel) {
+export async function exportMinistrySummaryToWord(ministryModel, options = {}) {
   if (!ministryModel) return;
-  const [logoBytes, tacteingOdttf] = await Promise.all([
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, tacteingOdttf, embeddedFonts] = await Promise.all([
     loadOfficialLogoBytes(),
-    loadTacteingOdttfBytes()
+    isMobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    isMobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
   ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
 
   // A4 Portrait (11906 x 16838 dxa) matching OfficialMinistrySummaryDocument.jsx (794x1123px)
-  const pageMargins = { top: 568, right: 750, bottom: 820, left: 750 };
-  const contentWidth = 11906 - pageMargins.left - pageMargins.right; // 10406 dxa
+  const pageMargins = isMobileWysiwyg
+    ? { top: 570, right: 780, bottom: 720, left: 780 }
+    : { top: 568, right: 750, bottom: 820, left: 750 };
+  const contentWidth = 11906 - pageMargins.left - pageMargins.right;
 
   const leftHeaderParas = [
-    ...(hasLogo ? [wLogoParagraph(440000)] : []),
+    ...(hasLogo ? [wLogoParagraph(isMobileWysiwyg ? 476250 : 440000)] : []),
     wParagraph('មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
     wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
     wParagraph('ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, align: 'center' })
   ].join('');
 
   const rightHeaderParas = [
-    wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 12.5, align: 'center' }),
+    wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 13 : 12.5, align: 'center' }),
     wParagraph('ជាតិ សាសនា ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 11.5, align: 'center' }),
     wTacteingDividerParagraph({ color: '000000', sizePt: 26 })
   ].join('');
@@ -1807,7 +2047,7 @@ export async function exportMinistrySummaryToWord(ministryModel) {
 
   const colWidths = fitColumns([900, 4300, 2270, 2502], contentWidth);
   const headers = ['ល.រ', 'បរិយាយ', 'ចំនួន', 'ផ្សេងៗ'];
-  const headerRowXml = `<w:tr>${headers
+  const headerRowXml = `<w:tr>${isMobileWysiwyg ? '<w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>' : ''}${headers
     .map((h, i) =>
       wCell(wParagraph(h, { font: FONT_MOUL, sizePt: 11.5, align: 'center', spaceBefore: 40, spaceAfter: 40 }), {
         widthDxa: colWidths[i]
@@ -1841,6 +2081,7 @@ export async function exportMinistrySummaryToWord(ministryModel) {
   const compactLunar = formatMinistryLunarDateLine(ministryModel.lunarDateLine);
   const compactSolar = formatMinistrySolarDateLine(ministryModel.solarDateLine);
   const compactDocNo = String(ministryModel.docNumber || '................').replace(/[.…]{4,}/g, '................').trim();
+  const sigTitlePt = isMobileWysiwyg ? 12 : 12.5;
 
   const leftSigParas = [
     wParagraph('', { sizePt: 11.5 }),
@@ -1853,7 +2094,7 @@ export async function exportMinistrySummaryToWord(ministryModel) {
     wParagraph('បានឃើញ និងឯកភាព', { font: FONT_MOUL, sizePt: 12, align: 'center', keepNext: true }),
     wParagraph(compactLunar, { font: FONT_SIEMREAP, sizePt: 11.5, align: 'center', keepNext: true }),
     wParagraph(compactSolar, { font: FONT_SIEMREAP, sizePt: 11.5, align: 'center', keepNext: true }),
-    wParagraph(ministryModel.signerTitle || 'ព្រះនាយក', { font: FONT_MOUL, sizePt: 12.5, align: 'center', spaceBefore: 60 })
+    wParagraph(ministryModel.signerTitle || 'ព្រះនាយក', { font: FONT_MOUL, sizePt: sigTitlePt, align: 'center', spaceBefore: 60 })
   ].join('');
 
   const rightSigParas = [
@@ -1861,7 +2102,7 @@ export async function exportMinistrySummaryToWord(ministryModel) {
     wParagraph(compactSolar, { font: FONT_SIEMREAP, sizePt: 11.5, align: 'center', keepNext: true }),
     wParagraph(ministryModel.reporterTitle || 'អ្នកធ្វើរបាយការណ៍', {
       font: FONT_MOUL,
-      sizePt: 12.5,
+      sizePt: sigTitlePt,
       align: 'center',
       spaceBefore: 60
     })
@@ -1895,7 +2136,7 @@ export async function exportMinistrySummaryToWord(ministryModel) {
   ].join('');
 
   downloadDocxDocument(bodyXml, `របាយការណ៍_${ministryModel.shortSummaryFileNameTag}.docx`, logoBytes, {
-    tacteingOdttf,
+    ...(isMobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
     pageSize: { w: 11906, h: 16838 },
     pageMargins
   });
@@ -1953,11 +2194,13 @@ function buildMinistryFullFooterXml(contentWidthDxa = 10206) {
 /**
  * Export Ministry Full Multi-Page Report (របាយការណ៍ប្រចាំឆ្នាំ — A4 Portrait) to Word (.docx)
  */
-export async function exportMinistryReportToWord(ministryModel) {
+export async function exportMinistryReportToWord(ministryModel, options = {}) {
   if (!ministryModel) return;
-  const [logoBytes, tacteingOdttf] = await Promise.all([
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, tacteingOdttf, embeddedFonts] = await Promise.all([
     loadOfficialLogoBytes(),
-    loadTacteingOdttfBytes()
+    isMobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    isMobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'battambang']) : Promise.resolve(null)
   ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
 
@@ -1971,11 +2214,18 @@ export async function exportMinistryReportToWord(ministryModel) {
       ...extra
     });
 
-  const dCell = (text, widthDxa, align = 'center', extra = {}) =>
-    wCell(
+  const dCell = (text, widthDxa, align = 'center', extra = {}) => {
+    let resolvedSizePt = extra.sizePt || (extra.moul ? 11 : 12);
+    if (isMobileWysiwyg && !extra.sizePt && !extra.moul && align !== 'left') {
+      const len = String(text || '').trim().length;
+      if (len > 22) resolvedSizePt = 9;
+      else if (len > 17 && widthDxa < 2500) resolvedSizePt = 9.5;
+      else if (len > 13 && widthDxa < 2300) resolvedSizePt = 10.5;
+    }
+    return wCell(
       wParagraph(text || '', {
         font: extra.moul ? FONT_MOUL : FONT_BATTAMBANG,
-        sizePt: extra.sizePt || (extra.moul ? 11 : 12),
+        sizePt: resolvedSizePt,
         bold: Boolean(extra.bold),
         align,
         spaceBefore: 20,
@@ -1983,6 +2233,7 @@ export async function exportMinistryReportToWord(ministryModel) {
       }),
       { widthDxa, gridSpan: extra.gridSpan || 1, vMerge: extra.vMerge || '' }
     );
+  };
 
   // Build Hourly Semester Table XML (ច & ច.១)
   const buildHourlySemTableXml = (tblData) => {
@@ -2199,24 +2450,35 @@ export async function exportMinistryReportToWord(ministryModel) {
     { bordered: true }
   );
 
-  const secHead = (txt) => wParagraph(txt, { font: FONT_MOUL, sizePt: SZ, align: 'left', spaceBefore: 80, spaceAfter: 30 });
+  const secHead = (txt) => wParagraph(txt, { font: FONT_MOUL, sizePt: SZ, align: 'left', spaceBefore: 80, spaceAfter: 30, keepNext: isMobileWysiwyg });
   const subHead = (txt) =>
-    wParagraph(txt, { font: FONT_BATTAMBANG, sizePt: SZ, bold: true, align: 'left', indentLeft: 280, spaceBefore: 40, spaceAfter: 20 });
-  const bulletPara = (txt) =>
-    wMultiRunParagraph(
+    wParagraph(txt, { font: FONT_BATTAMBANG, sizePt: SZ, bold: true, align: 'left', indentLeft: 280, spaceBefore: 40, spaceAfter: 20, keepNext: isMobileWysiwyg });
+  const bulletPara = (txt) => {
+    if (isMobileWysiwyg) {
+      return wMultiRunParagraph(
+        [
+          { text: '-', font: FONT_BATTAMBANG, sizePt: SZ },
+          { tab: true },
+          ...buildHighlightedRuns(preserveWordLineSpaces(txt), [], SZ, FONT_BATTAMBANG, false)
+        ],
+        { align: 'both', indentLeft: 560, hanging: 200, tabStops: [560], spaceAfter: 16 }
+      );
+    }
+    return wMultiRunParagraph(
       [
         { text: '-', font: FONT_BATTAMBANG, sizePt: SZ },
         ...buildHighlightedRuns(preserveWordLineSpaces(txt), [], SZ, FONT_BATTAMBANG, false)
       ],
       { align: 'both', indentLeft: 360, spaceAfter: 16 }
     );
+  };
 
   const leftSchoolTableXml = wTable(
     [5500, contentWidth - 5500],
     [
       `<w:tr>${wCell(
         [
-          ...(hasLogo ? [wLogoParagraph(450000)] : []),
+          ...(hasLogo ? [wLogoParagraph(isMobileWysiwyg ? 476250 : 450000)] : []),
           wParagraph('មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
           wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
           wParagraph('ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, align: 'center' })
@@ -2362,7 +2624,7 @@ export async function exportMinistryReportToWord(ministryModel) {
   ];
 
   downloadDocxDocument(bodyParts.join(''), `របាយការណ៍_${ministryModel.shortFullFileNameTag}.docx`, logoBytes, {
-    tacteingOdttf,
+    ...(isMobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
     pageSize: { w: 11906, h: 16838 },
     pageMargins,
     headerXml: MINISTRY_FULL_HEADER_XML,
@@ -2373,27 +2635,32 @@ export async function exportMinistryReportToWord(ministryModel) {
 /**
  * Export Standalone School History Report (របាយការណ៍ស្ដីពី ប្រវត្តិសាលា — A4 Portrait) to Word (.docx)
  */
-export async function exportSchoolHistoryToWord(historyModel) {
+export async function exportSchoolHistoryToWord(historyModel, options = {}) {
   if (!historyModel) return;
-  const [logoBytes, tacteingOdttf] = await Promise.all([
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [logoBytes, tacteingOdttf, embeddedFonts] = await Promise.all([
     loadOfficialLogoBytes(),
-    loadTacteingOdttfBytes()
+    isMobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    isMobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
   ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const NAVY = '002060';
-  const pageMargins = { top: 680, right: 620, bottom: 900, left: 620, header: 450, footer: 320 };
-  const contentWidth = 11906 - pageMargins.left - pageMargins.right; // 10,666 dxa
+  const LINE_SP = isMobileWysiwyg ? 310 : 240;
+  const pageMargins = isMobileWysiwyg
+    ? { top: 510, right: 660, bottom: 720, left: 660, header: 360, footer: 284 }
+    : { top: 680, right: 620, bottom: 900, left: 620, header: 450, footer: 320 };
+  const contentWidth = 11906 - pageMargins.left - pageMargins.right;
 
   const leftHeaderParas = [
-    ...(hasLogo ? [wLogoParagraph(480000)] : []),
+    ...(hasLogo ? [wLogoParagraph(isMobileWysiwyg ? 495300 : 480000)] : []),
     wParagraph('មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, color: NAVY, align: 'center' }),
     wParagraph('សាលាពុទ្ធិកបឋមសិក្សា កម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 11, color: NAVY, align: 'center' }),
     wParagraph('ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, color: NAVY, align: 'center' })
   ].join('');
 
   const rightHeaderParas = [
-    wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 13.5, align: 'center' }),
-    wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 12, align: 'center' }),
+    wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 13 : 13.5, align: 'center' }),
+    wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11.5 : 12, align: 'center' }),
     wTacteingDividerParagraph({ color: '000000', sizePt: 26 })
   ].join('');
 
@@ -2411,9 +2678,9 @@ export async function exportSchoolHistoryToWord(historyModel) {
 
   const sigLeftW = 4400;
   const sigRightParas = [
-    wParagraph(historyModel.lunarDateLine || '', { font: FONT_SIEMREAP, sizePt: 11.5, align: 'center', keepNext: true }),
-    wParagraph(historyModel.solarDateLine || '', { font: FONT_SIEMREAP, sizePt: 11.5, align: 'center', keepNext: true }),
-    wParagraph(historyModel.signerTitle || 'នាយកសាលា', { font: FONT_MOUL, sizePt: 12, align: 'center', spaceBefore: 40 })
+    wParagraph(historyModel.lunarDateLine || '', { font: FONT_SIEMREAP, sizePt: 11.5, align: 'center', lineSpacing: LINE_SP, keepNext: true }),
+    wParagraph(historyModel.solarDateLine || '', { font: FONT_SIEMREAP, sizePt: 11.5, align: 'center', lineSpacing: LINE_SP, keepNext: true }),
+    wParagraph(historyModel.signerTitle || 'នាយកសាលា', { font: FONT_MOUL, sizePt: 12, align: 'center', lineSpacing: LINE_SP, spaceBefore: 40 })
   ].join('');
   const sigTableXml = wTable(
     [sigLeftW, contentWidth - sigLeftW],
@@ -2438,15 +2705,16 @@ export async function exportSchoolHistoryToWord(historyModel) {
       align: 'center',
       spaceAfter: 120
     }),
-    wParagraph('១.១. សាវតារ', { font: FONT_MOUL, sizePt: 11.5, color: NAVY, align: 'left', indentLeft: 280, spaceAfter: 40 }),
+    wParagraph('១.១. សាវតារ', { font: FONT_MOUL, sizePt: 11.5, color: NAVY, align: 'left', indentLeft: 280, spaceAfter: 40, keepNext: isMobileWysiwyg }),
     ...(historyModel.backgroundParagraphs || []).flatMap(p =>
       String(p || '').split(/\r?\n/).map(ln => {
         const { text: cleanP, firstLine } = resolveWordLineIndent(ln, 720, true);
-        if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: 11.5 });
+        if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: 11.5, lineSpacing: LINE_SP });
         return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], 11.5, FONT_SIEMREAP, false), {
           align: 'both',
           firstLine,
-          spaceAfter: 60
+          spaceAfter: 60,
+          lineSpacing: LINE_SP
         });
       })
     ),
@@ -2458,22 +2726,23 @@ export async function exportSchoolHistoryToWord(historyModel) {
           const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, idx === 0 ? 720 : 0, idx > 0);
           const isLast = idx === arr.length - 1;
           if (!cleanLn.trim()) {
-            return wParagraph('', { font: FONT_SIEMREAP, sizePt: 11.5, spaceAfter: isLast ? 80 : 0 });
+            return wParagraph('', { font: FONT_SIEMREAP, sizePt: 11.5, spaceAfter: isLast ? 80 : 0, lineSpacing: LINE_SP });
           }
           return wMultiRunParagraph(buildHighlightedRuns(cleanLn, [], 11.5, FONT_SIEMREAP, false), {
             align: 'both',
             firstLine,
-            spaceAfter: isLast ? 80 : 0
+            spaceAfter: isLast ? 80 : 0,
+            lineSpacing: LINE_SP
           });
         })
       : []),
-    buildSchoolHistoryTableXml(historyModel, contentWidth),
+    buildSchoolHistoryTableXml(historyModel, contentWidth, isMobileWysiwyg),
     wParagraph('', { sizePt: 8, spaceAfter: 120 }),
     sigTableXml
   ];
 
   downloadDocxDocument(bodyParts.join(''), `របាយការណ៍_${historyModel.shortFileNameTag}.docx`, logoBytes, {
-    tacteingOdttf,
+    ...(isMobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
     pageSize: { w: 11906, h: 16838 },
     pageMargins,
     footerXml: ADMIN_PAGE_NUMBER_FOOTER_XML
@@ -2484,72 +2753,108 @@ export async function exportSchoolHistoryToWord(historyModel) {
  * Export Welcome Speech (កិច្ចស្វាគមន៍ — ក្នុងប៊ូតុង ចែកបណ្ណសរសើរ) to Word (.docx)
  * Matches OfficialWelcomeSpeechDocument (Image 2 Header + > Salutations + I. សាវតារ + II. ស្ថិតិ ក/ខ + III. សេចក្ដីបញ្ចប់)
  */
-export async function exportWelcomeSpeechToWord(welcomeModel) {
+export async function exportWelcomeSpeechToWord(welcomeModel, options = {}) {
   if (!welcomeModel) return;
-  const [redLogoBytes, fallbackLogoBytes, tacteingOdttf] = await Promise.all([
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [redLogoBytes, fallbackLogoBytes, tacteingOdttf, embeddedFonts] = await Promise.all([
     loadPublicAssetBytes('/logo-red.png'),
     loadOfficialLogoBytes(),
-    loadTacteingOdttfBytes()
+    isMobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    isMobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
   ]);
   const logoBytes = redLogoBytes && redLogoBytes.length > 0 ? redLogoBytes : fallbackLogoBytes;
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const NAVY = '002060';
-  const SZ = 12;
+  const SZ = isMobileWysiwyg ? 11.5 : 12;
+  const LINE_SP = isMobileWysiwyg ? 340 : 240;
   const BODY_INDENT = 540;
   const SUB_INDENT = 540;
-  const FIRST_LINE = 680;
+  const FIRST_LINE = isMobileWysiwyg ? 540 : 680;
 
-  const pageMargins = { top: 1080, right: 1080, bottom: 1080, left: 1080, header: 720, footer: 284 };
+  const pageMargins = isMobileWysiwyg
+    ? { top: 720, right: 1080, bottom: 690, left: 1080, header: 360, footer: 284 }
+    : { top: 1080, right: 1080, bottom: 1080, left: 1080, header: 720, footer: 284 };
   const contentWidth = 11907 - pageMargins.left - pageMargins.right;
 
-  const sideColW = 3600;
-  const centerColW = contentWidth - sideColW * 2;
-  const dividerAndLogoRowXml = wTable(
-    [sideColW, centerColW, sideColW],
-    [
-      `<w:tr>${wCell(
-        hasLogo ? wLogoParagraph(450000, { heightEmu: 706000, align: 'center' }) : wParagraph('', { sizePt: 10 }),
-        { widthDxa: sideColW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
-      )}${wCell(
-        wTacteingDividerParagraph({ color: NAVY, sizePt: 28 }),
-        { widthDxa: centerColW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
-      )}${wCell(
-        wParagraph('', { sizePt: 10 }),
-        { widthDxa: sideColW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
-      )}</w:tr>`
-    ],
-    { bordered: false }
-  );
+  let topKingdomParas = '';
+  let leftSchoolTableXml = '';
 
-  const topKingdomParas = [
-    wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 14, color: NAVY, align: 'center' }),
-    wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 14, color: NAVY, align: 'center' }),
-    dividerAndLogoRowXml
-  ].join('');
+  if (isMobileWysiwyg) {
+    // Match OfficialWelcomeSpeechDocument.jsx: centered Kingdom/Motto/Tacteing on top, then left Red Logo (70x86px) + School block below
+    topKingdomParas = [
+      wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 13.5, color: NAVY, align: 'center' }),
+      wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 12, color: NAVY, align: 'center' }),
+      wTacteingDividerParagraph({ color: NAVY, sizePt: 26 })
+    ].join('');
 
-  const leftSchoolParas = [
-    wParagraph('មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, color: NAVY, align: 'left', spaceBefore: 20, spaceAfter: 40 }),
-    wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 11, color: NAVY, align: 'left', spaceAfter: 40 }),
-    wParagraph('ក្រុងកំពង់ចាម', {
-      font: FONT_MOUL,
-      sizePt: 11,
-      color: NAVY,
-      align: 'center',
-      spaceAfter: 40
-    })
-  ].join('');
+    const leftSchoolParas = [
+      ...(hasLogo ? [wLogoParagraph(666750, { heightEmu: 819150, align: 'center' })] : []),
+      wParagraph('មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម', { font: FONT_MOUL, sizePt: 10.2, color: NAVY, align: 'left', spaceBefore: 20, spaceAfter: 30 }),
+      wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 10.2, color: NAVY, align: 'left', spaceAfter: 30 }),
+      wParagraph('ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 10.2, color: NAVY, align: 'center', spaceAfter: 40 })
+    ].join('');
 
-  const leftColWidth = 4400;
-  const leftSchoolTableXml = wTable(
-    [leftColWidth, contentWidth - leftColWidth],
-    [
-      `<w:tr>${wCell(leftSchoolParas, { widthDxa: leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}${wCell(
-        wParagraph('', { sizePt: 11 }),
-        { widthDxa: contentWidth - leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS }
-      )}</w:tr>`
-    ],
-    { bordered: false }
-  );
+    const leftColWidth = 4200;
+    leftSchoolTableXml = wTable(
+      [leftColWidth, contentWidth - leftColWidth],
+      [
+        `<w:tr>${wCell(leftSchoolParas, { widthDxa: leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}${wCell(
+          wParagraph('', { sizePt: 10 }),
+          { widthDxa: contentWidth - leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+        )}</w:tr>`
+      ],
+      { bordered: false }
+    );
+  } else {
+    const sideColW = 3600;
+    const centerColW = contentWidth - sideColW * 2;
+    const dividerAndLogoRowXml = wTable(
+      [sideColW, centerColW, sideColW],
+      [
+        `<w:tr>${wCell(
+          hasLogo ? wLogoParagraph(450000, { heightEmu: 706000, align: 'center' }) : wParagraph('', { sizePt: 10 }),
+          { widthDxa: sideColW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+        )}${wCell(
+          wTacteingDividerParagraph({ color: NAVY, sizePt: 28 }),
+          { widthDxa: centerColW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+        )}${wCell(
+          wParagraph('', { sizePt: 10 }),
+          { widthDxa: sideColW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+        )}</w:tr>`
+      ],
+      { bordered: false }
+    );
+
+    topKingdomParas = [
+      wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 14, color: NAVY, align: 'center' }),
+      wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 14, color: NAVY, align: 'center' }),
+      dividerAndLogoRowXml
+    ].join('');
+
+    const leftSchoolParas = [
+      wParagraph('មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, color: NAVY, align: 'left', spaceBefore: 20, spaceAfter: 40 }),
+      wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 11, color: NAVY, align: 'left', spaceAfter: 40 }),
+      wParagraph('ក្រុងកំពង់ចាម', {
+        font: FONT_MOUL,
+        sizePt: 11,
+        color: NAVY,
+        align: 'center',
+        spaceAfter: 40
+      })
+    ].join('');
+
+    const leftColWidth = 4400;
+    leftSchoolTableXml = wTable(
+      [leftColWidth, contentWidth - leftColWidth],
+      [
+        `<w:tr>${wCell(leftSchoolParas, { widthDxa: leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}${wCell(
+          wParagraph('', { sizePt: 11 }),
+          { widthDxa: contentWidth - leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+        )}</w:tr>`
+      ],
+      { bordered: false }
+    );
+  }
 
   const listItem = (text, bullet = '✓', indentLeft = BODY_INDENT + SUB_INDENT) => {
     const raw = preserveWordLineSpaces(text);
@@ -2562,6 +2867,29 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
       const [leftPart, ...restParts] = stripped.split('|');
       const rightPart = restParts.join('|').trim();
       const statTabPos = indentLeft + 3570; // ~238px matching OfficialWelcomeSpeechDocument.jsx
+      if (isMobileWysiwyg) {
+        const hangWidth = 340;
+        const textStart = indentLeft + hangWidth;
+        return wMultiRunParagraph(
+          [
+            { text: sym, font: FONT_SIEMREAP, sizePt: SZ },
+            { tab: true },
+            ...buildHighlightedRuns(leftPart.trim(), [], SZ, FONT_SIEMREAP, false),
+            { tab: true },
+            ...buildHighlightedRuns(rightPart, [], SZ, FONT_SIEMREAP, false)
+          ],
+          {
+            align: 'left',
+            indentLeft: textStart,
+            hanging: hangWidth,
+            lineSpacing: LINE_SP,
+            tabStops: [
+              { val: 'left', pos: textStart },
+              { val: 'left', pos: statTabPos }
+            ]
+          }
+        );
+      }
       return wMultiRunParagraph(
         [
           { text: `${sym} `, font: FONT_SIEMREAP, sizePt: SZ },
@@ -2573,6 +2901,25 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
           align: 'left',
           indentLeft,
           tabStops: [{ val: 'left', pos: statTabPos }]
+        }
+      );
+    }
+
+    if (isMobileWysiwyg) {
+      const hangWidth = 340;
+      const textStart = indentLeft + hangWidth;
+      return wMultiRunParagraph(
+        [
+          { text: sym, font: FONT_SIEMREAP, sizePt: SZ },
+          { tab: true },
+          ...buildHighlightedRuns(stripped, [], SZ, FONT_SIEMREAP, false)
+        ],
+        {
+          align: 'both',
+          indentLeft: textStart,
+          hanging: hangWidth,
+          tabStops: [textStart],
+          lineSpacing: LINE_SP
         }
       );
     }
@@ -2589,24 +2936,64 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
     );
   };
 
-  const bodyPara = (text, highlightMonastic = false, indentAllLeft = 0) =>
+  const bodyPara = (text, highlightMonastic = false, indentAllLeft = 0, explicitSpacesMode = true) =>
     String(text || '')
       .split(/\r?\n/)
       .map((ln) => {
-        const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, FIRST_LINE, true);
-        if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+        const { text: cleanLn, firstLine } = resolveWordLineIndent(ln, FIRST_LINE, explicitSpacesMode);
+        if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, lineSpacing: LINE_SP });
         return wMultiRunParagraph(buildHighlightedRuns(cleanLn, [], SZ, FONT_SIEMREAP, highlightMonastic), {
           align: 'both',
           indentLeft: indentAllLeft || undefined,
-          firstLine: indentAllLeft ? 0 : firstLine
+          firstLine: indentAllLeft ? 0 : firstLine,
+          lineSpacing: LINE_SP
         });
       })
       .join('');
+
+  const buildTrainedSummaryXml = (rawLine) => {
+    if (!isMobileWysiwyg) {
+      return listItem(rawLine, '✓', BODY_INDENT + SUB_INDENT);
+    }
+    const raw = preserveWordLineSpaces(rawLine);
+    const stripped = raw.replace(/^[❖✓✔•▪◦➢>-]+\s*/, '');
+    const trainedMatch = stripped.match(/^(.*?)([០-៩0-9]+[\s,]+[០-៩0-9]+)(.*)$/);
+    if (!trainedMatch) return listItem(rawLine, '✓', BODY_INDENT + SUB_INDENT);
+    const indentLeft = BODY_INDENT + SUB_INDENT;
+    const hangWidth = 340;
+    const textStart = indentLeft + hangWidth;
+    return wMultiRunParagraph(
+      [
+        { text: '✓', font: FONT_SIEMREAP, sizePt: SZ },
+        { tab: true },
+        ...buildHighlightedRuns(trainedMatch[1], [], SZ, FONT_SIEMREAP, false),
+        { text: trainedMatch[2], font: FONT_SIEMREAP, sizePt: 13.2 },
+        ...buildHighlightedRuns(trainedMatch[3], [], SZ, FONT_SIEMREAP, false)
+      ],
+      {
+        align: 'both',
+        indentLeft: textStart,
+        hanging: hangWidth,
+        tabStops: [textStart],
+        lineSpacing: LINE_SP
+      }
+    );
+  };
 
   const bgHeadLines = String(welcomeModel.backgroundHeading || '')
     .split(/\r?\n/)
     .map((s) => s.trim())
     .filter(Boolean);
+
+  const bgHeadPt = isMobileWysiwyg ? 10.8 : SZ;
+  const bgParaPt = isMobileWysiwyg ? 10.5 : SZ;
+  const bgLineSp = isMobileWysiwyg ? 310 : 240;
+
+  const openingParaXml = welcomeModel.openingWelcomeParagraph
+    ? isMobileWysiwyg
+      ? bodyPara(welcomeModel.openingWelcomeParagraph, false, 0, false)
+      : bodyPara(`        ${welcomeModel.openingWelcomeParagraph}`, false)
+    : '';
 
   const bodyParts = [
     topKingdomParas,
@@ -2641,38 +3028,43 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
       : []),
     wTacteingDividerParagraph({ color: '000000', sizePt: 22 }),
     ...(welcomeModel.salutationLines || []).map((line) => listItem(line, '➢', BODY_INDENT)),
-    ...(welcomeModel.openingWelcomeParagraph ? [bodyPara(`        ${welcomeModel.openingWelcomeParagraph}`, false)] : []),
+    ...(openingParaXml ? [openingParaXml] : []),
     ...bgHeadLines.map((ln) =>
       wParagraph(ln, {
         font: FONT_MOUL,
-        sizePt: SZ,
+        sizePt: bgHeadPt,
         align: 'left',
         indentLeft: BODY_INDENT,
-        spaceBefore: 20
+        spaceBefore: 20,
+        lineSpacing: LINE_SP,
+        keepNext: isMobileWysiwyg
       })
     ),
     ...(welcomeModel.backgroundParagraphs || []).flatMap((p) =>
       String(p || '').split(/\r?\n/).map((ln) => {
         const { text: cleanP, firstLine } = resolveWordLineIndent(ln, FIRST_LINE, true);
-        if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
-        return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], SZ, FONT_SIEMREAP, false), {
+        if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: bgParaPt, lineSpacing: bgLineSp });
+        return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], bgParaPt, FONT_SIEMREAP, false), {
           align: 'both',
           firstLine,
-          spaceAfter: 20
+          spaceAfter: 20,
+          lineSpacing: bgLineSp
         });
       })
     ),
     ...(welcomeModel.trainedStudentsSummaryLine
-      ? [listItem(welcomeModel.trainedStudentsSummaryLine, '✓', BODY_INDENT + SUB_INDENT)]
+      ? [buildTrainedSummaryXml(welcomeModel.trainedStudentsSummaryLine)]
       : []),
     ...(welcomeModel.reportTransitionSalutation
       ? [
           wParagraph(welcomeModel.reportTransitionSalutation, {
             font: FONT_MOUL,
-            sizePt: SZ,
+            sizePt: isMobileWysiwyg ? 10.8 : SZ,
             align: 'left',
             indentLeft: BODY_INDENT,
-            spaceBefore: 40
+            spaceBefore: 40,
+            lineSpacing: LINE_SP,
+            keepNext: isMobileWysiwyg
           })
         ]
       : []),
@@ -2683,7 +3075,9 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
       bold: true,
       align: 'left',
       indentLeft: BODY_INDENT,
-      spaceBefore: 40
+      spaceBefore: 40,
+      lineSpacing: LINE_SP,
+      keepNext: isMobileWysiwyg
     }),
     ...(welcomeModel.staffStatLines || []).map((line) => listItem(line, '✓')),
     ...(welcomeModel.studentStatLines || []).map((line) => listItem(line, '✓')),
@@ -2693,7 +3087,9 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
       bold: true,
       align: 'left',
       indentLeft: BODY_INDENT,
-      spaceBefore: 40
+      spaceBefore: 40,
+      lineSpacing: LINE_SP,
+      keepNext: isMobileWysiwyg
     }),
     ...(welcomeModel.achievementLines || []).map((line) => listItem(line, '✓')),
     wParagraph(welcomeModel.section3Heading || '៣.គោលបំណងនៃកម្មវិធីនាថ្ងៃនេះ', {
@@ -2702,17 +3098,20 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
       bold: true,
       align: 'left',
       indentLeft: BODY_INDENT,
-      spaceBefore: 40
+      spaceBefore: 40,
+      lineSpacing: LINE_SP,
+      keepNext: isMobileWysiwyg
     }),
     ...(welcomeModel.section3Intro
       ? String(welcomeModel.section3Intro)
           .split(/\r?\n/)
           .map((ln) => {
             const cleanLn = preserveWordLineSpaces(ln);
-            if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+            if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ, lineSpacing: LINE_SP });
             return wMultiRunParagraph(buildHighlightedRuns(cleanLn, [], SZ, FONT_SIEMREAP, false), {
               align: 'left',
-              indentLeft: BODY_INDENT
+              indentLeft: BODY_INDENT,
+              lineSpacing: LINE_SP
             });
           })
       : []),
@@ -2727,7 +3126,8 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
             sizePt: SZ,
             italic: true,
             align: 'right',
-            spaceBefore: 60
+            spaceBefore: 60,
+            lineSpacing: LINE_SP
           })
         ]
       : [])
@@ -2738,7 +3138,7 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
     `${welcomeModel.shortFileNameTag || 'របាយការណ៍ស្វាគមន៍'}.docx`,
     logoBytes,
     {
-      tacteingOdttf,
+      ...(isMobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
       pageSize: { w: 11907, h: 16840 },
       pageMargins,
       headerXml: '',

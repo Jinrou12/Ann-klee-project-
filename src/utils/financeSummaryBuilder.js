@@ -1,5 +1,6 @@
 import {
   toKhmerDigits,
+  formatGroupedNumber,
   parseKhmerNumber,
   sumByCurrency,
   combineCurrencyTotals,
@@ -150,7 +151,7 @@ export function buildFinanceSummaryModel(
     }
   }
 
-  const teacherQtyText = `${fmt(totalTeacherHours)}ម៉ោង`;
+  const teacherQtyText = `${formatGroupedNumber(totalTeacherHours, useKhmerNumerals)}ម៉ោង`;
 
   // 3. Net Balance & Deficit check
   const totalIncomeRaw = incomeList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);

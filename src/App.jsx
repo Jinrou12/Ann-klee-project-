@@ -1930,7 +1930,7 @@ export default function App() {
 
     let capturedFiles = [];
     try {
-      await exportElementToPdf(target.element, target.filename);
+      await exportElementToPdf(target.element, target.filename, { isMobile: true });
     } catch (err) {
       stopFileCapture();
       consumeFileCaptureError();

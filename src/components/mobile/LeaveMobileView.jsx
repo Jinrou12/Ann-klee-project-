@@ -105,11 +105,19 @@ export default function LeaveMobileView({
   };
 
   const handleExportExcel = () => {
-    return exportLeaveToExcel(filteredRecords, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
+    return exportLeaveToExcel(filteredRecords, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, {
+      monthKey,
+      useKhmerNumerals,
+      mobileWysiwyg: true
+    });
   };
 
   const handleExportWord = () => {
-    return exportLeaveToWord(filteredRecords, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
+    return exportLeaveToWord(filteredRecords, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, {
+      monthKey,
+      useKhmerNumerals,
+      mobileWysiwyg: true
+    });
   };
 
   const handleDownloadPdf = async () => {
@@ -117,7 +125,8 @@ export default function LeaveMobileView({
       setIsExportingPdf(true);
       await exportElementToPdf(
         '#printable-leave-document',
-        `របាយការណ៍សុំច្បាប់_${monthName}_${yearDisplay}`
+        `របាយការណ៍សុំច្បាប់_${monthName}_${yearDisplay}`,
+        { isMobile: true }
       );
     } catch (err) {
       alert('មិនអាចទាញយក PDF បានទេ៖ ' + (err.message || 'Error'));

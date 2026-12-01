@@ -179,11 +179,19 @@ export default function IdCardMobileView({
   };
 
   const handleExportExcel = () => {
-    return exportIdCardToExcel(records, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
+    return exportIdCardToExcel(records, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, {
+      monthKey,
+      useKhmerNumerals,
+      mobileWysiwyg: true
+    });
   };
 
   const handleExportWord = () => {
-    return exportIdCardToWord(records, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
+    return exportIdCardToWord(records, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, {
+      monthKey,
+      useKhmerNumerals,
+      mobileWysiwyg: true
+    });
   };
 
   const handleDownloadPdf = async () => {
@@ -191,7 +199,8 @@ export default function IdCardMobileView({
       setIsExportingPdf(true);
       await exportElementToPdf(
         '#printable-mobile-idcard-document',
-        `តារាងបង់ថ្លៃទិញកាត_ID_${monthName}_${yearDisplay}`
+        `តារាងបង់ថ្លៃទិញកាត_ID_${monthName}_${yearDisplay}`,
+        { isMobile: true }
       );
     } catch (err) {
       alert('មិនអាចទាញយក PDF បានទេ៖ ' + (err.message || 'Error'));

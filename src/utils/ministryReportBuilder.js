@@ -2,6 +2,9 @@
 import {
   toKhmerDigits,
   toEnglishDigits,
+  formatGroupedNumber,
+  formatMoney,
+  CURRENCY_USD,
   parseKhmerNumber,
   sumByCurrency,
   combineCurrencyTotals
@@ -175,19 +178,19 @@ export function formatMinistrySolarDateLine(text = '') {
 }
 
 /**
- * Format a KHR integer with space-separated thousands and ៛ symbol (matching the 2025 Ministry report style, e.g. "៤៣៥ ០០០៛")
+ * Format a KHR integer with comma-separated thousands and ៛ symbol (e.g. "៤៣៥,០០០៛")
  */
 export function formatSpaceRiel(amount, useKhmerNumerals = true) {
   const num = Math.round(Number(amount) || 0);
   const abs = Math.abs(num);
   const sign = num < 0 ? '-' : '';
-  const formatted = abs.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const formatted = abs.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const out = `${sign}${formatted}៛`;
   return useKhmerNumerals ? toKhmerDigits(out) : out;
 }
 
 /**
- * Format multi-currency totals (KHR with space-separated thousands + optional USD) cleanly for Ministry tables
+ * Format multi-currency totals (KHR & USD with comma-separated thousands) cleanly for Ministry tables
  */
 function formatSpaceCurrencyTotals(totals = { KHR: 0, USD: 0 }, useKhmerNumerals = true, emptyLabel = 'គ្មាន') {
   const khr = Math.round(Number(totals?.KHR) || 0);
@@ -195,8 +198,7 @@ function formatSpaceCurrencyTotals(totals = { KHR: 0, USD: 0 }, useKhmerNumerals
   const parts = [];
   if (khr !== 0) parts.push(formatSpaceRiel(khr, useKhmerNumerals));
   if (usd !== 0) {
-    const usdStr = Number.isInteger(usd) ? String(usd) : usd.toFixed(2);
-    parts.push(`$${useKhmerNumerals ? toKhmerDigits(usdStr) : usdStr}`);
+    parts.push(formatMoney(usd, CURRENCY_USD, useKhmerNumerals));
   }
   if (parts.length === 0) return emptyLabel;
   return parts.join(' + ');
@@ -536,7 +538,7 @@ export function buildMinistryReportModel({
             ? 'ថវិកាសាលា'
             : 'គ្មាន',
         expenseText: hasAnyData ? formatSpaceRiel(expenseVal, useKhmerNumerals) : 'គ្មាន',
-        hoursText: hasAnyData ? `${fmt(hoursVal)} ម៉ោង` : 'គ្មាន',
+        hoursText: hasAnyData ? `${formatGroupedNumber(hoursVal, useKhmerNumerals)} ម៉ោង` : 'គ្មាន',
         balanceText: !hasAnyData
           ? 'គ្មាន'
           : fundedBySchoolPool
@@ -561,7 +563,7 @@ export function buildMinistryReportModel({
           ? 'ថវិកាសាលា'
           : 'គ្មាន',
       sumExpenseText: hasAnySemData ? formatSpaceRiel(sumExpense, useKhmerNumerals) : 'គ្មាន',
-      sumHoursText: hasAnySemData ? `${fmt(sumHours)} ម៉ោង` : 'គ្មាន',
+      sumHoursText: hasAnySemData ? `${formatGroupedNumber(sumHours, useKhmerNumerals)} ម៉ោង` : 'គ្មាន',
       totalBalanceText: !hasAnySemData
         ? 'គ្មាន'
         : semFundedBySchoolPool
@@ -609,7 +611,7 @@ export function buildMinistryReportModel({
         ? 'ថវិកាសាលា'
         : 'គ្មាន',
     sumExpenseText: hourlyAnnualHasData ? formatSpaceRiel(hourlyAnnualSumExpense, useKhmerNumerals) : 'គ្មាន',
-    sumHoursText: hourlyAnnualHasData ? `${fmt(hourlyAnnualSumHours)} ម៉ោង` : 'គ្មាន',
+    sumHoursText: hourlyAnnualHasData ? `${formatGroupedNumber(hourlyAnnualSumHours, useKhmerNumerals)} ម៉ោង` : 'គ្មាន',
     totalBalanceText: !hourlyAnnualHasData
       ? 'គ្មាន'
       : hourlyAnnualFundedBySchool
@@ -652,9 +654,7 @@ export function buildMinistryReportModel({
       const n = Number(val) || 0;
       if (n === 0 && !allowZero) return '';
       if (isUsdFlag) {
-        const rounded = Math.round(n * 100) / 100;
-        const s = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
-        return `$${useKhmerNumerals ? toKhmerDigits(s) : s}`;
+        return formatMoney(n, CURRENCY_USD, useKhmerNumerals);
       }
       return formatSpaceRiel(n, useKhmerNumerals);
     };
@@ -691,7 +691,7 @@ export function buildMinistryReportModel({
         no: fmt(idx + 1),
         desc: String(it.desc || '').trim(),
         khrText: !isUsd && amt > 0 ? formatSpaceRiel(amt, useKhmerNumerals) : '',
-        usdText: isUsd && amt > 0 ? `$${fmt(amt)}` : '',
+        usdText: isUsd && amt > 0 ? formatMoney(amt, CURRENCY_USD, useKhmerNumerals) : '',
         note: useKhmerNumerals ? toKhmerDigits(noteText) : noteText
       };
     });
@@ -712,7 +712,7 @@ export function buildMinistryReportModel({
       totalIncomeKHR: incomeTotals.KHR || 0,
       totalExpenseText: formatSpaceCurrencyTotals(expenseTotals, useKhmerNumerals, 'គ្មាន'),
       totalIncomeKHRText: (incomeTotals.KHR || 0) > 0 ? formatSpaceRiel(incomeTotals.KHR, useKhmerNumerals) : '',
-      totalIncomeUSDText: (incomeTotals.USD || 0) > 0 ? `$${fmt(incomeTotals.USD)}` : '',
+      totalIncomeUSDText: (incomeTotals.USD || 0) > 0 ? formatMoney(incomeTotals.USD, CURRENCY_USD, useKhmerNumerals) : '',
       totalIncomeText: formatSpaceCurrencyTotals(incomeTotals, useKhmerNumerals, 'គ្មាន'),
       inKindSummary
     };
@@ -780,11 +780,11 @@ export function buildMinistryReportModel({
 
   const grandAnnualTable = {
     incomeKHRText: formatSpaceRiel(grandTotalIncomeKHR, useKhmerNumerals),
-    incomeUSDText: grandTotalIncomeUSD > 0 ? `$${fmt(grandTotalIncomeUSD)}` : '',
+    incomeUSDText: grandTotalIncomeUSD > 0 ? formatMoney(grandTotalIncomeUSD, CURRENCY_USD, useKhmerNumerals) : '',
     expenseKHRText: formatSpaceRiel(grandTotalExpenseKHR, useKhmerNumerals),
-    expenseUSDText: grandTotalExpenseUSD > 0 ? `$${fmt(grandTotalExpenseUSD)}` : '',
+    expenseUSDText: grandTotalExpenseUSD > 0 ? formatMoney(grandTotalExpenseUSD, CURRENCY_USD, useKhmerNumerals) : '',
     balanceKHRText: formatSpaceRiel(grandBalanceKHR, useKhmerNumerals),
-    balanceUSDText: grandBalanceUSD !== 0 ? `$${fmt(grandBalanceUSD)}` : '',
+    balanceUSDText: grandBalanceUSD !== 0 ? formatMoney(grandBalanceUSD, CURRENCY_USD, useKhmerNumerals) : '',
     balanceNote: isGrandDeficit ? 'ចំណាយលើស' : (officeAnnualInKind || ''),
     isDeficit: isGrandDeficit
   };

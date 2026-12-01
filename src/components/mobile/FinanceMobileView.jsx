@@ -164,7 +164,8 @@ export default function FinanceMobileView({
       monthName,
       yearDisplay,
       periodMode: 'month',
-      useKhmerNumerals
+      useKhmerNumerals,
+      mobileWysiwyg: true
     });
   };
 
@@ -174,7 +175,8 @@ export default function FinanceMobileView({
       monthName,
       yearDisplay,
       periodMode: 'month',
-      useKhmerNumerals
+      useKhmerNumerals,
+      mobileWysiwyg: true
     });
   };
 
@@ -185,12 +187,14 @@ export default function FinanceMobileView({
       if (mobilePreviewA4 && financeViewType === 'summary') {
         await exportElementToPdf(
           '#printable-mobile-finance-summary-document',
-          `របាយការណ៍ចំណូលចំណាយសង្ខេប_${monthName}_${yearDisplay}`
+          `របាយការណ៍ចំណូលចំណាយសង្ខេប_${monthName}_${yearDisplay}`,
+          { isMobile: true }
         );
       } else {
         await exportElementToPdf(
           '#printable-finance-document',
-          `របាយការណ៍ហិរញ្ញវត្ថុ_${monthName}_${yearDisplay}`
+          `របាយការណ៍ហិរញ្ញវត្ថុ_${monthName}_${yearDisplay}`,
+          { isMobile: true }
         );
       }
     } catch (err) {

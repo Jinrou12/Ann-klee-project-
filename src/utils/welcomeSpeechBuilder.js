@@ -55,7 +55,7 @@ export const DEFAULT_WELCOME_BACKGROUND_PARAGRAPHS = [
 ];
 
 export const DEFAULT_WELCOME_TRAINED_SUMMARY_LINE =
-  'បណ្តុះបណ្តាលសមណៈសិស្សរយៈពេល១៦ឆ្នាំនេះ សរុបរួមមានចំនួន ១ ៣៣០ អង្គ/នាក់។';
+  'បណ្តុះបណ្តាលសមណៈសិស្សរយៈពេល១៦ឆ្នាំនេះ សរុបរួមមានចំនួន ១,៣៣០ អង្គ/នាក់។';
 
 export const DEFAULT_WELCOME_TRANSITION_SALUTATION =
   'គណៈអធិបតី ភ្ញៀវកិត្តិយស និងអង្គពិធីទាំងមូល ជាទីគោរព និងមេត្រី!';
@@ -112,7 +112,7 @@ export const DEFAULT_WELCOME_FINAL_THANKS_LINE =
 
 function formatSpaceThousands(val) {
   const n = Math.max(0, Math.round(Number(val) || 0));
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 function preserveLineSpaces(str = '') {
@@ -369,7 +369,7 @@ export function buildWelcomeSpeechModel({
 
   const trainedStudentsSummaryLine =
     saved.trainedStudentsSummaryLine !== undefined && String(saved.trainedStudentsSummaryLine).trim() !== ''
-      ? cleanBulletPrefix(saved.trainedStudentsSummaryLine)
+      ? cleanBulletPrefix(saved.trainedStudentsSummaryLine).replace(/([០-៩0-9])\s+([០-៩0-9]{3})(?![០-៩0-9])/g, '$1,$2')
       : DEFAULT_WELCOME_TRAINED_SUMMARY_LINE;
 
   const reportTransitionSalutation =

@@ -30,21 +30,42 @@ export function toArabicDigits(input) {
 export const toEnglishDigits = toArabicDigits;
 
 /**
- * Format currency in Khmer Riel (៛) with space separators
- * Example: 3443031 -> "៣ ៤៤៣ ០៣១៛"
+ * Format an integer or decimal count with comma thousand separators (e.g. 1330 -> "១,៣៣០")
+ * @param {number|string} amount
+ * @param {boolean} useKhmerNumerals
+ * @returns {string}
+ */
+export function formatGroupedNumber(amount, useKhmerNumerals = true) {
+  if (amount === null || amount === undefined || amount === '') {
+    return useKhmerNumerals ? '០' : '0';
+  }
+  const cleanNumber = typeof amount === 'number'
+    ? amount
+    : parseFloat(toArabicDigits(amount.toString()).replace(/[^0-9.-]/g, '')) || 0;
+  const isNegative = cleanNumber < 0;
+  const absVal = Math.abs(cleanNumber);
+  const parts = absVal.toString().split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const formatted = (isNegative ? '-' : '') + parts.join('.');
+  return useKhmerNumerals ? toKhmerDigits(formatted) : formatted;
+}
+
+/**
+ * Format currency in Khmer Riel (៛) with comma thousand separators
+ * Example: 3443031 -> "៣,៤៤៣,០៣១៛"
  * @param {number|string} amount 
  * @param {boolean} useKhmerNumerals 
  * @returns {string}
  */
 export function formatKhmerCurrency(amount, useKhmerNumerals = true) {
-  if (amount === null || amount === undefined || amount === '') return '០៛';
+  if (amount === null || amount === undefined || amount === '') return useKhmerNumerals ? '០៛' : '0៛';
   const cleanNumber = typeof amount === 'number' ? amount : parseFloat(toArabicDigits(amount.toString()).replace(/[^0-9.-]/g, '')) || 0;
 
-  // Format with thousand separators (safe for negative amounts)
+  // Format with comma thousand separators (safe for negative amounts)
   const isNegative = cleanNumber < 0;
   const absVal = Math.abs(Math.round(cleanNumber));
   const parts = absVal.toString().split('.');
-  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const formatted = (isNegative ? '-' : '') + parts.join('.') + '៛';
 
   return useKhmerNumerals ? toKhmerDigits(formatted) : formatted;

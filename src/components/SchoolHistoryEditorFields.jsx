@@ -11,7 +11,7 @@ function parseNum(val) {
 
 function formatSpaceThousands(val) {
   const n = Math.max(0, Math.round(Number(val) || 0));
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 function suggestNextAcademicYear(rows = []) {

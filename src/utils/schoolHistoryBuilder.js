@@ -50,7 +50,7 @@ function parseCount(val) {
 
 function formatSpaceThousands(val) {
   const n = Math.max(0, Math.round(Number(val) || 0));
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 /**
@@ -107,7 +107,7 @@ export function buildSchoolHistoryModel({
   let totalG3 = 0;
   let grandTotal = 0;
 
-  const formatCellCount = (num) => (num > 0 ? `${fmt(num)}អង្គ` : fmt(0));
+  const formatCellCount = (num) => (num > 0 ? `${fmt(formatSpaceThousands(num))}អង្គ` : fmt(0));
 
   const rows = rawRows.map((r, idx) => {
     const kg = parseCount(r?.gradeKindergarten);

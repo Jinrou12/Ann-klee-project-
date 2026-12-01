@@ -383,14 +383,16 @@ export default function SummaryMobileView({
         customPeriodTitle: financeCustomPeriodTitle,
         categoryFilter: financeCategoryFilter,
         isDeficitOverride: isOverallDeficit,
-        summaryFinanceData: fullPeriodFinanceDataForSummary
+        summaryFinanceData: fullPeriodFinanceDataForSummary,
+        mobileWysiwyg: true
       });
     } else if (sectionMode === 'idcards') {
       return exportIdCardToExcel(displayedIdCardRecords, periodTitleLabel, metadata, {
         monthKey: effectiveReportMonthKey,
         useKhmerNumerals,
         customPeriodTitle: idCardCustomPeriodTitle,
-        customSummaryText: idCardCustomSummaryText
+        customSummaryText: idCardCustomSummaryText,
+        mobileWysiwyg: true
       });
     } else {
       const isStudentAggregateView = isMultiMonthPeriod || filterMode !== 'has_leave';
@@ -400,7 +402,8 @@ export default function SummaryMobileView({
         customPeriodTitle: leaveCustomPeriodTitle,
         customSummaryText: leaveCustomSummaryText,
         compactReasonColumn: isStudentAggregateView,
-        dateColumnHeader: isStudentAggregateView ? 'ចំនួនឈប់សរុប' : 'កាលបរិច្ឆេទ'
+        dateColumnHeader: isStudentAggregateView ? 'ចំនួនឈប់សរុប' : 'កាលបរិច្ឆេទ',
+        mobileWysiwyg: true
       });
     }
   };
@@ -416,14 +419,16 @@ export default function SummaryMobileView({
         customPeriodTitle: financeCustomPeriodTitle,
         categoryFilter: financeCategoryFilter,
         isDeficitOverride: isOverallDeficit,
-        summaryFinanceData: fullPeriodFinanceDataForSummary
+        summaryFinanceData: fullPeriodFinanceDataForSummary,
+        mobileWysiwyg: true
       });
     } else if (sectionMode === 'idcards') {
       return exportIdCardToWord(displayedIdCardRecords, periodTitleLabel, metadata, {
         monthKey: effectiveReportMonthKey,
         useKhmerNumerals,
         customPeriodTitle: idCardCustomPeriodTitle,
-        customSummaryText: idCardCustomSummaryText
+        customSummaryText: idCardCustomSummaryText,
+        mobileWysiwyg: true
       });
     } else {
       const isStudentAggregateView = isMultiMonthPeriod || filterMode !== 'has_leave';
@@ -433,7 +438,8 @@ export default function SummaryMobileView({
         customPeriodTitle: leaveCustomPeriodTitle,
         customSummaryText: leaveCustomSummaryText,
         compactReasonColumn: isStudentAggregateView,
-        dateColumnHeader: isStudentAggregateView ? 'ចំនួនឈប់សរុប' : 'កាលបរិច្ឆេទ'
+        dateColumnHeader: isStudentAggregateView ? 'ចំនួនឈប់សរុប' : 'កាលបរិច្ឆេទ',
+        mobileWysiwyg: true
       });
     }
   };
@@ -446,23 +452,27 @@ export default function SummaryMobileView({
         if (viewFormatMode === 'official_a4' && financeViewType === 'summary') {
           await exportElementToPdf(
             '#printable-mobile-summary-finance-brief-document',
-            `របាយការណ៍ចំណូលចំណាយសង្ខេប_${safePeriodSlug}`
+            `របាយការណ៍ចំណូលចំណាយសង្ខេប_${safePeriodSlug}`,
+            { isMobile: true }
           );
         } else {
           await exportElementToPdf(
             '#printable-mobile-summary-finance-document',
-            `របាយការណ៍ហិរញ្ញវត្ថុ_${safePeriodSlug}`
+            `របាយការណ៍ហិរញ្ញវត្ថុ_${safePeriodSlug}`,
+            { isMobile: true }
           );
         }
       } else if (sectionMode === 'idcards') {
         await exportElementToPdf(
           '#printable-mobile-summary-idcard-document',
-          `របាយការណ៍សមណសិស្សទិញកាត_ID_${safePeriodSlug}`
+          `របាយការណ៍សមណសិស្សទិញកាត_ID_${safePeriodSlug}`,
+          { isMobile: true }
         );
       } else {
         await exportElementToPdf(
           '#printable-mobile-summary-leave-document',
-          `របាយការណ៍សមណសិស្សសុំច្បាប់_${safePeriodSlug}`
+          `របាយការណ៍សមណសិស្សសុំច្បាប់_${safePeriodSlug}`,
+          { isMobile: true }
         );
       }
     } catch (err) {

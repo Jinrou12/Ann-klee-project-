@@ -1492,29 +1492,30 @@ export default function AdminReportView({
   const handleDownloadPdf = async () => {
     if (isExportingPdf) return;
     setIsExportingPdf(true);
+    const pdfOpts = isMobile ? { isMobile: true } : {};
     try {
       if (isHistoryOnly) {
         const targetId = isMobile
           ? '#printable-school-history-mobile-hidden'
           : '#printable-school-history-document';
-        await exportElementToPdf(targetId, `របាយការណ៍_${schoolHistoryModel.shortFileNameTag}.pdf`);
+        await exportElementToPdf(targetId, `របាយការណ៍_${(isMobile ? liveSchoolHistoryModel : schoolHistoryModel).shortFileNameTag}.pdf`, pdfOpts);
       } else if (isMinistryActive) {
         if (ministryDocType === 'summary') {
           const targetId = isMobile
             ? '#printable-ministry-summary-mobile-hidden'
             : '#printable-ministry-summary-document';
-          await exportElementToPdf(targetId, `របាយការណ៍_${ministryModel.shortSummaryFileNameTag}.pdf`);
+          await exportElementToPdf(targetId, `របាយការណ៍_${(isMobile ? liveMinistryModel : ministryModel).shortSummaryFileNameTag}.pdf`, pdfOpts);
         } else {
           const targetId = isMobile
             ? '#printable-ministry-report-mobile-hidden'
             : '#printable-ministry-report-document';
-          await exportElementToPdf(targetId, `របាយការណ៍_${ministryModel.shortFullFileNameTag}.pdf`);
+          await exportElementToPdf(targetId, `របាយការណ៍_${(isMobile ? liveMinistryModel : ministryModel).shortFullFileNameTag}.pdf`, pdfOpts);
         }
       } else {
         const targetId = isMobile
           ? '#printable-admin-report-mobile-hidden'
           : '#printable-admin-report-document';
-        await exportElementToPdf(targetId, `របាយការណ៍_${displayModel.shortFileNameTag}.pdf`);
+        await exportElementToPdf(targetId, `របាយការណ៍_${(isMobile ? liveDisplayModel : displayModel).shortFileNameTag}.pdf`, pdfOpts);
       }
     } catch (err) {
       alert('មានបញ្ហាក្នុងការទាញយក PDF: ' + (err?.message || err));
@@ -1524,17 +1525,18 @@ export default function AdminReportView({
   };
 
   const handleDownloadWord = async () => {
+    const mobileOpts = isMobile ? { mobileWysiwyg: true } : {};
     try {
       if (isHistoryOnly) {
-        await exportSchoolHistoryToWord(schoolHistoryModel);
+        await exportSchoolHistoryToWord(isMobile ? liveSchoolHistoryModel : schoolHistoryModel, mobileOpts);
       } else if (isMinistryActive) {
         if (ministryDocType === 'summary') {
-          await exportMinistrySummaryToWord(ministryModel);
+          await exportMinistrySummaryToWord(isMobile ? liveMinistryModel : ministryModel, mobileOpts);
         } else {
-          await exportMinistryReportToWord(ministryModel);
+          await exportMinistryReportToWord(isMobile ? liveMinistryModel : ministryModel, mobileOpts);
         }
       } else {
-        await exportAdminReportToWord(displayModel, metadata);
+        await exportAdminReportToWord(isMobile ? liveDisplayModel : displayModel, metadata, mobileOpts);
       }
     } catch (err) {
       alert('មានបញ្ហាក្នុងការទាញយក Word: ' + (err?.message || err));
@@ -1542,17 +1544,18 @@ export default function AdminReportView({
   };
 
   const handleDownloadExcel = async () => {
+    const mobileOpts = isMobile ? { mobileWysiwyg: true } : {};
     try {
       if (isHistoryOnly) {
-        await exportSchoolHistoryToExcel(schoolHistoryModel, metadata);
+        await exportSchoolHistoryToExcel(isMobile ? liveSchoolHistoryModel : schoolHistoryModel, metadata, mobileOpts);
       } else if (isMinistryActive) {
         if (ministryDocType === 'summary') {
-          await exportMinistrySummaryToExcel(ministryModel, metadata);
+          await exportMinistrySummaryToExcel(isMobile ? liveMinistryModel : ministryModel, metadata, mobileOpts);
         } else {
-          await exportMinistryReportToExcel(ministryModel, metadata);
+          await exportMinistryReportToExcel(isMobile ? liveMinistryModel : ministryModel, metadata, mobileOpts);
         }
       } else {
-        await exportAdminReportToExcel(displayModel, metadata);
+        await exportAdminReportToExcel(isMobile ? liveDisplayModel : displayModel, metadata, mobileOpts);
       }
     } catch (err) {
       alert('មានបញ្ហាក្នុងការទាញយក Excel: ' + (err?.message || err));
@@ -3784,7 +3787,7 @@ export default function AdminReportView({
           {isHistoryOnly ? (
             <OfficialSchoolHistoryDocument
               id="printable-school-history-mobile-hidden"
-              historyModel={schoolHistoryModel}
+              historyModel={liveSchoolHistoryModel}
               useKhmerNumerals={useKhmerNumerals}
               canEdit={false}
             />
@@ -3792,13 +3795,13 @@ export default function AdminReportView({
             ministryDocType === 'summary' ? (
               <OfficialMinistrySummaryDocument
                 id="printable-ministry-summary-mobile-hidden"
-                ministryModel={ministryModel}
+                ministryModel={liveMinistryModel}
                 canEdit={false}
               />
             ) : (
               <OfficialMinistryReportDocument
                 id="printable-ministry-report-mobile-hidden"
-                ministryModel={ministryModel}
+                ministryModel={liveMinistryModel}
                 useKhmerNumerals={useKhmerNumerals}
                 canEdit={false}
               />
@@ -3806,7 +3809,7 @@ export default function AdminReportView({
           ) : (
             <OfficialAdminReportDocument
               id="printable-admin-report-mobile-hidden"
-              displayModel={displayModel}
+              displayModel={liveDisplayModel}
               useKhmerNumerals={useKhmerNumerals}
               canEdit={false}
             />

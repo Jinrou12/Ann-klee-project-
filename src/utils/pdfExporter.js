@@ -47,11 +47,71 @@ function enforceWysiwygTableHairlines(rootEl) {
 }
 
 /**
+ * Mobile-only Guard: Strip Edit-Mode dashed outlines, badges & .no-print elements
+ * from discrete .admin-a4-page-sheet clones (fixes Mobile Print while Edit Mode is open).
+ */
+function cleanMobileEditZonesAndNoPrint(clonedEl) {
+  if (!clonedEl || typeof clonedEl.querySelectorAll !== 'function') return;
+  clonedEl.querySelectorAll('.no-print, .report-edit-zone-badge').forEach(node => node.remove());
+  clonedEl.querySelectorAll('.report-edit-zone').forEach(zone => {
+    zone.style.setProperty('outline', 'none', 'important');
+    zone.style.setProperty('background', 'transparent', 'important');
+    zone.style.setProperty('background-color', 'transparent', 'important');
+    zone.style.setProperty('box-shadow', 'none', 'important');
+    zone.style.setProperty('border-radius', '0px', 'important');
+  });
+}
+
+/**
+ * Mobile-only Canvas 2D Boldness Guard:
+ * Single-weight Khmer TTF fonts (Khmer OS Siemreap / Battambang) rely on CSS font-synthesis
+ * on screen, which iOS Safari / Mobile WebKit Canvas 2D (html2canvas fillText) often ignores.
+ * Applies a subtle 0.35px stroke ONLY to genuinely bold (>= 600) Khmer body spans while
+ * strictly protecting Khmer OS Muol Light and regular-weight children from faux-bolding.
+ */
+function enforceMobileCanvasBoldness(clonedDoc, clonedEl) {
+  if (!clonedDoc || !clonedEl || typeof clonedEl.querySelectorAll !== 'function') return;
+  const view = clonedDoc.defaultView || (typeof window !== 'undefined' ? window : null);
+  if (!view || typeof view.getComputedStyle !== 'function') return;
+
+  const nodes = [clonedEl, ...Array.from(clonedEl.querySelectorAll('*'))];
+  for (const el of nodes) {
+    if (!el || !el.style) continue;
+    const tag = el.tagName;
+    if (tag === 'SVG' || tag === 'PATH' || tag === 'POLYGON' || tag === 'IMG' || tag === 'COL' || tag === 'COLGROUP') {
+      continue;
+    }
+    const cs = view.getComputedStyle(el);
+    if (!cs) continue;
+    const ff = String(cs.fontFamily || '');
+    const fwRaw = cs.fontWeight;
+    const fw = fwRaw === 'bold' || fwRaw === 'bolder' ? 700 : (parseInt(fwRaw, 10) || 400);
+    const isMuolOrTacteing = /muol|moul|tacteing/i.test(ff);
+    const isSingleWeightKhmer = /siemreap|battambang/i.test(ff) && !isMuolOrTacteing;
+
+    if (isMuolOrTacteing || fw < 600) {
+      // Prevent inherited -webkit-text-stroke from ever thickening Muol Light or normal text
+      el.style.setProperty('-webkit-text-stroke', '0px transparent', 'important');
+      continue;
+    }
+
+    if (isSingleWeightKhmer && fw >= 600) {
+      const existingStroke = parseFloat(cs.webkitTextStrokeWidth || '0') || 0;
+      if (existingStroke < 0.2) {
+        el.style.setProperty('-webkit-text-stroke', '0.35px currentColor', 'important');
+      }
+      el.style.setProperty('font-synthesis', 'weight style', 'important');
+    }
+  }
+}
+
+/**
  * High-definition PDF Exporter for Khmer Administrative Documents (A4 Standard)
  * Uses jsPDF margin coordinates to guarantee exact Ministry 25mm top margin,
  * 16mm left/right, and 20mm bottom margins regardless of device screen size.
  */
 export async function exportElementToPdf(elementOrSelector, filename = 'document.pdf', options = {}) {
+  const isMobileMode = Boolean(options?.isMobile);
   const [rangeStart, rangeEnd] = Array.isArray(options?.progressRange)
     ? options.progressRange
     : [0, 1];
@@ -206,6 +266,10 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
               clonedEl.style.zIndex = '99999';
               clonedEl.style.webkitTextSizeAdjust = '100%';
               clonedEl.style.textSizeAdjust = '100%';
+              if (isMobileMode) {
+                cleanMobileEditZonesAndNoPrint(clonedEl);
+                enforceMobileCanvasBoldness(clonedDoc, clonedEl);
+              }
               enforceWysiwygTableHairlines(clonedEl);
             }
           });
@@ -214,7 +278,9 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
             pdf.addPage(isLetter ? 'letter' : 'a4', 'portrait');
           }
           pdf.setPage(idx + 1);
-          const jpegQuality = discreteSheets.length >= 4 ? 0.82 : 0.9;
+          const jpegQuality = isMobileMode
+            ? (discreteSheets.length >= 4 ? 0.92 : 0.95)
+            : (discreteSheets.length >= 4 ? 0.82 : 0.9);
           const imgData = canvas.toDataURL('image/jpeg', jpegQuality);
           pdf.addImage(imgData, 'JPEG', 0, 0, mmW, mmH);
           emitPdfProgress(
@@ -274,29 +340,58 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
   element.style.boxSizing = 'border-box';
   element.style.boxShadow = 'none';
 
-  // Test single-page-fit layout first and measure exact height vs A4 printable ratio (Unified PC & Mobile /mp)
+  // Test single-page-fit layout first and measure exact height vs A4 printable ratio
   const isSpaciousSinglePage = element.dataset?.spaciousSinglePage === 'true';
-  if (!isSpaciousSinglePage) {
-    element.classList.add('pdf-single-page-fit');
-    element.classList.add('mobile-single-page-fit');
-  }
   const elemWidth = element.offsetWidth || targetCapturePx;
-  const fitHeight = element.scrollHeight || element.offsetHeight || 0;
-  const maxSinglePagePx = isLandscape
-    ? Math.floor(elemWidth * (180 / 267)) - 8
-    : Math.floor(elemWidth * (273 / 186)) - 12;
+  let isSinglePageCandidate = false;
+  let mobileFitsNaturally = false;
 
-  // Case A: Real measured height fits within 1 A4 page -> 1 single A4 sheet (prevents lonely signature on Page 2)
-  // Case B: Exceeds 1 A4 page height -> restore normal spacing and split into 2+ A4 sheets
-  const isSinglePageCandidate = !isSpaciousSinglePage && fitHeight <= maxSinglePagePx;
-  if (!isSinglePageCandidate) {
-    element.classList.remove('pdf-single-page-fit');
-    element.classList.remove('mobile-single-page-fit');
+  if (isMobileMode && !isSpaciousSinglePage) {
+    // Mobile WYSIWYG Guard: If the table already fits on 1 A4 sheet at exact screen padding (14mm/12mm),
+    // preserve exact screen spacing 1:1 without squeezing cell padding!
+    const naturalHeight = element.scrollHeight || element.offsetHeight || 0;
+    const maxNaturalSinglePagePx = isLandscape
+      ? Math.floor(elemWidth * (180 / 267)) - 8
+      : Math.floor(elemWidth * (269 / 186)) - 12;
+
+    if (naturalHeight <= maxNaturalSinglePagePx) {
+      mobileFitsNaturally = true;
+      isSinglePageCandidate = false;
+    } else {
+      element.classList.add('pdf-single-page-fit');
+      element.classList.add('mobile-single-page-fit');
+      const fitHeight = element.scrollHeight || element.offsetHeight || 0;
+      const maxSinglePagePx = isLandscape
+        ? Math.floor(elemWidth * (180 / 267)) - 8
+        : Math.floor(elemWidth * (273 / 186)) - 12;
+      isSinglePageCandidate = fitHeight <= maxSinglePagePx;
+      if (!isSinglePageCandidate) {
+        element.classList.remove('pdf-single-page-fit');
+        element.classList.remove('mobile-single-page-fit');
+      }
+    }
+  } else {
+    if (!isSpaciousSinglePage) {
+      element.classList.add('pdf-single-page-fit');
+      element.classList.add('mobile-single-page-fit');
+    }
+    const fitHeight = element.scrollHeight || element.offsetHeight || 0;
+    const maxSinglePagePx = isLandscape
+      ? Math.floor(elemWidth * (180 / 267)) - 8
+      : Math.floor(elemWidth * (273 / 186)) - 12;
+
+    // Case A: Real measured height fits within 1 A4 page -> 1 single A4 sheet (prevents lonely signature on Page 2)
+    // Case B: Exceeds 1 A4 page height -> restore normal spacing and split into 2+ A4 sheets
+    isSinglePageCandidate = !isSpaciousSinglePage && fitHeight <= maxSinglePagePx;
+    if (!isSinglePageCandidate) {
+      element.classList.remove('pdf-single-page-fit');
+      element.classList.remove('mobile-single-page-fit');
+    }
   }
 
   const pdfMargins = isLandscape
     ? [15, 15, 15, 15] // 15mm margins on A4 Landscape (297x210mm -> 267x180mm printable = exact 1:1 with 1009px)
-    : isSpaciousSinglePage
+    : isSpaciousSinglePage || mobileFitsNaturally
       ? [14, 12, 14, 12]
       : isSinglePageCandidate
         ? [12, 12, 12, 12] // 12mm left/right = 186mm printable width = exact 1:1 with 703px element
@@ -334,13 +429,39 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
       letterRendering: false,
       logging: false,
       backgroundColor: '#ffffff',
+      ...(isMobileMode ? { windowWidth: 1200, windowHeight: 1200, scrollX: 0, scrollY: 0 } : {}),
       onclone: (clonedDoc, clonedEl) => {
         if (!clonedEl) return;
+
+        if (isMobileMode) {
+          if (clonedDoc.documentElement) {
+            clonedDoc.documentElement.style.margin = '0';
+            clonedDoc.documentElement.style.padding = '0';
+            clonedDoc.documentElement.style.overflow = 'visible';
+            clonedDoc.documentElement.style.webkitTextSizeAdjust = '100%';
+            clonedDoc.documentElement.style.textSizeAdjust = '100%';
+          }
+          if (clonedDoc.body) {
+            clonedDoc.body.style.margin = '0';
+            clonedDoc.body.style.padding = '0';
+            clonedDoc.body.style.overflow = 'visible';
+            clonedDoc.body.style.position = 'static';
+            clonedDoc.body.style.width = `${targetCapturePx}px`;
+            clonedDoc.body.style.webkitTextSizeAdjust = '100%';
+            clonedDoc.body.style.textSizeAdjust = '100%';
+          }
+        }
 
         // 1. Neutralize any ancestor CSS transforms/clipping (e.g. A4SheetScaler on mobile/narrow viewports or offscreen containers)
         enforceWysiwygTableHairlines(clonedEl);
         let curr = clonedEl.parentElement;
         while (curr && curr !== clonedDoc.body && curr !== clonedDoc.documentElement) {
+          if (isMobileMode) {
+            curr.style.position = 'static';
+            curr.style.left = '0';
+            curr.style.top = '0';
+            curr.style.zIndex = 'auto';
+          }
           curr.style.transform = 'none';
           curr.style.webkitTransform = 'none';
           curr.style.overflow = 'visible';
@@ -350,6 +471,9 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
           curr.style.maxWidth = 'none';
           curr.style.minWidth = '0';
           curr = curr.parentElement;
+        }
+        if (isMobileMode) {
+          enforceMobileCanvasBoldness(clonedDoc, clonedEl);
         }
 
         const rootRect = clonedEl.getBoundingClientRect();
@@ -565,6 +689,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
       );
 
       // Auto-close top horizontal table border when a page starts inside a split table OR right at the top of a joined-below table (e.g. ចំណាយ pushed to Page 2)
+      const seamHeightPx = isMobileMode ? 1 : 2;
       const topSplitTable =
         findContainingTable(srcY) ||
         canvasTables.find(t => t.isJoinedBelow && Math.abs(srcY - t.topY) <= 10) ||
@@ -575,7 +700,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
           topSplitTable.leftX,
           0,
           Math.max(1, topSplitTable.rightX - topSplitTable.leftX),
-          2
+          seamHeightPx
         );
       }
 
@@ -585,9 +710,9 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         ctx.fillStyle = '#4b5563';
         ctx.fillRect(
           bottomSplitTable.leftX,
-          Math.max(0, srcH - 2),
+          Math.max(0, srcH - seamHeightPx),
           Math.max(1, bottomSplitTable.rightX - bottomSplitTable.leftX),
-          2
+          seamHeightPx
         );
       }
 
@@ -596,7 +721,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
       }
       pdf.setPage(i + 1);
       const sliceHeightMm = (srcH / masterCanvas.width) * printableWidthMm;
-      const imgData = pageCanvas.toDataURL('image/jpeg', 0.92);
+      const imgData = pageCanvas.toDataURL('image/jpeg', isMobileMode ? 0.95 : 0.92);
       pdf.addImage(imgData, 'JPEG', marginLeftMm, marginTopMm, printableWidthMm, sliceHeightMm);
       emitPdfProgress(0.68 + ((i + 1) / slices.length) * 0.26, `ទំព័រ ${i + 1}/${slices.length}`);
     }
@@ -645,11 +770,12 @@ export async function exportDualElementsToPdf(
   firstElementOrSelector,
   firstFilename,
   secondElementOrSelector,
-  secondFilename
+  secondFilename,
+  options = {}
 ) {
-  await exportElementToPdf(firstElementOrSelector, firstFilename, { progressRange: [0, 0.5] });
+  await exportElementToPdf(firstElementOrSelector, firstFilename, { ...options, progressRange: [0, 0.5] });
   if (!isFileCaptureActive()) {
     await new Promise(resolve => setTimeout(resolve, 400));
   }
-  await exportElementToPdf(secondElementOrSelector, secondFilename, { progressRange: [0.5, 1] });
+  await exportElementToPdf(secondElementOrSelector, secondFilename, { ...options, progressRange: [0.5, 1] });
 }
