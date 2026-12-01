@@ -677,13 +677,12 @@ input:focus, select:focus, textarea:focus {
     max-width: 1123px !important;
   }
 
-  /* On iOS AirPrint (which ignores @page size/margin and uses US-Letter ~1.30 ratio + hardware outer margins),
-     widen stage to 840px (68.5px side padding around exact 703px content) so AirPrint's uniform shrink-to-fit
-     gives 1091px vertical printable budget — fitting all 25 rows on Page 1 & Row 26+ on Page 2 identically to PDF */
+  /* On iOS AirPrint A4 fallback (when printed directly from Safari menu), keep 740px stage around 703px table
+     so the table fills A4 width cleanly without excessive side/bottom whitespace */
   #agy-unified-print-stage.is-ios-stage {
-    width: 840px !important;
-    min-width: 840px !important;
-    max-width: 840px !important;
+    width: 740px !important;
+    min-width: 740px !important;
+    max-width: 740px !important;
   }
 
   #agy-unified-print-stage.is-ios-stage.is-landscape-stage {
@@ -718,10 +717,10 @@ input:focus, select:focus, textarea:focus {
   }
 
   #agy-unified-print-stage.is-ios-stage .printable-document.agy-print-page-sheet {
-    width: 840px !important;
-    min-width: 840px !important;
-    max-width: 840px !important;
-    padding: 16px 68.5px !important;
+    width: 740px !important;
+    min-width: 740px !important;
+    max-width: 740px !important;
+    padding: 8px 18.5px !important;
     overflow: visible !important;
   }
 

@@ -22,8 +22,11 @@ import { useDeviceMode } from './utils/useDeviceMode';
 import { useStandalonePinchZoom } from './utils/useStandalonePinchZoom';
 import {
   syncMobilePaginatedPrintStage,
-  clearMobilePaginatedPrintStage
+  clearMobilePaginatedPrintStage,
+  findActiveMobilePdfTarget
 } from './utils/mobilePrintPaginator';
+import { exportElementToPdf } from './utils/pdfExporter';
+import { startFileCapture, stopFileCapture, consumeFileCaptureError } from './utils/openXmlZip';
 import { isAcademicMonthKey, ACADEMIC_MONTH_NUMS } from './utils/summaryAnalytics';
 import { INITIAL_ADMIN_REPORTS, computeStudentStatsFromMaster } from './utils/adminReportBuilder';
 
@@ -1860,7 +1863,139 @@ export default function App() {
     clearMobilePaginatedPrintStage();
   }, [activeTab, appMode, currentMonthKey, isMobile]);
 
+  const [mobilePrintSheet, setMobilePrintSheet] = useState(null);
+  const mobilePrintUrlRef = useRef('');
+
+  const closeMobilePrintSheet = useCallback(() => {
+    if (mobilePrintUrlRef.current) {
+      try {
+        URL.revokeObjectURL(mobilePrintUrlRef.current);
+      } catch {
+        // ignore revoke error
+      }
+      mobilePrintUrlRef.current = '';
+    }
+    setMobilePrintSheet(null);
+  }, []);
+
+  useEffect(() => () => {
+    if (mobilePrintUrlRef.current) {
+      try {
+        URL.revokeObjectURL(mobilePrintUrlRef.current);
+      } catch {
+        // ignore
+      }
+      mobilePrintUrlRef.current = '';
+    }
+  }, []);
+
+  const triggerMobileSharePrint = useCallback(async (pdfFile) => {
+    if (!pdfFile || typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+      return false;
+    }
+    const shareData = {
+      files: [pdfFile],
+      title: pdfFile.name.replace(/\.pdf$/i, '')
+    };
+    if (typeof navigator.canShare === 'function' && !navigator.canShare(shareData)) {
+      return false;
+    }
+    await navigator.share(shareData);
+    return true;
+  }, []);
+
+  const handleMobilePdfPrint = useCallback(async () => {
+    if (mobilePrintSheet?.status === 'building') return;
+    const target = findActiveMobilePdfTarget();
+    if (!target || !target.element) {
+      syncDynamicPrintPageRule();
+      window.print();
+      return;
+    }
+
+    closeMobilePrintSheet();
+    setMobilePrintSheet({
+      status: 'building',
+      percent: 8,
+      stageLabel: 'កំពុងរៀបចំក្រដាស Print ស្អាត...',
+      filename: target.filename
+    });
+
+    startFileCapture(({ fraction, stageLabel }) => {
+      const pct = Math.max(8, Math.min(98, Math.round(8 + fraction * 90)));
+      setMobilePrintSheet(prev => (prev && prev.status === 'building'
+        ? { ...prev, percent: Math.max(prev.percent || 0, pct), stageLabel: stageLabel || prev.stageLabel }
+        : prev));
+    });
+
+    let capturedFiles = [];
+    try {
+      await exportElementToPdf(target.element, target.filename);
+    } catch (err) {
+      stopFileCapture();
+      consumeFileCaptureError();
+      setMobilePrintSheet({
+        status: 'error',
+        errorMsg: err?.message || 'មិនអាចបង្កើតក្រដាស PDF សម្រាប់ Print បានទេ។',
+        filename: target.filename
+      });
+      return;
+    } finally {
+      capturedFiles = stopFileCapture();
+    }
+
+    const firstFile = capturedFiles?.[0];
+    if (!firstFile?.blob) {
+      const capErr = consumeFileCaptureError();
+      setMobilePrintSheet({
+        status: 'error',
+        errorMsg: capErr?.message || 'មិនអាចបង្កើតក្រដាស PDF សម្រាប់ Print បានទេ។',
+        filename: target.filename
+      });
+      return;
+    }
+    consumeFileCaptureError();
+
+    const cleanName = firstFile.filename || target.filename || 'ឯកសារបោះពុម្ព.pdf';
+    const pdfFile = new File([firstFile.blob], cleanName, { type: 'application/pdf' });
+    const pdfUrl = URL.createObjectURL(firstFile.blob);
+    mobilePrintUrlRef.current = pdfUrl;
+
+    const canShareFiles =
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [pdfFile] }));
+
+    // Try opening iOS/Android native Share -> Print sheet immediately while user gesture may still be warm
+    if (canShareFiles) {
+      try {
+        await triggerMobileSharePrint(pdfFile);
+        closeMobilePrintSheet();
+        return;
+      } catch (shareErr) {
+        if (shareErr?.name === 'AbortError') {
+          closeMobilePrintSheet();
+          return;
+        }
+        // NotAllowedError (transient activation expired during PDF build): show 1-tap Ready sheet below
+      }
+    }
+
+    setMobilePrintSheet({
+      status: 'ready',
+      percent: 100,
+      pdfFile,
+      pdfUrl,
+      canShareFiles,
+      filename: cleanName
+    });
+  }, [mobilePrintSheet?.status, closeMobilePrintSheet, syncDynamicPrintPageRule, triggerMobileSharePrint]);
+
   const handlePrint = () => {
+    if (isMobile) {
+      handleMobilePdfPrint();
+      return;
+    }
     syncDynamicPrintPageRule();
     window.print();
   };
@@ -2202,6 +2337,201 @@ export default function App() {
           }}
         >
           {undoToastMsg}
+        </div>
+      )}
+
+      {/* Mobile Clean PDF-Print Progress & 1-Tap AirPrint/Share Sheet (Zero Safari URL/Page Footer) */}
+      {isMobile && mobilePrintSheet && (
+        <div
+          className="no-print"
+          role="dialog"
+          aria-modal="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.56)',
+            backdropFilter: 'blur(3px)',
+            WebkitBackdropFilter: 'blur(3px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 18,
+            zIndex: 2400
+          }}
+          onClick={() => {
+            if (mobilePrintSheet.status !== 'building') closeMobilePrintSheet();
+          }}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 360,
+              background: themeMode === 'dark' ? '#2f3e52' : '#ffffff',
+              color: themeMode === 'dark' ? '#f1f5f9' : '#0f172a',
+              borderRadius: 16,
+              padding: '20px 18px',
+              boxShadow: '0 20px 50px rgba(15, 23, 42, 0.35)',
+              border: themeMode === 'dark' ? '1px solid #41556e' : '1px solid #e2e8f0',
+              textAlign: 'center'
+            }}
+          >
+            {mobilePrintSheet.status === 'building' && (
+              <>
+                <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>
+                  🖨️ កំពុងរៀបចំក្រដាស Print ស្អាត (PDF)
+                </div>
+                <div style={{ fontSize: 12.5, opacity: 0.8, marginBottom: 12 }}>
+                  {mobilePrintSheet.stageLabel || 'សូមរង់ចាំបន្តិច...'} ({mobilePrintSheet.percent || 0}%)
+                </div>
+                <div
+                  style={{
+                    width: '100%',
+                    height: 8,
+                    borderRadius: 999,
+                    background: themeMode === 'dark' ? '#232f3e' : '#e2e8f0',
+                    overflow: 'hidden'
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${Math.max(8, Math.min(100, mobilePrintSheet.percent || 10))}%`,
+                      height: '100%',
+                      background: '#0ea5e9',
+                      borderRadius: 999,
+                      transition: 'width 0.18s ease-out'
+                    }}
+                  />
+                </div>
+              </>
+            )}
+
+            {mobilePrintSheet.status === 'ready' && (
+              <>
+                <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>
+                  ✅ ក្រដាស Print រួចរាល់!
+                </div>
+                <div style={{ fontSize: 12.5, opacity: 0.85, marginBottom: 16, lineHeight: 1.55 }}>
+                  ទម្រង់ A4 ស្តង់ដារ ១០០% ដូច PDF — គ្មានអក្សរ Link ឬលេខទំព័រជាប់ជើងក្រដាសឡើយ។ ចុចខាងក្រោម រួចរើស <strong>Print</strong>។
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  {mobilePrintSheet.canShareFiles && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await triggerMobileSharePrint(mobilePrintSheet.pdfFile);
+                          closeMobilePrintSheet();
+                        } catch (err) {
+                          if (err?.name === 'AbortError') {
+                            closeMobilePrintSheet();
+                          }
+                        }
+                      }}
+                      style={{
+                        width: '100%',
+                        background: '#0f172a',
+                        color: '#ffffff',
+                        border: 'none',
+                        borderRadius: 11,
+                        padding: '12px 14px',
+                        fontSize: 14,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      🖨️ បើកផ្ទាំង Print (iOS / Share)
+                    </button>
+                  )}
+                  <a
+                    href={mobilePrintSheet.pdfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      width: '100%',
+                      display: 'block',
+                      background: themeMode === 'dark' ? '#3b4e66' : '#f1f5f9',
+                      color: themeMode === 'dark' ? '#f8fafc' : '#0f172a',
+                      textDecoration: 'none',
+                      borderRadius: 11,
+                      padding: '11px 14px',
+                      fontSize: 13.5,
+                      fontWeight: 700
+                    }}
+                  >
+                    📄 បើកមើលក្រដាស PDF ផ្ទាល់
+                  </a>
+                  <button
+                    type="button"
+                    onClick={closeMobilePrintSheet}
+                    style={{
+                      width: '100%',
+                      background: 'transparent',
+                      color: themeMode === 'dark' ? '#cbd5e1' : '#64748b',
+                      border: 'none',
+                      padding: '7px 10px',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    បិទ
+                  </button>
+                </div>
+              </>
+            )}
+
+            {mobilePrintSheet.status === 'error' && (
+              <>
+                <div style={{ fontSize: 15, fontWeight: 700, color: '#dc2626', marginBottom: 6 }}>
+                  មិនអាចរៀបចំក្រដាស Print បានទេ
+                </div>
+                <div style={{ fontSize: 12.5, opacity: 0.85, marginBottom: 14 }}>
+                  {mobilePrintSheet.errorMsg}
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMobilePrintSheet();
+                      syncDynamicPrintPageRule();
+                      window.print();
+                    }}
+                    style={{
+                      flex: 1,
+                      background: '#0f172a',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: 10,
+                      padding: '10px 12px',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Print ធម្មតា
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeMobilePrintSheet}
+                    style={{
+                      flex: 1,
+                      background: '#e2e8f0',
+                      color: '#334155',
+                      border: 'none',
+                      borderRadius: 10,
+                      padding: '10px 12px',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    បិទ
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       )}
 

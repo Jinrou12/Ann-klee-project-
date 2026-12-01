@@ -544,3 +544,73 @@ export function syncMobilePaginatedPrintStage() {
     measureHost.remove();
   }
 }
+
+/**
+ * Locate the exact active Mobile DOM element to export as a clean A4 PDF for Mobile Print
+ * (eliminates iOS Safari's mandatory URL / Date / "Page 1 of X" webpage print footer).
+ */
+export function findActiveMobilePdfTarget() {
+  if (typeof document === 'undefined') return null;
+
+  const deriveFilename = (el) => {
+    const rawId = String(el?.id || '').toLowerCase();
+    if (rawId.includes('welcome-speech')) return 'របាយការណ៍ស្វាគមន៍_Print.pdf';
+    if (rawId.includes('school-history')) return 'ប្រវត្តិសាលា_Print.pdf';
+    if (rawId.includes('ministry-summary')) return 'របាយការណ៍សង្ខេបមន្ទីរ_Print.pdf';
+    if (rawId.includes('ministry-report')) return 'របាយការណ៍ប្រចាំឆ្នាំមន្ទីរ_Print.pdf';
+    if (rawId.includes('admin-report')) return 'របាយការណ៍រដ្ឋបាល_Print.pdf';
+    if (rawId.includes('finance-brief') || rawId.includes('finance-summary')) return 'របាយការណ៍ចំណូលចំណាយសង្ខេប_Print.pdf';
+    if (rawId.includes('finance')) return 'របាយការណ៍ចំណូលចំណាយ_Print.pdf';
+    if (rawId.includes('idcard')) return 'តារាងទិញកាត_ID_Print.pdf';
+    if (rawId.includes('leave')) return 'របាយការណ៍សុំច្បាប់_Print.pdf';
+    return 'ឯកសារបោះពុម្ព.pdf';
+  };
+
+  // 1. Active mobile offscreen print container (Leave, ID Card, Finance, Summary, and Card-mode Admin/Award)
+  const offscreenContainers = Array.from(document.querySelectorAll('.offscreen-print-container')).filter(
+    el => el && !el.classList.contains('no-print') && !el.closest('.no-print')
+  );
+  for (const container of offscreenContainers) {
+    const discreteSheets = container.querySelectorAll('.admin-a4-page-sheet');
+    if (discreteSheets.length > 0) {
+      const target = container.querySelector('[id^="printable-"]') || container;
+      return { element: target, filename: deriveFilename(target) };
+    }
+    const doc = container.querySelector('.printable-document');
+    if (doc && !doc.classList.contains('no-print')) {
+      return { element: doc, filename: deriveFilename(doc) };
+    }
+  }
+
+  // 2. Visible discrete .admin-a4-page-sheet wrapper (Mobile A4 preview mode on AdminReportView / AwardCeremonyView)
+  const visibleSheets = Array.from(document.querySelectorAll('.admin-a4-page-sheet')).filter(el => {
+    if (!el || el.closest('.no-print') || el.closest('.admin-a4-measure-probe') || el.closest(`#${STAGE_ID}`)) {
+      return false;
+    }
+    return el.offsetParent !== null || el.getClientRects().length > 0;
+  });
+  if (visibleSheets.length > 0) {
+    const first = visibleSheets[0];
+    const target =
+      first.closest('[id^="printable-"]') ||
+      first.closest('.admin-multi-page-wrapper') ||
+      first.parentElement;
+    if (target) {
+      return { element: target, filename: deriveFilename(target) };
+    }
+  }
+
+  // 3. Fallback: any visible .printable-document inside .monastic-app
+  const visibleDocs = Array.from(document.querySelectorAll('.monastic-app .printable-document')).filter(el => {
+    if (!el || el.classList.contains('no-print')) return false;
+    if (el.closest('.no-print') || el.closest('.admin-a4-measure-probe') || el.closest(`#${STAGE_ID}`)) {
+      return false;
+    }
+    return el.offsetParent !== null || el.getClientRects().length > 0;
+  });
+  if (visibleDocs.length > 0) {
+    return { element: visibleDocs[0], filename: deriveFilename(visibleDocs[0]) };
+  }
+
+  return null;
+}
