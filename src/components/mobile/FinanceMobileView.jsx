@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
   Plus, Trash2, Edit3, Check, X, FileText, 
-  ArrowDownRight, ArrowUpRight, Wallet, Search, Download, Loader2 
+  ArrowDownRight, ArrowUpRight, Wallet, Download, Loader2 
 } from 'lucide-react';
 import { toKhmerDigits, parseKhmerNumber, formatMoney, sumByCurrency, combineCurrencyTotals, formatCurrencyTotals, formatExpenseTotals, isFinanceDeficit, getCurrencySymbol, normalizeCurrency } from '../../utils/khmerNumerals';
 import { exportFinanceDualExcel } from '../../utils/excelExporter';
@@ -27,7 +27,6 @@ export default function FinanceMobileView({
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [showAddModal, setShowAddModal] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [financeViewType, setFinanceViewType] = useState('full'); // 'full' (ពេញ) | 'summary' (សង្ខេប)
 
@@ -201,11 +200,7 @@ export default function FinanceMobileView({
   };
 
   const currentList = activeSubTab === 'income' ? incomeList : expenseList;
-  const filteredList = currentList.filter(item => {
-    if (!searchQuery.trim()) return true;
-    return (item.desc && item.desc.toLowerCase().includes(searchQuery.toLowerCase())) ||
-           (item.note && item.note.toLowerCase().includes(searchQuery.toLowerCase()));
-  });
+  const filteredList = currentList;
 
   return (
     <div className="mobile-finance-container" style={{ paddingBottom: 80 }}>
@@ -415,27 +410,7 @@ export default function FinanceMobileView({
         </div>
       )}
 
-      {/* 3. Search */}
-      <div style={{ position: 'relative', marginBottom: 12 }}>
-        <Search size={15} color="#94a3b8" style={{ position: 'absolute', left: 10, top: 10 }} />
-        <input
-          type="text"
-          placeholder="ស្វែងរកឈ្មោះឥវ៉ាន់ ឬចំណាំ..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          style={{
-            width: '100%',
-            padding: '8px 10px 8px 32px',
-            border: '1px solid #cbd5e1',
-            borderRadius: 8,
-            fontSize: 13,
-            outline: 'none',
-            background: '#ffffff'
-          }}
-        />
-      </div>
-
-      {/* 4. List Cards or Official A4 Preview */}
+      {/* 3. List Cards or Official A4 Preview */}
       {mobilePreviewA4 ? (
         <div style={{ background: '#ffffff', padding: 8, borderRadius: 12, border: '1px solid #e2e8f0', overflow: 'hidden', position: 'relative' }}>
           {/* Toggle Button: ពេញ ⇄ សង្ខេប — floating top-right of the paper BG */}

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Plus, Trash2, Edit3, X,
-  Search, Download, Loader2, CreditCard, CheckCircle2
+  Download, Loader2, CreditCard, CheckCircle2
 } from 'lucide-react';
 import { toKhmerDigits, toEnglishDigits, formatKhmerCurrency, normalizeRecordDateStr, sortRecordsByDateAsc } from '../../utils/khmerNumerals';
 import { exportIdCardToExcel } from '../../utils/excelExporter';
@@ -35,7 +35,6 @@ export default function IdCardMobileView({
 }) {
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
-  const [searchQuery, setSearchQuery] = useState('');
   const filterGrade = 'all';
   const [isExportingPdf, setIsExportingPdf] = useState(false);
 
@@ -201,11 +200,7 @@ export default function IdCardMobileView({
   };
 
   const filteredRecords = sortRecordsByDateAsc(records).filter(r => {
-    const matchesSearch = !searchQuery.trim() ||
-      (r.name && r.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (r.item && r.item.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesGrade = filterGrade === 'all' || String(r.grade) === String(filterGrade);
-    return matchesSearch && matchesGrade;
+    return filterGrade === 'all' || String(r.grade) === String(filterGrade);
   });
 
   const getGradeBadge = (grade) => {
@@ -585,29 +580,7 @@ export default function IdCardMobileView({
       </form>
       )}
 
-      {/* 3. Search Bar */}
-      <div style={{
-        position: 'relative',
-        marginBottom: 10
-      }}>
-        <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
-          placeholder="ស្វែងរកឈ្មោះ ឬមុខទំនិញ..."
-          style={{
-            width: '100%',
-            padding: '8px 10px 8px 32px',
-            borderRadius: 8,
-            border: '1px solid #cbd5e1',
-            fontSize: 13,
-            background: '#ffffff'
-          }}
-        />
-      </div>
-
-      {/* 3.5. Summary Count & Total Amount Strip below Search Bar */}
+      {/* 3. Summary Count & Total Amount Strip */}
       <div style={{
         background: 'linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)',
         border: '1.5px solid #7dd3fc',

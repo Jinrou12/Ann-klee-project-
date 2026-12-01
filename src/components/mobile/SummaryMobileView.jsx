@@ -54,6 +54,7 @@ export default function SummaryMobileView({
 
   // 1. Period Selection State ('month' | 'semester1' | 'semester2' | 'year')
   const [periodMode, setPeriodMode] = useState('month');
+  const isMultiMonthPeriod = periodMode === 'semester1' || periodMode === 'semester2' || periodMode === 'year';
   const [selectedMonth, setSelectedMonth] = useState(currentMonthKey);
   const [selectedYear, setSelectedYear] = useState(() => (currentMonthKey || '2026-07').split('-')[0] || '2026');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -83,6 +84,15 @@ export default function SummaryMobileView({
   // 3. Finance Section Filter State ('all' | 'income' | 'expense')
   const [financeCategoryFilter, setFinanceCategoryFilter] = useState('all');
   const [financeSearchTerm, setFinanceSearchTerm] = useState('');
+
+  // Clear search terms automatically when returning to single-month view (search is only for Semester 1, Semester 2 & Full Year)
+  useEffect(() => {
+    if (!isMultiMonthPeriod) {
+      setSearchTerm('');
+      setIdCardSearchTerm('');
+      setFinanceSearchTerm('');
+    }
+  }, [isMultiMonthPeriod]);
 
   const fmtNum = useCallback(
     (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n)),
@@ -123,7 +133,7 @@ export default function SummaryMobileView({
       base = base.filter(s => String(s.grade || '').trim() === gradeFilter);
     }
 
-    const q = searchTerm.trim().toLowerCase();
+    const q = isMultiMonthPeriod ? searchTerm.trim().toLowerCase() : '';
     if (q) {
       base = base.filter(s =>
         String(s.name || '').toLowerCase().includes(q) ||
@@ -133,7 +143,7 @@ export default function SummaryMobileView({
     }
 
     return base;
-  }, [summary, filterMode, gradeFilter, searchTerm]);
+  }, [summary, filterMode, gradeFilter, searchTerm, isMultiMonthPeriod]);
 
   const displayedIdCardRecords = useMemo(() => {
     let list = summary?.idCardSummary?.allRecords || [];
@@ -154,7 +164,7 @@ export default function SummaryMobileView({
       list = list.filter(r => String(r.grade || '').trim() === idCardGradeFilter);
     }
 
-    const q = idCardSearchTerm.trim().toLowerCase();
+    const q = isMultiMonthPeriod ? idCardSearchTerm.trim().toLowerCase() : '';
     if (q) {
       list = list.filter(r =>
         String(r.name || '').toLowerCase().includes(q) ||
@@ -165,7 +175,7 @@ export default function SummaryMobileView({
     }
 
     return list;
-  }, [summary, idCardItemFilter, idCardGradeFilter, idCardSearchTerm]);
+  }, [summary, idCardItemFilter, idCardGradeFilter, idCardSearchTerm, isMultiMonthPeriod]);
 
   const displayedIdCardTotalAmount = useMemo(
     () => displayedIdCardRecords.reduce((sum, r) => sum + (Number(r.price) || 0), 0),
@@ -180,7 +190,7 @@ export default function SummaryMobileView({
       items = summary.financeSummary.expenseItems || [];
     }
 
-    const q = financeSearchTerm.trim().toLowerCase();
+    const q = isMultiMonthPeriod ? financeSearchTerm.trim().toLowerCase() : '';
     if (q) {
       items = items.filter(item =>
         String(item.desc || '').toLowerCase().includes(q) ||
@@ -189,7 +199,7 @@ export default function SummaryMobileView({
     }
 
     return items;
-  }, [summary.financeSummary, financeCategoryFilter, financeSearchTerm]);
+  }, [summary.financeSummary, financeCategoryFilter, financeSearchTerm, isMultiMonthPeriod]);
 
   const activeMonthName = useMemo(() => {
     const [, mStr] = String(selectedMonth || '2026-07').split('-');
@@ -236,10 +246,8 @@ export default function SummaryMobileView({
     return `ក្នុងខែ${activeMonthName}`;
   }, [periodMode, yearDisplay, activeMonthName, fmtNum]);
 
-  const isMultiMonthPeriod = periodMode === 'semester1' || periodMode === 'semester2' || periodMode === 'year';
-
   const leaveRecordsForOfficialDoc = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
+    const q = isMultiMonthPeriod ? searchTerm.trim().toLowerCase() : '';
     if (filterMode === 'has_leave') {
       if (isMultiMonthPeriod) {
         return displayedStudents.map(s => ({
@@ -727,22 +735,24 @@ export default function SummaryMobileView({
             flexDirection: 'column',
             gap: 10
           }}>
-            <div style={{ position: 'relative' }}>
-              <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: 10, top: 10 }} />
-              <input
-                type="text"
-                placeholder="ស្វែងរកឈ្មោះសមណសិស្ស..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '8px 12px 8px 34px',
-                  fontSize: 13,
-                  borderRadius: 8,
-                  border: '1px solid #cbd5e1'
-                }}
-              />
-            </div>
+            {isMultiMonthPeriod && (
+              <div style={{ position: 'relative' }}>
+                <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: 10, top: 10 }} />
+                <input
+                  type="text"
+                  placeholder="ស្វែងរកឈ្មោះសមណសិស្ស..."
+                  value={searchTerm}
+                  onChange={e => setSearchTerm(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px 8px 34px',
+                    fontSize: 13,
+                    borderRadius: 8,
+                    border: '1px solid #cbd5e1'
+                  }}
+                />
+              </div>
+            )}
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', gap: 4, overflowX: 'auto' }}>
@@ -1081,22 +1091,24 @@ export default function SummaryMobileView({
             flexDirection: 'column',
             gap: 10
           }}>
-            <div style={{ position: 'relative' }}>
-              <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: 10, top: 10 }} />
-              <input
-                type="text"
-                placeholder="ស្វែងរកឈ្មោះសមណសិស្ស ឬមុខទំនិញ..."
-                value={idCardSearchTerm}
-                onChange={e => setIdCardSearchTerm(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '8px 12px 8px 34px',
-                  fontSize: 13,
-                  borderRadius: 8,
-                  border: '1px solid #cbd5e1'
-                }}
-              />
-            </div>
+            {isMultiMonthPeriod && (
+              <div style={{ position: 'relative' }}>
+                <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: 10, top: 10 }} />
+                <input
+                  type="text"
+                  placeholder="ស្វែងរកឈ្មោះសមណសិស្ស ឬមុខទំនិញ..."
+                  value={idCardSearchTerm}
+                  onChange={e => setIdCardSearchTerm(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px 8px 34px',
+                    fontSize: 13,
+                    borderRadius: 8,
+                    border: '1px solid #cbd5e1'
+                  }}
+                />
+              </div>
+            )}
 
             <div style={{ display: 'flex', gap: 4, overflowX: 'auto' }}>
               {[
@@ -1382,22 +1394,24 @@ export default function SummaryMobileView({
             flexDirection: 'column',
             gap: 10
           }}>
-            <div style={{ position: 'relative' }}>
-              <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: 10, top: 10 }} />
-              <input
-                type="text"
-                placeholder="ស្វែងរកមុខទំនិញ ឬបរិយាយ..."
-                value={financeSearchTerm}
-                onChange={e => setFinanceSearchTerm(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '8px 12px 8px 34px',
-                  fontSize: 13,
-                  borderRadius: 8,
-                  border: '1px solid #cbd5e1'
-                }}
-              />
-            </div>
+            {isMultiMonthPeriod && (
+              <div style={{ position: 'relative' }}>
+                <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: 10, top: 10 }} />
+                <input
+                  type="text"
+                  placeholder="ស្វែងរកមុខទំនិញ ឬបរិយាយ..."
+                  value={financeSearchTerm}
+                  onChange={e => setFinanceSearchTerm(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px 8px 34px',
+                    fontSize: 13,
+                    borderRadius: 8,
+                    border: '1px solid #cbd5e1'
+                  }}
+                />
+              </div>
+            )}
 
             {viewFormatMode === 'official_a4' ? (
               <div style={{ marginTop: 4, background: '#f8fafc', padding: 6, borderRadius: 10, overflow: 'hidden', position: 'relative' }}>

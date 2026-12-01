@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
   Plus, Trash2, Edit3, Check, X, 
-  Calendar, Clock, AlertCircle, Search, Download, Loader2 
+  Calendar, Clock, AlertCircle, Download, Loader2 
 } from 'lucide-react';
 import { toKhmerDigits, parseDurationShorthand, formatKhmerCurrency, normalizeRecordDateStr, sortRecordsByDateAsc } from '../../utils/khmerNumerals';
 import { exportLeaveToExcel } from '../../utils/excelExporter';
@@ -26,7 +26,6 @@ export default function LeaveMobileView({
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [showAddModal, setShowAddModal] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
   const [filterGrade, setFilterGrade] = useState('all');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
 
@@ -128,11 +127,7 @@ export default function LeaveMobileView({
 
   // Filter and sort records chronologically by date (earliest -> latest)
   const filteredRecords = sortRecordsByDateAsc(records).filter(r => {
-    const matchesSearch = !searchQuery.trim() || 
-      (r.name && r.name.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (r.reason && r.reason.toLowerCase().includes(searchQuery.toLowerCase()));
-    const matchesGrade = filterGrade === 'all' || String(r.grade) === String(filterGrade);
-    return matchesSearch && matchesGrade;
+    return filterGrade === 'all' || String(r.grade) === String(filterGrade);
   });
 
   // Grade color badges
@@ -230,39 +225,17 @@ export default function LeaveMobileView({
         </div>
       )}
 
-      {/* 2. Search & Filter Bar */}
+      {/* 2. Grade Filter Bar */}
       <div style={{
         display: 'flex',
-        gap: 8,
+        justifyContent: 'flex-end',
         marginBottom: 10
       }}>
-        <div style={{
-          flex: 1,
-          position: 'relative',
-          display: 'flex',
-          alignItems: 'center'
-        }}>
-          <Search size={15} color="#94a3b8" style={{ position: 'absolute', left: 10 }} />
-          <input
-            type="text"
-            placeholder="ស្វែងរកឈ្មោះ ឬមូលហេតុ..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '8px 10px 8px 32px',
-              border: '1px solid #cbd5e1',
-              borderRadius: 8,
-              fontSize: 13,
-              outline: 'none',
-              background: '#ffffff'
-            }}
-          />
-        </div>
         <MobileCustomSelect
           value={filterGrade}
           onChange={(e) => setFilterGrade(e.target.value)}
           style={{
+            width: '100%',
             padding: '8px 10px',
             border: '1px solid #cbd5e1',
             borderRadius: 8,
@@ -337,7 +310,7 @@ export default function LeaveMobileView({
           <AlertCircle size={32} color="#94a3b8" style={{ margin: '0 auto 8px' }} />
           <p style={{ margin: 0, fontWeight: 600 }}>មិនមានទិន្នន័យសុំច្បាប់ឡើយ</p>
           <p style={{ fontSize: 12, margin: '4px 0 12px' }}>
-            {searchQuery ? 'មិនមានទិន្នន័យត្រូវនឹងការស្វែងរក' : 'ខែនេះមិនទាន់មានសមណសិស្សសុំច្បាប់នៅឡើយ'}
+            {filterGrade !== 'all' ? 'មិនមានទិន្នន័យសុំច្បាប់ក្នុងថ្នាក់នេះឡើយ' : 'ខែនេះមិនទាន់មានសមណសិស្សសុំច្បាប់នៅឡើយ'}
           </p>
           {canEdit && (
             <button
