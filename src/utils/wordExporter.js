@@ -59,6 +59,7 @@ function wParagraph(text, {
   font = FONT_SIEMREAP,
   sizePt = 11,
   bold = false,
+  italic = false,
   underline = false,
   align = 'left', // 'left' | 'center' | 'right' | 'both'
   color = '000000',
@@ -70,6 +71,7 @@ function wParagraph(text, {
 } = {}) {
   const halfPts = Math.round(sizePt * 2);
   const bXml = bold && font !== FONT_MOUL ? '<w:b/><w:bCs/>' : '';
+  const iXml = italic ? '<w:i/><w:iCs/>' : '';
   const uXml = underline
     ? `<w:u w:val="${underline === 'double' ? 'double' : 'single'}"/>`
     : '';
@@ -92,6 +94,7 @@ function wParagraph(text, {
       <w:rPr>
         <w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}" w:eastAsia="${font}"/>
         ${bXml}
+        ${iXml}
         ${colorXml}
         <w:sz w:val="${halfPts}"/>
         <w:szCs w:val="${halfPts}"/>
@@ -107,7 +110,9 @@ function wParagraph(text, {
 /**
  * Create an inline Logo paragraph (<w:p>) embedding rIdLogo (word/media/logo.png)
  */
-function wLogoParagraph(sizeEmu = 520000, { align = 'center', indentRight = 0 } = {}) {
+function wLogoParagraph(sizeEmu = 520000, { align = 'center', indentRight = 0, heightEmu = 0 } = {}) {
+  const cx = sizeEmu;
+  const cy = heightEmu > 0 ? heightEmu : sizeEmu;
   const indXml = indentRight > 0 ? `<w:ind w:right="${indentRight}"/>` : '';
   return `<w:p>
     <w:pPr>
@@ -121,7 +126,7 @@ function wLogoParagraph(sizeEmu = 520000, { align = 'center', indentRight = 0 } 
       </w:rPr>
       <w:drawing>
         <wp:inline distT="0" distB="0" distL="0" distR="0">
-          <wp:extent cx="${sizeEmu}" cy="${sizeEmu}"/>
+          <wp:extent cx="${cx}" cy="${cy}"/>
           <wp:effectExtent l="0" t="0" r="0" b="0"/>
           <wp:docPr id="1" name="Official School Logo"/>
           <wp:cNvGraphicFramePr>
@@ -143,7 +148,7 @@ function wLogoParagraph(sizeEmu = 520000, { align = 'center', indentRight = 0 } 
                 <pic:spPr>
                   <a:xfrm>
                     <a:off x="0" y="0"/>
-                    <a:ext cx="${sizeEmu}" cy="${sizeEmu}"/>
+                    <a:ext cx="${cx}" cy="${cy}"/>
                   </a:xfrm>
                   <a:prstGeom prst="rect">
                     <a:avLst/>
@@ -205,8 +210,11 @@ function wTable(colWidthsDxa = [], rowsXml = [], { bordered = true } = {}) {
   const totalWidth = colWidthsDxa.reduce((s, w) => s + w, 0);
   const gridColsXml = colWidthsDxa.map(w => `<w:gridCol w:w="${w}"/>`).join('');
   const borderAttr = bordered
-    ? 'w:val="single" w:sz="4" w:space="0" w:color="000000"'
+    ? 'w:val="single" w:sz="4" w:space="0" w:color="4B5563"'
     : 'w:val="none" w:sz="0" w:space="0" w:color="auto"';
+  const normalizedRows = bordered
+    ? rowsXml.map(row => (row.includes('<w:cantSplit') ? row : row.replace('<w:tr>', '<w:tr><w:trPr><w:cantSplit/></w:trPr>')))
+    : rowsXml;
 
   return `<w:tbl>
     <w:tblPr>
@@ -223,7 +231,7 @@ function wTable(colWidthsDxa = [], rowsXml = [], { bordered = true } = {}) {
       <w:tblLayout w:type="fixed"/>
     </w:tblPr>
     <w:tblGrid>${gridColsXml}</w:tblGrid>
-    ${rowsXml.join('')}
+    ${normalizedRows.join('')}
   </w:tbl>`;
 }
 
@@ -601,7 +609,7 @@ export async function exportLeaveToWord(records = [], monthLabel = 'កក្ក
   const sixthColHeader = options.dateColumnHeader || (options.compactReasonColumn ? 'ចំនួនឈប់សរុប' : 'កាលបរិច្ឆេទ');
   const headers = ['ល.រ', 'គោត្តនាម-និងនាម', 'ថ្នាក់', 'មូលហេតុ', 'ចំនួនឈប់', sixthColHeader, 'ផ្សេងៗ'];
 
-  const headerRowXml = `<w:tr>
+  const headerRowXml = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>
     ${headers.map((h, i) => wCell(
     wParagraph(h, { font: FONT_MOUL, sizePt: 11, align: 'center' }),
     { widthDxa: colWidths[i] }
@@ -616,7 +624,8 @@ export async function exportLeaveToWord(records = [], monthLabel = 'កក្ក
       )}</w:tr>`
     ]
     : sortedRecords.map((r, idx) => {
-      const cleanDate = normalizeRecordDateStr(r.date || '', useKhmer);
+      const normalizedDate = normalizeRecordDateStr(r.date || '');
+      const cleanDate = useKhmer ? toKhmerDigits(normalizedDate) : normalizedDate;
       const vals = [
         { text: fmt(idx + 1), align: 'center', sizePt: 11 },
         { text: r.name || '', align: 'left', sizePt: 11 },
@@ -671,12 +680,19 @@ export async function exportIdCardToWord(records = [], monthLabel = 'កក្�
   const colWidths = fitColumns([600, 2500, 1000, 2000, 1000, 1620, 1680]);
   const headers = ['ល.រ', 'គោត្តនាម-និងនាម', 'ថ្នាក់', 'បរិយាយ', 'ចំនួន', 'តម្លៃ', 'កាលបរិច្ឆេទ'];
 
-  const headerRowXml = `<w:tr>
+  const headerRowXml = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>
     ${headers.map((h, i) => wCell(
     wParagraph(h, { font: FONT_MOUL, sizePt: 11, align: 'center' }),
     { widthDxa: colWidths[i] }
   )).join('')}
   </w:tr>`;
+
+  const getIdCardMoneyPt = (txt, base = 11) => {
+    const len = String(txt || '').trim().length;
+    if (len <= 11) return base;
+    if (len <= 14) return Math.max(9, base - 1);
+    return Math.max(8.5, base - 2);
+  };
 
   const dataRowsXml = sortedRecords.length === 0
     ? [
@@ -686,25 +702,29 @@ export async function exportIdCardToWord(records = [], monthLabel = 'កក្�
       )}</w:tr>`
     ]
     : sortedRecords.map((r, idx) => {
+      const priceText = formatKhmerCurrency(r.price || 0, useKhmer);
+      const normalizedDate = normalizeRecordDateStr(r.date || '');
+      const displayDate = useKhmer ? toKhmerDigits(normalizedDate) : normalizedDate;
       const vals = [
-        { text: fmt(idx + 1), align: 'center' },
-        { text: r.name || '', align: 'left' },
-        { text: useKhmer ? toKhmerDigits(r.grade || '') : (r.grade || ''), align: 'center' },
-        { text: r.item || '', align: 'center' },
-        { text: fmt(r.qty || 1), align: 'center' },
-        { text: formatKhmerCurrency(r.price || 0, useKhmer), align: 'right' },
-        { text: normalizeRecordDateStr(r.date || '', useKhmer), align: 'center' }
+        { text: fmt(idx + 1), align: 'center', sizePt: 11 },
+        { text: r.name || '', align: 'left', sizePt: 11 },
+        { text: useKhmer ? toKhmerDigits(r.grade || '') : (r.grade || ''), align: 'center', sizePt: 11 },
+        { text: r.item || 'មួយឈុត', align: 'center', sizePt: 11 },
+        { text: fmt(r.qty || 1), align: 'center', sizePt: 11 },
+        { text: priceText, align: 'right', sizePt: getIdCardMoneyPt(priceText, 11) },
+        { text: displayDate, align: 'center', sizePt: 11 }
       ];
       return `<w:tr>${vals.map((v, i) => wCell(
-        wParagraph(v.text, { font: FONT_SIEMREAP, sizePt: 11, align: v.align }),
+        wParagraph(v.text, { font: FONT_SIEMREAP, sizePt: v.sizePt || 11, align: v.align }),
         { widthDxa: colWidths[i] }
       )).join('')}</w:tr>`;
     });
 
   const firstFiveWidth = colWidths.slice(0, 5).reduce((s, w) => s + w, 0);
+  const totalAmountText = formatKhmerCurrency(totalAmount, useKhmer);
   const totalRowXml = `<w:tr>
     ${wCell(wParagraph('សរុប', { font: FONT_MOUL, sizePt: 11, align: 'center' }), { widthDxa: firstFiveWidth, gridSpan: 5 })}
-    ${wCell(wParagraph(formatKhmerCurrency(totalAmount, useKhmer), { font: FONT_SIEMREAP, sizePt: 11, bold: true, align: 'right' }), { widthDxa: colWidths[5] })}
+    ${wCell(wParagraph(totalAmountText, { font: FONT_MOUL, sizePt: getIdCardMoneyPt(totalAmountText, 11), underline: 'single', align: 'right' }), { widthDxa: colWidths[5] })}
     ${wCell(wParagraph('', { font: FONT_SIEMREAP, sizePt: 11, align: 'center' }), { widthDxa: colWidths[6] })}
   </w:tr>`;
 
@@ -746,7 +766,9 @@ export async function exportFinanceToWord(financeData = { income: [], expense: [
   const totalIncome = incomeList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
   const totalExpense = expenseList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
   const balanceTotals = combineCurrencyTotals(incomeTotals, expenseTotals, -1);
-  const isDeficit = isFinanceDeficit(balanceTotals, totalIncome - totalExpense);
+  const isDeficit = typeof options.isDeficitOverride === 'boolean'
+    ? options.isDeficitOverride
+    : isFinanceDeficit(balanceTotals, totalIncome - totalExpense);
 
   const reportDates = getMonthEndReportDates(monthKey, {
     watName: metadata.wat,
@@ -800,9 +822,10 @@ export async function exportFinanceToWord(financeData = { income: [], expense: [
     const inKindNote = incomeList.some(it => it?.totalLabel)
       ? incomeList.map(it => it.totalLabel).filter(Boolean).join(', ')
       : '';
+    const subIncText = formatCurrencyTotals(incomeTotals, useKhmer);
     const subIncRowXml = `<w:tr>
       ${wCell(wParagraph('សរុបចំណូល', { font: FONT_MOUL, sizePt: 11, align: 'center' }), { widthDxa: firstFourWidth, gridSpan: 4 })}
-      ${wCell(wParagraph(formatCurrencyTotals(incomeTotals, useKhmer), { font: FONT_MOUL, sizePt: 11, underline: 'single', align: 'right' }), { widthDxa: colWidths[4] })}
+      ${wCell(wParagraph(subIncText, { font: FONT_MOUL, sizePt: getWordMoneyPt(subIncText, 11), underline: 'single', align: 'right' }), { widthDxa: colWidths[4] })}
       ${wCell(wParagraph(inKindNote, { font: FONT_SIEMREAP, sizePt: 10, align: 'center' }), { widthDxa: colWidths[5] })}
     </w:tr>`;
 
@@ -813,9 +836,10 @@ export async function exportFinanceToWord(financeData = { income: [], expense: [
     const expTitleRowXml = `<w:tr>
       ${wCell(wParagraph('ចំណាយ', { font: FONT_MOUL, sizePt: 12, align: 'center' }), { widthDxa: OFFICIAL_CONTENT_DXA, gridSpan: 6 })}
     </w:tr>`;
+    const subExpText = formatExpenseTotals(expenseTotals, isDeficit, useKhmer);
     const subExpRowXml = `<w:tr>
       ${wCell(wParagraph('សរុបចំណាយ', { font: FONT_MOUL, sizePt: 11, align: 'center', color: isDeficit ? 'B91C1C' : '000000' }), { widthDxa: firstFourWidth, gridSpan: 4 })}
-      ${wCell(wParagraph(formatExpenseTotals(expenseTotals, isDeficit, useKhmer), { font: FONT_MOUL, sizePt: 11, underline: 'single', align: 'right', color: isDeficit ? 'B91C1C' : '000000' }), { widthDxa: colWidths[4] })}
+      ${wCell(wParagraph(subExpText, { font: FONT_MOUL, sizePt: getWordMoneyPt(subExpText, 11), underline: 'single', align: 'right', color: isDeficit ? 'B91C1C' : '000000' }), { widthDxa: colWidths[4] })}
       ${wCell(wParagraph('', { font: FONT_SIEMREAP, sizePt: 10, align: 'center' }), { widthDxa: colWidths[5] })}
     </w:tr>`;
 
@@ -877,34 +901,41 @@ export async function exportFinanceSummaryReportToWord(
   const { isDeficit } = summaryModel;
   const deficitColor = isDeficit ? 'B91C1C' : '000000';
 
-  const headerRowXml = `<w:tr>
+  const headerRowXml = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>
     ${headers.map((h, i) => wCell(
     wParagraph(h, { font: FONT_MOUL, sizePt: 11, align: 'center', spaceBefore: 30, spaceAfter: 30 }),
     { widthDxa: colWidths[i] }
   )).join('')}
   </w:tr>`;
 
+  const getSummaryMoneyPt = (txt, base = 11.5) => {
+    const len = String(txt || '').trim().length;
+    if (len <= 14) return base;
+    if (len <= 18) return Math.max(9.5, base - 1);
+    return Math.max(9, base - 2);
+  };
+
   const buildDataRowXml = (row) => {
     const cells = [
-      { text: row.no, align: 'center' },
-      { text: row.desc, align: 'left' },
-      { text: row.qty, align: 'center' },
-      { text: row.amountText, align: 'right' },
-      { text: row.note || '', align: 'center' }
+      { text: row.no, align: 'center', sizePt: 11.5 },
+      { text: row.desc, align: 'left', sizePt: 11.5 },
+      { text: row.qty, align: 'center', sizePt: 11.5 },
+      { text: row.amountText, align: 'right', sizePt: getSummaryMoneyPt(row.amountText, 11.5) },
+      { text: row.note || '', align: 'center', sizePt: 11.5 }
     ];
     return `<w:tr>${cells.map((c, i) => wCell(
-      wParagraph(c.text, { font: FONT_SIEMREAP, sizePt: 11, align: c.align, spaceBefore: 30, spaceAfter: 30 }),
+      wParagraph(c.text, { font: FONT_SIEMREAP, sizePt: c.sizePt || 11.5, align: c.align, spaceBefore: 30, spaceAfter: 30 }),
       { widthDxa: colWidths[i] }
     )).join('')}</w:tr>`;
   };
 
   const subtotalIncRowXml = `<w:tr>
     ${wCell(
-    wParagraph(summaryModel.totalIncomeLabel, { font: FONT_SIEMREAP, sizePt: 11.5, bold: true, align: 'center', spaceBefore: 30, spaceAfter: 30 }),
+    wParagraph(summaryModel.totalIncomeLabel, { font: FONT_MOUL, sizePt: 11.5, align: 'center', spaceBefore: 30, spaceAfter: 30 }),
     { widthDxa: mergedLabelWidth, gridSpan: 3 }
   )}
     ${wCell(
-    wParagraph(summaryModel.totalIncomeText, { font: FONT_MOUL, sizePt: 11.5, underline: 'single', align: 'right', spaceBefore: 30, spaceAfter: 30 }),
+    wParagraph(summaryModel.totalIncomeText, { font: FONT_MOUL, sizePt: getSummaryMoneyPt(summaryModel.totalIncomeText, 11.5), underline: 'single', align: 'right', spaceBefore: 30, spaceAfter: 30 }),
     { widthDxa: colWidths[3] }
   )}
     ${wCell(
@@ -915,11 +946,11 @@ export async function exportFinanceSummaryReportToWord(
 
   const subtotalExpRowXml = `<w:tr>
     ${wCell(
-    wParagraph(summaryModel.totalExpenseLabel, { font: FONT_SIEMREAP, sizePt: 11.5, bold: true, align: 'center', color: deficitColor, spaceBefore: 30, spaceAfter: 30 }),
+    wParagraph(summaryModel.totalExpenseLabel, { font: FONT_MOUL, sizePt: 11.5, align: 'center', color: deficitColor, spaceBefore: 30, spaceAfter: 30 }),
     { widthDxa: mergedLabelWidth, gridSpan: 3 }
   )}
     ${wCell(
-    wParagraph(summaryModel.totalExpenseText, { font: FONT_MOUL, sizePt: 11.5, underline: 'single', align: 'right', color: deficitColor, spaceBefore: 30, spaceAfter: 30 }),
+    wParagraph(summaryModel.totalExpenseText, { font: FONT_MOUL, sizePt: getSummaryMoneyPt(summaryModel.totalExpenseText, 11.5), underline: 'single', align: 'right', color: deficitColor, spaceBefore: 30, spaceAfter: 30 }),
     { widthDxa: colWidths[3] }
   )}
     ${wCell(
@@ -934,7 +965,7 @@ export async function exportFinanceSummaryReportToWord(
     { widthDxa: mergedLabelWidth, gridSpan: 3 }
   )}
     ${wCell(
-    wParagraph(summaryModel.balanceText, { font: FONT_MOUL, sizePt: 11.5, underline: 'double', align: 'right', color: deficitColor, spaceBefore: 40, spaceAfter: 40 }),
+    wParagraph(summaryModel.balanceText, { font: FONT_MOUL, sizePt: getSummaryMoneyPt(summaryModel.balanceText, 12), underline: 'double', align: 'right', color: deficitColor, spaceBefore: 40, spaceAfter: 40 }),
     { widthDxa: colWidths[3] }
   )}
     ${wCell(
@@ -1209,9 +1240,9 @@ const ADMIN_WATERMARK_HEADER_XML = `<w:p>
   </w:r>
 </w:p>`;
 
-// Centered page number (PAGE field) in the footer, same font setup as the original template
+// Centered page number (PAGE field) in the footer using Khmer OS Muol Light 10pt (matches App A4 page badge)
 const ADMIN_PAGE_NUMBER_FOOTER_XML = (() => {
-  const rPr = '<w:rPr><w:rFonts w:ascii="Limon F3" w:hAnsi="Limon F3" w:cs="Khmer OS Siemreap"/><w:sz w:val="32"/><w:szCs w:val="28"/></w:rPr>';
+  const rPr = `<w:rPr><w:rFonts w:ascii="${FONT_MOUL}" w:hAnsi="${FONT_MOUL}" w:cs="${FONT_MOUL}" w:eastAsia="${FONT_MOUL}"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:cs/><w:lang w:val="km-KH" w:eastAsia="en-US" w:bidi="km-KH"/></w:rPr>`;
   return `<w:p>
   <w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>
   <w:r>${rPr}<w:fldChar w:fldCharType="begin"/></w:r>
@@ -1463,10 +1494,11 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
         if (idx === 0) {
           return wMultiRunParagraph(
             [
-              { text: 'កម្មវត្ថុ៖ ', font: FONT_MOUL, sizePt: SZ },
+              { text: 'កម្មវត្ថុ៖', font: FONT_MOUL, sizePt: SZ },
+              { tab: true },
               ...buildHighlightedRuns(preserveWordLineSpaces(ln), boldPhrases, SZ)
             ],
-            { align: 'both', indentLeft: 0, spaceAfter: isLast ? 60 : 0 }
+            { align: 'both', indentLeft: 1080, hanging: 1080, tabStops: [1080], spaceAfter: isLast ? 60 : 0 }
           );
         }
         if (!cleanLn.trim()) {
@@ -1535,15 +1567,17 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
       if (!includeHist || !displayModel.schoolHistory) return [];
       return [
         sectionHeading(`${secNums.background || 'I'}. សាវតារ`),
-        ...(displayModel.schoolHistory.backgroundParagraphs || []).map(p => {
-          const { text: cleanP, firstLine } = resolveWordLineIndent(p, FIRST_LINE, true);
-          if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
-          return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], SZ, FONT_SIEMREAP, false), {
-            align: 'both',
-            firstLine,
-            spaceAfter: 40
-          });
-        })
+        ...(displayModel.schoolHistory.backgroundParagraphs || []).flatMap(p =>
+          String(p || '').split(/\r?\n/).map(ln => {
+            const { text: cleanP, firstLine } = resolveWordLineIndent(ln, FIRST_LINE, true);
+            if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+            return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], SZ, FONT_SIEMREAP, false), {
+              align: 'both',
+              firstLine,
+              spaceAfter: 40
+            });
+          })
+        )
       ];
     }
     if (topKey === 'management') {
@@ -1698,7 +1732,7 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}) {
     leftSchoolTableXml,
     wParagraph('សូមក្រាបថ្វាយបង្គំ', { font: FONT_MOUL, sizePt: 14, color: NAVY, align: 'center', spaceBefore: 60 }),
     wParagraph(displayModel.recipientTitle, { font: FONT_MOUL, sizePt: SZ, color: NAVY, align: 'center' }),
-    wParagraph('ជាទីគោរពសក្ការៈដ៏ខ្ពង់ខ្ពស់!', { font: FONT_SIEMREAP, sizePt: SZ, bold: true, align: 'right', spaceAfter: 120 }),
+    wParagraph('ជាទីគោរពសក្ការៈដ៏ខ្ពង់ខ្ពស់!', { font: FONT_SIEMREAP, sizePt: SZ, bold: true, italic: true, align: 'right', spaceAfter: 120 }),
 
     // Subject (កម្មវត្ថុ) — period phrase bold, monastic titles in Muol Light, respects Enter line breaks
     buildSubjectParas(displayModel.subjectText, [displayModel.periodTitlePhrase]),
@@ -1742,9 +1776,9 @@ export async function exportMinistrySummaryToWord(ministryModel) {
   ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
 
-  // Letter Portrait (12240 x 15840 dxa) with margins matching 2025 template
-  const pageMargins = { top: 568, right: 920, bottom: 820, left: 920 };
-  const contentWidth = 12240 - pageMargins.left - pageMargins.right; // 10400 dxa
+  // A4 Portrait (11906 x 16838 dxa) matching OfficialMinistrySummaryDocument.jsx (794x1123px)
+  const pageMargins = { top: 568, right: 750, bottom: 820, left: 750 };
+  const contentWidth = 11906 - pageMargins.left - pageMargins.right; // 10406 dxa
 
   const leftHeaderParas = [
     ...(hasLogo ? [wLogoParagraph(440000)] : []),
@@ -1862,7 +1896,7 @@ export async function exportMinistrySummaryToWord(ministryModel) {
 
   downloadDocxDocument(bodyXml, `របាយការណ៍_${ministryModel.shortSummaryFileNameTag}.docx`, logoBytes, {
     tacteingOdttf,
-    pageSize: { w: 12240, h: 15840 },
+    pageSize: { w: 11906, h: 16838 },
     pageMargins
   });
 }
@@ -2305,15 +2339,17 @@ export async function exportMinistryReportToWord(ministryModel) {
     secHead('ឈ. ដំណោះស្រាយ'),
     ...(ministryModel.solutions || []).map(bulletPara),
     secHead('ញ.សេចក្ដីសន្និដ្ឋាន'),
-    ...(ministryModel.conclusionParas || []).map(p => {
-      const { text: cleanP, firstLine } = resolveWordLineIndent(p, 720, true);
-      if (!cleanP.trim()) return wParagraph('', { font: FONT_BATTAMBANG, sizePt: SZ });
-      return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], SZ, FONT_BATTAMBANG, false), {
-        align: 'both',
-        firstLine,
-        spaceAfter: 40
-      });
-    }),
+    ...(ministryModel.conclusionParas || []).flatMap(p =>
+      String(p || '').split(/\r?\n/).map(ln => {
+        const { text: cleanP, firstLine } = resolveWordLineIndent(ln, 720, true);
+        if (!cleanP.trim()) return wParagraph('', { font: FONT_BATTAMBANG, sizePt: SZ });
+        return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], SZ, FONT_BATTAMBANG, false), {
+          align: 'both',
+          firstLine,
+          spaceAfter: 40
+        });
+      })
+    ),
     secHead('ដ.សំណូមពរ'),
     ...(ministryModel.requests || []).map(bulletPara),
     wParagraph('', { sizePt: 8, spaceAfter: 60 }),
@@ -2403,15 +2439,17 @@ export async function exportSchoolHistoryToWord(historyModel) {
       spaceAfter: 120
     }),
     wParagraph('១.១. សាវតារ', { font: FONT_MOUL, sizePt: 11.5, color: NAVY, align: 'left', indentLeft: 280, spaceAfter: 40 }),
-    ...(historyModel.backgroundParagraphs || []).map(p => {
-      const { text: cleanP, firstLine } = resolveWordLineIndent(p, 720, true);
-      if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: 11.5 });
-      return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], 11.5, FONT_SIEMREAP, false), {
-        align: 'both',
-        firstLine,
-        spaceAfter: 60
-      });
-    }),
+    ...(historyModel.backgroundParagraphs || []).flatMap(p =>
+      String(p || '').split(/\r?\n/).map(ln => {
+        const { text: cleanP, firstLine } = resolveWordLineIndent(ln, 720, true);
+        if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: 11.5 });
+        return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], 11.5, FONT_SIEMREAP, false), {
+          align: 'both',
+          firstLine,
+          spaceAfter: 60
+        });
+      })
+    ),
     ...(historyModel.tableIntro
       ? String(historyModel.tableIntro)
         .replace(/^\r?\n+|\r?\n+$/g, '')
@@ -2470,7 +2508,7 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
     [sideColW, centerColW, sideColW],
     [
       `<w:tr>${wCell(
-        hasLogo ? wLogoParagraph(640000, { align: 'center' }) : wParagraph('', { sizePt: 10 }),
+        hasLogo ? wLogoParagraph(450000, { heightEmu: 706000, align: 'center' }) : wParagraph('', { sizePt: 10 }),
         { widthDxa: sideColW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
       )}${wCell(
         wTacteingDividerParagraph({ color: NAVY, sizePt: 28 }),
@@ -2516,12 +2554,33 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
   const listItem = (text, bullet = '✓', indentLeft = BODY_INDENT + SUB_INDENT) => {
     const raw = preserveWordLineSpaces(text);
     const isDiamond = /^❖/.test(raw.trim());
-    const cleanText = raw.replace(/^[❖✓✔•▪◦➢>-]+\s*/, '').replace(/\s*\|\s*/g, '    ');
+    const stripped = raw.replace(/^[❖✓✔•▪◦➢>-]+\s*/, '');
     const sym = isDiamond ? '❖' : bullet;
+
+    // 2-column stat rows (e.g. "ចំនួនគ្រូបង្រៀនសរុប | ១២ អង្គ/នាក់"): align right column cleanly via tab stop
+    if (stripped.includes('|')) {
+      const [leftPart, ...restParts] = stripped.split('|');
+      const rightPart = restParts.join('|').trim();
+      const statTabPos = indentLeft + 3570; // ~238px matching OfficialWelcomeSpeechDocument.jsx
+      return wMultiRunParagraph(
+        [
+          { text: `${sym} `, font: FONT_SIEMREAP, sizePt: SZ },
+          ...buildHighlightedRuns(leftPart.trim(), [], SZ, FONT_SIEMREAP, false),
+          { tab: true },
+          ...buildHighlightedRuns(rightPart, [], SZ, FONT_SIEMREAP, false)
+        ],
+        {
+          align: 'left',
+          indentLeft,
+          tabStops: [{ val: 'left', pos: statTabPos }]
+        }
+      );
+    }
+
     return wMultiRunParagraph(
       [
         { text: `${sym} `, font: FONT_SIEMREAP, sizePt: SZ },
-        ...buildHighlightedRuns(cleanText, [], SZ, FONT_SIEMREAP, false)
+        ...buildHighlightedRuns(stripped, [], SZ, FONT_SIEMREAP, false)
       ],
       {
         align: 'both',
@@ -2580,13 +2639,7 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
           })
         ]
       : []),
-    wParagraph('ros', {
-      font: FONT_TACTEING,
-      sizePt: 22,
-      color: '000000',
-      align: 'center',
-      spaceAfter: 60
-    }),
+    wTacteingDividerParagraph({ color: '000000', sizePt: 22 }),
     ...(welcomeModel.salutationLines || []).map((line) => listItem(line, '➢', BODY_INDENT)),
     ...(welcomeModel.openingWelcomeParagraph ? [bodyPara(`        ${welcomeModel.openingWelcomeParagraph}`, false)] : []),
     ...bgHeadLines.map((ln) =>
@@ -2598,15 +2651,17 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
         spaceBefore: 20
       })
     ),
-    ...(welcomeModel.backgroundParagraphs || []).map((p) => {
-      const { text: cleanP, firstLine } = resolveWordLineIndent(p, FIRST_LINE, true);
-      if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
-      return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], SZ, FONT_SIEMREAP, false), {
-        align: 'both',
-        firstLine,
-        spaceAfter: 20
-      });
-    }),
+    ...(welcomeModel.backgroundParagraphs || []).flatMap((p) =>
+      String(p || '').split(/\r?\n/).map((ln) => {
+        const { text: cleanP, firstLine } = resolveWordLineIndent(ln, FIRST_LINE, true);
+        if (!cleanP.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+        return wMultiRunParagraph(buildHighlightedRuns(cleanP, [], SZ, FONT_SIEMREAP, false), {
+          align: 'both',
+          firstLine,
+          spaceAfter: 20
+        });
+      })
+    ),
     ...(welcomeModel.trainedStudentsSummaryLine
       ? [listItem(welcomeModel.trainedStudentsSummaryLine, '✓', BODY_INDENT + SUB_INDENT)]
       : []),
@@ -2650,18 +2705,20 @@ export async function exportWelcomeSpeechToWord(welcomeModel) {
       spaceBefore: 40
     }),
     ...(welcomeModel.section3Intro
-      ? [
-          wParagraph(welcomeModel.section3Intro, {
-            font: FONT_SIEMREAP,
-            sizePt: SZ,
-            align: 'left',
-            indentLeft: BODY_INDENT
+      ? String(welcomeModel.section3Intro)
+          .split(/\r?\n/)
+          .map((ln) => {
+            const cleanLn = preserveWordLineSpaces(ln);
+            if (!cleanLn.trim()) return wParagraph('', { font: FONT_SIEMREAP, sizePt: SZ });
+            return wMultiRunParagraph(buildHighlightedRuns(cleanLn, [], SZ, FONT_SIEMREAP, false), {
+              align: 'left',
+              indentLeft: BODY_INDENT
+            });
           })
-        ]
       : []),
     ...(welcomeModel.purposeLines || []).map((line) => listItem(line, '✓')),
-    ...(welcomeModel.conclusionParagraphs || []).map((p, idx) =>
-      bodyPara(p, false, idx >= 1 && !/^ {4,}/.test(p) ? BODY_INDENT : 0)
+    ...(welcomeModel.conclusionParagraphs || []).map((p, idx, arr) =>
+      bodyPara(p, false, idx === arr.length - 1 && arr.length > 1 && !/^ {4,}/.test(p) ? BODY_INDENT : 0)
     ),
     ...(welcomeModel.finalThanksLine
       ? [

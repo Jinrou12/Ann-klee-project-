@@ -162,7 +162,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* Muol Light is a display face: never apply faux-bold (it makes PDFs look dark & heavy) */
-.printable-document .font-moul {
+.printable-document .font-moul,
+.admin-a4-page-sheet .font-moul {
   font-weight: 400 !important;
 }
 
@@ -313,6 +314,26 @@ input:focus, select:focus, textarea:focus {
   margin-top: 10px !important;
 }
 
+/* Mobile-only smart single-page fit (prevents stranding signature alone on Page 2 for 17-23 row reports) */
+.printable-document.mobile-single-page-fit td:not(.no-print),
+.printable-document.mobile-single-page-fit th:not(.no-print) {
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}
+
+.printable-document.mobile-single-page-fit tr {
+  height: auto !important;
+}
+
+.printable-document.mobile-single-page-fit .signature-block {
+  margin-top: 10px !important;
+  margin-bottom: 0 !important;
+}
+
+.printable-document.mobile-single-page-fit .signature-block .font-moul {
+  padding-bottom: 0 !important;
+}
+
 /* Print-only repeating page-margin frame (invisible/block on screen, repeats 14mm top/bottom margin on every printed page so @page margin: 0 kills browser headers/footers 100%) */
 .print-margin-frame,
 .print-margin-frame > .print-margin-tbody,
@@ -329,6 +350,11 @@ input:focus, select:focus, textarea:focus {
 .print-margin-frame > .print-only-thead,
 .print-margin-frame > .print-only-tfoot {
   display: none;
+}
+
+/* Unified PC & Mobile discrete print stage: completely invisible on screen, sole printed output in @media print */
+#agy-unified-print-stage {
+  display: none !important;
 }
 
 /* Official Print Layout (Rule 11: Screen === Export === Native Print Guard) */
@@ -457,8 +483,34 @@ input:focus, select:focus, textarea:focus {
     background: transparent !important;
     padding: 0 !important;
     margin: 0 !important;
+    margin-left: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
     box-shadow: none !important;
     display: block !important;
+  }
+
+  .admin-report-workspace,
+  .award-ceremony-workspace {
+    padding-bottom: 0 !important;
+  }
+
+  .admin-report-workspace *:has(> .admin-a4-page-sheet),
+  .award-ceremony-workspace *:has(> .admin-a4-page-sheet),
+  .admin-multi-page-wrapper {
+    gap: 0 !important;
+  }
+
+  .pc-offscreen-print-container {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    display: block !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
   }
 
   .printable-document {
@@ -579,30 +631,145 @@ input:focus, select:focus, textarea:focus {
     padding: 0 !important;
   }
 
-  /* Keep Page 2+ continuation tables cleanly closed at the top & prevent dangling left-border tick on Page 1 (Rule 11 single-edge 0.55px guard) */
-  .printable-document table.official-grid {
+  /* Fallback print border rules for non-staged printable documents */
+  .printable-document:not(.agy-print-page-sheet) table.official-grid {
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
     border-left: none !important;
   }
 
-  .printable-document table.official-grid th:first-child:not(.no-print),
-  .printable-document table.official-grid td:first-child:not(.no-print) {
+  .printable-document:not(.agy-print-page-sheet) table.official-grid th:first-child:not(.no-print),
+  .printable-document:not(.agy-print-page-sheet) table.official-grid td:first-child:not(.no-print) {
     border-left: 0.55px solid #4b5563 !important;
   }
 
-  .printable-document table.official-grid:has(> thead) {
+  .printable-document:not(.agy-print-page-sheet) table.official-grid:has(> thead) {
     border-top: none !important;
   }
 
-  .printable-document table.official-grid > thead > tr:first-child > th:not(.no-print),
-  .printable-document table.official-grid > thead > tr:first-child > td:not(.no-print) {
+  .printable-document:not(.agy-print-page-sheet) table.official-grid > thead > tr:first-child > th:not(.no-print),
+  .printable-document:not(.agy-print-page-sheet) table.official-grid > thead > tr:first-child > td:not(.no-print) {
     border-top: 0.55px solid #4b5563 !important;
   }
 
-  /* Overlap stacked section table seam by 0.55px on Page 1 so seam stays a single hairline while repeated <thead> on Page 2+ keeps a closed top border */
-  .printable-document table.official-grid.official-grid-joined-below {
+  .printable-document:not(.agy-print-page-sheet) table.official-grid.official-grid-joined-below {
     margin-top: -0.55px !important;
+  }
+
+  /* Unified PC & Mobile Pre-Paginated Discrete Print Stage (Print === Download PDF 1:1 Guard) */
+  body.has-unified-print-stage > *:not(#agy-unified-print-stage) {
+    display: none !important;
+  }
+
+  #agy-unified-print-stage {
+    display: block !important;
+    width: 794px !important;
+    min-width: 794px !important;
+    max-width: 794px !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  #agy-unified-print-stage.is-landscape-stage {
+    width: 1123px !important;
+    min-width: 1123px !important;
+    max-width: 1123px !important;
+  }
+
+  /* On iOS AirPrint (which ignores @page size/margin and uses US-Letter ~1.30 ratio + hardware outer margins),
+     widen stage to 840px (68.5px side padding around exact 703px content) so AirPrint's uniform shrink-to-fit
+     gives 1091px vertical printable budget — fitting all 25 rows on Page 1 & Row 26+ on Page 2 identically to PDF */
+  #agy-unified-print-stage.is-ios-stage {
+    width: 840px !important;
+    min-width: 840px !important;
+    max-width: 840px !important;
+  }
+
+  #agy-unified-print-stage.is-ios-stage.is-landscape-stage {
+    width: 1080px !important;
+    min-width: 1080px !important;
+    max-width: 1080px !important;
+  }
+
+  #agy-unified-print-stage .printable-document.agy-print-page-sheet {
+    width: 794px !important;
+    min-width: 794px !important;
+    max-width: 794px !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 auto !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    display: block !important;
+    overflow: hidden !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: page !important;
+    page-break-after: always !important;
+  }
+
+  #agy-unified-print-stage.is-mobile-source .printable-document.agy-print-page-sheet {
+    overflow: visible !important;
+  }
+
+  #agy-unified-print-stage.is-ios-stage .printable-document.agy-print-page-sheet {
+    width: 840px !important;
+    min-width: 840px !important;
+    max-width: 840px !important;
+    padding: 16px 68.5px !important;
+    overflow: visible !important;
+  }
+
+  #agy-unified-print-stage.is-landscape-stage .printable-document.agy-print-page-sheet {
+    width: 1123px !important;
+    min-width: 1123px !important;
+    max-width: 1123px !important;
+  }
+
+  #agy-unified-print-stage.is-ios-stage.is-landscape-stage .printable-document.agy-print-page-sheet {
+    width: 1080px !important;
+    min-width: 1080px !important;
+    max-width: 1080px !important;
+    padding: 14px 35.5px !important;
+  }
+
+  #agy-unified-print-stage.is-ios-stage.is-discrete-stage {
+    width: 890px !important;
+    min-width: 890px !important;
+    max-width: 890px !important;
+  }
+
+  #agy-unified-print-stage.is-ios-stage.is-discrete-stage .agy-ios-discrete-sheet-wrap {
+    width: 890px !important;
+    padding: 0 48px !important;
+    margin: 0 auto !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: page !important;
+    page-break-after: always !important;
+  }
+
+  #agy-unified-print-stage.is-ios-stage.is-discrete-stage .agy-ios-discrete-sheet-wrap:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+
+  #agy-unified-print-stage.is-ios-stage.is-discrete-stage .admin-a4-page-sheet {
+    break-after: auto !important;
+    page-break-after: auto !important;
+    margin: 0 auto !important;
+  }
+
+  #agy-unified-print-stage .printable-document.agy-print-page-sheet:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
   }
 
   table {
@@ -951,9 +1118,13 @@ input:focus, select:focus, textarea:focus {
   pointer-events: none;
 }
 
+.printable-document,
+.admin-a4-page-sheet,
 .printable-document strong,
-.admin-a4-page-sheet strong {
-  font-synthesis: weight;
+.printable-document b,
+.admin-a4-page-sheet strong,
+.admin-a4-page-sheet b {
+  font-synthesis: weight style;
 }
 
 /* ==========================================================================

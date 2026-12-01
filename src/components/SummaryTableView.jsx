@@ -1126,9 +1126,9 @@ export default function SummaryTableView({
               </div>
             ) : (
               <>
-                {/* Offscreen Official A4 Document so Download PDF works even in analytics mode */}
+                {/* Offscreen Official A4 Document so Download PDF & Native Print work even in analytics mode */}
                 <div
-                  className="offscreen-print-container"
+                  className="pc-offscreen-print-container"
                   style={{
                     position: 'fixed',
                     top: 0,
@@ -1680,7 +1680,7 @@ export default function SummaryTableView({
             ) : (
               <>
                 <div
-                  className="offscreen-print-container"
+                  className="pc-offscreen-print-container"
                   style={{
                     position: 'fixed',
                     top: 0,
@@ -2171,7 +2171,7 @@ export default function SummaryTableView({
             ) : (
               <>
                 <div
-                  className="offscreen-print-container"
+                  className="pc-offscreen-print-container"
                   style={{
                     position: 'fixed',
                     top: 0,

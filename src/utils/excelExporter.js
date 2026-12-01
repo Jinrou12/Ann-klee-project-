@@ -13,7 +13,7 @@ import {
 } from './khmerNumerals.js';
 import { getMonthEndReportDates } from './khmerCalendar.js';
 import { buildFinanceSummaryModel } from './financeSummaryBuilder.js';
-import { buildZipArchive, escapeXml, triggerBlobDownload, loadOfficialLogoBytes } from './openXmlZip.js';
+import { buildZipArchive, escapeXml, triggerBlobDownload, loadOfficialLogoBytes, loadRedOfficialLogoBytes } from './openXmlZip.js';
 import { stripInlineFormatMarkers } from './khmerJustifyEngine.js';
 
 /**
@@ -38,7 +38,7 @@ import { stripInlineFormatMarkers } from './khmerJustifyEngine.js';
 function buildExcelStylesXml() {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="14">
+  <fonts count="15">
     <font>
       <sz val="11"/>
       <color rgb="FF000000"/>
@@ -117,6 +117,11 @@ function buildExcelStylesXml() {
       <color rgb="FF000000"/>
       <name val="Khmer OS Muol Light"/>
     </font>
+    <font>
+      <sz val="11"/>
+      <color rgb="FFB91C1C"/>
+      <name val="Khmer OS Muol Light"/>
+    </font>
   </fonts>
   <fills count="6">
     <fill><patternFill patternType="none"/></fill>
@@ -151,31 +156,31 @@ function buildExcelStylesXml() {
       <left/><right/><top/><bottom/><diagonal/>
     </border>
     <border>
-      <left style="thin"><color rgb="FF000000"/></left>
-      <right style="thin"><color rgb="FF000000"/></right>
-      <top style="thin"><color rgb="FF000000"/></top>
-      <bottom style="thin"><color rgb="FF000000"/></bottom>
+      <left style="thin"><color rgb="FF4B5563"/></left>
+      <right style="thin"><color rgb="FF4B5563"/></right>
+      <top style="thin"><color rgb="FF4B5563"/></top>
+      <bottom style="thin"><color rgb="FF4B5563"/></bottom>
       <diagonal/>
     </border>
     <border>
       <left/><right/><top/>
-      <bottom style="thin"><color rgb="FF000000"/></bottom>
+      <bottom style="thin"><color rgb="FF4B5563"/></bottom>
       <diagonal/>
     </border>
   </borders>
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="26">
-    <!-- 0: Default -->
+  <cellXfs count="27">
+    <!-- 0: Default (Wrapped) -->
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
-      <alignment vertical="center"/>
+      <alignment vertical="center" wrapText="1"/>
     </xf>
     <!-- 1: Moul Header 11pt Center -->
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center"/>
     </xf>
-    <!-- 2: Moul Main Title 12pt Center -->
+    <!-- 2: Moul Main Title 14pt Center -->
     <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center"/>
     </xf>
@@ -187,9 +192,9 @@ function buildExcelStylesXml() {
     <xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center"/>
     </xf>
-    <!-- 5: Table Cell Center -->
+    <!-- 5: Table Cell Center (Wrapped for multi-line counts) -->
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
-      <alignment horizontal="center" vertical="center"/>
+      <alignment horizontal="center" vertical="center" wrapText="1"/>
     </xf>
     <!-- 6: Table Cell Left -->
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
@@ -215,11 +220,11 @@ function buildExcelStylesXml() {
     <xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center" wrapText="1"/>
     </xf>
-    <!-- 12: Summary Bold Left -->
+    <!-- 12: Summary Bold Left (Wrapped) -->
     <xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
-      <alignment horizontal="left" vertical="center"/>
+      <alignment horizontal="left" vertical="center" wrapText="1"/>
     </xf>
-    <!-- 13: Center Normal 10pt (Dates / Divider) -->
+    <!-- 13: Center Normal 11pt (Dates / Divider) -->
     <xf numFmtId="0" fontId="11" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center"/>
     </xf>
@@ -239,23 +244,23 @@ function buildExcelStylesXml() {
     <xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center"/>
     </xf>
-    <!-- 18: Summary Subtotal Value (Moul Single Underline Right Border) -->
+    <!-- 18: Summary Subtotal Value (Moul Single Underline Right Border, Clean White) -->
     <xf numFmtId="0" fontId="7" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="right" vertical="center"/>
     </xf>
-    <!-- 19: Summary Subtotal Value Deficit (Moul Red Single Underline Right Border) -->
-    <xf numFmtId="0" fontId="8" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">
+    <!-- 19: Summary Subtotal Value Deficit (Moul Red Single Underline Right Border, Clean White) -->
+    <xf numFmtId="0" fontId="8" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="right" vertical="center"/>
     </xf>
-    <!-- 20: Summary Balance Value (Moul Double Underline Right Border) -->
+    <!-- 20: Summary Balance Value (Moul Double Underline Right Border, Clean White) -->
     <xf numFmtId="0" fontId="9" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="right" vertical="center"/>
     </xf>
-    <!-- 21: Summary Balance Value Deficit (Moul Red Double Underline Right Border) -->
-    <xf numFmtId="0" fontId="10" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">
+    <!-- 21: Summary Balance Value Deficit (Moul Red Double Underline Right Border, Clean White) -->
+    <xf numFmtId="0" fontId="10" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="right" vertical="center"/>
     </xf>
-    <!-- 22: Moul 12pt Center Bottom (for ព្រះរាជាណាចក្រកម្ពុជា in Row 1 with Logo) -->
+    <!-- 22: Moul 14pt Center Bottom (for ព្រះរាជាណាចក្រកម្ពុជា in Row 1 with Logo) -->
     <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
       <alignment horizontal="center" vertical="bottom"/>
     </xf>
@@ -267,6 +272,10 @@ function buildExcelStylesXml() {
     </xf>
     <!-- 25: Moul 12pt Center (for ជាតិ សាសនា ព្រះមហាក្សត្រ, នាយកសាលា, អ្នកធ្វើរបាយការណ៍) -->
     <xf numFmtId="0" fontId="13" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center"/>
+    </xf>
+    <!-- 26: Subtotal Label Deficit (Moul Red #B91C1C Center Border, Clean White) -->
+    <xf numFmtId="0" fontId="14" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center"/>
     </xf>
   </cellXfs>
@@ -449,8 +458,8 @@ function appendOfficialHeader(rows, merges, numCols, metadata = {}, includeSalap
   const school = String(rawSchool).replace(/^សាលា(?=ពុទ្ធិក)/, '');
   const location = metadata.location || 'ក្រុងកំពង់ចាម';
 
-  const leftEndCol = 2; // Columns A..C (0..2)
-  const rightStartCol = 3; // Merge D..lastCol so right-side header never clips
+  const leftEndCol = numCols <= 4 ? 1 : 2; // A..B for 4-col Ministry Summary, A..C for 5-8 col sheets
+  const rightStartCol = leftEndCol + 1; // Never overlaps left or produces single-cell D1:D1 corrupt merges
   const lastCol = numCols - 1;
 
   const makeHeaderRow = (leftText, rightText, rightStyle = 1, height = 24) => {
@@ -459,8 +468,12 @@ function appendOfficialHeader(rows, merges, numCols, metadata = {}, includeSalap
     cells[0] = { v: leftText, s: 1 };
     cells[rightStartCol] = { v: rightText, s: rightStyle };
     rows.push({ height, cells });
-    merges.push(`${cellRef(rNum, 0)}:${cellRef(rNum, leftEndCol)}`);
-    merges.push(`${cellRef(rNum, rightStartCol)}:${cellRef(rNum, lastCol)}`);
+    if (leftEndCol > 0) {
+      merges.push(`${cellRef(rNum, 0)}:${cellRef(rNum, leftEndCol)}`);
+    }
+    if (rightStartCol < lastCol) {
+      merges.push(`${cellRef(rNum, rightStartCol)}:${cellRef(rNum, lastCol)}`);
+    }
   };
 
   if (hasLogo) {
@@ -493,8 +506,8 @@ function makeTableTopSpacerRow(numCols, height = 10) {
  * Helper to append the official 2-column Signature & Date block at the bottom
  */
 function appendOfficialSignatures(rows, merges, numCols, metadata = {}, reportDates = {}, isFinance = false) {
-  const leftEndCol = 2; // A..C
-  const rightStartCol = 3; // Merge D..lastCol so right-side lunar/solar dates fit on 1 line
+  const leftEndCol = numCols <= 4 ? 1 : 2;
+  const rightStartCol = leftEndCol + 1;
   const lastCol = numCols - 1;
 
   const directorTitle = (!metadata.directorTitle || metadata.directorTitle === 'ព្រះចៅអធិការ' || metadata.directorTitle === 'ព្រះនាយក')
@@ -518,8 +531,12 @@ function appendOfficialSignatures(rows, merges, numCols, metadata = {}, reportDa
     cells[0] = { v: leftText, s: leftStyle };
     cells[rightStartCol] = { v: rightText, s: rightStyle };
     rows.push({ height, cells });
-    merges.push(`${cellRef(rNum, 0)}:${cellRef(rNum, leftEndCol)}`);
-    merges.push(`${cellRef(rNum, rightStartCol)}:${cellRef(rNum, lastCol)}`);
+    if (leftEndCol > 0) {
+      merges.push(`${cellRef(rNum, 0)}:${cellRef(rNum, leftEndCol)}`);
+    }
+    if (rightStartCol < lastCol) {
+      merges.push(`${cellRef(rNum, rightStartCol)}:${cellRef(rNum, lastCol)}`);
+    }
   };
 
   rows.push({ height: 12, cells: [] });
@@ -587,7 +604,8 @@ export async function exportLeaveToExcel(records = [], monthLabel = 'កក្�
     merges.push(`${cellRef(emptyRow, 0)}:${cellRef(emptyRow, numCols - 1)}`);
   } else {
     sortedRecords.forEach((r, idx) => {
-      const cleanDate = normalizeRecordDateStr(r.date || '', useKhmer);
+      const normalizedDate = normalizeRecordDateStr(r.date || '');
+      const cleanDate = useKhmer ? toKhmerDigits(normalizedDate) : normalizedDate;
       const cleanReasonText = String(r.reason || '').replace(/\s+/g, ' ').trim();
       rows.push({
         height: 25,
@@ -688,16 +706,18 @@ export async function exportIdCardToExcel(records = [], monthLabel = 'កក្�
     merges.push(`${cellRef(emptyRow, 0)}:${cellRef(emptyRow, numCols - 1)}`);
   } else {
     sortedRecords.forEach((r, idx) => {
+      const normalizedDate = normalizeRecordDateStr(r.date || '');
+      const displayDate = useKhmer ? toKhmerDigits(normalizedDate) : normalizedDate;
       rows.push({
         height: 25,
         cells: [
           { v: fmt(idx + 1), s: 5 },
           { v: r.name || '', s: 6 },
           { v: useKhmer ? toKhmerDigits(r.grade || '') : (r.grade || ''), s: 5 },
-          { v: r.item || '', s: 5 },
+          { v: r.item || 'មួយឈុត', s: 5 },
           { v: fmt(r.qty || 1), s: 5 },
-          { v: formatKhmerCurrency(r.price || 0, useKhmer), s: 8 },
-          { v: normalizeRecordDateStr(r.date || '', useKhmer), s: 5 }
+          { v: formatKhmerCurrency(r.price || 0, useKhmer), s: 7 },
+          { v: displayDate, s: 5 }
         ]
       });
     });
@@ -713,7 +733,7 @@ export async function exportIdCardToExcel(records = [], monthLabel = 'កក្�
       { v: '', s: 9 },
       { v: '', s: 9 },
       { v: '', s: 9 },
-      { v: formatKhmerCurrency(totalAmount, useKhmer), s: 10 },
+      { v: formatKhmerCurrency(totalAmount, useKhmer), s: 18 },
       { v: '', s: 9 }
     ]
   });
@@ -768,7 +788,9 @@ export async function exportFinanceToExcel(financeData = { income: [], expense: 
   const totalIncome = incomeList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
   const totalExpense = expenseList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
   const balanceTotals = combineCurrencyTotals(incomeTotals, expenseTotals, -1);
-  const isDeficit = isFinanceDeficit(balanceTotals, totalIncome - totalExpense);
+  const isDeficit = typeof options.isDeficitOverride === 'boolean'
+    ? options.isDeficitOverride
+    : isFinanceDeficit(balanceTotals, totalIncome - totalExpense);
 
   const reportDates = getMonthEndReportDates(monthKey, {
     watName: metadata.wat,
@@ -879,14 +901,15 @@ export async function exportFinanceToExcel(financeData = { income: [], expense: 
     });
 
     // Subtotal Expense Row (សរុបចំណាយ merged A..D)
+    const expLabelStyle = isDeficit ? 26 : 9;
     const subExpRow = rows.length + 1;
     rows.push({
       height: 25,
       cells: [
-        { v: 'សរុបចំណាយ', s: 9 },
-        { v: '', s: 9 },
-        { v: '', s: 9 },
-        { v: '', s: 9 },
+        { v: 'សរុបចំណាយ', s: expLabelStyle },
+        { v: '', s: expLabelStyle },
+        { v: '', s: expLabelStyle },
+        { v: '', s: expLabelStyle },
         { v: formatExpenseTotals(expenseTotals, isDeficit, useKhmer), s: isDeficit ? 19 : 18 },
         { v: '', s: 9 }
       ]
@@ -987,9 +1010,9 @@ export async function exportFinanceSummaryReportToExcel(
   rows.push({
     height: 30,
     cells: [
-      { v: summaryModel.totalIncomeLabel, s: 17 },
-      { v: '', s: 17 },
-      { v: '', s: 17 },
+      { v: summaryModel.totalIncomeLabel, s: 9 },
+      { v: '', s: 9 },
+      { v: '', s: 9 },
       { v: summaryModel.totalIncomeText, s: 18 },
       { v: summaryModel.inKindNotes || '', s: 5 }
     ]
@@ -1011,13 +1034,14 @@ export async function exportFinanceSummaryReportToExcel(
   });
 
   // Subtotal Expense Row (merged A..C)
+  const deficitLabelStyle = isDeficit ? 26 : 9;
   const subExpRow = rows.length + 1;
   rows.push({
     height: 30,
     cells: [
-      { v: summaryModel.totalExpenseLabel, s: 17 },
-      { v: '', s: 17 },
-      { v: '', s: 17 },
+      { v: summaryModel.totalExpenseLabel, s: deficitLabelStyle },
+      { v: '', s: deficitLabelStyle },
+      { v: '', s: deficitLabelStyle },
       { v: summaryModel.totalExpenseText, s: isDeficit ? 19 : 18 },
       { v: '', s: 5 }
     ]
@@ -1029,9 +1053,9 @@ export async function exportFinanceSummaryReportToExcel(
   rows.push({
     height: 32,
     cells: [
-      { v: summaryModel.balanceLabel, s: 9 },
-      { v: '', s: 9 },
-      { v: '', s: 9 },
+      { v: summaryModel.balanceLabel, s: deficitLabelStyle },
+      { v: '', s: deficitLabelStyle },
+      { v: '', s: deficitLabelStyle },
       { v: summaryModel.balanceText, s: isDeficit ? 21 : 20 },
       { v: summaryModel.inKindNotes || '', s: 5 }
     ]
@@ -1445,11 +1469,14 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
 
   // ច.២
   pushFullRow(`ច.២ ចំណូលចំណាយប្រាក់ម៉ោងប្រចាំឆ្នាំ ${ministryModel.yearKhmer}`, 12, 26);
+  const hAnnHdrR = rows.length + 1;
   rows.push({
     height: 26,
     cells: ['ល.រ', 'បរិយាយ', 'ចំណូល', 'ចំណាយ', 'ចំនួនម៉ោង', 'សមតុល្យ', ''].map(h => ({ v: h, s: 4 }))
   });
+  merges.push(`${cellRef(hAnnHdrR, 5)}:${cellRef(hAnnHdrR, 6)}`);
   (ministryModel.hourlyAnnual?.rows || []).forEach(r => {
+    const rNum = rows.length + 1;
     rows.push({
       height: 24,
       cells: [
@@ -1462,6 +1489,7 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
         { v: '', s: 5 }
       ]
     });
+    merges.push(`${cellRef(rNum, 5)}:${cellRef(rNum, 6)}`);
   });
   const hAnnTotR = rows.length + 1;
   rows.push({
@@ -1477,6 +1505,7 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
     ]
   });
   merges.push(`${cellRef(hAnnTotR, 0)}:${cellRef(hAnnTotR, 1)}`);
+  merges.push(`${cellRef(hAnnTotR, 5)}:${cellRef(hAnnTotR, 6)}`);
 
   // ច.៣ & ច.៤ Office Supplies Semester Tables
   const appendOfficeSemTable = (title, semData) => {
@@ -1544,10 +1573,12 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
     });
     merges.push(`${cellRef(incHdrR, 0)}:${cellRef(incHdrR, numCols - 1)}`);
 
+    const incColHdrR = rows.length + 1;
     rows.push({
       height: 26,
       cells: ['ល.រ', 'បរិយាយ', 'ថវិកា (រៀល)', 'ថវិកា (ដុល្លារ)', 'សេចក្ដីផ្សេងៗ', '', ''].map(h => ({ v: h, s: 4 }))
     });
+    merges.push(`${cellRef(incColHdrR, 4)}:${cellRef(incColHdrR, 6)}`);
 
     if ((semData?.incomeRows || []).length === 0) {
       const emptyIncR = rows.length + 1;
@@ -1558,6 +1589,7 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       merges.push(`${cellRef(emptyIncR, 0)}:${cellRef(emptyIncR, numCols - 1)}`);
     } else {
       (semData.incomeRows || []).forEach(r => {
+        const incRowNum = rows.length + 1;
         rows.push({
           height: 24,
           cells: [
@@ -1570,6 +1602,7 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
             { v: '', s: 5 }
           ]
         });
+        merges.push(`${cellRef(incRowNum, 4)}:${cellRef(incRowNum, 6)}`);
       });
     }
 
@@ -1582,11 +1615,12 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
         { v: semData?.totalIncomeKHRText, s: 9 },
         { v: semData?.totalIncomeUSDText, s: 9 },
         { v: semData?.inKindSummary || '', s: 5 },
-        { v: '', s: 9 },
-        { v: '', s: 9 }
+        { v: '', s: 5 },
+        { v: '', s: 5 }
       ]
     });
     merges.push(`${cellRef(incTotR, 0)}:${cellRef(incTotR, 1)}`);
+    merges.push(`${cellRef(incTotR, 4)}:${cellRef(incTotR, 6)}`);
   };
 
   appendOfficeSemTable(
@@ -1600,11 +1634,14 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
 
   // ច.៥
   pushFullRow(`ច.៥ ចំណូល ចំណាយ លើសម្ភារៈការិយាល័យ ប្រចាំឆ្នាំ ${ministryModel.yearKhmer}`, 12, 26);
+  const offHdrR = rows.length + 1;
   rows.push({
     height: 26,
     cells: ['ល.រ', 'បរិយាយ', 'ចំណូល', 'ចំណាយ', 'ផ្សេងៗ', '', ''].map(h => ({ v: h, s: 4 }))
   });
+  merges.push(`${cellRef(offHdrR, 4)}:${cellRef(offHdrR, 6)}`);
   (ministryModel.officeAnnual?.rows || []).forEach(r => {
+    const rNum = rows.length + 1;
     rows.push({
       height: 24,
       cells: [
@@ -1617,6 +1654,7 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
         { v: '', s: 5 }
       ]
     });
+    merges.push(`${cellRef(rNum, 4)}:${cellRef(rNum, 6)}`);
   });
   const offTotR = rows.length + 1;
   rows.push({
@@ -1627,14 +1665,16 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       { v: ministryModel.officeAnnual?.totalIncomeText, s: 9 },
       { v: ministryModel.officeAnnual?.totalExpenseText, s: 9 },
       { v: ministryModel.officeAnnual?.inKindSummary || '', s: 5 },
-      { v: '', s: 9 },
-      { v: '', s: 9 }
+      { v: '', s: 5 },
+      { v: '', s: 5 }
     ]
   });
   merges.push(`${cellRef(offTotR, 0)}:${cellRef(offTotR, 1)}`);
+  merges.push(`${cellRef(offTotR, 4)}:${cellRef(offTotR, 6)}`);
 
   // ចំណូល ចំណាយ កម្មវិធីចែកបណ្ណសរសើរ
   pushFullRow('ចំណូល ចំណាយ កម្មវិធីចែកបណ្ណសរសើរ', 12, 26);
+  const awRow1 = rows.length + 1;
   rows.push({
     height: 24,
     cells: [
@@ -1647,6 +1687,8 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       { v: '', s: 5 }
     ]
   });
+  merges.push(`${cellRef(awRow1, 2)}:${cellRef(awRow1, 6)}`);
+  const awRow2 = rows.length + 1;
   rows.push({
     height: 24,
     cells: [
@@ -1659,6 +1701,7 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       { v: '', s: 5 }
     ]
   });
+  merges.push(`${cellRef(awRow2, 2)}:${cellRef(awRow2, 6)}`);
   const awIncTotR = rows.length + 1;
   rows.push({
     height: 26,
@@ -1673,6 +1716,7 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
     ]
   });
   merges.push(`${cellRef(awIncTotR, 0)}:${cellRef(awIncTotR, 1)}`);
+  merges.push(`${cellRef(awIncTotR, 2)}:${cellRef(awIncTotR, 6)}`);
 
   const awExpTotR = rows.length + 1;
   rows.push({
@@ -1688,13 +1732,17 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
     ]
   });
   merges.push(`${cellRef(awExpTotR, 0)}:${cellRef(awExpTotR, 1)}`);
+  merges.push(`${cellRef(awExpTotR, 2)}:${cellRef(awExpTotR, 6)}`);
 
   // ចំណូល ចំណាយ សរុបរួមប្រចាំឆ្នាំ
   pushFullRow(`ចំណូល ចំណាយ សរុបរួមប្រចាំឆ្នាំ${ministryModel.yearKhmer}`, 12, 26);
+  const grHdrR = rows.length + 1;
   rows.push({
     height: 26,
     cells: ['ល.រ', 'បរិយាយ', 'រៀល', 'ដុល្លារ', 'ផ្សេងៗ', '', ''].map(h => ({ v: h, s: 4 }))
   });
+  merges.push(`${cellRef(grHdrR, 4)}:${cellRef(grHdrR, 6)}`);
+  const grRow1 = rows.length + 1;
   rows.push({
     height: 24,
     cells: [
@@ -1707,6 +1755,8 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       { v: '', s: 5 }
     ]
   });
+  merges.push(`${cellRef(grRow1, 4)}:${cellRef(grRow1, 6)}`);
+  const grRow2 = rows.length + 1;
   rows.push({
     height: 24,
     cells: [
@@ -1719,6 +1769,7 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       { v: '', s: 5 }
     ]
   });
+  merges.push(`${cellRef(grRow2, 4)}:${cellRef(grRow2, 6)}`);
   const grTotR = rows.length + 1;
   rows.push({
     height: 26,
@@ -1728,11 +1779,12 @@ export async function exportMinistryReportToExcel(ministryModel, metadata = {}) 
       { v: ministryModel.grandAnnualTable?.balanceKHRText, s: 9 },
       { v: ministryModel.grandAnnualTable?.balanceUSDText, s: 9 },
       { v: ministryModel.grandAnnualTable?.balanceNote, s: 5 },
-      { v: '', s: 9 },
-      { v: '', s: 9 }
+      { v: '', s: 5 },
+      { v: '', s: 5 }
     ]
   });
   merges.push(`${cellRef(grTotR, 0)}:${cellRef(grTotR, 1)}`);
+  merges.push(`${cellRef(grTotR, 4)}:${cellRef(grTotR, 6)}`);
 
   // ឆ, ជ, ឈ, ញ, ដ
   pushFullRow('ឆ.អំពីសកម្មភាពគ្រូបង្រៀន (ជាមួយសមណសិស្ស សិស្ស ក្នុង និងក្រៅសាលា)', 12, 26);
@@ -1860,7 +1912,7 @@ export async function exportSchoolHistoryToExcel(historyModel, metadata = {}) {
  */
 export async function exportWelcomeSpeechToExcel(welcomeModel, metadata = {}) {
   if (!welcomeModel) return;
-  const logoBytes = await loadOfficialLogoBytes();
+  const logoBytes = await loadRedOfficialLogoBytes();
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
   const rows = [];
   const merges = [];

@@ -193,11 +193,11 @@ export default function IdCardTableView({
   };
 
   const handleExportExcel = () => {
-    return exportIdCardToExcel(records, `${monthName} ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
+    return exportIdCardToExcel(records, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
   };
 
   const handleExportWord = () => {
-    return exportIdCardToWord(records, `${monthName} ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
+    return exportIdCardToWord(records, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
   };
 
   const handleDownloadPdf = async () => {

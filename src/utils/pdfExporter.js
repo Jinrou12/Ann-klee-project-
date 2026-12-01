@@ -3,6 +3,7 @@ import { jsPDF } from 'jspdf';
 import {
   isFileCaptureActive,
   recordCapturedFile,
+  recordFileCaptureError,
   reportFileCaptureProgress
 } from './openXmlZip.js';
 
@@ -273,23 +274,24 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
   element.style.boxSizing = 'border-box';
   element.style.boxShadow = 'none';
 
-  // Test single-page-fit layout first and measure exact height vs A4 printable ratio
+  // Test single-page-fit layout first and measure exact height vs A4 printable ratio (Unified PC & Mobile /mp)
   const isSpaciousSinglePage = element.dataset?.spaciousSinglePage === 'true';
   if (!isSpaciousSinglePage) {
     element.classList.add('pdf-single-page-fit');
+    element.classList.add('mobile-single-page-fit');
   }
-  const dataRowCount = element.querySelectorAll('tbody tr').length;
   const elemWidth = element.offsetWidth || targetCapturePx;
   const fitHeight = element.scrollHeight || element.offsetHeight || 0;
   const maxSinglePagePx = isLandscape
     ? Math.floor(elemWidth * (180 / 267)) - 8
     : Math.floor(elemWidth * (273 / 186)) - 12;
 
-  // Case A: Moderate rows (<= 16 table rows and fits within 1 A4 page height) -> 1 single A4 sheet
-  // Case B: Many rows (> 16 rows or exceeds 1 A4 page height) -> restore normal spacing and split into 2+ A4 sheets
-  const isSinglePageCandidate = !isSpaciousSinglePage && dataRowCount <= 16 && fitHeight <= maxSinglePagePx;
+  // Case A: Real measured height fits within 1 A4 page -> 1 single A4 sheet (prevents lonely signature on Page 2)
+  // Case B: Exceeds 1 A4 page height -> restore normal spacing and split into 2+ A4 sheets
+  const isSinglePageCandidate = !isSpaciousSinglePage && fitHeight <= maxSinglePagePx;
   if (!isSinglePageCandidate) {
     element.classList.remove('pdf-single-page-fit');
+    element.classList.remove('mobile-single-page-fit');
   }
 
   const pdfMargins = isLandscape
@@ -609,6 +611,9 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
     return;
   } catch (err) {
     console.error('Error generating PDF:', err);
+    if (isFileCaptureActive()) {
+      recordFileCaptureError(err);
+    }
     throw err;
   } finally {
     if (typeof window !== 'undefined') {
@@ -617,6 +622,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
     // 3. Always restore element styles and .no-print elements back onto the live screen
     element.classList.remove('pdf-rendering-active');
     element.classList.remove('pdf-single-page-fit');
+    element.classList.remove('mobile-single-page-fit');
     element.style.padding = prevInlinePadding;
     element.style.width = prevInlineWidth;
     element.style.maxWidth = prevInlineMaxWidth;

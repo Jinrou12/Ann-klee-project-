@@ -20,6 +20,10 @@ import SummaryMobileView from './components/mobile/SummaryMobileView';
 import MobileBottomNav from './components/mobile/MobileBottomNav';
 import { useDeviceMode } from './utils/useDeviceMode';
 import { useStandalonePinchZoom } from './utils/useStandalonePinchZoom';
+import {
+  syncMobilePaginatedPrintStage,
+  clearMobilePaginatedPrintStage
+} from './utils/mobilePrintPaginator';
 import { isAcademicMonthKey, ACADEMIC_MONTH_NUMS } from './utils/summaryAnalytics';
 import { INITIAL_ADMIN_REPORTS, computeStudentStatsFromMaster } from './utils/adminReportBuilder';
 
@@ -1785,10 +1789,13 @@ export default function App() {
 
   const syncDynamicPrintPageRule = useCallback(() => {
     if (typeof document === 'undefined') return;
+    // Build discrete per-page sheets synchronously ONLY when printing from Mobile (.offscreen-print-container)
+    syncMobilePaginatedPrintStage();
+
     const isPrintableActive = (el) => {
       if (!el) return false;
       if (el.closest('.no-print') || el.closest('.admin-a4-measure-probe')) return false;
-      if (el.closest('.offscreen-print-container')) return true;
+      if (el.closest('.offscreen-print-container') || el.closest('.pc-offscreen-print-container')) return true;
       return el.offsetParent !== null || el.getClientRects().length > 0;
     };
 
@@ -1826,9 +1833,32 @@ export default function App() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
+    let afterPrintTimer = 0;
+    const handleAfterPrint = () => {
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (isIOS) {
+        // On iOS Safari, afterprint can fire early before AirPrint dismissal; defer cleanup safely
+        return;
+      }
+      clearTimeout(afterPrintTimer);
+      afterPrintTimer = window.setTimeout(() => {
+        clearMobilePaginatedPrintStage();
+      }, 120);
+    };
     window.addEventListener('beforeprint', syncDynamicPrintPageRule);
-    return () => window.removeEventListener('beforeprint', syncDynamicPrintPageRule);
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      clearTimeout(afterPrintTimer);
+      window.removeEventListener('beforeprint', syncDynamicPrintPageRule);
+      window.removeEventListener('afterprint', handleAfterPrint);
+      clearMobilePaginatedPrintStage();
+    };
   }, [syncDynamicPrintPageRule]);
+
+  useEffect(() => {
+    clearMobilePaginatedPrintStage();
+  }, [activeTab, appMode, currentMonthKey, isMobile]);
 
   const handlePrint = () => {
     syncDynamicPrintPageRule();

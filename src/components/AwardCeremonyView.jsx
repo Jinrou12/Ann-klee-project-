@@ -725,7 +725,7 @@ export default function AwardCeremonyView({
   }, [isMobile, liveWelcomeModel, activeDocTab]);
 
   const handleDownloadPdf = async () => {
-    if (activeDocTab !== 'welcome') return;
+    if (activeDocTab !== 'welcome' || isExportingPdf) return;
     setIsExportingPdf(true);
     try {
       const targetId = isMobile

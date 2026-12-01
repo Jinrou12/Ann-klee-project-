@@ -108,7 +108,7 @@ export default function FinanceTableView({
   };
 
   const handleExportExcel = () => {
-    return exportFinanceDualExcel(financeData, `${monthName} ${yearDisplay}`, metadata, {
+    return exportFinanceDualExcel(financeData, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, {
       monthKey,
       monthName,
       yearDisplay,
@@ -118,7 +118,7 @@ export default function FinanceTableView({
   };
 
   const handleExportWord = () => {
-    return exportFinanceDualWord(financeData, `${monthName} ${yearDisplay}`, metadata, {
+    return exportFinanceDualWord(financeData, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, {
       monthKey,
       monthName,
       yearDisplay,

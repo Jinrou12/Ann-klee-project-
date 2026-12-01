@@ -846,6 +846,7 @@ export default function SummaryMobileView({
                     customSummaryText={leaveCustomSummaryText}
                     compactReasonColumn={isMultiMonthPeriod || filterMode !== 'has_leave'}
                     dateColumnHeader={(isMultiMonthPeriod || filterMode !== 'has_leave') ? 'ចំនួនឈប់សរុប' : 'កាលបរិច្ឆេទ'}
+                    mobileColumnTuning
                   />
                 </A4SheetScaler>
               </div>
@@ -1598,6 +1599,7 @@ export default function SummaryMobileView({
             customSummaryText={leaveCustomSummaryText}
             compactReasonColumn={isMultiMonthPeriod || filterMode !== 'has_leave'}
             dateColumnHeader={(isMultiMonthPeriod || filterMode !== 'has_leave') ? 'ចំនួនឈប់សរុប' : 'កាលបរិច្ឆេទ'}
+            mobileColumnTuning
           />
         </PrintMarginFrame>
       </div>
@@ -1631,7 +1633,7 @@ export default function SummaryMobileView({
         </PrintMarginFrame>
       </div>
       <div
-        className={sectionMode === 'finance' && financeViewType !== 'summary' ? 'offscreen-print-container' : 'no-print'}
+        className={sectionMode === 'finance' && !(viewFormatMode === 'official_a4' && financeViewType === 'summary') ? 'offscreen-print-container' : 'no-print'}
         style={{
           position: 'fixed',
           top: 0,
@@ -1660,7 +1662,7 @@ export default function SummaryMobileView({
         </PrintMarginFrame>
       </div>
       <div
-        className={sectionMode === 'finance' && financeViewType === 'summary' ? 'offscreen-print-container' : 'no-print'}
+        className={sectionMode === 'finance' && viewFormatMode === 'official_a4' && financeViewType === 'summary' ? 'offscreen-print-container' : 'no-print'}
         style={{
           position: 'fixed',
           top: 0,

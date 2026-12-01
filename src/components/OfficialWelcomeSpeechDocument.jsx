@@ -967,7 +967,7 @@ const OfficialWelcomeSpeechDocument = React.memo(function OfficialWelcomeSpeechD
   return (
     <div
       id={id}
-      className="printable-document admin-multi-page-wrapper"
+      className="admin-multi-page-wrapper"
       style={{
         width: '794px',
         margin: '0 auto',
@@ -984,7 +984,7 @@ const OfficialWelcomeSpeechDocument = React.memo(function OfficialWelcomeSpeechD
       {/* Hidden Measurement Sandbox (exact 650px inner content width matching 794px - 72px*2 padding) */}
       <div
         aria-hidden="true"
-        className="no-print"
+        className="admin-a4-measure-probe"
         style={{
           position: 'fixed',
           top: 0,

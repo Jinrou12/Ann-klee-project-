@@ -1,6 +1,10 @@
 // Telegram Bot Integration Service for Direct PDF, Word (.docx), and Excel (.xlsx) Document Delivery
 // Features Smart Per-Device (dev_...) Multi-Account Binding & Strict Selection Lock
-import { startFileCapture, stopFileCapture } from './openXmlZip.js';
+import {
+  startFileCapture,
+  stopFileCapture,
+  consumeFileCaptureError
+} from './openXmlZip.js';
 import { toKhmerDigits } from './khmerNumerals.js';
 import { loadAuthSession } from './auth.js';
 
@@ -1277,8 +1281,13 @@ export async function captureAndSendToTelegram(
   }
 
   if (!capturedFiles || capturedFiles.length === 0) {
+    const captureErr = consumeFileCaptureError();
+    if (captureErr) {
+      throw captureErr instanceof Error ? captureErr : new Error(String(captureErr));
+    }
     throw new Error('មិនមានឯកសារត្រូវបានបង្កើតសម្រាប់ផ្ញើទៅ Telegram ឡើយ។');
   }
+  consumeFileCaptureError();
 
   emitProgress(45, 'upload', 'កំពុងបញ្ជូន');
 

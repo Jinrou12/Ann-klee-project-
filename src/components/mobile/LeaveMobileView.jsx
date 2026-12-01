@@ -105,11 +105,11 @@ export default function LeaveMobileView({
   };
 
   const handleExportExcel = () => {
-    return exportLeaveToExcel(records, `${monthName} ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
+    return exportLeaveToExcel(filteredRecords, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
   };
 
   const handleExportWord = () => {
-    return exportLeaveToWord(records, `${monthName} ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
+    return exportLeaveToWord(filteredRecords, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, { monthKey, useKhmerNumerals });
   };
 
   const handleDownloadPdf = async () => {
@@ -897,7 +897,7 @@ export default function LeaveMobileView({
         <PrintMarginFrame>
           <OfficialLeaveDocument
             id="printable-leave-document"
-            records={records}
+            records={filteredRecords}
             metadata={metadata}
             monthName={monthName}
             yearDisplay={yearDisplay}

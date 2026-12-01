@@ -159,7 +159,7 @@ export default function FinanceMobileView({
   };
 
   const handleExportExcel = () => {
-    return exportFinanceDualExcel(financeData, `${monthName} ${yearDisplay}`, metadata, {
+    return exportFinanceDualExcel(financeData, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, {
       monthKey,
       monthName,
       yearDisplay,
@@ -169,7 +169,7 @@ export default function FinanceMobileView({
   };
 
   const handleExportWord = () => {
-    return exportFinanceDualWord(financeData, `${monthName} ${yearDisplay}`, metadata, {
+    return exportFinanceDualWord(financeData, `${monthName} ឆ្នាំ${yearDisplay}`, metadata, {
       monthKey,
       monthName,
       yearDisplay,
@@ -968,7 +968,7 @@ export default function FinanceMobileView({
 
       {/* Offscreen Official A4 Document for Mobile PDF Export & Native Print */}
       <div 
-        className={financeViewType === 'summary' ? 'no-print' : 'offscreen-print-container'}
+        className={mobilePreviewA4 && financeViewType === 'summary' ? 'no-print' : 'offscreen-print-container'}
         style={{ 
           position: 'fixed', 
           top: 0, 
@@ -993,7 +993,7 @@ export default function FinanceMobileView({
         </PrintMarginFrame>
       </div>
       <div
-        className={financeViewType === 'summary' ? 'offscreen-print-container' : 'no-print'}
+        className={mobilePreviewA4 && financeViewType === 'summary' ? 'offscreen-print-container' : 'no-print'}
         style={{
           position: 'fixed',
           top: 0,

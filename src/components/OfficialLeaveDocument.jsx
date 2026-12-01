@@ -30,7 +30,8 @@ export default function OfficialLeaveDocument({
   customPeriodTitle = '',
   customSummaryText = '',
   compactReasonColumn = false,
-  dateColumnHeader = ''
+  dateColumnHeader = '',
+  mobileColumnTuning = false
 }) {
   // Automatically calculate the last working day of the month (excluding Saturday/Sunday)
   const reportDates = useMemo(() => getMonthEndReportDates(monthKey, {
@@ -118,14 +119,14 @@ export default function OfficialLeaveDocument({
         <thead>
           <tr style={{ background: '#ffffff', textAlign: 'center', height: 28 }}>
             <th style={{ border: '1px solid #000', width: '5%', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ល.រ</th>
-            <th style={{ border: '1px solid #000', width: '20%', padding: '3px 6px', fontWeight: 400, whiteSpace: 'nowrap' }}>គោត្តនាម-និងនាម</th>
-            <th style={{ border: '1px solid #000', width: compactReasonColumn ? '7%' : '7%', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ថ្នាក់</th>
-            <th style={{ border: '1px solid #000', width: compactReasonColumn ? '28%' : '31%', padding: '3px 6px', fontWeight: 400, whiteSpace: 'nowrap' }}>មូលហេតុ</th>
-            <th style={{ border: '1px solid #000', width: compactReasonColumn ? '16%' : '13%', padding: '3px 5px', fontWeight: 400, whiteSpace: 'nowrap' }}>ចំនួនឈប់</th>
-            <th style={{ border: '1px solid #000', width: compactReasonColumn ? '15%' : '14%', padding: '3px 5px', fontWeight: 400, whiteSpace: 'nowrap' }}>
+            <th style={{ border: '1px solid #000', width: compactReasonColumn ? '21.5%' : '20%', padding: '3px 6px', fontWeight: 400, whiteSpace: 'nowrap' }}>គោត្តនាម-និងនាម</th>
+            <th style={{ border: '1px solid #000', width: compactReasonColumn ? '7.5%' : '7%', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ថ្នាក់</th>
+            <th style={{ border: '1px solid #000', width: compactReasonColumn ? (mobileColumnTuning ? '24.2%' : '25.5%') : '31%', padding: '3px 6px', fontWeight: 400, whiteSpace: 'nowrap' }}>មូលហេតុ</th>
+            <th style={{ border: '1px solid #000', width: compactReasonColumn ? (mobileColumnTuning ? '16.8%' : '15.5%') : '13%', padding: '3px 5px', fontWeight: 400, whiteSpace: 'nowrap' }}>ចំនួនឈប់</th>
+            <th style={{ border: '1px solid #000', width: compactReasonColumn ? '16.5%' : '14%', padding: '3px 5px', fontWeight: 400, whiteSpace: 'nowrap' }}>
               {dateColumnHeader || (compactReasonColumn ? 'ចំនួនឈប់សរុប' : 'កាលបរិច្ឆេទ')}
             </th>
-            <th style={{ border: '1px solid #000', width: compactReasonColumn ? '9%' : '10%', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ផ្សេងៗ</th>
+            <th style={{ border: '1px solid #000', width: compactReasonColumn ? '8.5%' : '10%', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ផ្សេងៗ</th>
             {isEditable && (
               <th className="no-print" style={{ border: '1px solid #cbd5e1', width: 40, background: '#f8fafc' }}></th>
             )}

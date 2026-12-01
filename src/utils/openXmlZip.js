@@ -120,10 +120,12 @@ export function buildZipArchive(files = []) {
 
 let activeFileCaptureBuffer = null;
 let activeCaptureProgressCallback = null;
+let activeCaptureError = null;
 
 export function startFileCapture(onProgress = null) {
   activeFileCaptureBuffer = [];
   activeCaptureProgressCallback = typeof onProgress === 'function' ? onProgress : null;
+  activeCaptureError = null;
 }
 
 export function stopFileCapture() {
@@ -131,6 +133,18 @@ export function stopFileCapture() {
   activeFileCaptureBuffer = null;
   activeCaptureProgressCallback = null;
   return captured;
+}
+
+export function recordFileCaptureError(err) {
+  if (Array.isArray(activeFileCaptureBuffer) && !activeCaptureError) {
+    activeCaptureError = err;
+  }
+}
+
+export function consumeFileCaptureError() {
+  const err = activeCaptureError;
+  activeCaptureError = null;
+  return err;
 }
 
 export function isFileCaptureActive() {
@@ -184,6 +198,7 @@ export function triggerBlobDownload(bytes, filename, mimeType) {
 }
 
 let cachedLogoBytes = null;
+let cachedRedLogoBytes = null;
 
 /**
  * Load and cache the official school/ministry logo (/logo.png) as Uint8Array
@@ -206,6 +221,29 @@ export async function loadOfficialLogoBytes() {
     // ignore fetch error
   }
   return null;
+}
+
+/**
+ * Load and cache the red monastic emblem (/logo-red.png) used in Welcome Speech documents,
+ * falling back to /logo.png if unavailable.
+ */
+export async function loadRedOfficialLogoBytes() {
+  if (cachedRedLogoBytes && cachedRedLogoBytes.length > 0) {
+    return cachedRedLogoBytes;
+  }
+  try {
+    if (typeof fetch === 'function') {
+      const res = await fetch('/logo-red.png', { cache: 'no-cache' });
+      if (res && res.ok) {
+        const buf = await res.arrayBuffer();
+        cachedRedLogoBytes = new Uint8Array(buf);
+        return cachedRedLogoBytes;
+      }
+    }
+  } catch {
+    // fallback below
+  }
+  return loadOfficialLogoBytes();
 }
 
 // Pre-warm logo cache in browser environment
