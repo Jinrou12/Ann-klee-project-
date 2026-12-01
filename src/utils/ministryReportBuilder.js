@@ -10,6 +10,7 @@ import {
   isCarryoverIncomeItem,
   isTeacherHourlyExpenseItem
 } from './financeSummaryBuilder.js';
+import { getKhmerZodiac, getKhmerSak, getBuddhistEra } from './khmerCalendar.js';
 import {
   synthesizeMultiMonthAdminReport,
   computeStudentStatsFromMaster,
@@ -868,11 +869,13 @@ export function buildMinistryReportModel({
       ? savedOverride.ccList
       : DEFAULT_MINISTRY_CC_LIST;
 
+  const yearNum = parseInt(String(year || '2026'), 10) || 2026;
+  const dynamicMinistryLunar = `ថ្ងៃ..............ខែ...........ឆ្នាំ${getKhmerZodiac(yearNum)} ${getKhmerSak(yearNum)} ព.ស.${fmt(getBuddhistEra(yearNum))}`;
   const docNumber = String(savedOverride.docNumber || synthesizedAnnual.docNumber || '.....................................').trim();
   const lunarDateLine = formatMinistryLunarDateLine(
     savedOverride.lunarDateLine ||
       synthesizedAnnual.lunarDateLine ||
-      `ថ្ងៃ..............ខែ...........ឆ្នាំមមី អដ្ឋស័ក ព.ស.${fmt(2570)}`
+      dynamicMinistryLunar
   );
   const solarDateLine = formatMinistrySolarDateLine(
     savedOverride.solarDateLine ||

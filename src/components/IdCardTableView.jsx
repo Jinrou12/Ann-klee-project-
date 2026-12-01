@@ -695,27 +695,26 @@ export default function IdCardTableView({
                   reportTitle={`របាយការណ៍ទិញកាត ID ខែ${monthName} ឆ្នាំ${yearDisplay}`}
                 />
 
-                {canExportOffice && (
-                  <button
-                    onClick={onPrint}
-                    style={{
-                      background: '#0f172a',
-                      color: '#ffffff',
-                      padding: '7px 14px',
-                      borderRadius: 6,
-                      fontSize: 13,
-                      fontWeight: 600,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      border: 'none',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <Printer size={16} />
-                    <span>បោះពុម្ពជា PDF</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={onPrint}
+                  style={{
+                    background: '#0f172a',
+                    color: '#ffffff',
+                    padding: '7px 14px',
+                    borderRadius: 6,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    border: 'none',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Printer size={16} />
+                  <span>Print</span>
+                </button>
               </>
             )}
           </div>

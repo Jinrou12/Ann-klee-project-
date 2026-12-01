@@ -1,6 +1,23 @@
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
-import { isFileCaptureActive, recordCapturedFile } from './openXmlZip.js';
+import {
+  isFileCaptureActive,
+  recordCapturedFile,
+  reportFileCaptureProgress
+} from './openXmlZip.js';
+
+/**
+ * Yield one animation frame so the browser paints updated progress UI before heavy canvas work
+ */
+function yieldToPaint() {
+  return new Promise(resolve => {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => setTimeout(resolve, 0));
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
 
 /**
  * Permanent WYSIWYG Table Border Guard:
@@ -11,9 +28,10 @@ function enforceWysiwygTableHairlines(rootEl) {
   if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return;
   const tables = rootEl.querySelectorAll('table:not(.borderless-table)');
   tables.forEach(tbl => {
+    const isJoinedBelow = tbl.classList.contains('official-grid-joined-below');
     tbl.style.setProperty('border-collapse', 'separate', 'important');
     tbl.style.setProperty('border-spacing', '0', 'important');
-    tbl.style.setProperty('border-top', '0.55px solid #4b5563', 'important');
+    tbl.style.setProperty('border-top', isJoinedBelow ? 'none' : '0.55px solid #4b5563', 'important');
     tbl.style.setProperty('border-left', '0.55px solid #4b5563', 'important');
     tbl.style.setProperty('border-right', 'none', 'important');
     tbl.style.setProperty('border-bottom', 'none', 'important');
@@ -32,7 +50,17 @@ function enforceWysiwygTableHairlines(rootEl) {
  * Uses jsPDF margin coordinates to guarantee exact Ministry 25mm top margin,
  * 16mm left/right, and 20mm bottom margins regardless of device screen size.
  */
-export async function exportElementToPdf(elementOrSelector, filename = 'document.pdf') {
+export async function exportElementToPdf(elementOrSelector, filename = 'document.pdf', options = {}) {
+  const [rangeStart, rangeEnd] = Array.isArray(options?.progressRange)
+    ? options.progressRange
+    : [0, 1];
+  const emitPdfProgress = (localFraction, stageLabel = '') => {
+    if (!isFileCaptureActive()) return;
+    const clamped = Math.max(0, Math.min(1, Number(localFraction) || 0));
+    const mapped = rangeStart + (rangeEnd - rangeStart) * clamped;
+    reportFileCaptureProgress(mapped, stageLabel);
+  };
+
   const element = typeof elementOrSelector === 'string'
     ? document.querySelector(elementOrSelector)
     : elementOrSelector;
@@ -41,6 +69,9 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
     console.error('Element to export to PDF was not found:', elementOrSelector);
     throw new Error('រកមិនឃើញផ្ទាំងឯកសារសម្រាប់ទាញយកជា PDF ឡើយ');
   }
+
+  emitPdfProgress(0.06, 'រៀបចំឯកសារ PDF');
+  await yieldToPaint();
 
   // Ensure all custom fonts (Moul, Kantumruy Pro, Siemreap) are 100% loaded before rendering
   if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
@@ -86,8 +117,14 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         orientation: 'portrait'
       });
 
+      emitPdfProgress(0.12, 'កំពុងបង្កើតទំព័រ PDF');
       for (let idx = 0; idx < discreteSheets.length; idx++) {
         const sheet = discreteSheets[idx];
+        emitPdfProgress(
+          0.12 + (idx / discreteSheets.length) * 0.78,
+          `ទំព័រ ${idx + 1}/${discreteSheets.length}`
+        );
+        await yieldToPaint();
         const isLetter = sheet.dataset?.pageFormat === 'letter';
         const capW = isLetter ? 816 : 794;
         const capH = isLetter ? 1056 : 1123;
@@ -179,14 +216,20 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
           const jpegQuality = discreteSheets.length >= 4 ? 0.82 : 0.9;
           const imgData = canvas.toDataURL('image/jpeg', jpegQuality);
           pdf.addImage(imgData, 'JPEG', 0, 0, mmW, mmH);
+          emitPdfProgress(
+            0.12 + ((idx + 1) / discreteSheets.length) * 0.78,
+            `ទំព័រ ${idx + 1}/${discreteSheets.length}`
+          );
         } finally {
           sheet.style.boxShadow = prevShadow;
           sheet.style.borderRadius = prevRadius;
         }
       }
 
+      emitPdfProgress(0.96, 'បង្រួមឯកសារ PDF');
       if (isFileCaptureActive()) {
-        recordCapturedFile(pdf.output('blob'), finalFilename, 'application/pdf');
+        recordCapturedFile(pdf.output('blob'), finalFilename, 'application/pdf', { silentProgress: true });
+        emitPdfProgress(1, 'បង្កើត PDF រួចរាល់');
       } else {
         pdf.save(finalFilename);
       }
@@ -280,6 +323,9 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
 
     let clonedMetrics = null;
 
+    emitPdfProgress(0.18, 'កំពុងគូរទំព័រ PDF');
+    await yieldToPaint();
+
     const masterCanvas = await html2canvas(element, {
       scale: 2,
       useCORS: true,
@@ -315,7 +361,8 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
             top: Math.max(0, r.top - rootRect.top),
             bottom: Math.max(0, r.bottom - rootRect.top),
             left: Math.max(0, r.left - rootRect.left),
-            right: Math.min(domW, r.right - rootRect.left)
+            right: Math.min(domW, r.right - rootRect.left),
+            isJoinedBelow: tbl.classList.contains('official-grid-joined-below')
           };
         });
 
@@ -353,6 +400,9 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
       }
     });
 
+    emitPdfProgress(0.68, 'រៀបចំទំព័រ PDF');
+    await yieldToPaint();
+
     const totalDomWidth = clonedMetrics?.domW || fallbackDomWidth;
     const totalDomHeight = clonedMetrics?.domH || fallbackDomHeight;
     const scaleX = masterCanvas.width / totalDomWidth;
@@ -367,7 +417,8 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
       topY: Math.round(t.top * scaleY),
       bottomY: Math.round(t.bottom * scaleY),
       leftX: Math.max(0, Math.round(t.left * scaleX)),
-      rightX: Math.min(masterCanvas.width, Math.round(t.right * scaleX))
+      rightX: Math.min(masterCanvas.width, Math.round(t.right * scaleX)),
+      isJoinedBelow: Boolean(t.isJoinedBelow)
     }));
 
     const canvasBlocks = (clonedMetrics?.blocks || [])
@@ -511,8 +562,11 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         srcH
       );
 
-      // Auto-close top horizontal table border when a page starts inside a split table (e.g. Page 2, Page 3)
-      const topSplitTable = findContainingTable(srcY);
+      // Auto-close top horizontal table border when a page starts inside a split table OR right at the top of a joined-below table (e.g. ចំណាយ pushed to Page 2)
+      const topSplitTable =
+        findContainingTable(srcY) ||
+        canvasTables.find(t => t.isJoinedBelow && Math.abs(srcY - t.topY) <= 10) ||
+        null;
       if (i > 0 && topSplitTable) {
         ctx.fillStyle = '#4b5563';
         ctx.fillRect(
@@ -542,10 +596,13 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
       const sliceHeightMm = (srcH / masterCanvas.width) * printableWidthMm;
       const imgData = pageCanvas.toDataURL('image/jpeg', 0.92);
       pdf.addImage(imgData, 'JPEG', marginLeftMm, marginTopMm, printableWidthMm, sliceHeightMm);
+      emitPdfProgress(0.68 + ((i + 1) / slices.length) * 0.26, `ទំព័រ ${i + 1}/${slices.length}`);
     }
 
+    emitPdfProgress(0.96, 'បង្រួមឯកសារ PDF');
     if (isFileCaptureActive()) {
-      recordCapturedFile(pdf.output('blob'), finalFilename, 'application/pdf');
+      recordCapturedFile(pdf.output('blob'), finalFilename, 'application/pdf', { silentProgress: true });
+      emitPdfProgress(1, 'បង្កើត PDF រួចរាល់');
     } else {
       pdf.save(finalFilename);
     }
@@ -584,7 +641,9 @@ export async function exportDualElementsToPdf(
   secondElementOrSelector,
   secondFilename
 ) {
-  await exportElementToPdf(firstElementOrSelector, firstFilename);
-  await new Promise(resolve => setTimeout(resolve, 400));
-  await exportElementToPdf(secondElementOrSelector, secondFilename);
+  await exportElementToPdf(firstElementOrSelector, firstFilename, { progressRange: [0, 0.5] });
+  if (!isFileCaptureActive()) {
+    await new Promise(resolve => setTimeout(resolve, 400));
+  }
+  await exportElementToPdf(secondElementOrSelector, secondFilename, { progressRange: [0.5, 1] });
 }

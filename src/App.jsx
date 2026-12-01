@@ -20,7 +20,7 @@ import SummaryMobileView from './components/mobile/SummaryMobileView';
 import MobileBottomNav from './components/mobile/MobileBottomNav';
 import { useDeviceMode } from './utils/useDeviceMode';
 import { useStandalonePinchZoom } from './utils/useStandalonePinchZoom';
-import { isAcademicMonthKey } from './utils/summaryAnalytics';
+import { isAcademicMonthKey, ACADEMIC_MONTH_NUMS } from './utils/summaryAnalytics';
 import { INITIAL_ADMIN_REPORTS, computeStudentStatsFromMaster } from './utils/adminReportBuilder';
 
 import {
@@ -69,7 +69,7 @@ import {
 } from './utils/ocrService';
 import { ensurePeriodicKeyHealthMonitor, setScanInProgress } from './utils/geminiKeyMonitor';
 import { reportScanDiagnosticIfNeeded } from './utils/scanDiagnostics';
-import { parseDurationShorthand, normalizeCurrency } from './utils/khmerNumerals';
+import { parseDurationShorthand, normalizeCurrency, toKhmerDigits } from './utils/khmerNumerals';
 import { loadAuthSession, authenticateUser, logoutAuthSession } from './utils/auth';
 
 export default function App() {
@@ -532,6 +532,14 @@ export default function App() {
     : `${activeYear}-05`;
 
   const autoAcademicMonths = getAutoAcademicMonthsForDate(new Date());
+  const realCalendarYearNum = new Date().getFullYear();
+  const activeYearNum = parseInt(activeYear, 10) || realCalendarYearNum;
+  // For future/custom years beyond the current calendar year (e.g. 2027, 2028), expose all 10 academic months (May..Feb)
+  // so users can freely navigate & enter data for every month without affecting current-year (2026) auto-roll behavior
+  const futureYearAcademicMonths =
+    activeYearNum > realCalendarYearNum
+      ? ACADEMIC_MONTH_NUMS.map(m => `${activeYear}-${m}`)
+      : [];
 
   // Scoped available months for the currently selected activeYear (excluding March 03 & April 04)
   const availableMonths = Array.from(new Set([
@@ -539,8 +547,15 @@ export default function App() {
     ...Object.keys(appState.finance).filter(k => k.startsWith(`${activeYear}-`) && isAcademicMonthKey(k)),
     ...Object.keys(appState.idCards || {}).filter(k => k.startsWith(`${activeYear}-`) && isAcademicMonthKey(k)),
     ...autoAcademicMonths.filter(k => k.startsWith(`${activeYear}-`)),
+    ...futureYearAcademicMonths,
     currentMonthKey
-  ])).sort().reverse();
+  ])).sort((a, b) => {
+    // Keep latest -> earliest in exact academic order (02, 01, 12, 11, 10..05)
+    const idxA = ACADEMIC_MONTH_NUMS.indexOf(String(a).split('-')[1]);
+    const idxB = ACADEMIC_MONTH_NUMS.indexOf(String(b).split('-')[1]);
+    if (idxA >= 0 && idxB >= 0) return idxB - idxA;
+    return b.localeCompare(a);
+  });
 
   // Compute Year Stats List for the Left School Logo Drawer (2027, 2026 + any custom year, excluding 2025)
   const allYearKeys = Array.from(new Set([
@@ -1512,7 +1527,7 @@ export default function App() {
     let finalItem = item;
     if (type === 'leave') {
       let cleanDate = String(item.date || '').trim();
-      cleanDate = cleanDate.replace(/2024/g, '2026').replace(/២០២៤/g, '២០២៦');
+      cleanDate = cleanDate.replace(/2024/g, activeYear).replace(/២០២៤/g, toKhmerDigits(activeYear));
       if (cleanDate.includes('ដល់') || cleanDate.includes('-')) {
         const parts = cleanDate.split(/ដល់|-/);
         if (parts[0] && parts[0].trim().length >= 6) {
@@ -1668,7 +1683,7 @@ export default function App() {
       if (type === 'leave') {
         const l = qItem.processedData?.leaveItems?.[0] || {};
         let cleanDate = String(l.date || new Date().toLocaleDateString('en-GB')).trim();
-        cleanDate = cleanDate.replace(/2024/g, '2026').replace(/២០២៤/g, '២០២៦');
+        cleanDate = cleanDate.replace(/2024/g, activeYear).replace(/២០២៤/g, toKhmerDigits(activeYear));
         if (cleanDate.includes('ដល់') || cleanDate.includes('-')) {
           const parts = cleanDate.split(/ដល់|-/);
           if (parts[0] && parts[0].trim().length >= 6) {
@@ -1768,7 +1783,55 @@ export default function App() {
     }
   };
 
+  const syncDynamicPrintPageRule = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    const isPrintableActive = (el) => {
+      if (!el) return false;
+      if (el.closest('.no-print') || el.closest('.admin-a4-measure-probe')) return false;
+      if (el.closest('.offscreen-print-container')) return true;
+      return el.offsetParent !== null || el.getClientRects().length > 0;
+    };
+
+    const hideBrowserMarginBoxes =
+      '@top-left { content: ""; } @top-center { content: ""; } @top-right { content: ""; } ' +
+      '@bottom-left { content: ""; } @bottom-center { content: ""; } @bottom-right { content: ""; }';
+
+    const activeSheets = Array.from(document.querySelectorAll('.admin-a4-page-sheet')).filter(isPrintableActive);
+    // Use @page { margin: 0 } universally so Edge/Chrome NEVER stamp Date/Title/URL headers & footers;
+    // real 14mm/12mm (Portrait) & 15mm (Landscape) repeating margins are supplied by .print-margin-frame in A4SheetScaler
+    let pageCss = `@page { size: A4 portrait; margin: 0; ${hideBrowserMarginBoxes} }`;
+
+    if (activeSheets.length > 0) {
+      const isLetter = activeSheets.some(el => el.dataset?.pageFormat === 'letter');
+      pageCss = isLetter
+        ? `@page { size: letter portrait; margin: 0; ${hideBrowserMarginBoxes} }`
+        : `@page { size: A4 portrait; margin: 0; ${hideBrowserMarginBoxes} }`;
+    } else {
+      const activeLandscapes = Array.from(
+        document.querySelectorAll('.printable-document-landscape, [data-orientation="landscape"]')
+      ).filter(isPrintableActive);
+      if (activeLandscapes.length > 0) {
+        pageCss = `@page { size: A4 landscape; margin: 0; ${hideBrowserMarginBoxes} }`;
+      }
+    }
+
+    let styleEl = document.getElementById('dynamic-print-page-style');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'dynamic-print-page-style';
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = `@media print { ${pageCss} }`;
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    window.addEventListener('beforeprint', syncDynamicPrintPageRule);
+    return () => window.removeEventListener('beforeprint', syncDynamicPrintPageRule);
+  }, [syncDynamicPrintPageRule]);
+
   const handlePrint = () => {
+    syncDynamicPrintPageRule();
     window.print();
   };
 
@@ -1822,7 +1885,7 @@ export default function App() {
 
         {/* View Switcher Banner for Mobile users who manually forced PC view */}
         {overrideMode === 'desktop' && (
-          <div style={{
+          <div className="no-print" style={{
             background: '#fef3c7',
             border: '1px solid #fcd34d',
             borderRadius: 8,
@@ -1868,6 +1931,7 @@ export default function App() {
             canEdit={isOwner || isAdmin || canEditCurrentMonth}
             canDownloadPdf={canDownloadPdf}
             canExportOffice={canExportOffice}
+            onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
             onResetSynthesizedReport={mutateResetAdminReport}
           />
@@ -1886,6 +1950,7 @@ export default function App() {
             canEditSummary={isOwner || isAdmin}
             canDownloadPdf={canDownloadPdf}
             canExportOffice={canExportOffice}
+            onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
             onResetSynthesizedReport={mutateResetAdminReport}
           />
@@ -1950,6 +2015,7 @@ export default function App() {
                   studentMaster={appState.studentMaster}
                   onUpdateRecords={mutateIdCards}
                   onAddRecordToMonth={mutateAddIdCardToMonth}
+                  onPrint={handlePrint}
                   mobilePreviewA4={mobilePreviewA4}
                   canEdit={canEditCurrentMonth}
                   canDownloadPdf={canDownloadPdf}
@@ -2043,6 +2109,7 @@ export default function App() {
                   useKhmerNumerals={appState.meta.useKhmerNumerals}
                   onSelectMonth={mutateMonth}
                   onSelectYear={mutateSelectYear}
+                  onPrint={handlePrint}
                   mobilePreviewA4={mobilePreviewA4}
                   canDownloadPdf={canDownloadPdf}
                 />
@@ -2059,6 +2126,7 @@ export default function App() {
                   onSelectYear={mutateSelectYear}
                   canDownloadPdf={canDownloadPdf}
                   canExportOffice={canExportOffice}
+                  onPrint={handlePrint}
                 />
               )
             )}

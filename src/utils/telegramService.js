@@ -774,9 +774,15 @@ export async function checkDeviceLinkUpdate({
 }
 
 /**
- * Ensure the current device has a bound recipient
+ * Ensure the current device has a bound recipient.
+ * Fast-path: returns immediately (0ms) if recipient is already known locally,
+ * avoiding a blocking /getUpdates network round-trip on every send.
  */
 async function ensureDeviceBoundRecipients() {
+  const existingFast = getActiveRecipients();
+  if (existingFast.length > 0) {
+    return existingFast;
+  }
   const cfg = await syncSubscribersSilent();
   const existing = getActiveRecipients(cfg);
   if (existing.length > 0) {
@@ -785,6 +791,30 @@ async function ensureDeviceBoundRecipients() {
   const err = new Error('DEVICE_NOT_LINKED');
   err.code = 'DEVICE_NOT_LINKED';
   throw err;
+}
+
+let lastTelegramWarmupAt = 0;
+
+/**
+ * Quietly pre-warm /api/telegram-send (Vercel cold start + MTProto session)
+ * when the user opens the Telegram menu, so actual file sending starts immediately.
+ */
+export function warmupTelegramEndpoint() {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+  const now = Date.now();
+  if (now - lastTelegramWarmupAt < 25000) return;
+  const cfg = getTelegramConfig();
+  if (!cfg.botToken) return;
+  lastTelegramWarmupAt = now;
+
+  fetch('/api/telegram-send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'warmup',
+      botToken: cfg.botToken
+    })
+  }).catch(() => {});
 }
 
 /**
@@ -916,18 +946,83 @@ function generateMtprotoFileIdString() {
   return `${Date.now()}${Math.floor(Math.random() * 1e6)}`;
 }
 
+function xhrPostWithProgress(url, { body, headers = {}, onUploadProgress = null, onUploadComplete = null } = {}) {
+  if (typeof XMLHttpRequest === 'undefined') {
+    return fetch(url, { method: 'POST', headers, body }).then(async (res) => {
+      if (typeof onUploadProgress === 'function') onUploadProgress(1);
+      if (typeof onUploadComplete === 'function') onUploadComplete();
+      const text = await res.text().catch(() => '');
+      return {
+        ok: res.ok,
+        status: res.status,
+        json: async () => {
+          try {
+            return JSON.parse(text);
+          } catch {
+            return null;
+          }
+        }
+      };
+    });
+  }
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    Object.entries(headers || {}).forEach(([k, v]) => {
+      xhr.setRequestHeader(k, v);
+    });
+
+    if (xhr.upload) {
+      xhr.upload.onprogress = (ev) => {
+        if (typeof onUploadProgress === 'function' && ev.lengthComputable && ev.total > 0) {
+          onUploadProgress(Math.max(0, Math.min(1, ev.loaded / ev.total)));
+        }
+      };
+      xhr.upload.onload = () => {
+        if (typeof onUploadProgress === 'function') onUploadProgress(1);
+        if (typeof onUploadComplete === 'function') onUploadComplete();
+      };
+    }
+
+    xhr.onload = () => {
+      const responseText = xhr.responseText || '';
+      resolve({
+        ok: xhr.status >= 200 && xhr.status < 300,
+        status: xhr.status,
+        json: async () => {
+          try {
+            return JSON.parse(responseText);
+          } catch {
+            return null;
+          }
+        }
+      });
+    };
+    xhr.onerror = () => reject(new Error('Network upload error'));
+    xhr.onabort = () => reject(new Error('Upload aborted'));
+    xhr.send(body);
+  });
+}
+
 async function sendViaChunkedMtproto({
   blob,
   botToken,
   recipients,
   filename,
   mimeType,
-  caption
+  caption,
+  onProgress = null
 }) {
   const totalBytes = blob.size;
   const totalParts = Math.ceil(totalBytes / MTPROTO_PART_SIZE);
   const isBigFile = totalBytes > MTPROTO_BIG_FILE_THRESHOLD;
   const fileId = generateMtprotoFileIdString();
+  const report = (fraction, phase) => {
+    if (typeof onProgress === 'function') {
+      onProgress({ fraction: Math.max(0, Math.min(1, fraction)), phase });
+    }
+  };
 
   // 1. Upload 512KB MTProto parts in safe <= 1.5MB batches (stateless across Vercel serverless functions)
   for (let startPart = 0; startPart < totalParts; startPart += MTPROTO_PARTS_PER_BATCH) {
@@ -942,8 +1037,10 @@ async function sendViaChunkedMtproto({
       batchParts.push({ partIndex: p, dataBase64 });
     }
 
-    const chunkRes = await fetch('/api/telegram-send', {
-      method: 'POST',
+    const batchStartFrac = (startPart / totalParts) * 0.86;
+    const batchSpanFrac = ((endPart - startPart) / totalParts) * 0.86;
+
+    const chunkRes = await xhrPostWithProgress('/api/telegram-send', {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'upload_parts',
@@ -952,7 +1049,13 @@ async function sendViaChunkedMtproto({
         totalParts,
         isBigFile,
         parts: batchParts
-      })
+      }),
+      onUploadProgress: (ratio) => {
+        report(batchStartFrac + ratio * batchSpanFrac * 0.85, 'upload');
+      },
+      onUploadComplete: () => {
+        report(batchStartFrac + batchSpanFrac * 0.92, 'upload');
+      }
     });
 
     if (!chunkRes.ok) {
@@ -962,11 +1065,12 @@ async function sendViaChunkedMtproto({
     if (!chunkData?.ok) {
       throw new Error(chunkData?.description || 'MTProto chunk upload rejected');
     }
+    report(batchStartFrac + batchSpanFrac, 'upload');
   }
 
   // 2. Finalize uploaded file on Telegram servers with exact Khmer filename
-  const finRes = await fetch('/api/telegram-send', {
-    method: 'POST',
+  report(0.90, 'deliver');
+  const finRes = await xhrPostWithProgress('/api/telegram-send', {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       action: 'finalize_chunked',
@@ -978,7 +1082,10 @@ async function sendViaChunkedMtproto({
       filename,
       mimeType,
       caption
-    })
+    }),
+    onUploadComplete: () => {
+      report(0.95, 'deliver');
+    }
   });
 
   if (!finRes.ok) {
@@ -988,6 +1095,7 @@ async function sendViaChunkedMtproto({
   if (!finData?.ok || !Array.isArray(finData.succeeded) || finData.succeeded.length === 0) {
     throw new Error(finData?.description || 'MTProto finalize rejected');
   }
+  report(1, 'done');
   return {
     succeeded: finData.succeeded,
     failed: finData.failed || []
@@ -1005,7 +1113,8 @@ export async function sendDocumentToTelegram(
   filename,
   caption = '',
   mimeType = 'application/octet-stream',
-  explicitRecipients = null
+  explicitRecipients = null,
+  { onProgress = null } = {}
 ) {
   const cfg = getTelegramConfig();
   if (!cfg.botToken) {
@@ -1023,6 +1132,11 @@ export async function sendDocumentToTelegram(
 
   const cleanKhmerFilename = String(filename || 'ឯកសាររបាយការណ៍.pdf').normalize('NFC').trim();
   const resolvedMime = mimeType || blob.type || 'application/octet-stream';
+  const report = (fraction, phase) => {
+    if (typeof onProgress === 'function') {
+      onProgress({ fraction: Math.max(0, Math.min(1, fraction)), phase });
+    }
+  };
 
   // 1. Primary Path: MTProto endpoint (/api/telegram-send) preserving 100% of Khmer vowels & subscripts
   try {
@@ -1033,13 +1147,16 @@ export async function sendDocumentToTelegram(
         recipients,
         filename: cleanKhmerFilename,
         mimeType: resolvedMime,
-        caption
+        caption,
+        onProgress
       });
     }
 
+    report(0.05, 'upload');
     const fileBase64 = await blobToBase64(blob);
-    const mtRes = await fetch('/api/telegram-send', {
-      method: 'POST',
+    report(0.12, 'upload');
+
+    const mtRes = await xhrPostWithProgress('/api/telegram-send', {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         botToken: cfg.botToken,
@@ -1048,12 +1165,21 @@ export async function sendDocumentToTelegram(
         mimeType: resolvedMime,
         caption,
         fileBase64
-      })
+      }),
+      onUploadProgress: (ratio) => {
+        // Real uploaded bytes to serverless endpoint: 12% -> 78% of send phase
+        report(0.12 + ratio * 0.66, 'upload');
+      },
+      onUploadComplete: () => {
+        // Upload reached server; waiting for Telegram Bot MTProto confirmation
+        report(0.84, 'deliver');
+      }
     });
 
     if (mtRes.ok) {
       const mtData = await mtRes.json().catch(() => null);
       if (mtData?.ok && Array.isArray(mtData.succeeded) && mtData.succeeded.length > 0) {
+        report(1, 'done');
         return {
           succeeded: mtData.succeeded,
           failed: mtData.failed || []
@@ -1065,7 +1191,8 @@ export async function sendDocumentToTelegram(
   }
 
   // 2. Fallback Path: Direct Bot HTTP API if serverless endpoint is unreachable
-  const sendPromises = recipients.map(async (recipient) => {
+  const perRecipientRatio = new Array(recipients.length).fill(0);
+  const sendPromises = recipients.map(async (recipient, rIdx) => {
     const formData = new FormData();
     formData.append('chat_id', recipient.chatId);
     formData.append('document', blob, cleanKhmerFilename);
@@ -1074,9 +1201,16 @@ export async function sendDocumentToTelegram(
       formData.append('parse_mode', 'HTML');
     }
 
-    const res = await fetch(`https://api.telegram.org/bot${cfg.botToken}/sendDocument`, {
-      method: 'POST',
-      body: formData
+    const res = await xhrPostWithProgress(`https://api.telegram.org/bot${cfg.botToken}/sendDocument`, {
+      body: formData,
+      onUploadProgress: (ratio) => {
+        perRecipientRatio[rIdx] = ratio;
+        const avg = perRecipientRatio.reduce((s, v) => s + v, 0) / recipients.length;
+        report(0.15 + avg * 0.72, 'upload');
+      },
+      onUploadComplete: () => {
+        report(0.90, 'deliver');
+      }
     });
 
     const data = await res.json().catch(() => null);
@@ -1102,17 +1236,39 @@ export async function sendDocumentToTelegram(
     );
   }
 
+  report(1, 'done');
   return { succeeded, failed };
 }
 
 /**
  * Intercept files generated by any exporter function (PDF, Word, or Excel)
  * and send them strictly to the requesting device's locked active Telegram account (or Owner's selected target).
+ * Reports real, monotonic 0 -> 100% progress across export, byte-level upload, and Bot delivery.
  */
-export async function captureAndSendToTelegram(exportFn, { reportTitle = 'របាយការណ៍ផ្លូវការ' } = {}) {
+export async function captureAndSendToTelegram(
+  exportFn,
+  { reportTitle = 'របាយការណ៍ផ្លូវការ', onProgress = null } = {}
+) {
+  let highestPercent = 0;
+  const emitProgress = (rawPercent, phase = 'export', stageLabel = '') => {
+    if (typeof onProgress !== 'function') return;
+    const clamped = Math.max(0, Math.min(100, Math.round(rawPercent)));
+    const next = Math.max(highestPercent, clamped);
+    highestPercent = next;
+    try {
+      onProgress({ percent: next, phase, stageLabel });
+    } catch {
+      // ignore progress callback errors
+    }
+  };
+
+  emitProgress(2, 'export', 'រៀបចំឯកសារ');
   const recipients = await ensureDeviceBoundRecipients();
 
-  startFileCapture();
+  startFileCapture(({ fraction, stageLabel }) => {
+    // Phase 1 (Document Generation): 2% -> 45%
+    emitProgress(2 + fraction * 43, 'export', stageLabel);
+  });
   let capturedFiles = [];
   try {
     await exportFn();
@@ -1124,10 +1280,14 @@ export async function captureAndSendToTelegram(exportFn, { reportTitle = 'រប
     throw new Error('មិនមានឯកសារត្រូវបានបង្កើតសម្រាប់ផ្ញើទៅ Telegram ឡើយ។');
   }
 
+  emitProgress(45, 'upload', 'កំពុងបញ្ជូន');
+
   const timeStr = formatKhmerTimestamp();
   const totalFiles = capturedFiles.length;
   let deliveredRecipients = [];
 
+  // Phase 2 & 3 (Byte Upload + Bot Delivery): 45% -> 99%, then 100% on complete
+  const uploadSpan = 54;
   for (let i = 0; i < totalFiles; i++) {
     const item = capturedFiles[i];
     const khmerFilename = String(item.filename || 'ឯកសាររបាយការណ៍.pdf').normalize('NFC');
@@ -1137,15 +1297,25 @@ export async function captureAndSendToTelegram(exportFn, { reportTitle = 'រប
       `🕒 ផ្ញើនៅ៖ ${escapeHtmlTelegram(timeStr)}`
     ];
 
+    const fileBasePercent = 45 + (i / totalFiles) * uploadSpan;
+    const fileSpanPercent = uploadSpan / totalFiles;
+
     const res = await sendDocumentToTelegram(
       item.blob,
       khmerFilename,
       captionLines.join('\n'),
       item.mimeType,
-      recipients
+      recipients,
+      {
+        onProgress: ({ fraction, phase }) => {
+          emitProgress(fileBasePercent + fraction * fileSpanPercent, phase);
+        }
+      }
     );
     deliveredRecipients = res.succeeded;
   }
+
+  emitProgress(100, 'done', 'រួចរាល់');
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('telegram-config-updated', { detail: getTelegramConfig() }));

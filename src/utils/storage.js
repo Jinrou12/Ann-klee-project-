@@ -2,7 +2,7 @@
 import { DEFAULT_STUDENT_MASTER, matchStudentName, normalizeStudentGrade } from './studentMaster';
 import { supabase } from './supabaseClient';
 import { INITIAL_ADMIN_REPORTS } from './adminReportBuilder';
-import { normalizeRecordDateStr, sortRecordsByDateAsc } from './khmerNumerals';
+import { normalizeRecordDateStr, sortRecordsByDateAsc, normalizeCurrency } from './khmerNumerals';
 
 // Helper to parse comma/newline/whitespace-separated API key strings or arrays into clean unique keys
 export function parseApiKeyList(raw) {
@@ -288,7 +288,7 @@ export function sanitizeLeaveState(rawLeaves = {}) {
         })
     );
 
-    if (cleaned.length > 0 || Object.prototype.hasOwnProperty.call(result, month)) {
+    if (cleaned.length > 0 || Object.prototype.hasOwnProperty.call(result, month) || /^\d{4}-\d{2}$/.test(month)) {
       result[month] = cleaned;
     }
   });
@@ -505,18 +505,34 @@ function numToKhmerStr(num) {
   return String(num ?? '').replace(/[0-9]/g, d => KHMER_DIGITS_MAP[Number(d)]);
 }
 
+// Academic year month order: Semester 1 (05..10) -> Semester 2 (11, 12, 01, 02)
+const ACADEMIC_MONTH_RANK = {
+  '05': 0, '06': 1, '07': 2, '08': 3, '09': 4, '10': 5,
+  '11': 6, '12': 7, '01': 8, '02': 9, '03': 10, '04': 11
+};
+
+export function compareAcademicMonthKeys(a = '', b = '') {
+  const [yA, mA] = String(a).split('-');
+  const [yB, mB] = String(b).split('-');
+  if (yA !== yB) return String(yA || '').localeCompare(String(yB || ''));
+  const rA = ACADEMIC_MONTH_RANK[mA] ?? 99;
+  const rB = ACADEMIC_MONTH_RANK[mB] ?? 99;
+  return rA - rB;
+}
+
 /**
  * 3-Channel Real-Time Auto-Sync Engine (Option 1):
  * 1. Channel 1 (Leave Paper Sales): 1 slip = 2,000 KHR (with Smart Fallback Guard for 0-leave historical DOCX months)
  * 2. Channel 2 (ID Card Purchases): Sum of student ID card purchases in the month
  * 3. Channel 3 (Donor Cash / In-Kind): Auto-preserves in-kind material labels (e.g., កុំព្យូទ័រ១គ្រឿង)
- * 4. Cascading Monthly Carryover: Updates next month's `ប្រាក់សល់ពីខែមុន` automatically
+ * 4. Cascading Monthly Carryover (Academic-Year Ordered, Multi-Currency KHR & USD Separated):
+ *    Updates next month's `ប្រាក់សល់ពីខែមុន` automatically without ever mixing KHR & USD
  */
 export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCards = {}, extraMonthKeys = []) {
   const baseFinance = sanitizeFinanceState(rawFinance);
   const result = {};
 
-  // Collect all active finance months in chronological order
+  // Collect all active finance months in exact Academic Year order (05..12 -> 01..02 per year)
   const activeMonthKeys = Array.from(new Set([
     ...Object.keys(baseFinance),
     ...extraMonthKeys.filter(Boolean),
@@ -524,9 +540,10 @@ export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCar
     ...Object.keys(allIdCards || {}).filter(k => Array.isArray(allIdCards[k]) && allIdCards[k].length > 0)
   ]))
     .filter(k => k && k !== '2025-01')
-    .sort();
+    .sort(compareAcademicMonthKeys);
 
-  let prevNetBalance = null;
+  let prevNetKhr = null;
+  let prevNetUsd = null;
   let prevMonthKey = null;
 
   activeMonthKeys.forEach(mKey => {
@@ -548,12 +565,19 @@ export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCar
     const monthLeaves = Array.isArray(allLeaves?.[mKey]) ? allLeaves[mKey] : [];
     const monthIdCards = Array.isArray(allIdCards?.[mKey]) ? allIdCards[mKey] : [];
 
-    // --- 0. Carryover Balance Row (`ប្រាក់សល់ពីខែ...` / `ប្រាក់តម្កល់...`) ---
-    const carryIdx = income.findIndex(it => it && (
+    // --- 0. Carryover Balance Rows (KHR & USD kept strictly separate) ---
+    const isCarryDesc = (it) => Boolean(it && (
       String(it.desc || '').includes('ប្រាក់សល់ពី') ||
       String(it.desc || '').includes('ប្រាក់តម្កល់') ||
-      String(it.desc || '').includes('ប្រាក់តម្កាល') ||
-      it.autoChannel === 'carryover'
+      String(it.desc || '').includes('ប្រាក់តម្កាល')
+    ));
+    const carryIdx = income.findIndex(it => it && (
+      it.autoChannel === 'carryover' ||
+      (isCarryDesc(it) && it.autoChannel !== 'carryover_usd' && normalizeCurrency(it.currency) !== 'USD')
+    ));
+    const carryUsdIdx = income.findIndex(it => it && (
+      it.autoChannel === 'carryover_usd' ||
+      (isCarryDesc(it) && normalizeCurrency(it.currency) === 'USD')
     ));
 
     // Note: In official May 2026 PDF report, May starts with ប្រាក់តម្កល់សល់ពីឆ្នាំចាស់ (2,000,000 KHR)
@@ -579,18 +603,25 @@ export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCar
           note: ''
         });
       }
-    } else if (prevNetBalance !== null) {
-      const effectiveCarryTotal = isCrossingIntoNewYear
-        ? (prevNetBalance > 0 ? prevNetBalance : 0)
-        : prevNetBalance;
+    } else if (prevNetKhr !== null) {
       const carryDesc = isCrossingIntoNewYear
         ? 'ប្រាក់តម្កល់សល់ពីឆ្នាំចាស់'
         : `ប្រាក់សល់ពីខែ${prevMonthName}`;
+      // When crossing into a new year with a user-entered manual opening balance (autoChannel !== 'carryover'), preserve user's opening balance
+      const hasManualOpeningInNewYear =
+        isCrossingIntoNewYear &&
+        carryIdx >= 0 &&
+        income[carryIdx].autoChannel !== 'carryover' &&
+        Number(income[carryIdx].total) > 0;
+      const effectiveCarryKhr = hasManualOpeningInNewYear
+        ? Number(income[carryIdx].total)
+        : (isCrossingIntoNewYear ? (prevNetKhr > 0 ? prevNetKhr : 0) : prevNetKhr);
+
       if (carryIdx >= 0) {
         income[carryIdx] = {
           ...income[carryIdx],
           desc: carryDesc,
-          total: effectiveCarryTotal
+          total: effectiveCarryKhr
         };
       } else {
         income.unshift({
@@ -599,9 +630,44 @@ export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCar
           desc: carryDesc,
           qty: '',
           unitPrice: '',
-          total: effectiveCarryTotal,
+          total: effectiveCarryKhr,
           note: ''
         });
+      }
+
+      // Dedicated USD carryover row ONLY when previous month had non-zero USD balance
+      const effectiveCarryUsd = isCrossingIntoNewYear
+        ? (prevNetUsd > 0 ? prevNetUsd : 0)
+        : (prevNetUsd || 0);
+      const latestCarryUsdIdx = income.findIndex(it => it && (
+        it.autoChannel === 'carryover_usd' ||
+        (isCarryDesc(it) && normalizeCurrency(it.currency) === 'USD')
+      ));
+      if (Math.abs(effectiveCarryUsd) > 0.0001) {
+        if (latestCarryUsdIdx >= 0) {
+          income[latestCarryUsdIdx] = {
+            ...income[latestCarryUsdIdx],
+            autoChannel: 'carryover_usd',
+            desc: carryDesc,
+            currency: 'USD',
+            total: effectiveCarryUsd
+          };
+        } else {
+          const khrPos = income.findIndex(it => it && (it.autoChannel === 'carryover' || (isCarryDesc(it) && normalizeCurrency(it.currency) !== 'USD')));
+          const insertUsdAt = khrPos >= 0 ? khrPos + 1 : 0;
+          income.splice(insertUsdAt, 0, {
+            id: `inc-${mKey}-carry-usd`,
+            autoChannel: 'carryover_usd',
+            desc: carryDesc,
+            qty: '',
+            unitPrice: '',
+            total: effectiveCarryUsd,
+            currency: 'USD',
+            note: ''
+          });
+        }
+      } else if (latestCarryUsdIdx >= 0 && income[latestCarryUsdIdx].autoChannel === 'carryover_usd') {
+        income.splice(latestCarryUsdIdx, 1);
       }
     }
 
@@ -729,6 +795,7 @@ export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCar
         desc.includes('ជាវ ID') ||
         desc.includes('ទិញ ID') ||
         it.autoChannel === 'carryover' ||
+        it.autoChannel === 'carryover_usd' ||
         it.autoChannel === 'leave' ||
         it.autoChannel === 'idcard'
       );
@@ -757,9 +824,12 @@ export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCar
       expense
     };
 
-    const monthIncomeSum = income.reduce((s, it) => s + (Number(it?.total) || 0), 0);
-    const monthExpenseSum = expense.reduce((s, it) => s + (Number(it?.total) || 0), 0);
-    prevNetBalance = monthIncomeSum - monthExpenseSum;
+    const monthKhrIn = income.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s : s + (Number(it?.total) || 0)), 0);
+    const monthKhrOut = expense.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s : s + (Number(it?.total) || 0)), 0);
+    const monthUsdIn = income.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s + (Number(it?.total) || 0) : s), 0);
+    const monthUsdOut = expense.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s + (Number(it?.total) || 0) : s), 0);
+    prevNetKhr = monthKhrIn - monthKhrOut;
+    prevNetUsd = Math.round((monthUsdIn - monthUsdOut) * 100) / 100;
     prevMonthKey = mKey;
   });
 

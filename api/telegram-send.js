@@ -24,46 +24,73 @@ const sessionByTokenCache = new Map([
 
 let activeClient = null;
 let activeClientToken = null;
+let pendingConnectPromise = null;
 
-async function getConnectedMtprotoClient(botToken) {
-  if (activeClient && activeClientToken === botToken && activeClient.connected) {
+async function getConnectedMtprotoClient(botToken, { forceReauth = false } = {}) {
+  if (!forceReauth && activeClient && activeClientToken === botToken && activeClient.connected) {
     return activeClient;
   }
 
-  if (activeClient) {
-    try {
-      await activeClient.disconnect();
-    } catch {
-      // ignore disconnect error
-    }
-    activeClient = null;
-    activeClientToken = null;
+  if (!forceReauth && pendingConnectPromise && activeClientToken === botToken) {
+    return pendingConnectPromise;
   }
 
-  const savedSessionStr = sessionByTokenCache.get(botToken) || '';
-  const client = new TelegramClient(
-    new StringSession(savedSessionStr),
-    API_ID,
-    API_HASH,
-    { connectionRetries: 3 }
-  );
+  const connectJob = (async () => {
+    if (forceReauth) {
+      sessionByTokenCache.delete(botToken);
+    }
 
-  client.setLogLevel('none');
+    if (activeClient) {
+      try {
+        await activeClient.disconnect();
+      } catch {
+        // ignore disconnect error
+      }
+      activeClient = null;
+      activeClientToken = null;
+    }
 
-  if (savedSessionStr) {
-    await client.connect();
-    const isAuth = await client.checkAuthorization();
-    if (!isAuth) {
+    const savedSessionStr = !forceReauth ? (sessionByTokenCache.get(botToken) || '') : '';
+    const client = new TelegramClient(
+      new StringSession(savedSessionStr),
+      API_ID,
+      API_HASH,
+      { connectionRetries: 3 }
+    );
+
+    client.setLogLevel('none');
+
+    if (savedSessionStr) {
+      // Fast connect using pre-authenticated StringSession (skips extra checkAuthorization round-trip)
+      await client.connect();
+    } else {
       await client.start({ botAuthToken: botToken });
     }
-  } else {
-    await client.start({ botAuthToken: botToken });
-  }
 
-  sessionByTokenCache.set(botToken, client.session.save());
-  activeClient = client;
+    sessionByTokenCache.set(botToken, client.session.save());
+    activeClient = client;
+    activeClientToken = botToken;
+    return client;
+  })();
+
   activeClientToken = botToken;
-  return client;
+  pendingConnectPromise = connectJob;
+  try {
+    return await connectJob;
+  } finally {
+    if (pendingConnectPromise === connectJob) {
+      pendingConnectPromise = null;
+    }
+  }
+}
+
+function isMtprotoAuthError(err) {
+  const msg = String(err?.message || err || '').toUpperCase();
+  return (
+    msg.includes('AUTH_KEY_UNREGISTERED') ||
+    msg.includes('SESSION_REVOKED') ||
+    msg.includes('AUTH_KEY_INVALID')
+  );
 }
 
 /**
@@ -220,35 +247,37 @@ async function deliverUploadedFileToRecipients({
   const succeeded = [];
   const failed = [];
 
-  for (const recipient of recipients) {
-    try {
-      const inputPeer = await resolveInputPeer(client, botToken, recipient);
-      const randomId = bigInt(Math.floor(Math.random() * 1e15));
+  await Promise.all(
+    recipients.map(async (recipient) => {
+      try {
+        const inputPeer = await resolveInputPeer(client, botToken, recipient);
+        const randomId = bigInt(Math.floor(Math.random() * 1e15));
 
-      await client.invoke(
-        new Api.messages.SendMedia({
-          peer: inputPeer,
-          media: new Api.InputMediaUploadedDocument({
-            file: uploadedFile,
-            mimeType: mimeType || 'application/octet-stream',
-            attributes: [
-              new Api.DocumentAttributeFilename({
-                fileName: normalizedFilename
-              })
-            ],
-            forceFile: true
-          }),
-          message: plain,
-          entities: entities.length > 0 ? entities : undefined,
-          randomId
-        })
-      );
+        await client.invoke(
+          new Api.messages.SendMedia({
+            peer: inputPeer,
+            media: new Api.InputMediaUploadedDocument({
+              file: uploadedFile,
+              mimeType: mimeType || 'application/octet-stream',
+              attributes: [
+                new Api.DocumentAttributeFilename({
+                  fileName: normalizedFilename
+                })
+              ],
+              forceFile: true
+            }),
+            message: plain,
+            entities: entities.length > 0 ? entities : undefined,
+            randomId
+          })
+        );
 
-      succeeded.push(recipient.title || String(recipient.chatId));
-    } catch (err) {
-      failed.push(`${recipient.title || recipient.chatId}: ${err.message || 'Error'}`);
-    }
-  }
+        succeeded.push(recipient.title || String(recipient.chatId));
+      } catch (err) {
+        failed.push(`${recipient.title || recipient.chatId}: ${err.message || 'Error'}`);
+      }
+    })
+  );
 
   if (succeeded.length === 0) {
     throw new Error(failed.join('; ') || 'MTProto send failed');
@@ -284,37 +313,59 @@ export async function handleTelegramMtprotoSend(payload) {
     throw new Error('Missing required parameter: botToken');
   }
 
-  // Mode A: Upload 1..N MTProto 512KB parts directly onto Telegram servers (stateless across lambdas)
+  // Fast Warmup Mode: Pre-connect MTProto session when user opens the Telegram menu
+  if (action === 'warmup') {
+    await getConnectedMtprotoClient(botToken);
+    return { ok: true, warmed: true };
+  }
+
+  const runWithClient = async (fn) => {
+    try {
+      const client = await getConnectedMtprotoClient(botToken);
+      return await fn(client);
+    } catch (err) {
+      if (isMtprotoAuthError(err)) {
+        const freshClient = await getConnectedMtprotoClient(botToken, { forceReauth: true });
+        return await fn(freshClient);
+      }
+      throw err;
+    }
+  };
+
+  // Mode A: Upload 1..N MTProto 512KB parts concurrently onto Telegram servers (stateless across lambdas)
   if (action === 'upload_parts') {
     if (!fileId || !Array.isArray(parts) || parts.length === 0) {
       throw new Error('Missing required chunk parameters (fileId or parts)');
     }
-    const client = await getConnectedMtprotoClient(botToken);
     const mtFileId = bigInt(String(fileId));
     const totalPartsInt = Number(totalParts) || 1;
     const useBig = Boolean(isBigFile);
 
-    for (const part of parts) {
-      const partIdx = Number(part?.partIndex);
-      const partBuf = Buffer.from(String(part?.dataBase64 || ''), 'base64');
-      if (!Number.isInteger(partIdx) || partIdx < 0 || partBuf.length === 0) {
-        throw new Error(`Invalid chunk part at index ${part?.partIndex}`);
-      }
-      await client.invoke(
-        useBig
-          ? new Api.upload.SaveBigFilePart({
-              fileId: mtFileId,
-              filePart: partIdx,
-              fileTotalParts: totalPartsInt,
-              bytes: partBuf
-            })
-          : new Api.upload.SaveFilePart({
-              fileId: mtFileId,
-              filePart: partIdx,
-              bytes: partBuf
-            })
+    await runWithClient(async (client) => {
+      await Promise.all(
+        parts.map(async (part) => {
+          const partIdx = Number(part?.partIndex);
+          const partBuf = Buffer.from(String(part?.dataBase64 || ''), 'base64');
+          if (!Number.isInteger(partIdx) || partIdx < 0 || partBuf.length === 0) {
+            throw new Error(`Invalid chunk part at index ${part?.partIndex}`);
+          }
+          await client.invoke(
+            useBig
+              ? new Api.upload.SaveBigFilePart({
+                  fileId: mtFileId,
+                  filePart: partIdx,
+                  fileTotalParts: totalPartsInt,
+                  bytes: partBuf
+                })
+              : new Api.upload.SaveFilePart({
+                  fileId: mtFileId,
+                  filePart: partIdx,
+                  bytes: partBuf
+                })
+          );
+        })
       );
-    }
+    });
 
     return { ok: true, uploadedCount: parts.length };
   }
@@ -324,7 +375,6 @@ export async function handleTelegramMtprotoSend(payload) {
     if (!fileId || !totalParts || !Array.isArray(recipients) || recipients.length === 0) {
       throw new Error('Missing required finalize parameters (fileId, totalParts, or recipients)');
     }
-    const client = await getConnectedMtprotoClient(botToken);
     const mtFileId = bigInt(String(fileId));
     const totalPartsInt = Number(totalParts);
     const normalizedFilename = String(filename).normalize('NFC').trim();
@@ -341,15 +391,17 @@ export async function handleTelegramMtprotoSend(payload) {
           md5Checksum: ''
         });
 
-    return deliverUploadedFileToRecipients({
-      client,
-      botToken,
-      recipients,
-      uploadedFile,
-      normalizedFilename,
-      mimeType,
-      caption
-    });
+    return runWithClient((client) =>
+      deliverUploadedFileToRecipients({
+        client,
+        botToken,
+        recipients,
+        uploadedFile,
+        normalizedFilename,
+        mimeType,
+        caption
+      })
+    );
   }
 
   // Mode C (Default): Single-shot upload for compact files
@@ -359,28 +411,29 @@ export async function handleTelegramMtprotoSend(payload) {
 
   const fileBuffer = Buffer.from(fileBase64, 'base64');
   const normalizedFilename = String(filename).normalize('NFC').trim();
-  const client = await getConnectedMtprotoClient(botToken);
 
-  // Upload file buffer once to Telegram MTProto servers with exact Khmer filename
-  const customFile = new CustomFile(
-    normalizedFilename,
-    fileBuffer.length,
-    '',
-    fileBuffer
-  );
-  const uploadedFile = await client.uploadFile({
-    file: customFile,
-    workers: 1
-  });
+  return runWithClient(async (client) => {
+    // Upload file buffer once to Telegram MTProto servers with exact Khmer filename (parallel workers)
+    const customFile = new CustomFile(
+      normalizedFilename,
+      fileBuffer.length,
+      '',
+      fileBuffer
+    );
+    const uploadedFile = await client.uploadFile({
+      file: customFile,
+      workers: 4
+    });
 
-  return deliverUploadedFileToRecipients({
-    client,
-    botToken,
-    recipients,
-    uploadedFile,
-    normalizedFilename,
-    mimeType,
-    caption
+    return deliverUploadedFileToRecipients({
+      client,
+      botToken,
+      recipients,
+      uploadedFile,
+      normalizedFilename,
+      mimeType,
+      caption
+    });
   });
 }
 

@@ -27,6 +27,7 @@ import {
   checkDeviceLinkUpdate,
   isTelegramConfigured,
   syncSubscribersSilent,
+  warmupTelegramEndpoint,
   captureAndSendToTelegram
 } from '../utils/telegramService';
 import { toKhmerDigits } from '../utils/khmerNumerals';
@@ -47,7 +48,7 @@ export default function TelegramSendMenu({
   const [isOpen, setIsOpen] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isSyncingUsers, setIsSyncingUsers] = useState(false);
-  const [sendingLabel, setSendingLabel] = useState('');
+  const [sendProgress, setSendProgress] = useState({ percent: 0, phase: 'export', format: 'pdf' });
   const [toast, setToast] = useState(null); // { type: 'success' | 'error', message: string }
   const [tgConfig, setTgConfig] = useState(() => getTelegramConfig());
   const [isOwner, setIsOwner] = useState(() => loadAuthSession()?.role === 'owner');
@@ -101,17 +102,21 @@ export default function TelegramSendMenu({
 
     try {
       setIsSending(true);
-      setSendingLabel(
-        formatType === 'pdf'
-          ? 'កំពុងបញ្ជូន PDF...'
-          : formatType === 'word'
-            ? 'កំពុងបញ្ជូន Word...'
-            : 'កំពុងបញ្ជូន Excel...'
-      );
+      setSendProgress({ percent: 2, phase: 'export', format: formatType });
 
       const { fileNames, recipientNames } = await captureAndSendToTelegram(exportRunner, {
-        reportTitle
+        reportTitle,
+        onProgress: ({ percent, phase }) => {
+          setSendProgress({
+            percent: Math.max(0, Math.min(100, Math.round(percent || 0))),
+            phase: phase || 'upload',
+            format: formatType
+          });
+        }
       });
+
+      setSendProgress({ percent: 100, phase: 'done', format: formatType });
+      await new Promise(resolve => setTimeout(resolve, 220));
 
       const currentOwner = loadAuthSession()?.role === 'owner';
       const targetDisplay =
@@ -153,7 +158,7 @@ export default function TelegramSendMenu({
       );
     } finally {
       setIsSending(false);
-      setSendingLabel('');
+      setSendProgress({ percent: 0, phase: 'export', format: 'pdf' });
     }
   }, [onExportPdf, onExportWord, onExportExcel, reportTitle, showToast, openTelegramSettingsModal]);
 
@@ -237,6 +242,7 @@ export default function TelegramSendMenu({
       setIsOwner(currentOwner);
       setTgConfig(getTelegramConfig());
       computeMenuPosition(currentOwner);
+      warmupTelegramEndpoint();
       syncSubscribersSilent().then(updated => setTgConfig(updated));
     }
     setIsOpen(prev => !prev);
@@ -307,6 +313,22 @@ export default function TelegramSendMenu({
   const isAllSelected = tgConfig.targetMode === 'ALL' || tgConfig.chatId === 'ALL';
   const deepLinks = getTelegramDeepLinks(linkModal?.linkToken || null);
 
+  const livePercent = Math.max(0, Math.min(100, Number(sendProgress.percent) || 0));
+  const formatNameUpper =
+    sendProgress.format === 'word' ? 'Word' : sendProgress.format === 'excel' ? 'Excel' : 'PDF';
+  const liveSendingText = (() => {
+    if (sendProgress.phase === 'done' || livePercent >= 100) {
+      return compact ? 'រួចរាល់ 100%' : 'បានផ្ញើ 100%';
+    }
+    if (sendProgress.phase === 'deliver') {
+      return compact ? `ចូល Bot ${livePercent}%` : `ប្រគល់ចូល Bot ${livePercent}%`;
+    }
+    if (sendProgress.phase === 'upload') {
+      return compact ? `បញ្ជូន ${livePercent}%` : `កំពុងបញ្ជូន ${livePercent}%`;
+    }
+    return compact ? `បង្កើត ${livePercent}%` : `បង្កើត ${formatNameUpper} ${livePercent}%`;
+  })();
+
   return (
     <>
       <button
@@ -316,7 +338,9 @@ export default function TelegramSendMenu({
         disabled={isSending}
         title="ផ្ញើឯកសារ PDF, Word ឬ Excel ចូលទៅកាន់ Telegram Bot ផ្ទាល់"
         style={{
-          background: 'linear-gradient(135deg, #0088cc 0%, #0284c7 100%)',
+          background: isSending
+            ? 'linear-gradient(135deg, #075985 0%, #0c4a6e 100%)'
+            : 'linear-gradient(135deg, #0088cc 0%, #0284c7 100%)',
           color: '#ffffff',
           border: 'none',
           borderRadius: 8,
@@ -329,19 +353,72 @@ export default function TelegramSendMenu({
           justifyContent: 'center',
           gap: 6,
           cursor: isSending ? 'wait' : 'pointer',
-          opacity: isSending ? 0.8 : 1,
+          opacity: 1,
           whiteSpace: 'nowrap',
+          position: 'relative',
+          overflow: 'hidden',
           boxShadow: '0 2px 6px rgba(0, 136, 204, 0.28)',
           ...buttonStyle
         }}
       >
-        {isSending ? (
-          <Loader2 size={compact ? 14 : 15} className="animate-spin" />
-        ) : (
-          <Send size={compact ? 14 : 15} />
+        {isSending && (
+          <>
+            <span
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: `${livePercent}%`,
+                background:
+                  sendProgress.phase === 'done'
+                    ? 'linear-gradient(90deg, #16a34a 0%, #22c55e 100%)'
+                    : 'linear-gradient(90deg, #0284c7 0%, #38bdf8 100%)',
+                transition: 'width 180ms ease-out',
+                pointerEvents: 'none',
+                zIndex: 0
+              }}
+            />
+            <span
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                left: 0,
+                bottom: 0,
+                height: 3,
+                width: `${livePercent}%`,
+                background: sendProgress.phase === 'done' ? '#bbf7d0' : '#bae6fd',
+                transition: 'width 180ms ease-out',
+                pointerEvents: 'none',
+                zIndex: 1
+              }}
+            />
+          </>
         )}
-        <span>{isSending ? sendingLabel || 'កំពុងផ្ញើ...' : 'Telegram'}</span>
-        {!isSending && <ChevronDown size={13} style={{ opacity: 0.9 }} />}
+        <span
+          style={{
+            position: 'relative',
+            zIndex: 2,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 5,
+            fontVariantNumeric: 'tabular-nums'
+          }}
+        >
+          {isSending ? (
+            sendProgress.phase === 'done' ? (
+              <CheckCircle2 size={compact ? 14 : 15} />
+            ) : (
+              <Loader2 size={compact ? 14 : 15} className="animate-spin" />
+            )
+          ) : (
+            <Send size={compact ? 14 : 15} />
+          )}
+          <span>{isSending ? liveSendingText : 'Telegram'}</span>
+          {!isSending && <ChevronDown size={13} style={{ opacity: 0.9 }} />}
+        </span>
       </button>
 
       {/* Fixed Popover Menu with Click-Outside Backdrop */}

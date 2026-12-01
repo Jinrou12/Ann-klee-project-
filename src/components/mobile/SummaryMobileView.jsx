@@ -8,7 +8,8 @@ import {
   ChevronUp,
   Users,
   CreditCard,
-  Wallet
+  Wallet,
+  Printer
 } from 'lucide-react';
 import {
   toKhmerDigits,
@@ -30,7 +31,7 @@ import { exportLeaveToExcel, exportIdCardToExcel, exportFinanceDualExcel } from 
 import { exportLeaveToWord, exportIdCardToWord, exportFinanceDualWord } from '../../utils/wordExporter';
 import { exportElementToPdf } from '../../utils/pdfExporter';
 import PeriodDropdown from '../PeriodDropdown';
-import A4SheetScaler from '../A4SheetScaler';
+import A4SheetScaler, { PrintMarginFrame } from '../A4SheetScaler';
 import OfficialLeaveDocument from '../OfficialLeaveDocument';
 import OfficialIdCardDocument from '../OfficialIdCardDocument';
 import OfficialFinanceDocument from '../OfficialFinanceDocument';
@@ -46,6 +47,7 @@ export default function SummaryMobileView({
   metadata = {},
   useKhmerNumerals = true,
   onSelectMonth,
+  onPrint,
   mobilePreviewA4 = false,
   canDownloadPdf = true
 }) {
@@ -606,34 +608,35 @@ export default function SummaryMobileView({
           />
 
           {canDownloadPdf && (
-            <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, width: '100%' }}>
               <button
                 type="button"
                 onClick={handleDownloadPdf}
                 disabled={isExportingPdf}
                 style={{
-                  flex: 1,
+                  width: '100%',
                   background: '#b91c1c',
                   color: '#ffffff',
                   border: 'none',
                   borderRadius: 8,
-                  padding: '9px 10px',
+                  padding: '9px 6px',
                   fontSize: 12,
                   fontWeight: 700,
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 5,
+                  gap: 4,
                   whiteSpace: 'nowrap',
                   opacity: isExportingPdf ? 0.7 : 1
                 }}
               >
                 {isExportingPdf ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                <span>{isExportingPdf ? 'កំពុងទាញយក...' : 'Download PDF'}</span>
+                <span>{isExportingPdf ? 'កំពុងទាញ...' : 'Download PDF'}</span>
               </button>
 
               <TelegramSendMenu
                 compact
+                fullWidth
                 onExportPdf={handleDownloadPdf}
                 onExportWord={handleExportWord}
                 onExportExcel={handleExportExcel}
@@ -644,9 +647,33 @@ export default function SummaryMobileView({
                       ? idCardCustomPeriodTitle
                       : leaveCustomPeriodTitle
                 }
-                buttonStyle={{ borderRadius: 8, padding: '9px 10px', fontSize: 12 }}
+                buttonStyle={{ borderRadius: 8, padding: '9px 6px', fontSize: 12 }}
               />
-            </>
+
+              <button
+                type="button"
+                onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
+                style={{
+                  width: '100%',
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '9px 6px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                <Printer size={14} />
+                <span>Print</span>
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -1542,9 +1569,9 @@ export default function SummaryMobileView({
         </>
       )}
 
-      {/* Offscreen Unscaled Official A4 Documents for Crisp Mobile PDF Export */}
+      {/* Offscreen Unscaled Official A4 Documents for Crisp Mobile PDF Export & Native Print */}
       <div
-        className="offscreen-print-container"
+        className={sectionMode === 'students' ? 'offscreen-print-container' : 'no-print'}
         style={{
           position: 'fixed',
           top: 0,
@@ -1556,50 +1583,84 @@ export default function SummaryMobileView({
         }}
         aria-hidden="true"
       >
-        <OfficialLeaveDocument
-          id="printable-mobile-summary-leave-document"
-          records={leaveRecordsForOfficialDoc}
-          metadata={metadata}
-          monthName={activeMonthName}
-          yearDisplay={yearDisplay}
-          useKhmerNumerals={useKhmerNumerals}
-          monthKey={effectiveReportMonthKey}
-          isEditable={false}
-          studentMaster={studentMaster}
-          customPeriodTitle={leaveCustomPeriodTitle}
-          customSummaryText={leaveCustomSummaryText}
-          compactReasonColumn={isMultiMonthPeriod || filterMode !== 'has_leave'}
-          dateColumnHeader={(isMultiMonthPeriod || filterMode !== 'has_leave') ? 'ចំនួនឈប់សរុប' : 'កាលបរិច្ឆេទ'}
-        />
-        <OfficialIdCardDocument
-          id="printable-mobile-summary-idcard-document"
-          records={displayedIdCardRecords}
-          metadata={metadata}
-          monthName={activeMonthName}
-          yearDisplay={yearDisplay}
-          useKhmerNumerals={useKhmerNumerals}
-          monthKey={effectiveReportMonthKey}
-          isEditable={false}
-          studentMaster={studentMaster}
-          customPeriodTitle={idCardCustomPeriodTitle}
-          customSummaryText={idCardCustomSummaryText}
-        />
-        <OfficialFinanceDocument
-          id="printable-mobile-summary-finance-document"
-          financeData={financeDataForOfficialDoc}
-          metadata={metadata}
-          monthName={activeMonthName}
-          yearDisplay={yearDisplay}
-          useKhmerNumerals={useKhmerNumerals}
-          monthKey={effectiveReportMonthKey}
-          isEditable={false}
-          customPeriodTitle={financeCustomPeriodTitle}
-          isDeficitOverride={isOverallDeficit}
-          categoryFilter={financeCategoryFilter}
-        />
+        <PrintMarginFrame>
+          <OfficialLeaveDocument
+            id="printable-mobile-summary-leave-document"
+            records={leaveRecordsForOfficialDoc}
+            metadata={metadata}
+            monthName={activeMonthName}
+            yearDisplay={yearDisplay}
+            useKhmerNumerals={useKhmerNumerals}
+            monthKey={effectiveReportMonthKey}
+            isEditable={false}
+            studentMaster={studentMaster}
+            customPeriodTitle={leaveCustomPeriodTitle}
+            customSummaryText={leaveCustomSummaryText}
+            compactReasonColumn={isMultiMonthPeriod || filterMode !== 'has_leave'}
+            dateColumnHeader={(isMultiMonthPeriod || filterMode !== 'has_leave') ? 'ចំនួនឈប់សរុប' : 'កាលបរិច្ឆេទ'}
+          />
+        </PrintMarginFrame>
       </div>
       <div
-        className="no-print"
+        className={sectionMode === 'idcards' ? 'offscreen-print-container' : 'no-print'}
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: -9999,
+          width: 794,
+          minWidth: 794,
+          maxWidth: 794,
+          pointerEvents: 'none'
+        }}
+        aria-hidden="true"
+      >
+        <PrintMarginFrame>
+          <OfficialIdCardDocument
+            id="printable-mobile-summary-idcard-document"
+            records={displayedIdCardRecords}
+            metadata={metadata}
+            monthName={activeMonthName}
+            yearDisplay={yearDisplay}
+            useKhmerNumerals={useKhmerNumerals}
+            monthKey={effectiveReportMonthKey}
+            isEditable={false}
+            studentMaster={studentMaster}
+            customPeriodTitle={idCardCustomPeriodTitle}
+            customSummaryText={idCardCustomSummaryText}
+          />
+        </PrintMarginFrame>
+      </div>
+      <div
+        className={sectionMode === 'finance' && financeViewType !== 'summary' ? 'offscreen-print-container' : 'no-print'}
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: -9999,
+          width: 794,
+          minWidth: 794,
+          maxWidth: 794,
+          pointerEvents: 'none'
+        }}
+        aria-hidden="true"
+      >
+        <PrintMarginFrame>
+          <OfficialFinanceDocument
+            id="printable-mobile-summary-finance-document"
+            financeData={financeDataForOfficialDoc}
+            metadata={metadata}
+            monthName={activeMonthName}
+            yearDisplay={yearDisplay}
+            useKhmerNumerals={useKhmerNumerals}
+            monthKey={effectiveReportMonthKey}
+            isEditable={false}
+            customPeriodTitle={financeCustomPeriodTitle}
+            isDeficitOverride={isOverallDeficit}
+            categoryFilter={financeCategoryFilter}
+          />
+        </PrintMarginFrame>
+      </div>
+      <div
+        className={sectionMode === 'finance' && financeViewType === 'summary' ? 'offscreen-print-container' : 'no-print'}
         style={{
           position: 'fixed',
           top: 0,
@@ -1611,17 +1672,19 @@ export default function SummaryMobileView({
         }}
         aria-hidden="true"
       >
-        <OfficialFinanceSummaryDocument
-          id="printable-mobile-summary-finance-brief-document"
-          financeData={fullPeriodFinanceDataForSummary}
-          metadata={metadata}
-          monthName={activeMonthName}
-          yearDisplay={yearDisplay}
-          useKhmerNumerals={useKhmerNumerals}
-          monthKey={effectiveReportMonthKey}
-          periodMode={periodMode}
-          isDeficitOverride={isOverallDeficit}
-        />
+        <PrintMarginFrame isLandscape>
+          <OfficialFinanceSummaryDocument
+            id="printable-mobile-summary-finance-brief-document"
+            financeData={fullPeriodFinanceDataForSummary}
+            metadata={metadata}
+            monthName={activeMonthName}
+            yearDisplay={yearDisplay}
+            useKhmerNumerals={useKhmerNumerals}
+            monthKey={effectiveReportMonthKey}
+            periodMode={periodMode}
+            isDeficitOverride={isOverallDeficit}
+          />
+        </PrintMarginFrame>
       </div>
     </div>
   );

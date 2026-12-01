@@ -88,7 +88,39 @@ const KHMER_LUNAR_MONTH_TABLE = [
   { start: '2027-10-01', days: 29, month: 'អស្សុជ', zodiac: 'មមែ', sak: 'នព្វស័ក', be: 2571 },
   { start: '2027-10-30', days: 30, month: 'កត្តិក', zodiac: 'មមែ', sak: 'នព្វស័ក', be: 2571 },
   { start: '2027-11-29', days: 29, month: 'មិគសិរ', zodiac: 'មមែ', sak: 'នព្វស័ក', be: 2571 },
-  { start: '2027-12-28', days: 30, month: 'បុស្ស', zodiac: 'មមែ', sak: 'នព្វស័ក', be: 2571 }
+  { start: '2027-12-28', days: 30, month: 'បុស្ស', zodiac: 'មមែ', sak: 'នព្វស័ក', be: 2571 },
+  { start: '2028-01-27', days: 29, month: 'មាឃ', zodiac: 'មមែ', sak: 'នព្វស័ក', be: 2571 },
+  { start: '2028-02-25', days: 30, month: 'ផល្គុន', zodiac: 'មមែ', sak: 'នព្វស័ក', be: 2571 },
+  {
+    start: '2028-03-26',
+    days: 29,
+    month: 'ចេត្រ',
+    zodiac: 'មមែ',
+    sak: 'នព្វស័ក',
+    be: 2571,
+    newYearDate: '2028-04-14',
+    zodiacAfterNewYear: 'វក',
+    sakAfterNewYear: 'សំរឹទ្ធិស័ក'
+  },
+  {
+    start: '2028-04-24',
+    days: 30,
+    month: 'ពិសាខ',
+    zodiac: 'វក',
+    sak: 'សំរឹទ្ធិស័ក',
+    be: 2571,
+    beAfterFullMoon: 2572
+  },
+  { start: '2028-05-24', days: 29, month: 'ជេស្ឋ', zodiac: 'វក', sak: 'សំរឹទ្ធិស័ក', be: 2572 },
+  { start: '2028-06-22', days: 30, month: 'អាសាឍ', zodiac: 'វក', sak: 'សំរឹទ្ធិស័ក', be: 2572 },
+  { start: '2028-07-22', days: 29, month: 'ស្រាពណ៍', zodiac: 'វក', sak: 'សំរឹទ្ធិស័ក', be: 2572 },
+  { start: '2028-08-20', days: 30, month: 'ភទ្របទ', zodiac: 'វក', sak: 'សំរឹទ្ធិស័ក', be: 2572 },
+  { start: '2028-09-19', days: 29, month: 'អស្សុជ', zodiac: 'វក', sak: 'សំរឹទ្ធិស័ក', be: 2572 },
+  { start: '2028-10-18', days: 30, month: 'កត្តិក', zodiac: 'វក', sak: 'សំរឹទ្ធិស័ក', be: 2572 },
+  { start: '2028-11-17', days: 29, month: 'មិគសិរ', zodiac: 'វក', sak: 'សំរឹទ្ធិស័ក', be: 2572 },
+  { start: '2028-12-16', days: 30, month: 'បុស្ស', zodiac: 'វក', sak: 'សំរឹទ្ធិស័ក', be: 2572 },
+  { start: '2029-01-15', days: 29, month: 'មាឃ', zodiac: 'វក', sak: 'សំរឹទ្ធិស័ក', be: 2572 },
+  { start: '2029-02-13', days: 30, month: 'ផល្គុន', zodiac: 'វក', sak: 'សំរឹទ្ធិស័ក', be: 2572 }
 ];
 
 const STANDARD_LUNAR_MONTH_CYCLE = [

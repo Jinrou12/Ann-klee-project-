@@ -508,9 +508,11 @@ export async function processUploadedImage(
       return null;
     }
 
+    const fallbackOcrYr = String(new Date().getFullYear() >= 2026 ? new Date().getFullYear() : 2026);
+    const fallbackOcrYrKh = fallbackOcrYr.replace(/[0-9]/g, d => '០១២៣៤៥៦៧៨៩'[Number(d)]);
     let cleanDate = String(gt.date || '').trim()
-      .replace(/2024/g, '2026')
-      .replace(/២០២៤/g, '២០២៦');
+      .replace(/2024/g, fallbackOcrYr)
+      .replace(/២០២៤/g, fallbackOcrYrKh);
     if (cleanDate.includes('ដល់') || cleanDate.includes('-') || cleanDate.toLowerCase().includes('to')) {
       const parts = cleanDate.split(/ដល់|-|\/to\//i);
       if (parts[0] && parts[0].trim().length >= 6) {

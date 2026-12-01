@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { 
   Plus, Trash2, Edit3, Check, X, FileText, 
-  ArrowDownRight, ArrowUpRight, Wallet, Download, Loader2 
+  ArrowDownRight, ArrowUpRight, Wallet, Download, Loader2, Printer 
 } from 'lucide-react';
 import { toKhmerDigits, parseKhmerNumber, formatMoney, sumByCurrency, combineCurrencyTotals, formatCurrencyTotals, formatExpenseTotals, isFinanceDeficit, getCurrencySymbol, normalizeCurrency } from '../../utils/khmerNumerals';
 import { exportFinanceDualExcel } from '../../utils/excelExporter';
 import { exportFinanceDualWord } from '../../utils/wordExporter';
 import { exportElementToPdf } from '../../utils/pdfExporter';
-import A4SheetScaler from '../A4SheetScaler';
+import A4SheetScaler, { PrintMarginFrame } from '../A4SheetScaler';
 import OfficialFinanceDocument from '../OfficialFinanceDocument';
 import OfficialFinanceSummaryDocument from '../OfficialFinanceSummaryDocument';
 import TelegramSendMenu from '../TelegramSendMenu';
@@ -19,6 +19,7 @@ export default function FinanceMobileView({
   metadata = {},
   useKhmerNumerals = true,
   onUpdateFinance,
+  onPrint,
   mobilePreviewA4 = false,
   canEdit = true,
   canDownloadPdf = true
@@ -297,18 +298,18 @@ export default function FinanceMobileView({
         </div>
       </div>
 
-      {/* 2. Action Grid (+ បន្ថែមចំណូល | + បន្ថែមចំណាយ | Download PDF | Telegram) */}
+      {/* 2. Action Grid (Row 1: + បន្ថែមចំណូល | + បន្ថែមចំណាយ; Row 2: Download PDF | Telegram | Print) */}
       {(canEdit || canDownloadPdf) && (
         <div
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(2, 1fr)',
+            display: 'flex',
+            flexDirection: 'column',
             gap: 6,
             marginBottom: 12
           }}
         >
           {canEdit && (
-            <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
               <button
                 type="button"
                 onClick={() => {
@@ -364,11 +365,11 @@ export default function FinanceMobileView({
                 <Plus size={14} strokeWidth={2.5} />
                 <span>បន្ថែមចំណាយ</span>
               </button>
-            </>
+            </div>
           )}
 
           {canDownloadPdf && (
-            <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
               <button
                 type="button"
                 onClick={handleDownloadPdf}
@@ -379,13 +380,13 @@ export default function FinanceMobileView({
                   color: '#ffffff',
                   border: 'none',
                   borderRadius: 8,
-                  padding: '10px 8px',
-                  fontSize: 12.5,
+                  padding: '10px 6px',
+                  fontSize: 12,
                   fontWeight: 700,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 5,
+                  gap: 4,
                   cursor: isExportingPdf ? 'wait' : 'pointer',
                   opacity: isExportingPdf ? 0.75 : 1,
                   whiteSpace: 'nowrap',
@@ -393,7 +394,7 @@ export default function FinanceMobileView({
                 }}
               >
                 {isExportingPdf ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                <span>{isExportingPdf ? 'កំពុងទាញយក...' : 'Download PDF'}</span>
+                <span>{isExportingPdf ? 'កំពុងទាញ...' : 'Download PDF'}</span>
               </button>
 
               <TelegramSendMenu
@@ -403,9 +404,34 @@ export default function FinanceMobileView({
                 onExportWord={handleExportWord}
                 onExportExcel={handleExportExcel}
                 reportTitle={`របាយការណ៍ចំណូលចំណាយ ខែ${monthName} ឆ្នាំ${yearDisplay}`}
-                buttonStyle={{ borderRadius: 8, padding: '10px 8px', fontSize: 12.5 }}
+                buttonStyle={{ borderRadius: 8, padding: '10px 6px', fontSize: 12 }}
               />
-            </>
+
+              <button
+                type="button"
+                onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
+                style={{
+                  width: '100%',
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '10px 6px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  boxShadow: '0 2px 4px rgba(15, 23, 42, 0.2)'
+                }}
+              >
+                <Printer size={14} />
+                <span>Print</span>
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -942,7 +968,7 @@ export default function FinanceMobileView({
 
       {/* Offscreen Official A4 Document for Mobile PDF Export & Native Print */}
       <div 
-        className="offscreen-print-container"
+        className={financeViewType === 'summary' ? 'no-print' : 'offscreen-print-container'}
         style={{ 
           position: 'fixed', 
           top: 0, 
@@ -954,18 +980,20 @@ export default function FinanceMobileView({
         }} 
         aria-hidden="true"
       >
-        <OfficialFinanceDocument
-          id="printable-finance-document"
-          financeData={financeData}
-          metadata={metadata}
-          monthName={monthName}
-          yearDisplay={yearDisplay}
-          useKhmerNumerals={useKhmerNumerals}
-          monthKey={monthKey}
-        />
+        <PrintMarginFrame>
+          <OfficialFinanceDocument
+            id="printable-finance-document"
+            financeData={financeData}
+            metadata={metadata}
+            monthName={monthName}
+            yearDisplay={yearDisplay}
+            useKhmerNumerals={useKhmerNumerals}
+            monthKey={monthKey}
+          />
+        </PrintMarginFrame>
       </div>
       <div
-        className="no-print"
+        className={financeViewType === 'summary' ? 'offscreen-print-container' : 'no-print'}
         style={{
           position: 'fixed',
           top: 0,
@@ -977,16 +1005,18 @@ export default function FinanceMobileView({
         }}
         aria-hidden="true"
       >
-        <OfficialFinanceSummaryDocument
-          id="printable-mobile-finance-summary-document"
-          financeData={financeData}
-          metadata={metadata}
-          monthName={monthName}
-          yearDisplay={yearDisplay}
-          useKhmerNumerals={useKhmerNumerals}
-          monthKey={monthKey}
-          periodMode="month"
-        />
+        <PrintMarginFrame isLandscape>
+          <OfficialFinanceSummaryDocument
+            id="printable-mobile-finance-summary-document"
+            financeData={financeData}
+            metadata={metadata}
+            monthName={monthName}
+            yearDisplay={yearDisplay}
+            useKhmerNumerals={useKhmerNumerals}
+            monthKey={monthKey}
+            periodMode="month"
+          />
+        </PrintMarginFrame>
       </div>
     </div>
   );

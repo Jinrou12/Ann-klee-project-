@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { 
   Plus, Trash2, Edit3, Check, X, 
-  Calendar, Clock, AlertCircle, Download, Loader2 
+  Calendar, Clock, AlertCircle, Download, Loader2, Printer 
 } from 'lucide-react';
 import { toKhmerDigits, parseDurationShorthand, formatKhmerCurrency, normalizeRecordDateStr, sortRecordsByDateAsc } from '../../utils/khmerNumerals';
 import { exportLeaveToExcel } from '../../utils/excelExporter';
 import { exportLeaveToWord } from '../../utils/wordExporter';
 import { exportElementToPdf } from '../../utils/pdfExporter';
-import A4SheetScaler from '../A4SheetScaler';
+import A4SheetScaler, { PrintMarginFrame } from '../A4SheetScaler';
 import OfficialLeaveDocument from '../OfficialLeaveDocument';
 import TelegramSendMenu from '../TelegramSendMenu';
 import MobileCustomSelect from './MobileCustomSelect';
@@ -19,6 +19,7 @@ export default function LeaveMobileView({
   useKhmerNumerals = true,
   studentMaster = [],
   onUpdateRecords,
+  onPrint,
   mobilePreviewA4 = false,
   canEdit = true,
   canDownloadPdf = true
@@ -143,15 +144,15 @@ export default function LeaveMobileView({
 
   return (
     <div className="mobile-leave-container" style={{ paddingBottom: 80 }}>
-      {/* 1. Mobile Top Quick Actions (+ បន្ថែមច្បាប់, Download PDF & Telegram side-by-side) */}
+      {/* 1. Mobile Top Quick Actions (+ បន្ថែមច្បាប់, Download PDF, Telegram & Print) */}
       {(canEdit || canDownloadPdf) && (
         <div style={{
           display: 'grid',
           gridTemplateColumns:
             canEdit && canDownloadPdf
-              ? 'repeat(3, 1fr)'
+              ? 'repeat(2, 1fr)'
               : canDownloadPdf
-                ? 'repeat(2, 1fr)'
+                ? 'repeat(3, 1fr)'
                 : '1fr',
           gap: 6,
           marginBottom: 12
@@ -220,6 +221,31 @@ export default function LeaveMobileView({
                 reportTitle={`របាយការណ៍សុំច្បាប់ ខែ${monthName} ឆ្នាំ${yearDisplay}`}
                 buttonStyle={{ borderRadius: 10, padding: '10px 6px', fontSize: 12 }}
               />
+
+              <button
+                type="button"
+                onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
+                style={{
+                  width: '100%',
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: 10,
+                  padding: '10px 6px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  boxShadow: '0 2px 4px rgba(15, 23, 42, 0.2)'
+                }}
+              >
+                <Printer size={14} />
+                <span>Print</span>
+              </button>
             </>
           )}
         </div>
@@ -782,7 +808,7 @@ export default function LeaveMobileView({
                   <label style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>កាលបរិច្ឆេទ</label>
                   <input
                     type="text"
-                    placeholder="DD/MM/2026"
+                    placeholder={`DD/MM/${yearStr || '2026'}`}
                     value={newLeave.date}
                     onChange={(e) => setNewLeave({ ...newLeave, date: e.target.value })}
                     style={{
@@ -868,16 +894,18 @@ export default function LeaveMobileView({
         }} 
         aria-hidden="true"
       >
-        <OfficialLeaveDocument
-          id="printable-leave-document"
-          records={records}
-          metadata={metadata}
-          monthName={monthName}
-          yearDisplay={yearDisplay}
-          useKhmerNumerals={useKhmerNumerals}
-          monthKey={monthKey}
-          studentMaster={studentMaster}
-        />
+        <PrintMarginFrame>
+          <OfficialLeaveDocument
+            id="printable-leave-document"
+            records={records}
+            metadata={metadata}
+            monthName={monthName}
+            yearDisplay={yearDisplay}
+            useKhmerNumerals={useKhmerNumerals}
+            monthKey={monthKey}
+            studentMaster={studentMaster}
+          />
+        </PrintMarginFrame>
       </div>
     </div>
   );

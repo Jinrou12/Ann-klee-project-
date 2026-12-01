@@ -108,60 +108,61 @@ export default function OfficialFinanceDocument({
         </div>
       </div>
 
-      {/* Unified 6-Column Table (ចំណូល & ចំណាយ) matching តារាងចំណូលចំណាយ_ខែ_កក្កដា_២០២៦.pdf */}
+      {/* Unified 6-Column Tables (ចំណូល & ចំណាយ) — separate <thead> per section so Page 2+ repeats column headers & closes top borders cleanly in Native Print */}
       {(showIncomeTable || showExpenseTable) && (
         <div style={{ marginBottom: 4 }}>
-          <table
-            className="official-grid"
-            style={{
-              width: '100%',
-              tableLayout: 'fixed',
-              borderCollapse: 'separate',
-              borderSpacing: 0,
-              fontSize: '11pt'
-            }}
-          >
-            <colgroup>
-              <col style={{ width: '5%' }} />
-              <col style={{ width: '40%' }} />
-              <col style={{ width: '12.5%' }} />
-              <col style={{ width: '12.5%' }} />
-              <col style={{ width: '18%' }} />
-              <col style={{ width: '12%' }} />
-              {isEditable && <col className="no-print" style={{ width: 26 }} />}
-            </colgroup>
-            <tbody>
-              {/* Section 1: ចំណូល (Income) */}
-              {showIncomeTable && (
-                <>
-                  <tr style={{ background: '#ffffff', height: 27 }}>
-                    <td
-                      colSpan={6}
-                      className="font-moul"
-                      style={{
-                        border: '1px solid #000',
-                        textAlign: 'center',
-                        padding: '3px 4px',
-                        fontSize: 13
-                      }}
-                    >
-                      ចំណូល
-                    </td>
-                    {isEditable && (
-                      <td className="no-print" style={{ border: '1px solid #cbd5e1', background: '#f8fafc' }}></td>
-                    )}
-                  </tr>
-                  <tr style={{ background: '#ffffff', textAlign: 'center', height: 26 }}>
-                    <th style={{ border: '1px solid #000', padding: '3px 2px', fontWeight: 400 }}>ល.រ</th>
-                    <th style={{ border: '1px solid #000', padding: '3px 6px', fontWeight: 400 }}>បរិយាយ</th>
-                    <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ចំនួន</th>
-                    <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>តម្លៃរាយ</th>
-                    <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>តម្លៃសរុប</th>
-                    <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ផ្សេងៗ</th>
-                    {isEditable && (
-                      <th className="no-print" style={{ border: '1px solid #cbd5e1', width: 26, background: '#f8fafc' }}></th>
-                    )}
-                  </tr>
+          {/* Section 1: ចំណូល (Income) */}
+          {showIncomeTable && (
+            <table
+              className="official-grid"
+              style={{
+                width: '100%',
+                tableLayout: 'fixed',
+                borderCollapse: 'separate',
+                borderSpacing: 0,
+                fontSize: '11pt'
+              }}
+            >
+              <colgroup>
+                <col style={{ width: '5%' }} />
+                <col style={{ width: '40%' }} />
+                <col style={{ width: '12.5%' }} />
+                <col style={{ width: '12.5%' }} />
+                <col style={{ width: '18%' }} />
+                <col style={{ width: '12%' }} />
+                {isEditable && <col className="no-print" style={{ width: 26 }} />}
+              </colgroup>
+              <thead>
+                <tr style={{ background: '#ffffff', height: 27 }}>
+                  <td
+                    colSpan={6}
+                    className="font-moul"
+                    style={{
+                      border: '1px solid #000',
+                      textAlign: 'center',
+                      padding: '3px 4px',
+                      fontSize: 13
+                    }}
+                  >
+                    ចំណូល
+                  </td>
+                  {isEditable && (
+                    <td className="no-print" style={{ border: '1px solid #cbd5e1', background: '#f8fafc' }}></td>
+                  )}
+                </tr>
+                <tr style={{ background: '#ffffff', textAlign: 'center', height: 26 }}>
+                  <th style={{ border: '1px solid #000', padding: '3px 2px', fontWeight: 400 }}>ល.រ</th>
+                  <th style={{ border: '1px solid #000', padding: '3px 6px', fontWeight: 400 }}>បរិយាយ</th>
+                  <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ចំនួន</th>
+                  <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>តម្លៃរាយ</th>
+                  <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>តម្លៃសរុប</th>
+                  <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ផ្សេងៗ</th>
+                  {isEditable && (
+                    <th className="no-print" style={{ border: '1px solid #cbd5e1', width: 26, background: '#f8fafc' }}></th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
 
                   {incomeList.map((item, index) => {
                     const isItemEditing = isEditable && editingId === item.id;
@@ -348,40 +349,62 @@ export default function OfficialFinanceDocument({
                       </tr>
                     );
                   })()}
-                </>
-              )}
+              </tbody>
+            </table>
+          )}
 
-              {/* Section 2: ចំណាយ (Expense) */}
-              {showExpenseTable && (
-                <>
-                  <tr style={{ background: '#ffffff', height: 27 }}>
-                    <td
-                      colSpan={6}
-                      className="font-moul"
-                      style={{
-                        border: '1px solid #000',
-                        textAlign: 'center',
-                        padding: '3px 4px',
-                        fontSize: 13
-                      }}
-                    >
-                      ចំណាយ
-                    </td>
-                    {isEditable && (
-                      <td className="no-print" style={{ border: '1px solid #cbd5e1', background: '#f8fafc' }}></td>
-                    )}
-                  </tr>
-                  <tr style={{ background: '#ffffff', textAlign: 'center', height: 26 }}>
-                    <th style={{ border: '1px solid #000', padding: '3px 2px', fontWeight: 400 }}>ល.រ</th>
-                    <th style={{ border: '1px solid #000', padding: '3px 6px', fontWeight: 400 }}>បរិយាយ</th>
-                    <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ចំនួន</th>
-                    <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>តម្លៃរាយ</th>
-                    <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>តម្លៃសរុប</th>
-                    <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ផ្សេងៗ</th>
-                    {isEditable && (
-                      <th className="no-print" style={{ border: '1px solid #cbd5e1', width: 26, background: '#f8fafc' }}></th>
-                    )}
-                  </tr>
+          {/* Section 2: ចំណាយ (Expense) */}
+          {showExpenseTable && (
+            <table
+              className={`official-grid${showIncomeTable ? ' official-grid-joined-below' : ''}`}
+              style={{
+                width: '100%',
+                tableLayout: 'fixed',
+                borderCollapse: 'separate',
+                borderSpacing: 0,
+                fontSize: '11pt'
+              }}
+            >
+              <colgroup>
+                <col style={{ width: '5%' }} />
+                <col style={{ width: '40%' }} />
+                <col style={{ width: '12.5%' }} />
+                <col style={{ width: '12.5%' }} />
+                <col style={{ width: '18%' }} />
+                <col style={{ width: '12%' }} />
+                {isEditable && <col className="no-print" style={{ width: 26 }} />}
+              </colgroup>
+              <thead>
+                <tr style={{ background: '#ffffff', height: 27 }}>
+                  <td
+                    colSpan={6}
+                    className="font-moul"
+                    style={{
+                      border: '1px solid #000',
+                      textAlign: 'center',
+                      padding: '3px 4px',
+                      fontSize: 13
+                    }}
+                  >
+                    ចំណាយ
+                  </td>
+                  {isEditable && (
+                    <td className="no-print" style={{ border: '1px solid #cbd5e1', background: '#f8fafc' }}></td>
+                  )}
+                </tr>
+                <tr style={{ background: '#ffffff', textAlign: 'center', height: 26 }}>
+                  <th style={{ border: '1px solid #000', padding: '3px 2px', fontWeight: 400 }}>ល.រ</th>
+                  <th style={{ border: '1px solid #000', padding: '3px 6px', fontWeight: 400 }}>បរិយាយ</th>
+                  <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ចំនួន</th>
+                  <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>តម្លៃរាយ</th>
+                  <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>តម្លៃសរុប</th>
+                  <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ផ្សេងៗ</th>
+                  {isEditable && (
+                    <th className="no-print" style={{ border: '1px solid #cbd5e1', width: 26, background: '#f8fafc' }}></th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
 
                   {expenseList.map((item, index) => {
                     const isItemEditing = isEditable && editingId === item.id;
@@ -573,10 +596,9 @@ export default function OfficialFinanceDocument({
                       </tr>
                     );
                   })()}
-                </>
-              )}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          )}
         </div>
       )}
 

@@ -8,7 +8,8 @@ import {
   Award,
   AlertTriangle,
   Compass,
-  Landmark
+  Landmark,
+  Printer
 } from 'lucide-react';
 import OfficialAdminReportDocument from './OfficialAdminReportDocument';
 import OfficialMinistryReportDocument from './OfficialMinistryReportDocument';
@@ -76,6 +77,7 @@ export default function AdminReportView({
   canEditSummary,
   canDownloadPdf = true,
   canExportOffice = true,
+  onPrint,
   onUpdateAdminReport,
   onResetSynthesizedReport
 }) {
@@ -1812,9 +1814,9 @@ export default function AdminReportView({
                 display: 'grid',
                 gridTemplateColumns:
                   canEdit && canDownloadPdf
-                    ? 'repeat(3, 1fr)'
+                    ? 'repeat(2, 1fr)'
                     : canDownloadPdf
-                      ? 'repeat(2, 1fr)'
+                      ? 'repeat(3, 1fr)'
                       : '1fr',
                 gap: 6
               }}
@@ -1890,6 +1892,31 @@ export default function AdminReportView({
                     }
                     buttonStyle={{ padding: '9px 6px', fontSize: 12 }}
                   />
+
+                  <button
+                    type="button"
+                    onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 5,
+                      background: '#0f172a',
+                      border: 'none',
+                      color: '#ffffff',
+                      padding: '9px 6px',
+                      borderRadius: 8,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      width: '100%',
+                      whiteSpace: 'nowrap',
+                      boxShadow: '0 2px 6px rgba(15, 23, 42, 0.22)'
+                    }}
+                  >
+                    <Printer size={14} />
+                    <span>Print</span>
+                  </button>
                 </>
               )}
             </div>
@@ -2047,6 +2074,27 @@ export default function AdminReportView({
                       }
                       buttonStyle={{ padding: '8px 14px', borderRadius: 8 }}
                     />
+
+                    <button
+                      type="button"
+                      onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        background: '#0f172a',
+                        border: 'none',
+                        color: '#ffffff',
+                        padding: '8px 14px',
+                        borderRadius: 8,
+                        fontSize: 13,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Printer size={15} />
+                      <span>Print</span>
+                    </button>
                   </>
                 )}
               </div>
@@ -2245,6 +2293,7 @@ export default function AdminReportView({
           )}
 
           <div
+            className="print-reset-scale"
             style={
               pcDockedLayout.paperFitScale < 0.999
                 ? {
@@ -2435,7 +2484,7 @@ export default function AdminReportView({
         <>
           {/* Mobile Structured Card View */}
           <div
-            className="admin-mobile-cards-list"
+            className="admin-mobile-cards-list no-print"
             style={{
               display: 'flex',
               flexDirection: 'column',
@@ -3714,9 +3763,10 @@ export default function AdminReportView({
         </>
       )}
 
-      {/* Off-screen Unscaled A4/Letter Document for Mobile High-Res PDF Generation */}
+      {/* Off-screen Unscaled A4/Letter Document for Mobile High-Res PDF Generation & Direct Print */}
       {isMobile && (
         <div
+          className={mobilePreviewA4 ? 'no-print' : 'offscreen-print-container'}
           style={{
             position: 'fixed',
             left: '-9999px',

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Plus, Trash2, Edit3, X,
-  Download, Loader2, CreditCard, CheckCircle2
+  Download, Loader2, CreditCard, CheckCircle2, Printer
 } from 'lucide-react';
 import { toKhmerDigits, toEnglishDigits, formatKhmerCurrency, normalizeRecordDateStr, sortRecordsByDateAsc } from '../../utils/khmerNumerals';
 import { exportIdCardToExcel } from '../../utils/excelExporter';
@@ -17,7 +17,7 @@ import {
   formatDateBreakdownKhmer
 } from '../../utils/idCardCatalog';
 import OfficialIdCardDocument from '../OfficialIdCardDocument';
-import A4SheetScaler from '../A4SheetScaler';
+import A4SheetScaler, { PrintMarginFrame } from '../A4SheetScaler';
 import TelegramSendMenu from '../TelegramSendMenu';
 import MobileCustomSelect from './MobileCustomSelect';
 
@@ -29,6 +29,7 @@ export default function IdCardMobileView({
   studentMaster = [],
   onUpdateRecords,
   onAddRecordToMonth,
+  onPrint,
   mobilePreviewA4 = false,
   canEdit = true,
   canDownloadPdf = true
@@ -215,15 +216,15 @@ export default function IdCardMobileView({
 
   return (
     <div className="mobile-idcard-container" style={{ paddingBottom: 85 }}>
-      {/* 1. Mobile Top Quick Actions (+ បន្ថែមទិញកាត ID, Download PDF & Telegram side-by-side) */}
+      {/* 1. Mobile Top Quick Actions (+ បន្ថែមទិញកាត ID, Download PDF, Telegram & Print) */}
       {(canEdit || canDownloadPdf) && (
         <div style={{
           display: 'grid',
           gridTemplateColumns:
             canEdit && canDownloadPdf
-              ? 'repeat(3, 1fr)'
+              ? 'repeat(2, 1fr)'
               : canDownloadPdf
-                ? 'repeat(2, 1fr)'
+                ? 'repeat(3, 1fr)'
                 : '1fr',
           gap: 6,
           marginBottom: 12
@@ -293,6 +294,31 @@ export default function IdCardMobileView({
                 reportTitle={`របាយការណ៍ទិញកាត ID ខែ${monthName} ឆ្នាំ${yearDisplay}`}
                 buttonStyle={{ borderRadius: 10, padding: '10px 6px', fontSize: 12 }}
               />
+
+              <button
+                type="button"
+                onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
+                style={{
+                  width: '100%',
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: 10,
+                  padding: '10px 6px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  boxShadow: '0 2px 4px rgba(15, 23, 42, 0.2)'
+                }}
+              >
+                <Printer size={14} />
+                <span>Print</span>
+              </button>
             </>
           )}
         </div>
@@ -821,26 +847,32 @@ export default function IdCardMobileView({
         </div>
       )}
 
-      {/* Off-screen Official A4 Document for High-Res PDF Export on Mobile */}
-      <div style={{
-        position: 'fixed',
-        left: '-9999px',
-        top: 0,
-        width: '794px',
-        zIndex: -1,
-        pointerEvents: 'none'
-      }}>
-        <OfficialIdCardDocument
-          id="printable-mobile-idcard-document"
-          records={records}
-          metadata={metadata}
-          monthName={monthName}
-          yearDisplay={yearDisplay}
-          useKhmerNumerals={useKhmerNumerals}
-          monthKey={monthKey}
-          isEditable={false}
-          studentMaster={studentMaster}
-        />
+      {/* Off-screen Official A4 Document for High-Res PDF Export & Native Print on Mobile */}
+      <div
+        className="offscreen-print-container"
+        style={{
+          position: 'fixed',
+          left: '-9999px',
+          top: 0,
+          width: '794px',
+          zIndex: -1,
+          pointerEvents: 'none'
+        }}
+        aria-hidden="true"
+      >
+        <PrintMarginFrame>
+          <OfficialIdCardDocument
+            id="printable-mobile-idcard-document"
+            records={records}
+            metadata={metadata}
+            monthName={monthName}
+            yearDisplay={yearDisplay}
+            useKhmerNumerals={useKhmerNumerals}
+            monthKey={monthKey}
+            isEditable={false}
+            studentMaster={studentMaster}
+          />
+        </PrintMarginFrame>
       </div>
     </div>
   );

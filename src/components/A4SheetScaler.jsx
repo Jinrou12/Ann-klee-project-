@@ -20,6 +20,30 @@ const LETTER_PORTRAIT_HEIGHT = 1056;
 const MAX_ZOOM = 4;
 const VIEWPORT_PAD_TOP = 10;
 
+export function PrintMarginFrame({ isLandscape = false, children }) {
+  return (
+    <table className={`print-margin-frame borderless-table${isLandscape ? ' is-landscape-frame' : ''}`}>
+      <thead className="print-only-thead">
+        <tr>
+          <td className="print-spacer-cell" />
+        </tr>
+      </thead>
+      <tbody className="print-margin-tbody">
+        <tr>
+          <td className="print-margin-cell">
+            {children}
+          </td>
+        </tr>
+      </tbody>
+      <tfoot className="print-only-tfoot">
+        <tr>
+          <td className="print-spacer-cell" />
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
+
 export default function A4SheetScaler({ children, orientation = 'portrait' }) {
   const containerRef = useRef(null);
   const viewportRef = useRef(null);
@@ -424,6 +448,12 @@ export default function A4SheetScaler({ children, orientation = 'portrait' }) {
     };
   }, [isScaled, clampPan, scheduleWrite, writeTransform]);
 
+  const renderPrintSafeContent = () => (
+    <PrintMarginFrame isLandscape={isLandscapeProp}>
+      {children}
+    </PrintMarginFrame>
+  );
+
   return (
     <div
       ref={containerRef}
@@ -463,7 +493,7 @@ export default function A4SheetScaler({ children, orientation = 'portrait' }) {
             }}
           >
             <div ref={contentRef}>
-              {children}
+              {renderPrintSafeContent()}
             </div>
           </div>
         </div>
@@ -488,7 +518,7 @@ export default function A4SheetScaler({ children, orientation = 'portrait' }) {
             }}
           >
             <div ref={contentRef}>
-              {children}
+              {renderPrintSafeContent()}
             </div>
           </div>
         </div>

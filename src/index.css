@@ -180,6 +180,11 @@ input:focus, select:focus, textarea:focus {
   border-bottom: none !important;
 }
 
+/* Stacked section table joined directly below another table (e.g. ចំណាយ under ចំណូល): avoid double 1.1px seam on screen & PDF */
+.printable-document table.official-grid.official-grid-joined-below {
+  border-top: none !important;
+}
+
 .printable-document table:not(.borderless-table) th:not(.no-print),
 .printable-document table:not(.borderless-table) td:not(.no-print),
 .admin-a4-page-sheet table:not(.borderless-table) th:not(.no-print),
@@ -308,23 +313,85 @@ input:focus, select:focus, textarea:focus {
   margin-top: 10px !important;
 }
 
-/* Official Print Layout (Rule 4: Exact PDF Replica) */
+/* Print-only repeating page-margin frame (invisible/block on screen, repeats 14mm top/bottom margin on every printed page so @page margin: 0 kills browser headers/footers 100%) */
+.print-margin-frame,
+.print-margin-frame > .print-margin-tbody,
+.print-margin-frame > .print-margin-tbody > tr,
+.print-margin-frame > .print-margin-tbody > tr > .print-margin-cell {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.print-margin-frame > .print-only-thead,
+.print-margin-frame > .print-only-tfoot {
+  display: none;
+}
+
+/* Official Print Layout (Rule 11: Screen === Export === Native Print Guard) */
 @media print {
+  html,
+  body,
+  .monastic-app,
+  .monastic-app[data-theme="dark"],
+  .monastic-app[data-theme="dark"] .app-container,
+  .monastic-app[data-theme="dark"] .a4-scaler-desk,
+  .printable-document,
+  .admin-a4-page-sheet {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html,
+  body,
+  .monastic-app,
+  .monastic-app[data-theme="dark"],
+  .monastic-app[data-theme="dark"] .app-container,
+  .monastic-app[data-theme="dark"] .a4-scaler-desk {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
+
   .a4-scaler-root {
     width: 100% !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+    height: auto !important;
   }
   .a4-scaler-root > div {
     background: transparent !important;
     padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
     height: auto !important;
     overflow: visible !important;
+    display: block !important;
   }
   .a4-scaler-root > div > div {
     transform: none !important;
+    -webkit-transform: none !important;
     zoom: 1 !important;
     width: 100% !important;
+    margin: 0 !important;
   }
+  .print-reset-scale,
+  .print-reset-scale > div {
+    width: 100% !important;
+    height: auto !important;
+    transform: none !important;
+    -webkit-transform: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
   body {
     background: #ffffff !important;
     color: #000000 !important;
@@ -333,11 +400,12 @@ input:focus, select:focus, textarea:focus {
     padding: 0;
   }
 
-  .no-print {
+  .no-print,
+  .admin-a4-measure-probe {
     display: none !important;
   }
 
-  /* Support Mobile Print: When printing from mobile view, show offscreen container */
+  /* Support Mobile Print: When printing from mobile view, show ONLY active offscreen official sheet */
   .offscreen-print-container {
     position: static !important;
     left: auto !important;
@@ -347,13 +415,36 @@ input:focus, select:focus, textarea:focus {
     max-width: 100% !important;
     display: block !important;
     visibility: visible !important;
+    pointer-events: auto !important;
   }
 
   .mobile-leave-container > *:not(.offscreen-print-container),
+  .mobile-idcard-container > *:not(.offscreen-print-container),
   .mobile-finance-container > *:not(.offscreen-print-container),
+  .summary-mobile-scope > *:not(.offscreen-print-container),
   .mobile-bottom-nav,
   header {
     display: none !important;
+  }
+
+  .mobile-leave-container,
+  .mobile-idcard-container,
+  .mobile-finance-container,
+  .summary-mobile-scope {
+    padding: 0 !important;
+    margin: 0 !important;
+    gap: 0 !important;
+  }
+
+  .summary-pc-print-card,
+  .summary-pc-print-paper-bg {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
   }
 
   .monastic-app .app-container {
@@ -376,14 +467,142 @@ input:focus, select:focus, textarea:focus {
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
     min-height: auto !important;
+    display: block !important;
     background: #ffffff !important;
+    color: #000000 !important;
     border-radius: 0 !important;
+  }
+
+  .offscreen-print-container > .printable-document {
+    padding: 14mm 12mm !important;
+  }
+
+  .offscreen-print-container > .printable-document.printable-document-landscape {
+    padding: 15mm !important;
+  }
+
+  /* Discrete Multi-Page Official Sheets (Admin / Ministry / School History / Welcome Speech) */
+  .admin-a4-page-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 auto !important;
+    break-after: page !important;
+    page-break-after: always !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .admin-a4-page-sheet:last-of-type {
+    break-after: auto !important;
+    page-break-after: auto !important;
   }
 
   @page {
     size: A4 portrait;
-    margin: 25mm 16mm 20mm 16mm;
+    margin: 0;
+    @top-left { content: ""; }
+    @top-center { content: ""; }
+    @top-right { content: ""; }
+    @bottom-left { content: ""; }
+    @bottom-center { content: ""; }
+    @bottom-right { content: ""; }
+  }
+
+  /* Print-only repeating page margins (14mm top/bottom, 12mm left/right for Portrait; 15mm all sides for Landscape)
+     Combined with @page { margin: 0 }, this 100% eliminates browser Date/Title/URL headers & footers on every page */
+  .print-margin-frame {
+    display: table !important;
+    width: 100% !important;
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-margin-frame > .print-only-thead {
+    display: table-header-group !important;
+  }
+
+  .print-margin-frame > .print-only-tfoot {
+    display: table-footer-group !important;
+  }
+
+  .print-margin-frame > .print-margin-tbody {
+    display: table-row-group !important;
+  }
+
+  .print-margin-frame > thead > tr,
+  .print-margin-frame > tbody > tr,
+  .print-margin-frame > tfoot > tr {
+    display: table-row !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
+
+  .print-margin-frame > thead > tr > .print-spacer-cell,
+  .print-margin-frame > tfoot > tr > .print-spacer-cell {
+    display: table-cell !important;
+    height: 14mm !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+  }
+
+  .print-margin-frame > .print-margin-tbody > tr > .print-margin-cell {
+    display: table-cell !important;
+    padding: 0 12mm !important;
+    border: none !important;
+    vertical-align: top !important;
+  }
+
+  .print-margin-frame.is-landscape-frame > thead > tr > .print-spacer-cell,
+  .print-margin-frame.is-landscape-frame > tfoot > tr > .print-spacer-cell {
+    height: 15mm !important;
+  }
+
+  .print-margin-frame.is-landscape-frame > .print-margin-tbody > tr > .print-margin-cell {
+    padding: 0 15mm !important;
+  }
+
+  /* Discrete full-bleed A4/Letter sheets already carry their own internal margins */
+  .print-margin-frame:has(.admin-a4-page-sheet) > .print-only-thead,
+  .print-margin-frame:has(.admin-a4-page-sheet) > .print-only-tfoot {
+    display: none !important;
+  }
+
+  .print-margin-frame:has(.admin-a4-page-sheet) > .print-margin-tbody > tr > .print-margin-cell {
+    padding: 0 !important;
+  }
+
+  /* Keep Page 2+ continuation tables cleanly closed at the top & prevent dangling left-border tick on Page 1 (Rule 11 single-edge 0.55px guard) */
+  .printable-document table.official-grid {
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    border-left: none !important;
+  }
+
+  .printable-document table.official-grid th:first-child:not(.no-print),
+  .printable-document table.official-grid td:first-child:not(.no-print) {
+    border-left: 0.55px solid #4b5563 !important;
+  }
+
+  .printable-document table.official-grid:has(> thead) {
+    border-top: none !important;
+  }
+
+  .printable-document table.official-grid > thead > tr:first-child > th:not(.no-print),
+  .printable-document table.official-grid > thead > tr:first-child > td:not(.no-print) {
+    border-top: 0.55px solid #4b5563 !important;
+  }
+
+  /* Overlap stacked section table seam by 0.55px on Page 1 so seam stays a single hairline while repeated <thead> on Page 2+ keeps a closed top border */
+  .printable-document table.official-grid.official-grid-joined-below {
+    margin-top: -0.55px !important;
   }
 
   table {
@@ -392,6 +611,7 @@ input:focus, select:focus, textarea:focus {
 
   tr {
     page-break-inside: avoid;
+    break-inside: avoid;
     page-break-after: auto;
   }
 
@@ -515,8 +735,8 @@ input:focus, select:focus, textarea:focus {
   opacity: 0.95 !important;
 }
 
-/* Responsive adjustments (Mobile Scope Isolation) */
-@media (max-width: 768px) {
+/* Responsive adjustments (Mobile Scope Isolation — screen only so @media print is never overridden on <=768px) */
+@media screen and (max-width: 768px) {
   html,
   body {
     overflow-x: clip;
@@ -659,7 +879,7 @@ input:focus, select:focus, textarea:focus {
   transition: width 0.2s ease, margin-left 0.2s ease, padding-right 0.2s ease;
 }
 
-@media (hover: none), (max-width: 768px) {
+@media screen and (hover: none), screen and (max-width: 768px) {
   .monastic-app .report-edit-zone > .report-edit-zone-badge {
     opacity: 0.92;
     transform: translateY(0);

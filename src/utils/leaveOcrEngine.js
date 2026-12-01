@@ -294,7 +294,7 @@ function normalizeLeaveDuration(rawDuration) {
   return `${num}ថ្ងៃ`;
 }
 
-function normalizeLeaveStartDate(rawDate) {
+export function normalizeLeaveStartDate(rawDate, defaultYear = '') {
   let cleanDate = String(rawDate || '').trim();
   if (!cleanDate) return '';
 
@@ -310,6 +310,10 @@ function normalizeLeaveStartDate(rawDate) {
     'ឧសភា': '05', 'មិថុនា': '06', 'កក្កដា': '07', 'សីហា': '08',
     'កញ្ញា': '09', 'តុលា': '10', 'វិច្ឆិកា': '11', 'ធ្នូ': '12'
   };
+  const fallbackYr = String(
+    defaultYear ||
+      (typeof Date !== 'undefined' && new Date().getFullYear() >= 2026 ? new Date().getFullYear() : 2026)
+  );
   let arabicDate = toArabicDigits(cleanDate);
   for (const [mName, mNum] of Object.entries(khmerMonthMap)) {
     if (arabicDate.includes(mName)) {
@@ -320,9 +324,19 @@ function normalizeLeaveStartDate(rawDate) {
   if (dateNums && dateNums.length >= 2) {
     const day = dateNums[0].padStart(2, '0');
     const month = dateNums[1].padStart(2, '0');
-    return toKhmerDigits(`${day}/${month}/2026`);
+    let resolvedYear = fallbackYr;
+    if (dateNums.length >= 3) {
+      const parsedYr = parseInt(dateNums[2], 10);
+      if (parsedYr >= 2026 && parsedYr <= 2099) {
+        resolvedYear = String(parsedYr);
+      } else if (parsedYr >= 26 && parsedYr <= 99) {
+        resolvedYear = String(2000 + parsedYr);
+      }
+    }
+    return toKhmerDigits(`${day}/${month}/${resolvedYear}`);
   }
-  return toKhmerDigits(cleanDate.replace(/2024|2025|2014|២០២៤|២០២៥|២០១៤/g, '២០២៦'));
+  const fallbackYrKh = toKhmerDigits(fallbackYr);
+  return toKhmerDigits(cleanDate.replace(/2024|2025|2014|២០២៤|២០២៥|២០១៤/g, fallbackYrKh));
 }
 
 function buildSafeLearnedAliasMap(trainingDataset = [], studentMaster = []) {

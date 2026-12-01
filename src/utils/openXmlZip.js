@@ -119,14 +119,17 @@ export function buildZipArchive(files = []) {
 }
 
 let activeFileCaptureBuffer = null;
+let activeCaptureProgressCallback = null;
 
-export function startFileCapture() {
+export function startFileCapture(onProgress = null) {
   activeFileCaptureBuffer = [];
+  activeCaptureProgressCallback = typeof onProgress === 'function' ? onProgress : null;
 }
 
 export function stopFileCapture() {
   const captured = activeFileCaptureBuffer ? [...activeFileCaptureBuffer] : [];
   activeFileCaptureBuffer = null;
+  activeCaptureProgressCallback = null;
   return captured;
 }
 
@@ -134,7 +137,17 @@ export function isFileCaptureActive() {
   return Array.isArray(activeFileCaptureBuffer);
 }
 
-export function recordCapturedFile(blobOrBytes, filename, mimeType) {
+export function reportFileCaptureProgress(fraction, stageLabel = '') {
+  if (typeof activeCaptureProgressCallback !== 'function') return;
+  try {
+    const clamped = Math.max(0, Math.min(1, Number(fraction) || 0));
+    activeCaptureProgressCallback({ fraction: clamped, stageLabel });
+  } catch {
+    // ignore listener error
+  }
+}
+
+export function recordCapturedFile(blobOrBytes, filename, mimeType, { silentProgress = false } = {}) {
   const blob = blobOrBytes instanceof Blob
     ? blobOrBytes
     : new Blob([blobOrBytes], { type: mimeType || 'application/octet-stream' });
@@ -144,6 +157,9 @@ export function recordCapturedFile(blobOrBytes, filename, mimeType) {
       filename: String(filename || 'document'),
       mimeType: mimeType || blob.type || 'application/octet-stream'
     });
+    if (!silentProgress) {
+      reportFileCaptureProgress(1, 'រៀបចំឯកសាររួចរាល់');
+    }
     return true;
   }
   return false;

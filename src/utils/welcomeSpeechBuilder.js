@@ -1,5 +1,6 @@
 // Welcome Speech (របាយការណ៍ស្វាគមន៍ — ពិធីចែកបណ្ណសរសើរ) 100% Authentic Zin 4-Page Replica Model Builder
 import { toKhmerDigits, toEnglishDigits } from './khmerNumerals.js';
+import { getKhmerZodiac, getKhmerSak, getBuddhistEra } from './khmerCalendar.js';
 import {
   DEFAULT_STAFF_STATS,
   buildAdminReportDisplayModel
@@ -279,7 +280,24 @@ export function buildWelcomeSpeechModel({
 } = {}) {
   const fmt = (n) => (useKhmerNumerals !== false ? toKhmerDigits(n) : String(n));
   const activeYear = String(year || (monthKey || '2026-07').split('-')[0] || '2026');
-  const yrKh = fmt(activeYear);
+  const activeYearNum = parseInt(activeYear, 10) || 2026;
+  const yrKh = fmt(activeYearNum);
+  const nextYrKh = fmt(activeYearNum + 1);
+  const academicSpanKh = `${yrKh}-${nextYrKh}`;
+  const isDefault2026Year = activeYearNum === 2026;
+  const dynamicEventSubtitleLines = isDefault2026Year
+    ? [...DEFAULT_WELCOME_EVENT_SUBTITLE_LINES]
+    : DEFAULT_WELCOME_EVENT_SUBTITLE_LINES.map(line =>
+        line.replace(/២០២៦-២០២៧/g, academicSpanKh)
+      );
+  const dynamicEventDateLine = isDefault2026Year
+    ? DEFAULT_WELCOME_EVENT_DATE_LINE
+    : `ប្រព្រឹត្តទៅនៅថ្ងៃ...........ខែ........... ឆ្នាំ${getKhmerZodiac(activeYearNum)} ${getKhmerSak(activeYearNum)} ព.ស.${fmt(getBuddhistEra(activeYearNum))} ត្រូវនឹងថ្ងៃទី....... ខែ............ ឆ្នាំ${yrKh}`;
+  const dynamicSalutationLines = isDefault2026Year
+    ? [...DEFAULT_WELCOME_SALUTATION_LINES]
+    : DEFAULT_WELCOME_SALUTATION_LINES.map(line =>
+        line.replace(/២០២៦-២០២៧/g, academicSpanKh)
+      );
   const storageKey = `${WELCOME_SPEECH_STORAGE_PREFIX}${activeYear}`;
   const rawSaved = (adminReports && adminReports[storageKey]) || {};
   // Only honor saved overrides that were saved under the new 4-page Zin format (zinTemplateV1)
@@ -316,17 +334,17 @@ export function buildWelcomeSpeechModel({
   const eventSubtitleLines =
     Array.isArray(saved.eventSubtitleLines) && saved.eventSubtitleLines.some((s) => String(s || '').trim())
       ? saved.eventSubtitleLines.map((s) => String(s || '').trim()).filter(Boolean)
-      : [...DEFAULT_WELCOME_EVENT_SUBTITLE_LINES];
+      : dynamicEventSubtitleLines;
 
   const eventDateLine =
     saved.eventDateLine !== undefined && String(saved.eventDateLine).trim() !== ''
       ? String(saved.eventDateLine).trim()
-      : DEFAULT_WELCOME_EVENT_DATE_LINE;
+      : dynamicEventDateLine;
 
   const salutationLines =
     Array.isArray(saved.salutationLines) && saved.salutationLines.some((s) => cleanBulletPrefix(s).trim())
       ? saved.salutationLines.map(cleanBulletPrefix).filter((s) => s.trim())
-      : [...DEFAULT_WELCOME_SALUTATION_LINES];
+      : dynamicSalutationLines;
 
   const openingWelcomeParagraph =
     saved.openingWelcomeParagraph !== undefined && String(saved.openingWelcomeParagraph).trim() !== ''

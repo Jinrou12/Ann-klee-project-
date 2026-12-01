@@ -161,23 +161,23 @@ async function probeGeminiEndpoint(model, apiKey, { withImage = false, timeoutMs
   const isLite = model.includes('lite');
   const parts = withImage
     ? [
-        { text: 'Return ONLY JSON: {"ok":1}' },
-        { inlineData: { mimeType: 'image/png', data: TINY_PROBE_PNG_BASE64 } }
-      ]
+      { text: 'Return ONLY JSON: {"ok":1}' },
+      { inlineData: { mimeType: 'image/png', data: TINY_PROBE_PNG_BASE64 } }
+    ]
     : [{ text: 'Return ONLY JSON: {"ok":1}' }];
 
   const generationConfig = isLite
     ? {
-        temperature: 0,
-        maxOutputTokens: 16,
-        responseMimeType: 'application/json'
-      }
+      temperature: 0,
+      maxOutputTokens: 16,
+      responseMimeType: 'application/json'
+    }
     : {
-        temperature: 0,
-        maxOutputTokens: 16,
-        responseMimeType: 'application/json',
-        thinkingConfig: { thinkingBudget: 0 }
-      };
+      temperature: 0,
+      maxOutputTokens: 16,
+      responseMimeType: 'application/json',
+      thinkingConfig: { thinkingBudget: 0 }
+    };
 
   try {
     const res = await fetch(
@@ -305,7 +305,7 @@ export async function runServerHealthCheck({ force = false } = {}) {
         geminiKeys: allKeys.join(',')
       }
     };
-    upsertSupabaseRow('current', cleanedAppState).catch(() => {});
+    upsertSupabaseRow('current', cleanedAppState).catch(() => { });
   }
 
   const prevKeysMap = prevHealth?.keys && typeof prevHealth.keys === 'object' ? prevHealth.keys : {};

@@ -1,7 +1,16 @@
 // Administrative Report Builder, Smart Semester/Annual Synthesis Engine, and Word/Excel Importer
 import * as XLSX from 'xlsx';
 import { toKhmerDigits, toEnglishDigits } from './khmerNumerals.js';
-import { KHMER_SOLAR_MONTHS } from './khmerCalendar.js';
+import { KHMER_SOLAR_MONTHS, getKhmerZodiac, getKhmerSak, getBuddhistEra } from './khmerCalendar.js';
+
+function buildBlankAdminLunarLine(yearInput = '2026', useKhmer = true) {
+  const yNum = parseInt(String(yearInput || '2026').split('-')[0], 10) || 2026;
+  const zodiac = getKhmerZodiac(yNum);
+  const sak = getKhmerSak(yNum);
+  const beNum = getBuddhistEra(yNum);
+  const beStr = useKhmer !== false ? toKhmerDigits(beNum) : String(beNum);
+  return `ថ្ងៃ…………………..ខែ………………… ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}`;
+}
 
 const SEMESTER_1_MONTH_NUMS = ['05', '06', '07', '08', '09', '10'];
 const SEMESTER_2_MONTH_NUMS = ['11', '12', '01', '02'];
@@ -590,7 +599,7 @@ export function createDefaultMonthlyAdminReport(monthKey = '2026-10') {
     ],
     conclusionText:
       'ផ្អែកតាមសកម្មភាពការងារដែលបានអនុវត្តជាក់ស្តែងក្នុងខែនេះ បង្ហាញឱ្យឃើញថាគណៈគ្រប់គ្រងសាលាបានបំពេញតួនាទីដោយការយកព្រះទ័យទុកដាក់តាមភារកិច្ចរៀងៗខ្លួនបានយ៉ាងល្អ ជាមួយសាលាអនុគណនូវរាល់ការងារពាក់ព័ន្ធ លើសពីនេះទៅទៀត ព្រមទាំងបានចូលរួមគាំទ្រគោលនយោបាយរបស់រាជរដ្ឋាភិបាលកម្ពុជា ដើម្បីរក្សានូវសុខសន្តិភាពនិងការអភិវឌ្ឍប្រទេសជាតិ។',
-    lunarDateLine: 'ថ្ងៃ…………………..ខែ………………… ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
+    lunarDateLine: buildBlankAdminLunarLine(yr || '2026', true),
     solarDateLine: `ក្រុងកំពង់ចាម ថ្ងៃទី…………. ខែ……………ឆ្នាំ${yrKh}`,
     signerTitle: 'ព្រះនាយក'
   };
@@ -1083,7 +1092,7 @@ export function synthesizeMultiMonthAdminReport({
     requests: synthesizedRequests,
     directions: synthesizedDirections,
     conclusionText: synthesizedConclusion,
-    lunarDateLine: lastRep.lunarDateLine || 'ថ្ងៃ…………………..ខែ………………… ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
+    lunarDateLine: lastRep.lunarDateLine || buildBlankAdminLunarLine(year, true),
     solarDateLine: lastRep.solarDateLine || `ក្រុងកំពង់ចាម ថ្ងៃទី…………. ខែ……………ឆ្នាំ${yrKh}`,
     signerTitle: lastRep.signerTitle || 'ព្រះនាយក'
   };
@@ -1421,7 +1430,7 @@ export function buildAdminReportDisplayModel({
     conclusionText: applyLegacyFirstLineIndent(rawReport.conclusionText || '', '        '),
     closingLine1: 'សេចក្ដីដូចបានប្រគេនខាងលើ សូម ព្រះអនុគណ ព្រះមេត្តាជ្រាបជារបាយការណ៍ដ៏ខ្ពង់ខ្ពស់។',
     closingLine2: 'សូម ព្រះធម្មសាលវង្ស ព្រះអនុគណ ព្រះមេត្តាទទួលនូវគារវកិច្ចដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំព្រះករុណា។',
-    lunarDateLine: rawReport.lunarDateLine || 'ថ្ងៃ…………………..ខែ………………… ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
+    lunarDateLine: rawReport.lunarDateLine || buildBlankAdminLunarLine(activeYear, useKhmerNumerals),
     solarDateLine: rawReport.solarDateLine || `ក្រុងកំពង់ចាម ថ្ងៃទី…………. ខែ……………ឆ្នាំ${yrKh}`,
     signerTitle: rawReport.signerTitle || 'ព្រះនាយក'
   };

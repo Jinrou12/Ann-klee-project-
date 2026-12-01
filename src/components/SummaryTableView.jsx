@@ -16,7 +16,8 @@ import {
   Wallet,
   TrendingUp,
   TrendingDown,
-  Scale
+  Scale,
+  Printer
 } from 'lucide-react';
 import {
   toKhmerDigits,
@@ -55,7 +56,8 @@ export default function SummaryTableView({
   useKhmerNumerals = true,
   onSelectMonth,
   canDownloadPdf = true,
-  canExportOffice = true
+  canExportOffice = true,
+  onPrint
 }) {
   // 0. Top-Level Section Switch: 'students' (ច្បាប់ឈប់) | 'idcards' (ទិញ ID កាត) | 'finance' (ចំណូល-ចំណាយ)
   const [sectionMode, setSectionMode] = useState('students'); // 'students' | 'idcards' | 'finance'
@@ -498,7 +500,7 @@ export default function SummaryTableView({
       {/* ================================================================== */}
       {/* STEP 1: TOP CONTROL BAR (SECTION SWITCH + PERIOD SELECTOR)         */}
       {/* ================================================================== */}
-      <div style={{
+      <div className="no-print" style={{
         background: '#ffffff',
         border: '1px solid #e2e8f0',
         borderRadius: 12,
@@ -820,6 +822,27 @@ export default function SummaryTableView({
                   }
                   buttonStyle={{ padding: '8px 14px', borderRadius: 8 }}
                 />
+
+                <button
+                  type="button"
+                  onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
+                  style={{
+                    background: '#0f172a',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: 8,
+                    padding: '8px 14px',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Printer size={16} />
+                  <span>Print</span>
+                </button>
               </>
             )}
           </div>
@@ -832,7 +855,7 @@ export default function SummaryTableView({
       {sectionMode === 'students' && (
         <>
           {/* 3 BIG INTERACTIVE FILTER CARDS */}
-          <div style={{
+          <div className="no-print" style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
             gap: 14
@@ -983,7 +1006,7 @@ export default function SummaryTableView({
           </div>
 
           {/* STUDENT SUMMARY TABLE */}
-          <div style={{
+          <div className="summary-pc-print-card" style={{
             background: '#ffffff',
             border: '1px solid #e2e8f0',
             borderRadius: 12,
@@ -991,7 +1014,7 @@ export default function SummaryTableView({
             boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
           }}>
             {/* Table Toolbar */}
-            <div style={{
+            <div className="no-print" style={{
               padding: '14px 18px',
               borderBottom: '1px solid #e2e8f0',
               background: '#f8fafc',
@@ -1082,7 +1105,7 @@ export default function SummaryTableView({
 
             {/* OFFICIAL MINISTRY A4 DOCUMENT VIEW (Default - Exact replica of PDF 2) */}
             {viewFormatMode === 'official_a4' ? (
-              <div style={{ padding: '20px 16px', background: '#f1f5f9' }}>
+              <div className="summary-pc-print-paper-bg" style={{ padding: '20px 16px', background: '#f1f5f9' }}>
                 <A4SheetScaler>
                   <OfficialLeaveDocument
                     id="printable-summary-leave-document"
@@ -1325,7 +1348,7 @@ export default function SummaryTableView({
       {sectionMode === 'idcards' && (
         <>
           {/* 3 BIG INTERACTIVE ID CARD SUMMARY CARDS */}
-          <div style={{
+          <div className="no-print" style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
             gap: 14
@@ -1536,7 +1559,7 @@ export default function SummaryTableView({
           )}
 
           {/* ID CARD SUMMARY TABLE & A4 REPORT */}
-          <div style={{
+          <div className="summary-pc-print-card" style={{
             background: '#ffffff',
             border: '1px solid #e2e8f0',
             borderRadius: 12,
@@ -1544,7 +1567,7 @@ export default function SummaryTableView({
             boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
           }}>
             {/* Toolbar */}
-            <div style={{
+            <div className="no-print" style={{
               padding: '14px 18px',
               borderBottom: '1px solid #e2e8f0',
               background: '#f8fafc',
@@ -1637,7 +1660,7 @@ export default function SummaryTableView({
 
             {/* OFFICIAL MINISTRY A4 ID CARD DOCUMENT VIEW */}
             {viewFormatMode === 'official_a4' ? (
-              <div style={{ padding: '20px 16px', background: '#f1f5f9' }}>
+              <div className="summary-pc-print-paper-bg" style={{ padding: '20px 16px', background: '#f1f5f9' }}>
                 <A4SheetScaler>
                   <OfficialIdCardDocument
                     id="printable-summary-idcard-document"
@@ -1775,7 +1798,7 @@ export default function SummaryTableView({
       {sectionMode === 'finance' && (
         <>
           {/* 3 BIG INTERACTIVE FINANCE CARDS */}
-          <div style={{
+          <div className="no-print" style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
             gap: 14
@@ -2019,14 +2042,14 @@ export default function SummaryTableView({
           )}
 
           {/* DETAILED FINANCE ITEMS TABLE */}
-          <div style={{
+          <div className="summary-pc-print-card" style={{
             background: '#ffffff',
             border: '1px solid #e2e8f0',
             borderRadius: 12,
             overflow: 'hidden',
             boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
           }}>
-            <div style={{
+            <div className="no-print" style={{
               padding: '14px 18px',
               borderBottom: '1px solid #e2e8f0',
               background: '#f8fafc',
@@ -2085,10 +2108,11 @@ export default function SummaryTableView({
 
             {/* OFFICIAL MINISTRY A4 FINANCE DOCUMENT VIEW (Default - Exact replica of PDF 1) */}
             {viewFormatMode === 'official_a4' ? (
-              <div style={{ padding: '20px 16px', background: '#f1f5f9', position: 'relative' }}>
+              <div className="summary-pc-print-paper-bg" style={{ padding: '20px 16px', background: '#f1f5f9', position: 'relative' }}>
                 {/* Toggle Button: ពេញ ⇄ សង្ខេប — Floating on top-right of paper BG */}
                 <button
                   type="button"
+                  className="no-print"
                   onClick={() => setFinanceViewType(financeViewType === 'full' ? 'summary' : 'full')}
                   style={{
                     position: 'absolute',
