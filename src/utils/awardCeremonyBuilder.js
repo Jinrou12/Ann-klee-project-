@@ -295,7 +295,8 @@ export const DEFAULT_AWARD_FINANCE_INCOME = [
     currency: CURRENCY_KHR,
     inKindText: '',
     inKindSummaryLabel: '',
-    note: ''
+    note: '',
+    includeInSchoolIncome: true
   },
   {
     id: 'af-inc-2',
@@ -304,7 +305,8 @@ export const DEFAULT_AWARD_FINANCE_INCOME = [
     currency: CURRENCY_KHR,
     inKindText: '២០លៀង',
     inKindSummaryLabel: 'ចីវរ២០លៀង',
-    note: ''
+    note: '',
+    includeInSchoolIncome: true
   },
   {
     id: 'af-inc-3',
@@ -313,7 +315,8 @@ export const DEFAULT_AWARD_FINANCE_INCOME = [
     currency: CURRENCY_KHR,
     inKindText: '',
     inKindSummaryLabel: '',
-    note: ''
+    note: '',
+    includeInSchoolIncome: true
   },
   {
     id: 'af-inc-4',
@@ -322,7 +325,8 @@ export const DEFAULT_AWARD_FINANCE_INCOME = [
     currency: CURRENCY_KHR,
     inKindText: '',
     inKindSummaryLabel: '',
-    note: 'តាមកុង'
+    note: 'តាមកុង',
+    includeInSchoolIncome: true
   },
   {
     id: 'af-inc-5',
@@ -331,7 +335,8 @@ export const DEFAULT_AWARD_FINANCE_INCOME = [
     currency: CURRENCY_KHR,
     inKindText: '',
     inKindSummaryLabel: '',
-    note: 'តាមកុង'
+    note: 'តាមកុង',
+    includeInSchoolIncome: true
   },
   {
     id: 'af-inc-6',
@@ -340,7 +345,8 @@ export const DEFAULT_AWARD_FINANCE_INCOME = [
     currency: CURRENCY_KHR,
     inKindText: '',
     inKindSummaryLabel: '',
-    note: 'តាមកុង'
+    note: 'តាមកុង',
+    includeInSchoolIncome: true
   },
   {
     id: 'af-inc-7',
@@ -349,7 +355,8 @@ export const DEFAULT_AWARD_FINANCE_INCOME = [
     currency: CURRENCY_KHR,
     inKindText: '',
     inKindSummaryLabel: '',
-    note: 'តាមកុង'
+    note: 'តាមកុង',
+    includeInSchoolIncome: true
   }
 ];
 
@@ -362,7 +369,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 4200000,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-2',
@@ -372,7 +380,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 660000,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-3',
@@ -382,7 +391,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 60000,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-4',
@@ -392,7 +402,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 130000,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-5',
@@ -402,7 +413,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 40000,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-6',
@@ -412,7 +424,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 12000,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-7',
@@ -422,7 +435,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 282000,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-8',
@@ -432,7 +446,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 14100,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-9',
@@ -442,7 +457,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 8000,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-10',
@@ -452,7 +468,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 10000,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-11',
@@ -462,7 +479,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 15000,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-12',
@@ -472,7 +490,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 1000,
     currency: CURRENCY_KHR,
     inKindText: '',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   },
   {
     id: 'af-exp-13',
@@ -482,7 +501,8 @@ export const DEFAULT_AWARD_FINANCE_EXPENSE = [
     total: 0,
     currency: CURRENCY_KHR,
     inKindText: '២០លៀង',
-    note: ''
+    note: '',
+    includeInSchoolExpense: false
   }
 ];
 
@@ -978,6 +998,11 @@ export function buildAwardFinanceModel({
     titleLine3: saved.header?.titleLine3 ?? defaultTitle3
   };
 
+  const linkedMonthKey =
+    saved.linkedMonthKey && /^\d{4}-\d{2}$/.test(String(saved.linkedMonthKey))
+      ? String(saved.linkedMonthKey)
+      : `${activeYear}-12`;
+
   // Income Rows (4 visual columns aligned onto 6-col grid)
   const rawIncome = Array.isArray(saved.income) ? saved.income : DEFAULT_AWARD_FINANCE_INCOME;
   const incomeRows = rawIncome.map((item, idx) => {
@@ -985,6 +1010,7 @@ export function buildAwardFinanceModel({
     const currency = normalizeCurrency(item.currency);
     const inKindText = String(item.inKindText || '').trim();
     const isInKind = Boolean(inKindText && amount === 0);
+    const includeInSchoolIncome = item.includeInSchoolIncome !== false;
     const displayAmount = isInKind
       ? useKhmerNumerals !== false
         ? toKhmerDigits(inKindText)
@@ -1010,6 +1036,7 @@ export function buildAwardFinanceModel({
       inKindText,
       inKindSummaryLabel,
       isInKind,
+      includeInSchoolIncome,
       displayAmount,
       note: String(item.note || '')
     };
@@ -1025,6 +1052,13 @@ export function buildAwardFinanceModel({
     .filter(Boolean)
     .join(', ');
 
+  // Auto-synced School Monthly Income totals (default: all cash income rows included; user can optionally toggle any row off)
+  const schoolIncomeRows = incomeRows.filter((r) => !r.isInKind && r.amount > 0 && r.includeInSchoolIncome);
+  const schoolIncomeTotals = sumByCurrency(
+    schoolIncomeRows.map((r) => ({ total: r.amount, currency: r.currency }))
+  );
+  const schoolIncomeTotalText = formatCurrencyTotals(schoolIncomeTotals, useKhmerNumerals);
+
   // Expense Rows (6 columns)
   const rawExpense = Array.isArray(saved.expense) ? saved.expense : DEFAULT_AWARD_FINANCE_EXPENSE;
   const expenseRows = rawExpense.map((item, idx) => {
@@ -1033,6 +1067,7 @@ export function buildAwardFinanceModel({
     const currency = normalizeCurrency(item.currency);
     const inKindText = String(item.inKindText || '').trim();
     const isInKind = Boolean(inKindText && total === 0);
+    const includeInSchoolExpense = Boolean(item.includeInSchoolExpense);
     const unitPriceText = unitPrice > 0 ? formatMoney(unitPrice, currency, useKhmerNumerals) : '';
     const displayTotal = isInKind
       ? useKhmerNumerals !== false
@@ -1052,6 +1087,7 @@ export function buildAwardFinanceModel({
       currency,
       inKindText,
       isInKind,
+      includeInSchoolExpense,
       displayTotal,
       note: String(item.note || '')
     };
@@ -1066,6 +1102,13 @@ export function buildAwardFinanceModel({
     .map((r) => (useKhmerNumerals !== false ? toKhmerDigits(r.inKindText) : toArabicDigits(r.inKindText)))
     .filter(Boolean)
     .join(', ');
+
+  // Opt-in School Monthly Expenses (ONLY rows explicitly clicked by the user)
+  const schoolExpenseRows = expenseRows.filter((r) => !r.isInKind && r.total > 0 && r.includeInSchoolExpense);
+  const schoolExpenseTotals = sumByCurrency(
+    schoolExpenseRows.map((r) => ({ total: r.total, currency: r.currency }))
+  );
+  const schoolExpenseTotalText = formatCurrencyTotals(schoolExpenseTotals, useKhmerNumerals);
 
   const balanceTotals = combineCurrencyTotals(incomeTotals, expenseTotals, -1);
   const balanceText = formatCurrencyTotals(balanceTotals, useKhmerNumerals);
@@ -1087,20 +1130,78 @@ export function buildAwardFinanceModel({
     rawSaved: saved,
     year: activeYear,
     yearKhmer: yrKh,
+    linkedMonthKey,
     useKhmerNumerals: useKhmerNumerals !== false,
     header,
     incomeRows,
     incomeTotals,
     incomeTotalText,
     incomeInKindSummary,
+    schoolIncomeRows,
+    schoolIncomeTotals,
+    schoolIncomeTotalText,
     expenseRows,
     expenseTotals,
     expenseTotalText,
     expenseInKindSummary,
+    schoolExpenseRows,
+    schoolExpenseTotals,
+    schoolExpenseTotalText,
     balanceTotals,
     balanceText,
     isDeficit,
     signatures,
     shortFileNameTag: `ចំណូលចំណាយចែកបណ្ណសរសើរ_${yrKh}`
   };
+}
+
+/**
+ * Extract all monthly-finance linked Award Ceremony entries grouped by `linkedMonthKey`
+ * for `recomputeLinkedFinance` in `storage.js`:
+ * - Income: 1 auto-summed row per currency (KHR / USD) into `ចំណូលប្រចាំខែ`
+ * - Expense: ONLY rows where the user clicked `[✓ ចូលសាលា]` (`includeInSchoolExpense === true`)
+ */
+export function extractAwardCeremonyMonthlyLinks(adminReports = {}) {
+  const byMonth = {};
+  const years = new Set(['2026']);
+
+  Object.keys(adminReports || {}).forEach((key) => {
+    if (key.startsWith(AWARD_FINANCE_STORAGE_PREFIX)) {
+      const yr = key.slice(AWARD_FINANCE_STORAGE_PREFIX.length);
+      if (/^\d{4}$/.test(yr)) years.add(yr);
+    }
+  });
+
+  years.forEach((yr) => {
+    const model = buildAwardFinanceModel({ year: yr, adminReports, useKhmerNumerals: true });
+    const mKey = model.linkedMonthKey;
+    if (!mKey || !/^\d{4}-\d{2}$/.test(mKey)) return;
+
+    if (!byMonth[mKey]) {
+      byMonth[mKey] = {
+        incomeKhr: 0,
+        incomeUsd: 0,
+        expenses: []
+      };
+    }
+
+    byMonth[mKey].incomeKhr += Number(model.schoolIncomeTotals?.KHR) || 0;
+    byMonth[mKey].incomeUsd =
+      Math.round(((byMonth[mKey].incomeUsd || 0) + (Number(model.schoolIncomeTotals?.USD) || 0)) * 100) / 100;
+
+    (model.schoolExpenseRows || []).forEach((row) => {
+      byMonth[mKey].expenses.push({
+        awardYear: yr,
+        sourceRowId: row.id,
+        desc: row.desc,
+        qty: row.qty,
+        unitPrice: row.unitPrice,
+        total: row.total,
+        currency: row.currency,
+        note: row.note || ''
+      });
+    });
+  });
+
+  return byMonth;
 }

@@ -2,6 +2,7 @@
 import { DEFAULT_STUDENT_MASTER, matchStudentName, normalizeStudentGrade } from './studentMaster';
 import { supabase } from './supabaseClient';
 import { INITIAL_ADMIN_REPORTS } from './adminReportBuilder';
+import { extractAwardCeremonyMonthlyLinks } from './awardCeremonyBuilder.js';
 import { normalizeRecordDateStr, sortRecordsByDateAsc, normalizeCurrency } from './khmerNumerals';
 
 // Helper to parse comma/newline/whitespace-separated API key strings or arrays into clean unique keys
@@ -528,14 +529,23 @@ export function compareAcademicMonthKeys(a = '', b = '') {
  * 4. Cascading Monthly Carryover (Academic-Year Ordered, Multi-Currency KHR & USD Separated):
  *    Updates next month's `ប្រាក់សល់ពីខែមុន` automatically without ever mixing KHR & USD
  */
-export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCards = {}, extraMonthKeys = []) {
+export function recomputeLinkedFinance(
+  rawFinance = {},
+  allLeaves = {},
+  allIdCards = {},
+  extraMonthKeys = [],
+  allAdminReports = undefined
+) {
   const baseFinance = sanitizeFinanceState(rawFinance);
   const result = {};
+  const awardLinksByMonth =
+    allAdminReports !== undefined ? extractAwardCeremonyMonthlyLinks(allAdminReports || {}) : null;
 
   // Collect all active finance months in exact Academic Year order (05..12 -> 01..02 per year)
   const activeMonthKeys = Array.from(new Set([
     ...Object.keys(baseFinance),
     ...extraMonthKeys.filter(Boolean),
+    ...(awardLinksByMonth ? Object.keys(awardLinksByMonth) : []),
     ...Object.keys(allLeaves || {}).filter(k => Array.isArray(allLeaves[k]) && allLeaves[k].length > 0),
     ...Object.keys(allIdCards || {}).filter(k => Array.isArray(allIdCards[k]) && allIdCards[k].length > 0)
   ]))
@@ -559,7 +569,7 @@ export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCar
 
     const existingMonth = baseFinance[mKey] || { income: [], expense: [] };
     let income = Array.isArray(existingMonth.income) ? existingMonth.income.map(it => ({ ...it })) : [];
-    const expense = Array.isArray(existingMonth.expense) ? existingMonth.expense.map(it => ({ ...it })) : [];
+    let expense = Array.isArray(existingMonth.expense) ? existingMonth.expense.map(it => ({ ...it })) : [];
 
     const officialBaseline = INITIAL_FINANCE_DATA[mKey];
     const monthLeaves = Array.isArray(allLeaves?.[mKey]) ? allLeaves[mKey] : [];
@@ -797,7 +807,9 @@ export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCar
         it.autoChannel === 'carryover' ||
         it.autoChannel === 'carryover_usd' ||
         it.autoChannel === 'leave' ||
-        it.autoChannel === 'idcard'
+        it.autoChannel === 'idcard' ||
+        it.autoChannel === 'award_income' ||
+        it.autoChannel === 'award_income_usd'
       );
       if (isSystemRow) return it;
 
@@ -818,6 +830,55 @@ export function recomputeLinkedFinance(rawFinance = {}, allLeaves = {}, allIdCar
       }
       return it;
     });
+
+    // --- 4. Channel 4: Award Ceremony Linked Income (Auto 1-row sum) & Opt-In School Expenses ---
+    if (awardLinksByMonth !== null) {
+      income = income.filter(it => it && it.autoChannel !== 'award_income' && it.autoChannel !== 'award_income_usd');
+      expense = expense.filter(it => it && it.autoChannel !== 'award_expense');
+
+      const awardLink = awardLinksByMonth[mKey];
+      if (awardLink) {
+        if (awardLink.incomeKhr > 0) {
+          income.push({
+            id: `inc-${mKey}-award-ceremony`,
+            autoChannel: 'award_income',
+            desc: 'ចំណូលពីកម្មវិធីចែកបណ្ណសរសើរ',
+            qty: '',
+            unitPrice: '',
+            total: awardLink.incomeKhr,
+            currency: 'KHR',
+            note: ''
+          });
+        }
+        if (awardLink.incomeUsd > 0) {
+          income.push({
+            id: `inc-${mKey}-award-ceremony-usd`,
+            autoChannel: 'award_income_usd',
+            desc: 'ចំណូលពីកម្មវិធីចែកបណ្ណសរសើរ ($)',
+            qty: '',
+            unitPrice: '',
+            total: awardLink.incomeUsd,
+            currency: 'USD',
+            note: ''
+          });
+        }
+        if (Array.isArray(awardLink.expenses) && awardLink.expenses.length > 0) {
+          awardLink.expenses.forEach(expItem => {
+            expense.push({
+              id: `exp-${mKey}-award-${expItem.sourceRowId}`,
+              autoChannel: 'award_expense',
+              awardSourceRowId: expItem.sourceRowId,
+              desc: expItem.desc,
+              qty: expItem.qty || '',
+              unitPrice: expItem.unitPrice || '',
+              total: expItem.total,
+              currency: expItem.currency || 'KHR',
+              note: expItem.note || 'ចែកបណ្ណសរសើរ'
+            });
+          });
+        }
+      }
+    }
 
     result[mKey] = {
       income,
@@ -919,6 +980,29 @@ export function getRealCurrentAcademicMonthKey(now = new Date()) {
   return isValidAcademicMonthKey(curKey) ? curKey : '';
 }
 
+/**
+ * Returns the present active academic month key year-round:
+ * - May..Dec and Jan..Feb -> exact real calendar month (e.g. "2026-12")
+ * - March/April vacation  -> latest completed academic month of that year (e.g. "2027-02")
+ */
+export function getPresentAcademicMonthKey(now = new Date()) {
+  const realKey = getRealCurrentAcademicMonthKey(now);
+  if (realKey) return realKey;
+  const curY = now.getFullYear();
+  return `${curY}-02`;
+}
+
+/**
+ * Returns true if `monthKey` (YYYY-MM) is strictly in the past relative to the present academic month.
+ * Future years / months (e.g. 2027-05 while in 2026-12) return false.
+ */
+export function isPastAcademicMonthKey(monthKey, now = new Date()) {
+  const presentKey = getPresentAcademicMonthKey(now);
+  const cleanKey = String(monthKey || '').trim();
+  if (!presentKey || !/^\d{4}-\d{2}$/.test(cleanKey)) return false;
+  return cleanKey < presentKey;
+}
+
 export function getLastAutoRolledMonth() {
   try {
     return String(localStorage.getItem(LAST_AUTO_MONTH_STORAGE_KEY) || '').trim();
@@ -942,12 +1026,11 @@ export function setLastAutoRolledMonth(monthKey) {
  */
 export function loadAppState() {
   try {
-    const realMonthKey = getRealCurrentAcademicMonthKey(new Date());
-    const lastAutoMonth = getLastAutoRolledMonth();
+    const presentMonthKey = getPresentAcademicMonthKey(new Date());
     const raw = localStorage.getItem(STORAGE_KEYS.APP_STATE);
     if (!raw) {
-      const freshMonth = realMonthKey || INITIAL_METADATA.currentMonth;
-      if (realMonthKey) setLastAutoRolledMonth(realMonthKey);
+      const freshMonth = presentMonthKey || INITIAL_METADATA.currentMonth;
+      if (presentMonthKey) setLastAutoRolledMonth(presentMonthKey);
       const freshLeaves = { ...INITIAL_LEAVE_DATA };
       const freshIdCards = { ...INITIAL_ID_CARD_DATA };
       const freshFinanceRaw = { ...INITIAL_FINANCE_DATA };
@@ -956,7 +1039,7 @@ export function loadAppState() {
       if (freshMonth && !freshFinanceRaw[freshMonth]) freshFinanceRaw[freshMonth] = { income: [], expense: [] };
       return {
         leaves: freshLeaves,
-        finance: recomputeLinkedFinance(freshFinanceRaw, freshLeaves, freshIdCards),
+        finance: recomputeLinkedFinance(freshFinanceRaw, freshLeaves, freshIdCards, [], INITIAL_ADMIN_REPORTS),
         idCards: freshIdCards,
         adminReports: INITIAL_ADMIN_REPORTS,
         meta: { ...INITIAL_METADATA, currentMonth: freshMonth },
@@ -965,15 +1048,14 @@ export function loadAppState() {
     }
     const parsed = JSON.parse(raw);
     const mergedMeta = { ...INITIAL_METADATA, ...(parsed.meta || {}) };
-    // Smart Auto-Rollover: when the real calendar enters a new academic month (e.g. 2026-11 -> 2026-12),
-    // automatically advance currentMonth ONCE per new month so installed PWAs never stay stuck on last month.
+    // Always return to the present academic month on page refresh / app relaunch
+    // whenever the last viewed month was in the past (e.g. viewing Oct -> refresh/reopen -> Dec).
     if (
-      realMonthKey &&
-      (!lastAutoMonth || lastAutoMonth < realMonthKey) &&
-      (!mergedMeta.currentMonth || mergedMeta.currentMonth < realMonthKey)
+      presentMonthKey &&
+      (!mergedMeta.currentMonth || isPastAcademicMonthKey(mergedMeta.currentMonth))
     ) {
-      mergedMeta.currentMonth = realMonthKey;
-      setLastAutoRolledMonth(realMonthKey);
+      mergedMeta.currentMonth = presentMonthKey;
+      setLastAutoRolledMonth(presentMonthKey);
     }
     // Automatically migrate school name if it was using the older version
     if (!mergedMeta.school || mergedMeta.school.includes('ហ៊ុន សែន')) {
@@ -1048,13 +1130,13 @@ export function loadAppState() {
       }
     });
 
-    const syncedFinance = recomputeLinkedFinance(normalizedFinance, normalizedLeaves, mergedIdCards);
-    if (realMonthKey) {
-      if (!normalizedLeaves[realMonthKey]) normalizedLeaves[realMonthKey] = [];
-      if (!mergedIdCards[realMonthKey]) mergedIdCards[realMonthKey] = [];
-      if (!syncedFinance[realMonthKey]) syncedFinance[realMonthKey] = { income: [], expense: [] };
-    }
     const mergedAdminReports = sanitizeAdminReportsState(parsed.adminReports);
+    const syncedFinance = recomputeLinkedFinance(normalizedFinance, normalizedLeaves, mergedIdCards, [], mergedAdminReports);
+    if (presentMonthKey) {
+      if (!normalizedLeaves[presentMonthKey]) normalizedLeaves[presentMonthKey] = [];
+      if (!mergedIdCards[presentMonthKey]) mergedIdCards[presentMonthKey] = [];
+      if (!syncedFinance[presentMonthKey]) syncedFinance[presentMonthKey] = { income: [], expense: [] };
+    }
 
     return {
       leaves: normalizedLeaves,
@@ -1068,7 +1150,7 @@ export function loadAppState() {
     console.error('Failed to load local app state:', e);
     return {
       leaves: INITIAL_LEAVE_DATA,
-      finance: recomputeLinkedFinance(INITIAL_FINANCE_DATA, INITIAL_LEAVE_DATA, INITIAL_ID_CARD_DATA),
+      finance: recomputeLinkedFinance(INITIAL_FINANCE_DATA, INITIAL_LEAVE_DATA, INITIAL_ID_CARD_DATA, [], INITIAL_ADMIN_REPORTS),
       idCards: INITIAL_ID_CARD_DATA,
       adminReports: INITIAL_ADMIN_REPORTS,
       meta: INITIAL_METADATA,
@@ -1904,7 +1986,7 @@ export async function fetchCloudAppState() {
         leaves: cleanLeaves,
         idCards: mergedIdCards,
         adminReports: mergedAdminReports,
-        finance: recomputeLinkedFinance(data.data.finance, cleanLeaves, mergedIdCards),
+        finance: recomputeLinkedFinance(data.data.finance, cleanLeaves, mergedIdCards, [], mergedAdminReports),
         studentMaster: enrichStudentMasterAliases(data.data.studentMaster)
       };
     }
@@ -1959,7 +2041,7 @@ export function subscribeToCloudAppState(onRemoteUpdate) {
               leaves: cleanLeaves,
               idCards: mergedIdCards,
               adminReports: mergedAdminReports,
-              finance: recomputeLinkedFinance(payload.new.data.finance, cleanLeaves, mergedIdCards),
+              finance: recomputeLinkedFinance(payload.new.data.finance, cleanLeaves, mergedIdCards, [], mergedAdminReports),
               studentMaster: enrichStudentMasterAliases(payload.new.data.studentMaster)
             });
           }

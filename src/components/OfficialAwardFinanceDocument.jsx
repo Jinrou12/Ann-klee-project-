@@ -7,7 +7,7 @@ import { subscribeKhmerFontReady, getKhmerFontVersion } from '../utils/khmerJust
 
 const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
 const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
-const MAX_PAGE_CONTENT_PX = 1054;
+const MAX_PAGE_CONTENT_PX = 1068;
 
 // Exact 6-column proportions from original .docx gridCols=[806,3300,1379,1534,2210,1675] (sum = 10904)
 const FINANCE_COLS = [
@@ -48,10 +48,10 @@ const thCellStyle = {
 const tdCellStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 12.8,
-  lineHeight: 1.4,
+  fontSize: 12.6,
+  lineHeight: 1.38,
   verticalAlign: 'middle',
-  padding: '3.5px 5px',
+  padding: '3px 5px',
   color: '#000000',
   background: '#ffffff',
   boxSizing: 'border-box'
@@ -60,10 +60,10 @@ const tdCellStyle = {
 const totalCellStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 700,
-  fontSize: 13.6,
-  lineHeight: 1.45,
+  fontSize: 13.4,
+  lineHeight: 1.42,
   verticalAlign: 'middle',
-  padding: '4.5px 5px',
+  padding: '4px 5px',
   color: '#000000',
   background: '#ffffff',
   boxSizing: 'border-box'
@@ -84,6 +84,8 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
   canEdit = true,
   activeEditSection = null,
   onSelectEditSection = null,
+  onToggleSchoolIncome = null,
+  onToggleSchoolExpense = null,
   isMobile = false
 }) {
   const probeRef = useRef(null);
@@ -260,7 +262,40 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
                   >
                     {item.displayAmount}
                   </td>
-                  <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12.2 }}>{item.note}</td>
+                  <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12.2 }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, flexWrap: 'wrap' }}>
+                      {item.note ? <span>{item.note}</span> : null}
+                      {canEdit && !item.isInKind && item.amount > 0 && typeof onToggleSchoolIncome === 'function' && (
+                        <button
+                          type="button"
+                          className="no-print"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleSchoolIncome(item.id);
+                          }}
+                          title={
+                            item.includeInSchoolIncome
+                              ? 'កំពុងបូក Auto ចូលចំណូលប្រចាំខែសាលា (ចុចដើម្បីដកចេញ)'
+                              : 'មិនបានរាប់ចូលចំណូលប្រចាំខែសាលាទេ (ចុចដើម្បីបញ្ចូល)'
+                          }
+                          style={{
+                            padding: '1px 5px',
+                            borderRadius: 999,
+                            border: item.includeInSchoolIncome ? '1px solid #86efac' : '1px solid #cbd5e1',
+                            background: item.includeInSchoolIncome ? '#f0fdf4' : '#f8fafc',
+                            color: item.includeInSchoolIncome ? '#15803d' : '#64748b',
+                            fontSize: 9.5,
+                            fontWeight: 700,
+                            lineHeight: 1.35,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          {item.includeInSchoolIncome ? '✓ សាលា' : 'វត្ត'}
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               );
             })}
@@ -396,46 +431,117 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
                   >
                     {item.displayTotal}
                   </td>
-                  <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12 }}>{item.note}</td>
+                  <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12 }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, flexWrap: 'wrap' }}>
+                      {item.note ? <span>{item.note}</span> : null}
+                      {canEdit && !item.isInKind && item.total > 0 && typeof onToggleSchoolExpense === 'function' && (
+                        <button
+                          type="button"
+                          className="no-print"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleSchoolExpense(item.id);
+                          }}
+                          title={
+                            item.includeInSchoolExpense
+                              ? 'បានបញ្ចូលទៅក្នុងតារាងចំណាយប្រចាំខែរបស់សាលារួចហើយ (ចុចដើម្បីដកចេញ)'
+                              : 'មិនមែនជាចំណាយរបស់សាលាទេ (ចុចដើម្បីបញ្ចូលទៅចំណាយប្រចាំខែសាលា)'
+                          }
+                          style={{
+                            padding: '1.5px 6px',
+                            borderRadius: 999,
+                            border: item.includeInSchoolExpense ? '1px solid #16a34a' : '1px dashed #94a3b8',
+                            background: item.includeInSchoolExpense ? '#dcfce7' : '#f8fafc',
+                            color: item.includeInSchoolExpense ? '#15803d' : '#475569',
+                            fontSize: 9.8,
+                            fontWeight: 700,
+                            lineHeight: 1.35,
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          {item.includeInSchoolExpense ? '✓ ចូលសាលា' : '+ ចូលសាលា'}
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               );
             })}
             {includeTotal && (
-              <tr>
-                <td colSpan={4} style={{ ...totalCellStyle, textAlign: 'center' }}>
-                  សរុប
-                </td>
-                <td
-                  style={{
-                    ...totalCellStyle,
-                    textAlign: 'right',
-                    paddingRight: 7,
-                    whiteSpace: 'nowrap',
-                    fontSize: getAdaptiveMoneyFontSize(financeModel.expenseTotalText, 10.6, 8.2)
-                  }}
-                >
-                  <span style={{ display: 'inline-block', borderBottom: '1px solid #000000', paddingBottom: 0.5 }}>
-                    {financeModel.expenseTotalText}
-                  </span>
-                </td>
-                <td
-                  style={{
-                    ...totalCellStyle,
-                    textAlign: 'right',
-                    paddingRight: 5,
-                    fontSize: 12.4,
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  {financeModel.expenseInKindSummary ? (
+              <>
+                <tr>
+                  <td colSpan={4} style={{ ...totalCellStyle, textAlign: 'center' }}>
+                    សរុប
+                  </td>
+                  <td
+                    style={{
+                      ...totalCellStyle,
+                      textAlign: 'right',
+                      paddingRight: 7,
+                      whiteSpace: 'nowrap',
+                      fontSize: getAdaptiveMoneyFontSize(financeModel.expenseTotalText, 10.6, 8.2)
+                    }}
+                  >
                     <span style={{ display: 'inline-block', borderBottom: '1px solid #000000', paddingBottom: 0.5 }}>
-                      {financeModel.expenseInKindSummary}
+                      {financeModel.expenseTotalText}
                     </span>
-                  ) : (
-                    ''
-                  )}
-                </td>
-              </tr>
+                  </td>
+                  <td
+                    style={{
+                      ...totalCellStyle,
+                      textAlign: 'right',
+                      paddingRight: 5,
+                      fontSize: 12.2,
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {financeModel.expenseInKindSummary ? (
+                      <span style={{ display: 'inline-block', borderBottom: '1px solid #000000', paddingBottom: 0.5 }}>
+                        {financeModel.expenseInKindSummary}
+                      </span>
+                    ) : (
+                      ''
+                    )}
+                  </td>
+                </tr>
+                {/* Ceremony Paper Balance Row (សមតុល្យ = ចំណូល − ចំណាយ, shows '-' in red if over budget) */}
+                <tr>
+                  <td
+                    colSpan={4}
+                    style={{
+                      ...totalCellStyle,
+                      textAlign: 'center',
+                      color: financeModel.isDeficit ? '#b91c1c' : '#000000'
+                    }}
+                  >
+                    សមតុល្យ
+                  </td>
+                  <td
+                    style={{
+                      ...totalCellStyle,
+                      textAlign: 'right',
+                      paddingRight: 7,
+                      whiteSpace: 'nowrap',
+                      color: financeModel.isDeficit ? '#b91c1c' : '#000000',
+                      fontSize: getAdaptiveMoneyFontSize(financeModel.balanceText, 10.6, 8.2)
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        borderBottom: `3px double ${financeModel.isDeficit ? '#b91c1c' : '#000000'}`,
+                        paddingBottom: 0.5
+                      }}
+                    >
+                      {financeModel.balanceText}
+                    </span>
+                  </td>
+                  <td style={{ ...totalCellStyle, textAlign: 'center', fontSize: 11.5, color: financeModel.isDeficit ? '#b91c1c' : '#000000' }}>
+                    {financeModel.isDeficit ? 'លើសខ្ទង់' : ''}
+                  </td>
+                </tr>
+              </>
             )}
           </tbody>
         </table>
@@ -497,7 +603,17 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
       incomeRows,
       expenseRows
     };
-  }, [financeModel, editMode, canEdit, activeEditSection, onSelectEditSection, isMobile, fontVersion]);
+  }, [
+    financeModel,
+    editMode,
+    canEdit,
+    activeEditSection,
+    onSelectEditSection,
+    onToggleSchoolIncome,
+    onToggleSchoolExpense,
+    isMobile,
+    fontVersion
+  ]);
 
   useLayoutEffect(() => {
     const root = probeRef.current;
@@ -703,7 +819,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
               style={{
                 position: 'relative',
                 zIndex: 1,
-                padding: '32px 32px 28px 32px',
+                padding: '28px 32px 24px 32px',
                 width: '100%',
                 height: '100%',
                 boxSizing: 'border-box',

@@ -300,7 +300,9 @@ export function AwardFinanceMobileCards({
   canEdit = true,
   isEditing = false,
   activeEditSection = null,
-  onSelectEditSection
+  onSelectEditSection,
+  onToggleSchoolIncome = null,
+  onToggleSchoolExpense = null
 }) {
   if (!financeModel) return null;
   const { header, incomeRows, expenseRows, signatures } = financeModel;
@@ -338,6 +340,9 @@ export function AwardFinanceMobileCards({
           <div style={{ fontSize: 12.2, fontWeight: 800, color: financeModel.isDeficit ? '#dc2626' : '#1d4ed8', marginTop: 2 }}>
             {financeModel.balanceText}
           </div>
+          {financeModel.isDeficit && (
+            <div style={{ fontSize: 10, color: '#b91c1c', fontWeight: 700, marginTop: 1 }}>លើសខ្ទង់</div>
+          )}
         </div>
       </div>
 
@@ -419,8 +424,33 @@ export function AwardFinanceMobileCards({
                   </div>
                   {item.note && <div style={{ fontSize: 11, color: '#64748b' }}>{item.note}</div>}
                 </div>
-                <div style={{ fontSize: 13, fontWeight: 800, color: '#15803d', whiteSpace: 'nowrap' }}>
-                  {item.displayAmount}
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: '#15803d', whiteSpace: 'nowrap' }}>
+                    {item.displayAmount}
+                  </div>
+                  {canEdit && !item.isInKind && item.amount > 0 && typeof onToggleSchoolIncome === 'function' && (
+                    <button
+                      type="button"
+                      className="no-print"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleSchoolIncome(item.id);
+                      }}
+                      style={{
+                        padding: '2px 7px',
+                        borderRadius: 999,
+                        border: item.includeInSchoolIncome ? '1px solid #86efac' : '1px solid #cbd5e1',
+                        background: item.includeInSchoolIncome ? '#f0fdf4' : '#ffffff',
+                        color: item.includeInSchoolIncome ? '#15803d' : '#64748b',
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {item.includeInSchoolIncome ? '✓ ចូលសាលា (Auto)' : 'ថវិកាវត្ត'}
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -431,6 +461,10 @@ export function AwardFinanceMobileCards({
               {financeModel.incomeTotalText}
               {financeModel.incomeInKindSummary ? ` (${financeModel.incomeInKindSummary})` : ''}
             </span>
+          </div>
+          <div style={{ marginTop: 4, display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 700, color: '#15803d' }}>
+            <span>រត់ Auto ចូលចំណូលប្រចាំខែសាលា</span>
+            <span>{financeModel.schoolIncomeTotalText}</span>
           </div>
         </ReportEditableZone>
       </div>
@@ -480,9 +514,34 @@ export function AwardFinanceMobileCards({
                     {item.displayTotal}
                   </div>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
-                  <span>ចំនួន៖ {item.qty || '—'}</span>
-                  <span>{item.unitPriceText ? `តម្លៃរាយ៖ ${item.unitPriceText}` : item.note || ''}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11.5, color: '#64748b', marginTop: 3, flexWrap: 'wrap' }}>
+                  <span>
+                    ចំនួន៖ {item.qty || '—'}
+                    {item.unitPriceText ? ` • រាយ៖ ${item.unitPriceText}` : item.note ? ` • ${item.note}` : ''}
+                  </span>
+                  {canEdit && !item.isInKind && item.total > 0 && typeof onToggleSchoolExpense === 'function' && (
+                    <button
+                      type="button"
+                      className="no-print"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleSchoolExpense(item.id);
+                      }}
+                      style={{
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        border: item.includeInSchoolExpense ? '1px solid #16a34a' : '1px solid #f59e0b',
+                        background: item.includeInSchoolExpense ? '#dcfce7' : '#fffbeb',
+                        color: item.includeInSchoolExpense ? '#166534' : '#92400e',
+                        fontSize: 11,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {item.includeInSchoolExpense ? '✓ ចូលចំណាយសាលាហើយ' : '+ ចូលសាលា'}
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -492,6 +551,29 @@ export function AwardFinanceMobileCards({
             <span>
               {financeModel.expenseTotalText}
               {financeModel.expenseInKindSummary ? ` (${financeModel.expenseInKindSummary})` : ''}
+            </span>
+          </div>
+          <div
+            style={{
+              borderTop: '1px dashed #cbd5e1',
+              marginTop: 6,
+              paddingTop: 6,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontWeight: 800,
+              fontSize: 13.5,
+              color: financeModel.isDeficit ? '#dc2626' : '#0f172a'
+            }}
+          >
+            <span>{financeModel.isDeficit ? 'សមតុល្យ (លើសខ្ទង់)' : 'សមតុល្យ'}</span>
+            <span
+              style={{
+                borderBottom: `3px double ${financeModel.isDeficit ? '#dc2626' : '#0f172a'}`,
+                paddingBottom: 1
+              }}
+            >
+              {financeModel.balanceText}
             </span>
           </div>
         </ReportEditableZone>

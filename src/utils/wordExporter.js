@@ -3550,6 +3550,16 @@ export async function exportAwardFinanceToWord(financeModel, options = {}) {
     </w:tr>`
   );
 
+  // Balance Row (សមតុល្យ = ចំណូល − ចំណាយ, red with '-' when expenses exceed ceremony income)
+  const balColor = financeModel.isDeficit ? 'B91C1C' : '000000';
+  rowsXml.push(
+    `<w:tr>
+      ${wCell(wParagraph('សមតុល្យ', { font: FONT_SIEMREAP, sizePt: 11, bold: true, color: balColor, align: 'center' }), { widthDxa: expTotalSpanW, gridSpan: 4 })}
+      ${wCell(wParagraph(financeModel.balanceText, { font: FONT_SIEMREAP, sizePt: 11, bold: true, underline: 'double', color: balColor, align: 'right' }), { widthDxa: colWidths[4] })}
+      ${wCell(wParagraph(financeModel.isDeficit ? 'លើសខ្ទង់' : '', { font: FONT_SIEMREAP, sizePt: 10, bold: true, color: balColor, align: 'center' }), { widthDxa: colWidths[5] })}
+    </w:tr>`
+  );
+
   const mainTableXml = wTable(colWidths, rowsXml, { bordered: true });
 
   // 4. Signatures Block

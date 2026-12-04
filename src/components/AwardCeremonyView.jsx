@@ -56,6 +56,7 @@ import {
   exportAwardFinanceToExcel
 } from '../utils/excelExporter';
 import { toKhmerDigits, parseKhmerNumber, normalizeCurrency } from '../utils/khmerNumerals';
+import { KHMER_SOLAR_MONTHS } from '../utils/khmerCalendar';
 
 const WELCOME_EDIT_SECTIONS = [
   { id: 'welcome_header', label: WELCOME_SPEECH_SECTION_LABELS.welcome_header },
@@ -608,6 +609,7 @@ export default function AwardCeremonyView({
   }), []);
 
   const makeFinanceDraftFromModel = useCallback((m) => ({
+    linkedMonthKey: m.linkedMonthKey || `${activeYear}-12`,
     header: { ...(m.header || {}) },
     income: (m.incomeRows || []).map((r) => ({
       id: r.id,
@@ -616,7 +618,8 @@ export default function AwardCeremonyView({
       currency: r.currency,
       inKindText: r.inKindText || '',
       inKindSummaryLabel: r.inKindSummaryLabel || '',
-      note: r.note || ''
+      note: r.note || '',
+      includeInSchoolIncome: r.includeInSchoolIncome !== false
     })),
     expense: (m.expenseRows || []).map((r) => ({
       id: r.id,
@@ -626,10 +629,11 @@ export default function AwardCeremonyView({
       total: r.total,
       currency: r.currency,
       inKindText: r.inKindText || '',
-      note: r.note || ''
+      note: r.note || '',
+      includeInSchoolExpense: Boolean(r.includeInSchoolExpense)
     })),
     signatures: { ...(m.signatures || {}) }
-  }), []);
+  }), [activeYear]);
 
   const makeDraftForActiveTab = useCallback(
     (tab = activeDocTab) => {
@@ -727,6 +731,10 @@ export default function AwardCeremonyView({
       ...(awardFinanceModel.rawSaved || {}),
       id: `admin-${awardFinanceModel.storageKey}`,
       awardFinanceV1: true,
+      linkedMonthKey:
+        d.linkedMonthKey && /^\d{4}-\d{2}$/.test(String(d.linkedMonthKey))
+          ? String(d.linkedMonthKey)
+          : awardFinanceModel.linkedMonthKey || `${activeYear}-12`,
       header: { ...(d.header || {}) },
       income: (d.income || []).map((r) => ({
         id: r.id,
@@ -735,7 +743,8 @@ export default function AwardCeremonyView({
         currency: normalizeCurrency(r.currency),
         inKindText: String(r.inKindText || '').trim(),
         inKindSummaryLabel: String(r.inKindSummaryLabel || '').trim(),
-        note: String(r.note || '')
+        note: String(r.note || ''),
+        includeInSchoolIncome: r.includeInSchoolIncome !== false
       })),
       expense: (d.expense || []).map((r) => ({
         id: r.id,
@@ -745,11 +754,12 @@ export default function AwardCeremonyView({
         total: parseKhmerNumber(r.total),
         currency: normalizeCurrency(r.currency),
         inKindText: String(r.inKindText || '').trim(),
-        note: String(r.note || '')
+        note: String(r.note || ''),
+        includeInSchoolExpense: Boolean(r.includeInSchoolExpense)
       })),
       signatures: { ...(d.signatures || {}) }
     }),
-    [awardFinanceModel]
+    [awardFinanceModel, activeYear]
   );
 
   // Live preview models reflecting unsaved draft edits while Edit Mode is open
@@ -824,6 +834,87 @@ export default function AwardCeremonyView({
     adminReports,
     useKhmerNumerals
   ]);
+
+  const linkedMonthLabel = useMemo(() => {
+    const mKey = liveAwardFinanceModel?.linkedMonthKey || `${activeYear}-12`;
+    const [yStr, mStr] = String(mKey).split('-');
+    const mIdx = Math.max(0, Math.min(11, parseInt(mStr, 10) - 1));
+    const mName = KHMER_SOLAR_MONTHS[mIdx] || mStr;
+    return `ខែ${mName} ${useKhmerNumerals !== false ? toKhmerDigits(yStr) : yStr}`;
+  }, [activeYear, useKhmerNumerals, liveAwardFinanceModel?.linkedMonthKey]);
+
+  const applyInstantFinancePatch = useCallback(
+    (patchDraftFn, toastMessage) => {
+      if (!canEdit || !onUpdateAdminReport) return;
+      const persistedDraft = makeFinanceDraftFromModel(awardFinanceModel);
+      const nextPersistedDraft = patchDraftFn(persistedDraft);
+      const payload = serializeFinanceDraftToStorage(nextPersistedDraft);
+      onUpdateAdminReport(awardFinanceModel.storageKey, payload);
+
+      if (activeDocTab === 'finance' && isEditing && editDraft) {
+        setEditDraft((prev) => (prev ? patchDraftFn(prev) : prev));
+        setBaselineDraftJson((prevJson) => {
+          if (!prevJson) return prevJson;
+          try {
+            return JSON.stringify(patchDraftFn(JSON.parse(prevJson)));
+          } catch {
+            return prevJson;
+          }
+        });
+      }
+      if (toastMessage) showSavedToast(toastMessage);
+    },
+    [
+      canEdit,
+      onUpdateAdminReport,
+      awardFinanceModel,
+      makeFinanceDraftFromModel,
+      serializeFinanceDraftToStorage,
+      activeDocTab,
+      isEditing,
+      editDraft
+    ]
+  );
+
+  const handleToggleAwardSchoolExpense = useCallback(
+    (rowId) => {
+      if (!canEdit || !rowId) return;
+      const targetRow = (liveAwardFinanceModel.expenseRows || []).find((r) => r.id === rowId);
+      const nextOn = !targetRow?.includeInSchoolExpense;
+      applyInstantFinancePatch(
+        (d) => ({
+          ...d,
+          expense: (d.expense || []).map((r) =>
+            r.id === rowId ? { ...r, includeInSchoolExpense: !r.includeInSchoolExpense } : r
+          )
+        }),
+        nextOn
+          ? `បានបញ្ចូលទៅចំណាយសាលា (${linkedMonthLabel})!`
+          : `បានដកចេញពីចំណាយសាលា (${linkedMonthLabel})!`
+      );
+    },
+    [canEdit, liveAwardFinanceModel, linkedMonthLabel, applyInstantFinancePatch]
+  );
+
+  const handleToggleAwardSchoolIncome = useCallback(
+    (rowId) => {
+      if (!canEdit || !rowId) return;
+      const targetRow = (liveAwardFinanceModel.incomeRows || []).find((r) => r.id === rowId);
+      const nextOn = targetRow ? !targetRow.includeInSchoolIncome : true;
+      applyInstantFinancePatch(
+        (d) => ({
+          ...d,
+          income: (d.income || []).map((r) =>
+            r.id === rowId ? { ...r, includeInSchoolIncome: r.includeInSchoolIncome === false } : r
+          )
+        }),
+        nextOn
+          ? `បានបូកចូលចំណូលសាលា (${linkedMonthLabel})!`
+          : 'បានប្ដូរជាថវិកាវត្ត (មិនចូលចំណូលសាលា)!'
+      );
+    },
+    [canEdit, liveAwardFinanceModel, linkedMonthLabel, applyInstantFinancePatch]
+  );
 
   const hasUnsavedChanges = useMemo(() => {
     if (!isEditing || !editDraft || !baselineDraftJson) return false;
@@ -1542,6 +1633,95 @@ export default function AwardCeremonyView({
               </div>
             )
           )}
+
+        {/* Row 3 (Tab 3 Finance Only): Monthly School Sync Summary Strip (PC & Mobile /mp, never printed) */}
+        {activeDocTab === 'finance' && (
+          <div
+            className="no-print"
+            style={{
+              marginTop: isMobile ? 10 : 12,
+              padding: isMobile ? '8px 10px' : '9px 12px',
+              borderRadius: 10,
+              background: '#f8fafc',
+              border: '1px solid #cbd5e1',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6
+            }}
+          >
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)',
+                gap: 6
+              }}
+            >
+              <div
+                style={{
+                  padding: '6px 9px',
+                  borderRadius: 8,
+                  background: '#f0fdf4',
+                  border: '1px solid #86efac',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  fontSize: 12
+                }}
+              >
+                <span style={{ color: '#166534', fontWeight: 700 }}>ចំណូល → សាលា (Auto)</span>
+                <strong style={{ color: '#15803d', whiteSpace: 'nowrap' }}>
+                  {liveAwardFinanceModel.schoolIncomeTotalText}
+                </strong>
+              </div>
+
+              <div
+                style={{
+                  padding: '6px 9px',
+                  borderRadius: 8,
+                  background: '#fffbeb',
+                  border: '1px solid #fcd34d',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  fontSize: 12
+                }}
+              >
+                <span style={{ color: '#92400e', fontWeight: 700 }}>
+                  ចំណាយ → សាលា ({fmtNum(liveAwardFinanceModel.schoolExpenseRows.length)} មុខ)
+                </span>
+                <strong style={{ color: '#b45309', whiteSpace: 'nowrap' }}>
+                  {liveAwardFinanceModel.schoolExpenseTotalText}
+                </strong>
+              </div>
+
+              <div
+                style={{
+                  padding: '6px 9px',
+                  borderRadius: 8,
+                  background: liveAwardFinanceModel.isDeficit ? '#fef2f2' : '#eff6ff',
+                  border: `1px solid ${liveAwardFinanceModel.isDeficit ? '#fca5a5' : '#93c5fd'}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  fontSize: 12
+                }}
+              >
+                <span style={{ color: liveAwardFinanceModel.isDeficit ? '#991b1b' : '#1e40af', fontWeight: 700 }}>
+                  សមតុល្យក្រដាសនេះ{liveAwardFinanceModel.isDeficit ? ' (លើសខ្ទង់)' : ''}
+                </span>
+                <strong style={{ color: liveAwardFinanceModel.isDeficit ? '#dc2626' : '#1d4ed8', whiteSpace: 'nowrap' }}>
+                  {liveAwardFinanceModel.balanceText}
+                </strong>
+              </div>
+            </div>
+            <div style={{ fontSize: isMobile ? 10.6 : 11.2, color: '#475569', fontWeight: 600 }}>
+              ចំណូលរត់ Auto ចូលប្រចាំខែ ({linkedMonthLabel}) • ចុច «+ ចូលសាលា» លើជួរចំណាយនីមួយៗទើបកាត់លុយសាលា (មិនជាប់ពេល Print/PDF)
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ================================================================== */}
@@ -1665,6 +1845,8 @@ export default function AwardCeremonyView({
                   canEdit={canEdit && !isExportingPdf}
                   activeEditSection={activeEditSection}
                   onSelectEditSection={handleSelectEditSectionStable}
+                  onToggleSchoolIncome={handleToggleAwardSchoolIncome}
+                  onToggleSchoolExpense={handleToggleAwardSchoolExpense}
                   isMobile={false}
                 />
               ) : (
@@ -1741,6 +1923,8 @@ export default function AwardCeremonyView({
                   canEdit={canEdit && !isExportingPdf}
                   activeEditSection={activeEditSection}
                   onSelectEditSection={handleSelectEditSectionStable}
+                  onToggleSchoolIncome={handleToggleAwardSchoolIncome}
+                  onToggleSchoolExpense={handleToggleAwardSchoolExpense}
                   isMobile
                 />
               ) : (
@@ -1770,6 +1954,8 @@ export default function AwardCeremonyView({
               isEditing={isEditing}
               activeEditSection={activeEditSection}
               onSelectEditSection={handleSelectEditSectionStable}
+              onToggleSchoolIncome={handleToggleAwardSchoolIncome}
+              onToggleSchoolExpense={handleToggleAwardSchoolExpense}
             />
           ) : (
             /* Mobile Card View (📱) for [កិច្ចស្វាគមន៍] — Protected with ReportEditableZone (Double-tap or Edit Mode) */
@@ -2199,6 +2385,34 @@ export default function AwardCeremonyView({
             </div>
           )}
         </>
+      )}
+
+      {/* Floating instant-save toast when toggling school sync outside Edit Mode */}
+      {savedToastText && !isEditing && (
+        <div
+          className="no-print"
+          style={{
+            position: 'fixed',
+            left: '50%',
+            bottom: isMobile ? 96 : 28,
+            transform: 'translateX(-50%)',
+            background: 'rgba(15, 23, 42, 0.94)',
+            color: '#ffffff',
+            padding: '8px 16px',
+            borderRadius: 10,
+            fontSize: 13,
+            fontWeight: 700,
+            zIndex: 1350,
+            boxShadow: '0 6px 18px rgba(15, 23, 42, 0.3)',
+            pointerEvents: 'none',
+            whiteSpace: 'nowrap',
+            maxWidth: '92vw',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis'
+          }}
+        >
+          ✓ {savedToastText}
+        </div>
       )}
     </div>
   );

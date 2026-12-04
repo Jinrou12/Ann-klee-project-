@@ -689,7 +689,8 @@ export function AwardFinanceEditorContent({ sectionId, draft, setDraft, financeM
             currency: CURRENCY_KHR,
             inKindText: '',
             inKindSummaryLabel: '',
-            note: ''
+            note: '',
+            includeInSchoolIncome: true
           }
         ]
       }));
@@ -718,8 +719,11 @@ export function AwardFinanceEditorContent({ sectionId, draft, setDraft, financeM
             }}
           >
             <div style={{ fontWeight: 800 }}>
-              សរុបចំណូលស្វ័យប្រវត្តិ៖ {financeModel.incomeTotalText}
+              សរុបចំណូលក្រដាសនេះ៖ {financeModel.incomeTotalText}
               {financeModel.incomeInKindSummary ? ` • ${financeModel.incomeInKindSummary}` : ''}
+            </div>
+            <div style={{ fontSize: 11.5, color: '#15803d', fontWeight: 700 }}>
+              រត់ Auto ចូលចំណូលប្រចាំខែសាលា៖ {financeModel.schoolIncomeTotalText}
             </div>
             {awardReportModel && (
               <button type="button" onClick={syncFromReport} style={syncBtnStyle}>
@@ -816,6 +820,33 @@ export function AwardFinanceEditorContent({ sectionId, draft, setDraft, financeM
                   />
                 </div>
               )}
+
+              {!isInKind && (
+                <button
+                  type="button"
+                  onClick={() => updateRow(idx, { includeInSchoolIncome: row.includeInSchoolIncome === false })}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 5,
+                    padding: '5px 8px',
+                    borderRadius: 7,
+                    border: row.includeInSchoolIncome !== false ? '1px solid #86efac' : '1px solid #cbd5e1',
+                    background: row.includeInSchoolIncome !== false ? '#f0fdf4' : '#f1f5f9',
+                    color: row.includeInSchoolIncome !== false ? '#15803d' : '#475569',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <span>
+                    {row.includeInSchoolIncome !== false
+                      ? '✓ បូក Auto ចូលចំណូលប្រចាំខែសាលា'
+                      : '✕ មិនចូលចំណូលសាលា (ថវិកាវត្ត)'}
+                  </span>
+                </button>
+              )}
             </div>
           );
         })}
@@ -860,7 +891,8 @@ export function AwardFinanceEditorContent({ sectionId, draft, setDraft, financeM
             total: 0,
             currency: CURRENCY_KHR,
             inKindText: '',
-            note: ''
+            note: '',
+            includeInSchoolExpense: false
           }
         ]
       }));
@@ -889,11 +921,16 @@ export function AwardFinanceEditorContent({ sectionId, draft, setDraft, financeM
             }}
           >
             <div style={{ fontWeight: 800 }}>
-              សរុបចំណាយស្វ័យប្រវត្តិ៖ {financeModel.expenseTotalText}
+              សរុបចំណាយក្រដាសនេះ៖ {financeModel.expenseTotalText}
               {financeModel.expenseInKindSummary ? ` • ${financeModel.expenseInKindSummary}` : ''}
             </div>
             <div>
               ចំណូល៖ {financeModel.incomeTotalText} | សមតុល្យ៖ {financeModel.balanceText}
+              {financeModel.isDeficit ? ' (លើសខ្ទង់)' : ''}
+            </div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#166534' }}>
+              បានជ្រើសចូលចំណាយសាលា ({toKhmerDigits(financeModel.schoolExpenseRows?.length || 0)} មុខ)៖{' '}
+              {financeModel.schoolExpenseTotalText}
             </div>
             {awardReportModel && (
               <button type="button" onClick={syncFromReport} style={syncBtnStyle}>
@@ -1002,13 +1039,39 @@ export function AwardFinanceEditorContent({ sectionId, draft, setDraft, financeM
               )}
 
               {!isInKind && (
-                <input
-                  type="text"
-                  placeholder="ផ្សេងៗ (ស្រេចចិត្ត)"
-                  value={row.note || ''}
-                  onChange={(e) => updateRow(idx, { note: e.target.value })}
-                  style={inputStyle}
-                />
+                <>
+                  <input
+                    type="text"
+                    placeholder="ផ្សេងៗ (ស្រេចចិត្ត)"
+                    value={row.note || ''}
+                    onChange={(e) => updateRow(idx, { note: e.target.value })}
+                    style={inputStyle}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateRow(idx, { includeInSchoolExpense: !row.includeInSchoolExpense })}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 5,
+                      padding: '6px 9px',
+                      borderRadius: 7,
+                      border: row.includeInSchoolExpense ? '1px solid #16a34a' : '1px solid #f59e0b',
+                      background: row.includeInSchoolExpense ? '#dcfce7' : '#fffbeb',
+                      color: row.includeInSchoolExpense ? '#166534' : '#92400e',
+                      fontSize: 11.5,
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <span>
+                      {row.includeInSchoolExpense
+                        ? '✓ បានបញ្ចូលទៅចំណាយសាលាប្រចាំខែ (ចុចដកចេញ)'
+                        : '+ ចុចបញ្ចូលទៅចំណាយសាលាប្រចាំខែ (មិនទាន់ដកលុយសាលា)'}
+                    </span>
+                  </button>
+                </>
               )}
             </div>
           );

@@ -3424,6 +3424,23 @@ export async function exportAwardFinanceToExcel(financeModel, _metadata = {}, op
   });
   merges.push(`${cellRef(expTotalRow, 0)}:${cellRef(expTotalRow, 3)}`);
 
+  // Balance Row (សមតុល្យ = ចំណូល − ចំណាយ, red double-underline when deficit)
+  const balLabelStyle = financeModel.isDeficit ? 26 : 17;
+  const balValStyle = financeModel.isDeficit ? 21 : 20;
+  const balRow = rows.length + 1;
+  rows.push({
+    height: 25,
+    cells: [
+      { v: 'សមតុល្យ', s: balLabelStyle },
+      { v: '', s: balLabelStyle },
+      { v: '', s: balLabelStyle },
+      { v: '', s: balLabelStyle },
+      { v: financeModel.balanceText, s: balValStyle },
+      { v: financeModel.isDeficit ? 'លើសខ្ទង់' : '', s: balLabelStyle }
+    ]
+  });
+  merges.push(`${cellRef(balRow, 0)}:${cellRef(balRow, 3)}`);
+
   // 5. Signatures
   rows.push({ height: 12, cells: [] });
   const pushSigPair = (leftTxt, leftStyle, rightTxt, rightStyle, h = 21) => {

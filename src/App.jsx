@@ -46,6 +46,8 @@ import {
   setStoredApiKeyPool,
   parseApiKeyList,
   getRealCurrentAcademicMonthKey,
+  getPresentAcademicMonthKey,
+  isPastAcademicMonthKey,
   getLastAutoRolledMonth,
   setLastAutoRolledMonth,
   getOfflineQueue,
@@ -165,21 +167,16 @@ export default function App() {
           setApiKey(authoritativeKeyPool[0]);
           setStoredApiKey(authoritativeKeyPool[0]);
         }
-        const realMonthKey = getRealCurrentAcademicMonthKey(new Date());
-        const lastAutoMonth = getLastAutoRolledMonth();
+        const presentMonthKey = getPresentAcademicMonthKey(new Date());
         let resolvedCurrentMonth =
           appStateRef.current?.meta?.currentMonth ||
           appState.meta?.currentMonth ||
           cloudData.meta?.currentMonth ||
-          realMonthKey ||
+          presentMonthKey ||
           '2026-07';
-        if (
-          realMonthKey &&
-          (!lastAutoMonth || lastAutoMonth < realMonthKey) &&
-          resolvedCurrentMonth < realMonthKey
-        ) {
-          resolvedCurrentMonth = realMonthKey;
-          setLastAutoRolledMonth(realMonthKey);
+        if (presentMonthKey && isPastAcademicMonthKey(resolvedCurrentMonth)) {
+          resolvedCurrentMonth = presentMonthKey;
+          setLastAutoRolledMonth(presentMonthKey);
         }
         const cloudMeta = {
           ...appState.meta,
@@ -214,7 +211,9 @@ export default function App() {
         const recomputedCloudFinance = recomputeLinkedFinance(
           cloudData.finance,
           normalizedCloudLeaves,
-          mergedIdCards
+          mergedIdCards,
+          [],
+          mergedAdminReports
         );
         if (JSON.stringify(recomputedCloudFinance) !== JSON.stringify(cloudData.finance)) {
           needsCloudUpdate = true;
@@ -333,7 +332,9 @@ export default function App() {
           const syncedRemoteFinance = recomputeLinkedFinance(
             remoteState.finance,
             normalizedRemoteLeaves,
-            mergedRemoteIdCards
+            mergedRemoteIdCards,
+            [],
+            mergedRemoteAdminReports
           );
           const merged = {
             ...prev,
@@ -445,25 +446,130 @@ export default function App() {
 
   // Track calendar/midnight ticks so installed PWAs waking up from background immediately rollover into the new month
   const [calendarTick, setCalendarTick] = useState(() => Date.now());
+  // Guard native OS dialogs (file picker / camera / mobile AirPrint share) from triggering an immediate past-month exit reset
+  const nativeDialogGuardUntilRef = useRef(0);
+  const mobilePrintActiveRef = useRef(false);
+
+  // Immediately reset any viewed past month (< present month) back to the present month locally (without echoing to Cloud)
+  const resetPastMonthToPresent = useCallback((reason = 'leave') => {
+    const presentKey = getPresentAcademicMonthKey(new Date());
+    if (!presentKey) return;
+    const curMonth = appStateRef.current?.meta?.currentMonth;
+    if (!curMonth || !isPastAcademicMonthKey(curMonth)) return;
+
+    // On visibilitychange (background), respect short native file-picker / camera / share dialog guard
+    // On pagehide / bfcache restore (closing/swiping away or refreshing), ALWAYS reset unconditionally
+    if (reason === 'background') {
+      const guardActive =
+        mobilePrintActiveRef.current ||
+        Date.now() < nativeDialogGuardUntilRef.current;
+      if (guardActive) return;
+    }
+
+    setSessionUnlockedMonths([]);
+    setSessionLockedMonths([]);
+    setLastAutoRolledMonth(presentKey);
+
+    if (isHydratedRef.current) {
+      isRemoteUpdateRef.current = true;
+    }
+
+    // Persist synchronously first so even if iOS/Android immediately kills the PWA process, localStorage already holds presentKey
+    const snap = appStateRef.current;
+    if (snap && snap.meta) {
+      const nextSnap = {
+        ...snap,
+        leaves: snap.leaves?.[presentKey] ? snap.leaves : { ...(snap.leaves || {}), [presentKey]: [] },
+        idCards: snap.idCards?.[presentKey] ? snap.idCards : { ...(snap.idCards || INITIAL_ID_CARD_DATA), [presentKey]: [] },
+        finance: snap.finance?.[presentKey]
+          ? snap.finance
+          : { ...(snap.finance || {}), [presentKey]: { income: [], expense: [] } },
+        meta: {
+          ...snap.meta,
+          currentMonth: presentKey
+        }
+      };
+      saveAppState(nextSnap);
+    }
+
+    setAppState(prev => {
+      if (!prev?.meta?.currentMonth || !isPastAcademicMonthKey(prev.meta.currentMonth)) {
+        return prev;
+      }
+      const nextLeaves = prev.leaves?.[presentKey]
+        ? prev.leaves
+        : { ...(prev.leaves || {}), [presentKey]: [] };
+      const nextIdCards = prev.idCards?.[presentKey]
+        ? prev.idCards
+        : { ...(prev.idCards || INITIAL_ID_CARD_DATA), [presentKey]: [] };
+      const nextFinance = prev.finance?.[presentKey]
+        ? prev.finance
+        : { ...(prev.finance || {}), [presentKey]: { income: [], expense: [] } };
+      return {
+        ...prev,
+        leaves: nextLeaves,
+        idCards: nextIdCards,
+        finance: nextFinance,
+        meta: {
+          ...prev.meta,
+          currentMonth: presentKey
+        }
+      };
+    });
+  }, []);
 
   useEffect(() => {
     const bumpCalendar = () => setCalendarTick(Date.now());
+
+    // Detect when user taps a file/camera picker so OS gallery/camera popup does not abort an unlocked past-month scan
+    const onCaptureClick = (e) => {
+      const target = e?.target;
+      if (!target || typeof target.closest !== 'function') return;
+      const fileInput = target.matches?.('input[type="file"]')
+        ? target
+        : target.closest?.('label')?.querySelector?.('input[type="file"]');
+      if (fileInput) {
+        nativeDialogGuardUntilRef.current = Date.now() + 25000;
+      }
+    };
+
     const onVisibilityChange = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      if (typeof document === 'undefined') return;
+      if (document.visibilityState === 'hidden') {
+        resetPastMonthToPresent('background');
+      } else if (document.visibilityState === 'visible') {
+        // Clear any completed file-picker grace period once user returns to the app
+        nativeDialogGuardUntilRef.current = 0;
         bumpCalendar();
       }
     };
+
+    const onPageHide = () => {
+      resetPastMonthToPresent('pagehide');
+    };
+
+    const onPageShow = (e) => {
+      if (e?.persisted) {
+        resetPastMonthToPresent('pageshow');
+      }
+      bumpCalendar();
+    };
+
+    document.addEventListener('click', onCaptureClick, true);
     window.addEventListener('focus', bumpCalendar);
-    window.addEventListener('pageshow', bumpCalendar);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
     document.addEventListener('visibilitychange', onVisibilityChange);
     const intervalId = setInterval(bumpCalendar, 5 * 60 * 1000);
     return () => {
+      document.removeEventListener('click', onCaptureClick, true);
       window.removeEventListener('focus', bumpCalendar);
-      window.removeEventListener('pageshow', bumpCalendar);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       clearInterval(intervalId);
     };
-  }, []);
+  }, [resetPastMonthToPresent]);
 
   useEffect(() => {
     const ensureAutoMonths = () => {
@@ -504,7 +610,7 @@ export default function App() {
         });
 
         const nextFinance = missingKeys.length > 0
-          ? recomputeLinkedFinance(rawNextFinance, nextLeaves, nextIdCards, missingKeys)
+          ? recomputeLinkedFinance(rawNextFinance, nextLeaves, nextIdCards, missingKeys, prev.adminReports)
           : rawNextFinance;
 
         if (shouldAutoJumpMonth) {
@@ -759,7 +865,8 @@ export default function App() {
         prev.finance,
         nextLeaves,
         prev.idCards || INITIAL_ID_CARD_DATA,
-        [currentMonthKey]
+        [currentMonthKey],
+        prev.adminReports
       );
       return {
         ...prev,
@@ -779,7 +886,8 @@ export default function App() {
         prev.finance,
         prev.leaves,
         nextIdCards,
-        [currentMonthKey]
+        [currentMonthKey],
+        prev.adminReports
       );
       return {
         ...prev,
@@ -810,7 +918,8 @@ export default function App() {
         prev.finance,
         prev.leaves,
         nextIdCards,
-        [targetMonthKey]
+        [targetMonthKey],
+        prev.adminReports
       );
       return {
         ...prev,
@@ -834,7 +943,8 @@ export default function App() {
         rawNextFinance,
         prev.leaves,
         prev.idCards || INITIAL_ID_CARD_DATA,
-        [currentMonthKey]
+        [currentMonthKey],
+        prev.adminReports
       );
       return {
         ...prev,
@@ -879,14 +989,28 @@ export default function App() {
       alert('ទិន្នន័យខែចាស់ត្រូវបានចាក់សោការពារ។ សូមចុចប៊ូតុងដោះសោ (🔓 Unlock) នៅរបារខែជាមុនសិន ទើបអាចកែប្រែបាន។');
       return;
     }
-    commitUserEdit(prev => ({
-      ...prev,
-      adminReports: {
+    commitUserEdit(prev => {
+      const nextReports = {
         ...INITIAL_ADMIN_REPORTS,
         ...(prev.adminReports || {}),
         [reportKey]: updatedReportData
-      }
-    }), { permission: 'any' });
+      };
+      const isAwardFinanceKey = String(reportKey || '').startsWith('award-finance-');
+      const nextFinance = isAwardFinanceKey
+        ? recomputeLinkedFinance(
+            prev.finance,
+            prev.leaves,
+            prev.idCards || INITIAL_ID_CARD_DATA,
+            [],
+            nextReports
+          )
+        : prev.finance;
+      return {
+        ...prev,
+        adminReports: nextReports,
+        finance: nextFinance
+      };
+    }, { permission: 'any' });
   }, [commitUserEdit, isMonthLockedByRule]);
 
   const mutateResetAdminReport = useCallback((reportKey) => {
@@ -901,9 +1025,20 @@ export default function App() {
         ...(prev.adminReports || {})
       };
       delete nextReports[reportKey];
+      const isAwardFinanceKey = String(reportKey || '').startsWith('award-finance-');
+      const nextFinance = isAwardFinanceKey
+        ? recomputeLinkedFinance(
+            prev.finance,
+            prev.leaves,
+            prev.idCards || INITIAL_ID_CARD_DATA,
+            [],
+            nextReports
+          )
+        : prev.finance;
       return {
         ...prev,
-        adminReports: nextReports
+        adminReports: nextReports,
+        finance: nextFinance
       };
     }, { permission: 'any' });
   }, [commitUserEdit, isMonthLockedByRule]);
@@ -984,7 +1119,8 @@ export default function App() {
         rawNextFinance,
         nextLeaves,
         nextIdCards,
-        [nextMonthKey]
+        [nextMonthKey],
+        prev.adminReports
       );
 
       return {
@@ -1865,6 +2001,7 @@ export default function App() {
 
   const [mobilePrintSheet, setMobilePrintSheet] = useState(null);
   const mobilePrintUrlRef = useRef('');
+  mobilePrintActiveRef.current = Boolean(mobilePrintSheet);
 
   const closeMobilePrintSheet = useCallback(() => {
     if (mobilePrintUrlRef.current) {
