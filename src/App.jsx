@@ -72,7 +72,8 @@ import {
   compressImageForOCR,
   formatKhmerScanError,
   computeImageFingerprint,
-  matchByImageFingerprint
+  matchByImageFingerprint,
+  extractMobileHdLeaveCropsFromRaw
 } from './utils/ocrService';
 import { ensurePeriodicKeyHealthMonitor, setScanInProgress } from './utils/geminiKeyMonitor';
 import { reportScanDiagnosticIfNeeded } from './utils/scanDiagnostics';
@@ -1083,10 +1084,11 @@ export default function App() {
         let mobileOriginalDataUrl = '';
         let mobileSidewaysRotated = false;
         let deferredBlobUrlToRevoke = '';
+        let preCroppedHdZones = null;
         try {
           if (targetFile && !isFastGuided) {
             const tRead0 = Date.now();
-            const { dataUrl: rawFileDataUrl } = await fileToBase64(targetFile);
+            let { dataUrl: rawFileDataUrl } = await fileToBase64(targetFile);
             preReadMs = Date.now() - tRead0;
             // Shrink 4-12MB raw phone camera photos ONCE up front so mobile RAM & decoders stay fast!
             let dataUrl = rawFileDataUrl;
@@ -1128,6 +1130,16 @@ export default function App() {
                   preCompressed = false;
                   deferredBlobUrlToRevoke = oldBlobUrl;
                 } else {
+                  // Mobile True 12MP Optical HD Crop (/mobile): extract razor-sharp Name, Reason/Date & Signature
+                  // crops DIRECTLY from the raw 12MP camera photo BEFORE releasing rawFileDataUrl!
+                  if (targetDocType === 'leave' && rawFileDataUrl && rawFileDataUrl !== dataUrl) {
+                    try {
+                      preCroppedHdZones = await extractMobileHdLeaveCropsFromRaw(rawFileDataUrl);
+                    } catch {
+                      preCroppedHdZones = null;
+                    }
+                  }
+                  rawFileDataUrl = '';
                   updateQueueSafe(prev => prev.map(q => q.id === itemId ? {
                     ...q,
                     previewUrl: orientedDataUrl
@@ -1230,6 +1242,7 @@ export default function App() {
             skipOrientRetry: isFastGuided,
             isMobileCapture: isMobile,
             fastGuidedCapture: isMobileOneCall,
+            preCroppedHdZones,
             prefetchedTrainingDataset: batchTrainingDataset,
             onStageChange: (stage) => {
               updateQueueSafe(prev => prev.map(q => q.id === itemId ? { ...q, scanStage: stage } : q));

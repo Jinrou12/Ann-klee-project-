@@ -33,7 +33,8 @@ import {
 import {
   runLeaveSlipOcrPipeline,
   createBlankLeaveResult,
-  cropLeaveSlipNameLineZone
+  cropLeaveSlipNameLineZone,
+  extractMobileHdLeaveCropsFromRaw
 } from './leaveOcrEngine';
 import {
   runFinanceReceiptOcrPipeline,
@@ -55,7 +56,8 @@ export {
   matchByImageFingerprint,
   formatKhmerScanError,
   normalizeFinanceItems,
-  cropLeaveSlipNameLineZone
+  cropLeaveSlipNameLineZone,
+  extractMobileHdLeaveCropsFromRaw
 };
 
 // Indoor / evening phone photos of leave slips commonly have mean luminance 60-95,
@@ -376,6 +378,7 @@ export async function processUploadedImage(
     skipOrientRetry = false,
     isMobileCapture = false,
     fastGuidedCapture = false,
+    preCroppedHdZones = null,
     prefetchedTrainingDataset = null,
     onStageChange = null,
     onOrientedPreview = null
@@ -744,6 +747,7 @@ export async function processUploadedImage(
       studentMaster,
       trainingDataset,
       fastGuidedLeave: Boolean(fastGuidedCapture && isMobileCapture),
+      preCroppedHdZones: (isMobileCapture && preCroppedHdZones) ? preCroppedHdZones : null,
       onStageChange
     });
     timings.ocrMs = Date.now() - tOcr0;

@@ -143,11 +143,84 @@ export async function cropLeaveSlipReasonAndDateZone(dataUrlOrImg) {
 }
 
 /**
- * Mobile Guided 3:4 Full-Sheet Zoom Crops (/mobile only):
- * Calibrated strictly to full-page 3:4 leave slips captured inside MobileLeaveCameraModal:
- *  - Body Zone (y: 14%..50%, x: 2%..98%): Line 1 Name+Grade + Line 3 Grade + Duration + Start Date + Reason
- *  - Signature Zone (y: 40%..72%, x: 40%..98%): Bottom-right student written name & signature
+ * Mobile-Only True 12MP Optical HD Cropper (/mobile):
+ * Extracts razor-sharp Line-1 Name, Reason/Date, and Signature zoom crops DIRECTLY from the
+ * original 12MP native phone camera image (e.g. 3024x4032) BEFORE `compressImageForOCR` shrinks
+ * the full sheet down to 960x1280 (which otherwise destroys ~90% of real Khmer ink pixels!).
+ * Decodes the 12MP image ONCE and clears each small canvas immediately to keep iOS RAM safe.
  */
+function cropHdZoneFromRawImg(img, { rx, ry, rw, rh, maxW, quality = 0.85 }) {
+  if (!img) return '';
+  try {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return '';
+    const sx = Math.max(0, Math.round(w * rx));
+    const sy = Math.max(0, Math.round(h * ry));
+    const sw = Math.min(w - sx, Math.max(1, Math.round(w * rw)));
+    const sh = Math.min(h - sy, Math.max(1, Math.round(h * rh)));
+    const targetW = Math.min(maxW, Math.max(720, sw));
+    const scale = targetW / sw;
+    const targetH = Math.max(1, Math.round(sh * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    const out = canvas.toDataURL('image/jpeg', quality);
+    canvas.width = 0;
+    canvas.height = 0;
+    return out.split(',')[1] || '';
+  } catch {
+    return '';
+  }
+}
+
+export async function extractMobileHdLeaveCropsFromRaw(rawDataUrl) {
+  if (!rawDataUrl) return null;
+  const img = await loadImageElement(rawDataUrl);
+  if (!img) return null;
+  const w = img.naturalWidth || img.width || 0;
+  const h = img.naturalHeight || img.height || 0;
+  if (!w || !h || Math.max(w, h) <= 1320) {
+    // Already small image — no benefit over normal post-compression crop
+    return null;
+  }
+
+  const isFullPortraitSheet = (h / w) >= 1.18;
+  if (isFullPortraitSheet) {
+    // Full-page portrait native photo (3:4 / A4): cut directly from real 3024px-wide optical pixels!
+    return {
+      nameLineCropBase64: cropHdZoneFromRawImg(img, {
+        rx: 0.06, ry: 0.15, rw: 0.90, rh: 0.17, maxW: 1180, quality: 0.86
+      }),
+      reasonDateCropBase64: cropHdZoneFromRawImg(img, {
+        rx: 0.04, ry: 0.28, rw: 0.92, rh: 0.24, maxW: 1120, quality: 0.84
+      }),
+      signatureCropBase64: cropHdZoneFromRawImg(img, {
+        rx: 0.40, ry: 0.42, rw: 0.58, rh: 0.32, maxW: 780, quality: 0.82
+      })
+    };
+  }
+
+  // Half-page / close-up native photo
+  return {
+    nameLineCropBase64: cropHdZoneFromRawImg(img, {
+      rx: 0.08, ry: 0.20, rw: 0.88, rh: 0.24, maxW: 1180, quality: 0.86
+    }),
+    reasonDateCropBase64: cropHdZoneFromRawImg(img, {
+      rx: 0.04, ry: 0.42, rw: 0.92, rh: 0.26, maxW: 1120, quality: 0.84
+    }),
+    signatureCropBase64: cropHdZoneFromRawImg(img, {
+      rx: 0.46, ry: 0.68, rw: 0.52, rh: 0.31, maxW: 780, quality: 0.82
+    })
+  };
+}
+
 function cropGuidedZoneFromImg(img, { rx, ry, rw, rh, maxW, quality = 0.80 }) {
   if (!img) return '';
   try {
@@ -616,6 +689,7 @@ export async function runLeaveSlipOcrPipeline({
   studentMaster = [],
   trainingDataset = [],
   fastGuidedLeave = false,
+  preCroppedHdZones = null,
   onStageChange = null
 }) {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -631,37 +705,42 @@ export async function runLeaveSlipOcrPipeline({
   let latestTrace = [];
   try {
     onStageChange?.('ocr');
-    let nameLineCropBase64 = '';
-    let reasonDateCropBase64 = '';
-    let signatureCropBase64 = '';
-    const decodedImg = await loadImageElement(dataUrl);
-    if (fastGuidedLeave && decodedImg) {
-      const imgW = decodedImg.naturalWidth || decodedImg.width || 0;
-      const imgH = decodedImg.naturalHeight || decodedImg.height || 0;
-      const isFullPortraitSheet = imgW > 0 && (imgH / imgW) >= 1.18;
-      if (isFullPortraitSheet) {
-        // Full-page portrait native photo (3:4 / A4): upper body at 14%..52%, signature at 40%..74%
-        nameLineCropBase64 = cropGuidedZoneFromImg(decodedImg, {
-          rx: 0.02, ry: 0.14, rw: 0.96, rh: 0.38, maxW: 1120, quality: 0.80
-        });
-        signatureCropBase64 = cropGuidedZoneFromImg(decodedImg, {
-          rx: 0.40, ry: 0.40, rw: 0.58, rh: 0.34, maxW: 720, quality: 0.76
-        });
+    let nameLineCropBase64 = preCroppedHdZones?.nameLineCropBase64 || '';
+    let reasonDateCropBase64 = preCroppedHdZones?.reasonDateCropBase64 || '';
+    let signatureCropBase64 = preCroppedHdZones?.signatureCropBase64 || '';
+    if (!nameLineCropBase64) {
+      const decodedImg = await loadImageElement(dataUrl);
+      if (fastGuidedLeave && decodedImg) {
+        const imgW = decodedImg.naturalWidth || decodedImg.width || 0;
+        const imgH = decodedImg.naturalHeight || decodedImg.height || 0;
+        const isFullPortraitSheet = imgW > 0 && (imgH / imgW) >= 1.18;
+        if (isFullPortraitSheet) {
+          // Full-page portrait native photo (3:4 / A4): Line 1 Name + Reason/Date + Signature
+          nameLineCropBase64 = cropGuidedZoneFromImg(decodedImg, {
+            rx: 0.06, ry: 0.15, rw: 0.90, rh: 0.17, maxW: 1120, quality: 0.84
+          });
+          reasonDateCropBase64 = cropGuidedZoneFromImg(decodedImg, {
+            rx: 0.04, ry: 0.28, rw: 0.92, rh: 0.24, maxW: 1080, quality: 0.82
+          });
+          signatureCropBase64 = cropGuidedZoneFromImg(decodedImg, {
+            rx: 0.40, ry: 0.42, rw: 0.58, rh: 0.32, maxW: 720, quality: 0.78
+          });
+        } else {
+          // Half-page / close-up / sideways-rotated native photo: use classic half-sheet crop zones
+          [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
+            cropLeaveSlipNameLineZone(decodedImg),
+            cropLeaveSlipReasonAndDateZone(decodedImg),
+            cropLeaveSlipSignatureNameZone(decodedImg)
+          ]);
+        }
       } else {
-        // Half-page / close-up / sideways-rotated native photo: use classic half-sheet crop zones
+        const cropSource = decodedImg || dataUrl;
         [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
-          cropLeaveSlipNameLineZone(decodedImg),
-          cropLeaveSlipReasonAndDateZone(decodedImg),
-          cropLeaveSlipSignatureNameZone(decodedImg)
+          cropLeaveSlipNameLineZone(cropSource),
+          cropLeaveSlipReasonAndDateZone(cropSource),
+          cropLeaveSlipSignatureNameZone(cropSource)
         ]);
       }
-    } else {
-      const cropSource = decodedImg || dataUrl;
-      [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
-        cropLeaveSlipNameLineZone(cropSource),
-        cropLeaveSlipReasonAndDateZone(cropSource),
-        cropLeaveSlipSignatureNameZone(cropSource)
-      ]);
     }
 
     const rawResult = await extractLeaveSlipWithGemini({
