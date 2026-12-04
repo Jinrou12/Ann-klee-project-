@@ -21,14 +21,115 @@ window.addEventListener('beforeinstallprompt', (e) => {
   window.dispatchEvent(new Event('pwa-prompt-ready'));
 });
 
+// Mobile PWA detection (strictly scoped to /mobile so Desktop PC browsers are untouched)
+function isMobilePwaRuntime() {
+  if (typeof window === 'undefined') return false;
+  const isStandalone =
+    Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches) ||
+    window.navigator?.standalone === true;
+  const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  return Boolean(isMobileUa || (isStandalone && window.innerWidth <= 1024));
+}
+
+const RUNNING_ENTRY_SCRIPT_SRC =
+  typeof document !== 'undefined'
+    ? document.querySelector('script[type="module"][src]')?.getAttribute('src') || ''
+    : '';
+const IS_PRODUCTION_BUNDLE =
+  Boolean(RUNNING_ENTRY_SCRIPT_SRC) && RUNNING_ENTRY_SCRIPT_SRC.includes('/assets/');
+
+let activeSwRegistration = null;
+let lastMobileUpdateCheckAt = 0;
+let isMobileUpdateReloading = false;
+
+async function checkMobilePwaForFreshDeploy() {
+  if (!isMobilePwaRuntime() || isMobileUpdateReloading) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const now = Date.now();
+  if (now - lastMobileUpdateCheckAt < 8000) return;
+  lastMobileUpdateCheckAt = now;
+
+  if (activeSwRegistration && typeof activeSwRegistration.update === 'function') {
+    activeSwRegistration.update().catch(() => {});
+  }
+
+  if (!IS_PRODUCTION_BUNDLE) return;
+
+  try {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
+    const res = await fetch(`/?_pwa_v=${now}`, {
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' },
+      ...(controller ? { signal: controller.signal } : {})
+    });
+    if (timer) clearTimeout(timer);
+    if (!res.ok) return;
+    const html = await res.text();
+    const match = html.match(/<script[^>]+type=["']module["'][^>]+src=["']([^"']+)["']/i);
+    const remoteScriptSrc = match?.[1] || '';
+    if (
+      remoteScriptSrc &&
+      remoteScriptSrc.includes('/assets/') &&
+      remoteScriptSrc !== RUNNING_ENTRY_SCRIPT_SRC
+    ) {
+      let alreadyReloadedFor = '';
+      try {
+        alreadyReloadedFor = sessionStorage.getItem('ann_klee_pwa_reloaded_src') || '';
+      } catch {
+        // ignore storage errors
+      }
+      if (alreadyReloadedFor !== remoteScriptSrc) {
+        try {
+          sessionStorage.setItem('ann_klee_pwa_reloaded_src', remoteScriptSrc);
+        } catch {
+          // ignore storage errors
+        }
+        isMobileUpdateReloading = true;
+        window.location.reload();
+      }
+    }
+  } catch {
+    // Offline or network timeout: stay safely on cached PWA without interruption
+  }
+}
+
 if ('serviceWorker' in navigator) {
+  const hadControllerAtBoot = Boolean(navigator.serviceWorker.controller);
+
   window.addEventListener('load', () => {
     navigator.serviceWorker
-      .register('/sw.js')
+      .register('/sw.js', { updateViaCache: 'none' })
       .then((reg) => {
+        activeSwRegistration = reg;
         reg.update().catch(() => {});
       })
       .catch(() => {});
+  });
+
+  if (isMobilePwaRuntime()) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadControllerAtBoot || isMobileUpdateReloading) return;
+      isMobileUpdateReloading = true;
+      window.location.reload();
+    });
+  }
+}
+
+if (isMobilePwaRuntime()) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      checkMobilePwaForFreshDeploy();
+    }
+  });
+  document.addEventListener('resume', () => {
+    checkMobilePwaForFreshDeploy();
+  });
+  window.addEventListener('pageshow', () => {
+    checkMobilePwaForFreshDeploy();
+  });
+  window.addEventListener('focus', () => {
+    checkMobilePwaForFreshDeploy();
   });
 }
 

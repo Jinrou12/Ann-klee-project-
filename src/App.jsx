@@ -450,16 +450,20 @@ export default function App() {
   // Guard native OS dialogs (file picker / camera / mobile AirPrint share) from triggering an immediate past-month exit reset
   const nativeDialogGuardUntilRef = useRef(0);
   const mobilePrintActiveRef = useRef(false);
+  // Mobile-PWA-only lifecycle tracking (strictly scoped to /mobile; PC behavior remains untouched)
+  const isMobileRef = useRef(isMobile);
+  isMobileRef.current = isMobile;
+  const wasMobileBackgroundedRef = useRef(false);
+  const mobileBlurAtRef = useRef(0);
+  const lastMobileCloudRefreshRef = useRef(0);
 
   // Immediately reset any viewed past month (< present month) back to the present month locally (without echoing to Cloud)
   const resetPastMonthToPresent = useCallback((reason = 'leave') => {
     const presentKey = getPresentAcademicMonthKey(new Date());
     if (!presentKey) return;
-    const curMonth = appStateRef.current?.meta?.currentMonth;
-    if (!curMonth || !isPastAcademicMonthKey(curMonth)) return;
 
     // On visibilitychange (background), respect short native file-picker / camera / share dialog guard
-    // On pagehide / bfcache restore (closing/swiping away or refreshing), ALWAYS reset unconditionally
+    // On pagehide / resume / bfcache restore (swiping away, reopening PWA, or refreshing), reset unconditionally
     if (reason === 'background') {
       const guardActive =
         mobilePrintActiveRef.current ||
@@ -467,35 +471,54 @@ export default function App() {
       if (guardActive) return;
     }
 
-    setSessionUnlockedMonths([]);
-    setSessionLockedMonths([]);
-    setLastAutoRolledMonth(presentKey);
+    const refCurMonth = appStateRef.current?.meta?.currentMonth;
+    const isRefPast = Boolean(refCurMonth && isPastAcademicMonthKey(refCurMonth));
 
-    if (isHydratedRef.current) {
-      isRemoteUpdateRef.current = true;
+    // On background/pagehide, skip quickly if already on present/future month.
+    // On Mobile PWA resume/pageshow, ALWAYS check React's committed `prev` inside `setAppState`
+    // in case iOS/Android froze the WebView before an earlier background `setAppState` could flush.
+    if (reason !== 'resume' && reason !== 'pageshow' && !isRefPast) return;
+
+    if (isRefPast) {
+      setSessionUnlockedMonths([]);
+      setSessionLockedMonths([]);
+      setLastAutoRolledMonth(presentKey);
+
+      if (isHydratedRef.current) {
+        isRemoteUpdateRef.current = true;
+      }
+
+      // Persist synchronously first so even if iOS/Android immediately kills the PWA process, localStorage already holds presentKey
+      const snap = appStateRef.current;
+      if (snap && snap.meta) {
+        const nextSnap = {
+          ...snap,
+          leaves: snap.leaves?.[presentKey] ? snap.leaves : { ...(snap.leaves || {}), [presentKey]: [] },
+          idCards: snap.idCards?.[presentKey] ? snap.idCards : { ...(snap.idCards || INITIAL_ID_CARD_DATA), [presentKey]: [] },
+          finance: snap.finance?.[presentKey]
+            ? snap.finance
+            : { ...(snap.finance || {}), [presentKey]: { income: [], expense: [] } },
+          meta: {
+            ...snap.meta,
+            currentMonth: presentKey
+          }
+        };
+        saveAppState(nextSnap);
+      }
     }
 
-    // Persist synchronously first so even if iOS/Android immediately kills the PWA process, localStorage already holds presentKey
-    const snap = appStateRef.current;
-    if (snap && snap.meta) {
-      const nextSnap = {
-        ...snap,
-        leaves: snap.leaves?.[presentKey] ? snap.leaves : { ...(snap.leaves || {}), [presentKey]: [] },
-        idCards: snap.idCards?.[presentKey] ? snap.idCards : { ...(snap.idCards || INITIAL_ID_CARD_DATA), [presentKey]: [] },
-        finance: snap.finance?.[presentKey]
-          ? snap.finance
-          : { ...(snap.finance || {}), [presentKey]: { income: [], expense: [] } },
-        meta: {
-          ...snap.meta,
-          currentMonth: presentKey
-        }
-      };
-      saveAppState(nextSnap);
+    if (isRefPast || reason === 'resume' || reason === 'pageshow') {
+      setSessionUnlockedMonths((prev) => (prev.length > 0 ? [] : prev));
+      setSessionLockedMonths((prev) => (prev.length > 0 ? [] : prev));
     }
 
     setAppState(prev => {
       if (!prev?.meta?.currentMonth || !isPastAcademicMonthKey(prev.meta.currentMonth)) {
         return prev;
+      }
+      setLastAutoRolledMonth(presentKey);
+      if (isHydratedRef.current) {
+        isRemoteUpdateRef.current = true;
       }
       const nextLeaves = prev.leaves?.[presentKey]
         ? prev.leaves
@@ -506,7 +529,7 @@ export default function App() {
       const nextFinance = prev.finance?.[presentKey]
         ? prev.finance
         : { ...(prev.finance || {}), [presentKey]: { income: [], expense: [] } };
-      return {
+      const nextState = {
         ...prev,
         leaves: nextLeaves,
         idCards: nextIdCards,
@@ -516,7 +539,78 @@ export default function App() {
           currentMonth: presentKey
         }
       };
+      saveAppState(nextState);
+      return nextState;
     });
+  }, []);
+
+  // Mobile PWA only: silently pull latest Cloud state when waking up from background
+  // (recovers from iOS/Android suspending Supabase WebSocket while the app was minimized)
+  const refreshCloudOnMobileResume = useCallback(() => {
+    if (!isMobileRef.current || !isHydratedRef.current) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const now = Date.now();
+    if (now - lastMobileCloudRefreshRef.current < 4000) return;
+    lastMobileCloudRefreshRef.current = now;
+
+    fetchCloudAppState()
+      .then((cloudData) => {
+        if (!cloudData || !cloudData.leaves || !cloudData.finance) return;
+        const localSnap = appStateRef.current;
+        const localUpdatedMs = localSnap?.meta?.updatedAt ? new Date(localSnap.meta.updatedAt).getTime() : 0;
+        const cloudUpdatedMs = cloudData.meta?.updatedAt ? new Date(cloudData.meta.updatedAt).getTime() : 0;
+        // Timestamp Guard (Rule 17): never overwrite newer local edits with older cloud data
+        if (localUpdatedMs > 0 && cloudUpdatedMs > 0 && cloudUpdatedMs <= localUpdatedMs) {
+          return;
+        }
+        const presentMonthKey = getPresentAcademicMonthKey(new Date());
+        isRemoteUpdateRef.current = true;
+        setAppState((prev) => {
+          const prevUpdatedMs = prev.meta?.updatedAt ? new Date(prev.meta.updatedAt).getTime() : 0;
+          if (prevUpdatedMs > 0 && cloudUpdatedMs > 0 && cloudUpdatedMs <= prevUpdatedMs) {
+            return prev;
+          }
+          let resolvedCurrentMonth =
+            prev.meta?.currentMonth || cloudData.meta?.currentMonth || presentMonthKey || '2026-07';
+          if (presentMonthKey && isPastAcademicMonthKey(resolvedCurrentMonth)) {
+            resolvedCurrentMonth = presentMonthKey;
+            setLastAutoRolledMonth(presentMonthKey);
+          }
+          const mergedIdCards = { ...INITIAL_ID_CARD_DATA, ...(prev.idCards || {}), ...(cloudData.idCards || {}) };
+          const mergedAdminReports = sanitizeAdminReportsState({
+            ...INITIAL_ADMIN_REPORTS,
+            ...(prev.adminReports || {}),
+            ...(cloudData.adminReports || {})
+          });
+          const normalizedLeaves = sanitizeLeaveState(cloudData.leaves);
+          const syncedFinance = recomputeLinkedFinance(
+            cloudData.finance,
+            normalizedLeaves,
+            mergedIdCards,
+            [],
+            mergedAdminReports
+          );
+          const merged = {
+            ...prev,
+            ...cloudData,
+            leaves: normalizedLeaves,
+            finance: syncedFinance,
+            idCards: mergedIdCards,
+            adminReports: mergedAdminReports,
+            meta: {
+              ...prev.meta,
+              ...(cloudData.meta || {}),
+              currentMonth: resolvedCurrentMonth
+            }
+          };
+          saveAppState(merged);
+          return merged;
+        });
+        setCloudStatus('connected');
+      })
+      .catch(() => {
+        // Silent fallback when offline/flaky mobile network
+      });
   }, []);
 
   useEffect(() => {
@@ -534,43 +628,115 @@ export default function App() {
       }
     };
 
+    const isNativeDialogGuardActive = () =>
+      mobilePrintActiveRef.current || Date.now() < nativeDialogGuardUntilRef.current;
+
+    const handleMobileResume = (source = 'resume') => {
+      if (!isMobileRef.current) return;
+      wasMobileBackgroundedRef.current = false;
+      mobileBlurAtRef.current = 0;
+      resetPastMonthToPresent(source);
+      refreshCloudOnMobileResume();
+    };
+
     const onVisibilityChange = () => {
       if (typeof document === 'undefined') return;
       if (document.visibilityState === 'hidden') {
+        if (isMobileRef.current && !isNativeDialogGuardActive()) {
+          wasMobileBackgroundedRef.current = true;
+        }
         resetPastMonthToPresent('background');
       } else if (document.visibilityState === 'visible') {
         // Clear any completed file-picker grace period once user returns to the app
+        const shouldResetOnMobileResume = isMobileRef.current && wasMobileBackgroundedRef.current;
         nativeDialogGuardUntilRef.current = 0;
+        if (shouldResetOnMobileResume) {
+          handleMobileResume('resume');
+        } else if (isMobileRef.current) {
+          refreshCloudOnMobileResume();
+        }
         bumpCalendar();
       }
     };
 
     const onPageHide = () => {
+      if (isMobileRef.current) {
+        wasMobileBackgroundedRef.current = true;
+      }
       resetPastMonthToPresent('pagehide');
     };
 
     const onPageShow = (e) => {
       if (e?.persisted) {
         resetPastMonthToPresent('pageshow');
+        if (isMobileRef.current) {
+          wasMobileBackgroundedRef.current = false;
+          refreshCloudOnMobileResume();
+        }
+      } else if (isMobileRef.current && wasMobileBackgroundedRef.current) {
+        handleMobileResume('pageshow');
+      }
+      bumpCalendar();
+    };
+
+    // Mobile PWA Page Lifecycle API (Android Chrome / WebAPK freeze & resume)
+    const onFreeze = () => {
+      if (!isMobileRef.current) return;
+      if (!isNativeDialogGuardActive()) {
+        wasMobileBackgroundedRef.current = true;
+        resetPastMonthToPresent('background');
+      }
+    };
+
+    const onResume = () => {
+      if (!isMobileRef.current) return;
+      handleMobileResume('resume');
+      bumpCalendar();
+    };
+
+    // Mobile iOS Standalone PWA fallback: some iOS versions fire blur/focus on Home-swipe without reliably flushing hidden state
+    const onWindowBlur = () => {
+      if (!isMobileRef.current || isNativeDialogGuardActive()) return;
+      const activeTag = document.activeElement?.tagName?.toUpperCase() || '';
+      if (activeTag === 'SELECT' || activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+      mobileBlurAtRef.current = Date.now();
+    };
+
+    const onWindowFocus = () => {
+      if (isMobileRef.current) {
+        const blurredLongEnough =
+          mobileBlurAtRef.current > 0 && Date.now() - mobileBlurAtRef.current >= 400;
+        if (wasMobileBackgroundedRef.current || (blurredLongEnough && !isNativeDialogGuardActive())) {
+          handleMobileResume('resume');
+        } else {
+          mobileBlurAtRef.current = 0;
+          refreshCloudOnMobileResume();
+        }
       }
       bumpCalendar();
     };
 
     document.addEventListener('click', onCaptureClick, true);
-    window.addEventListener('focus', bumpCalendar);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('freeze', onFreeze);
+    document.addEventListener('resume', onResume);
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('focus', onWindowFocus);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('pageshow', onPageShow);
-    document.addEventListener('visibilitychange', onVisibilityChange);
     const intervalId = setInterval(bumpCalendar, 5 * 60 * 1000);
     return () => {
       document.removeEventListener('click', onCaptureClick, true);
-      window.removeEventListener('focus', bumpCalendar);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.removeEventListener('freeze', onFreeze);
+      document.removeEventListener('resume', onResume);
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('focus', onWindowFocus);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
       clearInterval(intervalId);
     };
-  }, [resetPastMonthToPresent]);
+  }, [resetPastMonthToPresent, refreshCloudOnMobileResume]);
 
   useEffect(() => {
     const ensureAutoMonths = () => {

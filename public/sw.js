@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hun-neng-app-v18';
+const CACHE_NAME = 'hun-neng-app-v19';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -52,9 +52,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Navigation requests (HTML shell): force network revalidation (cache: 'no-cache') so installed Mobile PWAs
+  // always receive the latest deployed bundle hash without requiring manual cache clearing.
+  const isNavigation =
+    req.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html';
+  const fetchReq = isNavigation ? new Request(req, { cache: 'no-cache' }) : req;
+
   // Network-first strategy with cache fallback for offline support
   event.respondWith(
-    fetch(req)
+    fetch(fetchReq)
       .then((res) => {
         if (res && res.status === 200 && res.type === 'basic') {
           const clone = res.clone();

@@ -1001,7 +1001,7 @@ export function isPastAcademicMonthKey(monthKey, now = new Date()) {
   const presentKey = getPresentAcademicMonthKey(now);
   const cleanKey = String(monthKey || '').trim();
   if (!presentKey || !/^\d{4}-\d{2}$/.test(cleanKey)) return false;
-  return cleanKey < presentKey;
+  return compareAcademicMonthKeys(cleanKey, presentKey) < 0;
 }
 
 export function getLastAutoRolledMonth() {
