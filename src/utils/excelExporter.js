@@ -2983,3 +2983,480 @@ export async function exportWelcomeSpeechToExcel(welcomeModel, metadata = {}, op
   });
 }
 
+/**
+ * Export Award Ceremony Distribution Report (របាយការណ៍ — តារាងបែងចែកទេយ្យទាន និងទេយ្យវត្ថុ) to Styled Excel (.xlsx)
+ * Exact 6-column structure with no logo on letterhead, merged summary cells, and comma thousands separators
+ */
+export async function exportAwardReportToExcel(reportModel, _metadata = {}, options = {}) {
+  if (!reportModel) return;
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const dividerPngBytes = isMobileWysiwyg ? await loadRoyalDividerPngBytes('#000000') : null;
+  const numCols = 6;
+  const colWidths = [6, 26, 15, 36, 17, 11];
+  const rows = [];
+  const merges = [];
+  const extraImages = [];
+  const { header, staffGroups, winnerRows, nonWinners, signatures } = reportModel;
+
+  // 1. Official Header (NO logo)
+  const r1 = rows.length + 1;
+  rows.push({
+    height: 24,
+    cells: [
+      { v: '', s: 0 },
+      { v: '', s: 0 },
+      { v: '', s: 0 },
+      { v: 'ព្រះរាជាណាចក្រកម្ពុជា', s: 2 },
+      { v: '', s: 2 },
+      { v: '', s: 2 }
+    ]
+  });
+  merges.push(`${cellRef(r1, 0)}:${cellRef(r1, 2)}`);
+  merges.push(`${cellRef(r1, 3)}:${cellRef(r1, 5)}`);
+
+  const r2 = rows.length + 1;
+  rows.push({
+    height: 22,
+    cells: [
+      { v: header.ministry, s: 1 },
+      { v: '', s: 1 },
+      { v: '', s: 1 },
+      { v: 'ជាតិ  សាសនា  ព្រះមហាក្សត្រ', s: 25 },
+      { v: '', s: 25 },
+      { v: '', s: 25 }
+    ]
+  });
+  merges.push(`${cellRef(r2, 0)}:${cellRef(r2, 2)}`);
+  merges.push(`${cellRef(r2, 3)}:${cellRef(r2, 5)}`);
+
+  const r3 = rows.length + 1;
+  rows.push({
+    height: 22,
+    cells: [
+      { v: header.school, s: 1 },
+      { v: '', s: 1 },
+      { v: '', s: 1 },
+      { v: dividerPngBytes ? '' : '3', s: 24 },
+      { v: '', s: 24 },
+      { v: '', s: 24 }
+    ]
+  });
+  merges.push(`${cellRef(r3, 0)}:${cellRef(r3, 2)}`);
+  merges.push(`${cellRef(r3, 3)}:${cellRef(r3, 5)}`);
+  if (dividerPngBytes) {
+    const divPos = computeSpanCenterAnchor(colWidths, 3, 5, 1080000);
+    extraImages.push({
+      bytes: dividerPngBytes,
+      col: divPos.col,
+      colOff: divPos.colOff,
+      row: r3 - 1,
+      rowOff: 55000,
+      cx: 1080000,
+      cy: 60000,
+      name: 'divider-award-report.png'
+    });
+  }
+
+  const r4 = rows.length + 1;
+  rows.push({
+    height: 20,
+    cells: [
+      { v: header.docNo, s: 13 },
+      { v: '', s: 13 },
+      { v: '', s: 13 },
+      { v: '', s: 0 },
+      { v: '', s: 0 },
+      { v: '', s: 0 }
+    ]
+  });
+  merges.push(`${cellRef(r4, 0)}:${cellRef(r4, 2)}`);
+  merges.push(`${cellRef(r4, 3)}:${cellRef(r4, 5)}`);
+
+  // 2. Centered 3-Line Document Title
+  const pushTitleRow = (txt, s = 2, h = 24) => {
+    const rn = rows.length + 1;
+    rows.push({ height: h, cells: [{ v: txt, s }] });
+    merges.push(`${cellRef(rn, 0)}:${cellRef(rn, numCols - 1)}`);
+  };
+  pushTitleRow(header.titleLine1, 2, 24);
+  pushTitleRow(header.titleLine2, 2, 22);
+  pushTitleRow(header.titleLine3, 1, estimateExcelRowHeight(header.titleLine3, 102, { minHeight: 34, lineHeightPt: 18 }));
+  rows.push(makeTableTopSpacerRow(numCols, 8));
+
+  // 3. Staff & Teachers Table
+  const staffHeaders = ['ល.រ', 'គោត្តនាម.នាម', 'តួនាទី', 'ទេយ្យវត្ថុដែលត្រូវទទួលបាន', 'ចំនួនបច្ច័យ', 'ផ្សេងៗ'];
+  staffGroups.forEach((grp, gIdx) => {
+    const gr = rows.length + 1;
+    rows.push({
+      height: 24,
+      cells: new Array(numCols).fill(null).map((_, i) => ({ v: i === 0 ? grp.title : '', s: 4 }))
+    });
+    merges.push(`${cellRef(gr, 0)}:${cellRef(gr, numCols - 1)}`);
+
+    if (gIdx === 0) {
+      rows.push({ height: 24, cells: staffHeaders.map((h) => ({ v: h, s: 4 })) });
+    }
+    (grp.rows || []).forEach((r) => {
+      const vals = [r.noText, r.name, r.role, r.items, r.amountText, r.note];
+      rows.push({
+        height: estimateTableRowHeight(vals, colWidths, 23),
+        cells: [
+          { v: vals[0], s: 5 },
+          { v: vals[1], s: 6 },
+          { v: vals[2], s: 5 },
+          { v: vals[3], s: 5 },
+          { v: vals[4], s: 7 },
+          { v: vals[5], s: 5 }
+        ]
+      });
+    });
+  });
+
+  // Staff Summary Rows (vertical merged left label & right money total)
+  const staffSumLines = reportModel.staffSummaryLines || ['—'];
+  const staffSumStart = rows.length + 1;
+  staffSumLines.forEach((line, sIdx) => {
+    rows.push({
+      height: 23,
+      cells: [
+        { v: sIdx === 0 ? reportModel.staffTotalLabel : '', s: 17 },
+        { v: '', s: 17 },
+        { v: '', s: 17 },
+        { v: line, s: 11 },
+        { v: sIdx === 0 ? reportModel.staffMoneyTotalText : '', s: 10 },
+        { v: '', s: 5 }
+      ]
+    });
+  });
+  const staffSumEnd = rows.length;
+  merges.push(`${cellRef(staffSumStart, 0)}:${cellRef(staffSumEnd, 2)}`);
+  if (staffSumEnd > staffSumStart) {
+    merges.push(`${cellRef(staffSumStart, 4)}:${cellRef(staffSumEnd, 4)}`);
+  }
+
+  rows.push({ height: 14, cells: [] });
+
+  // 4. Winners Table
+  const winBannerRow = rows.length + 1;
+  rows.push({
+    height: 25,
+    cells: new Array(numCols).fill(null).map((_, i) => ({ v: i === 0 ? reportModel.winnersSectionTitle : '', s: 4 }))
+  });
+  merges.push(`${cellRef(winBannerRow, 0)}:${cellRef(winBannerRow, numCols - 1)}`);
+
+  const winnerHeaders = ['ល.រ', 'គោត្តនាម.នាម', 'ចំនួន', 'ទេយ្យវត្ថុដែលត្រូវទទួលបាន', 'ចំនួនបច្ច័យ', 'ផ្សេងៗ'];
+  rows.push({ height: 24, cells: winnerHeaders.map((h) => ({ v: h, s: 4 })) });
+
+  winnerRows.forEach((w) => {
+    const vals = [w.noText, w.label, w.countDisplay, w.items, w.amountPerStudentText, w.note];
+    rows.push({
+      height: estimateTableRowHeight(vals, colWidths, 28),
+      cells: [
+        { v: vals[0], s: 5 },
+        { v: vals[1], s: 5 },
+        { v: vals[2], s: 5 },
+        { v: vals[3], s: 5 },
+        { v: vals[4], s: 7 },
+        { v: vals[5], s: 5 }
+      ]
+    });
+  });
+
+  const winSumLines = reportModel.winnerSummaryLines || ['—'];
+  const winSumStart = rows.length + 1;
+  winSumLines.forEach((line, sIdx) => {
+    rows.push({
+      height: 23,
+      cells: [
+        { v: sIdx === 0 ? reportModel.winnersTotalLabel : '', s: 17 },
+        { v: '', s: 17 },
+        { v: '', s: 17 },
+        { v: line, s: 11 },
+        { v: sIdx === 0 ? reportModel.winnersMoneyTotalText : '', s: 10 },
+        { v: '', s: 5 }
+      ]
+    });
+  });
+  const winSumEnd = rows.length;
+  merges.push(`${cellRef(winSumStart, 0)}:${cellRef(winSumEnd, 2)}`);
+  if (winSumEnd > winSumStart) {
+    merges.push(`${cellRef(winSumStart, 4)}:${cellRef(winSumEnd, 4)}`);
+    merges.push(`${cellRef(winSumStart, 5)}:${cellRef(winSumEnd, 5)}`);
+  }
+
+  // 5. Non-Winners Table
+  const nwBannerRow = rows.length + 1;
+  rows.push({
+    height: 24,
+    cells: new Array(numCols).fill(null).map((_, i) => ({ v: i === 0 ? nonWinners.sectionTitle : '', s: 4 }))
+  });
+  merges.push(`${cellRef(nwBannerRow, 0)}:${cellRef(nwBannerRow, numCols - 1)}`);
+
+  const nwRow = rows.length + 1;
+  rows.push({
+    height: 28,
+    cells: [
+      { v: reportModel.useKhmerNumerals ? '១' : '1', s: 5 },
+      { v: nonWinners.rowLabel, s: 6 },
+      { v: '', s: 6 },
+      { v: nonWinners.itemsPerStudent, s: 5 },
+      { v: '', s: 7 },
+      { v: nonWinners.note, s: 5 }
+    ]
+  });
+  merges.push(`${cellRef(nwRow, 1)}:${cellRef(nwRow, 2)}`);
+
+  const nwSumRow = rows.length + 1;
+  rows.push({
+    height: 26,
+    cells: [
+      { v: nonWinners.summaryLabel, s: 17 },
+      { v: '', s: 17 },
+      { v: '', s: 17 },
+      { v: nonWinners.summaryItemsText, s: 11 },
+      { v: '', s: 7 },
+      { v: '', s: 5 }
+    ]
+  });
+  merges.push(`${cellRef(nwSumRow, 0)}:${cellRef(nwSumRow, 2)}`);
+
+  // 6. Signatures
+  rows.push({ height: 14, cells: [] });
+  const pushSigPair = (leftTxt, leftStyle, rightTxt, rightStyle, h = 21) => {
+    const rn = rows.length + 1;
+    rows.push({
+      height: h,
+      cells: [
+        { v: leftTxt, s: leftStyle },
+        { v: '', s: leftStyle },
+        { v: '', s: leftStyle },
+        { v: rightTxt, s: rightStyle },
+        { v: '', s: rightStyle },
+        { v: '', s: rightStyle }
+      ]
+    });
+    merges.push(`${cellRef(rn, 0)}:${cellRef(rn, 2)}`);
+    merges.push(`${cellRef(rn, 3)}:${cellRef(rn, 5)}`);
+  };
+  pushSigPair('', 0, signatures.reporterLunarDate, 13, 21);
+  pushSigPair(signatures.directorSeenLine, 1, signatures.reporterSolarDate, 13, 21);
+  pushSigPair(signatures.directorLunarDate, 13, signatures.reporterTitle, 25, 22);
+  pushSigPair(signatures.directorSolarDate, 13, '', 0, 21);
+  pushSigPair(signatures.directorTitle, 25, '', 0, 22);
+
+  downloadStyledXlsx({
+    sheetName: 'របាយការណ៍ទេយ្យទាន',
+    colWidths,
+    rows,
+    merges,
+    fileName: `${reportModel.shortFileNameTag || 'របាយការណ៍បែងចែកទេយ្យទាន'}.xlsx`,
+    logoBytes: null,
+    ...(extraImages.length > 0 ? { extraImages } : {})
+  });
+}
+
+/**
+ * Export Award Ceremony Finance Table (ចំណូលចំណាយចែកបណ្ណសរសើរ) to Styled Excel (.xlsx)
+ * Exact 6-column layout with red seal logo, ចំណូល (4 visual cols) + ចំណាយ (6 cols), auto totals & signatures
+ */
+export async function exportAwardFinanceToExcel(financeModel, _metadata = {}, options = {}) {
+  if (!financeModel) return;
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [redLogoBytes, fallbackLogoBytes, dividerPngBytes] = await Promise.all([
+    loadRedOfficialLogoBytes(),
+    loadOfficialLogoBytes(),
+    isMobileWysiwyg ? loadRoyalDividerPngBytes('#000000') : Promise.resolve(null)
+  ]);
+  const logoBytes = redLogoBytes && redLogoBytes.length > 0 ? redLogoBytes : fallbackLogoBytes;
+  const numCols = 6;
+  const colWidths = [6, 36, 14, 15, 19, 15];
+  const rows = [];
+  const merges = [];
+  const extraImages = [];
+  const { header, incomeRows, expenseRows, signatures } = financeModel;
+
+  // 1. Header: Kingdom/Motto on top + Red Logo & School lines on left
+  const r1 = rows.length + 1;
+  rows.push({ height: 24, cells: [{ v: 'ព្រះរាជាណាចក្រកម្ពុជា', s: 2 }] });
+  merges.push(`${cellRef(r1, 0)}:${cellRef(r1, numCols - 1)}`);
+
+  const r2 = rows.length + 1;
+  rows.push({ height: 22, cells: [{ v: 'ជាតិ  សាសនា  ព្រះមហាក្សត្រ', s: 25 }] });
+  merges.push(`${cellRef(r2, 0)}:${cellRef(r2, numCols - 1)}`);
+
+  const r3 = rows.length + 1;
+  rows.push({ height: 20, cells: [{ v: dividerPngBytes ? '' : '3', s: 24 }] });
+  merges.push(`${cellRef(r3, 0)}:${cellRef(r3, numCols - 1)}`);
+  if (dividerPngBytes) {
+    const divPos = computeSpanCenterAnchor(colWidths, 0, numCols - 1, 1080000);
+    extraImages.push({
+      bytes: dividerPngBytes,
+      col: divPos.col,
+      colOff: divPos.colOff,
+      row: r3 - 1,
+      rowOff: 40000,
+      cx: 1080000,
+      cy: 60000,
+      name: 'divider-award-finance.png'
+    });
+  }
+
+  const logoPlacement = logoBytes
+    ? { col: 1, colOff: 720000, row: 1, rowOff: 40000, cx: 470000, cy: 560000 }
+    : null;
+
+  const pushLeftSchool = (txt) => {
+    const rn = rows.length + 1;
+    rows.push({
+      height: 20,
+      cells: [{ v: txt, s: 1 }, { v: '', s: 1 }, { v: '', s: 1 }]
+    });
+    merges.push(`${cellRef(rn, 0)}:${cellRef(rn, 2)}`);
+  };
+  rows.push({ height: 18, cells: [] });
+  pushLeftSchool(header.ministry);
+  pushLeftSchool(header.school);
+  pushLeftSchool(header.location);
+
+  // 2. Centered 3-Line Title
+  const pushTitle = (txt, s = 2, h = 23) => {
+    const rn = rows.length + 1;
+    rows.push({ height: h, cells: [{ v: txt, s }] });
+    merges.push(`${cellRef(rn, 0)}:${cellRef(rn, numCols - 1)}`);
+  };
+  pushTitle(header.titleLine1, 2, 23);
+  pushTitle(header.titleLine2, 2, 22);
+  pushTitle(header.titleLine3, 1, 24);
+  rows.push(makeTableTopSpacerRow(numCols, 8));
+
+  // 3. Section 1: ចំណូល (4 visual columns aligned to 6-col grid)
+  const incBanner = rows.length + 1;
+  rows.push({
+    height: 24,
+    cells: new Array(numCols).fill(null).map((_, i) => ({ v: i === 0 ? 'ចំណូល' : '', s: 4 }))
+  });
+  merges.push(`${cellRef(incBanner, 0)}:${cellRef(incBanner, numCols - 1)}`);
+
+  const incHdr = rows.length + 1;
+  rows.push({
+    height: 24,
+    cells: [
+      { v: 'ល.រ', s: 4 },
+      { v: 'នាមសប្បុរសជនចូលរួម', s: 4 },
+      { v: '', s: 4 },
+      { v: 'ចំនួនថវិកា', s: 4 },
+      { v: '', s: 4 },
+      { v: 'ផ្សេងៗ', s: 4 }
+    ]
+  });
+  merges.push(`${cellRef(incHdr, 1)}:${cellRef(incHdr, 2)}`);
+  merges.push(`${cellRef(incHdr, 3)}:${cellRef(incHdr, 4)}`);
+
+  incomeRows.forEach((item) => {
+    const rn = rows.length + 1;
+    rows.push({
+      height: 23,
+      cells: [
+        { v: item.noText, s: 5 },
+        { v: item.donor, s: 6 },
+        { v: '', s: 6 },
+        { v: item.displayAmount, s: 7 },
+        { v: '', s: 7 },
+        { v: item.note, s: 5 }
+      ]
+    });
+    merges.push(`${cellRef(rn, 1)}:${cellRef(rn, 2)}`);
+    merges.push(`${cellRef(rn, 3)}:${cellRef(rn, 4)}`);
+  });
+
+  const incTotalRow = rows.length + 1;
+  rows.push({
+    height: 25,
+    cells: [
+      { v: 'សរុប', s: 17 },
+      { v: '', s: 17 },
+      { v: '', s: 17 },
+      { v: financeModel.incomeTotalText, s: 10 },
+      { v: '', s: 10 },
+      { v: financeModel.incomeInKindSummary, s: 8 }
+    ]
+  });
+  merges.push(`${cellRef(incTotalRow, 0)}:${cellRef(incTotalRow, 2)}`);
+  merges.push(`${cellRef(incTotalRow, 3)}:${cellRef(incTotalRow, 4)}`);
+
+  // 4. Section 2: ចំណាយ (6 columns)
+  const expBanner = rows.length + 1;
+  rows.push({
+    height: 24,
+    cells: new Array(numCols).fill(null).map((_, i) => ({ v: i === 0 ? 'ចំណាយ' : '', s: 4 }))
+  });
+  merges.push(`${cellRef(expBanner, 0)}:${cellRef(expBanner, numCols - 1)}`);
+
+  const expHeaders = ['ល.រ', 'បរិយាយឈ្មោះទំនិញ', 'ចំនួន', 'តម្លៃរាយ', 'តម្លៃសរុប', 'ផ្សេងៗ'];
+  rows.push({ height: 24, cells: expHeaders.map((h) => ({ v: h, s: 4 })) });
+
+  expenseRows.forEach((item) => {
+    const vals = [item.noText, item.desc, item.qty, item.unitPriceText, item.displayTotal, item.note];
+    rows.push({
+      height: estimateTableRowHeight(vals, colWidths, 23),
+      cells: [
+        { v: vals[0], s: 5 },
+        { v: vals[1], s: 6 },
+        { v: vals[2], s: 5 },
+        { v: vals[3], s: 7 },
+        { v: vals[4], s: 7 },
+        { v: vals[5], s: 5 }
+      ]
+    });
+  });
+
+  const expTotalRow = rows.length + 1;
+  rows.push({
+    height: 25,
+    cells: [
+      { v: 'សរុប', s: 17 },
+      { v: '', s: 17 },
+      { v: '', s: 17 },
+      { v: '', s: 17 },
+      { v: financeModel.expenseTotalText, s: 10 },
+      { v: financeModel.expenseInKindSummary, s: 8 }
+    ]
+  });
+  merges.push(`${cellRef(expTotalRow, 0)}:${cellRef(expTotalRow, 3)}`);
+
+  // 5. Signatures
+  rows.push({ height: 12, cells: [] });
+  const pushSigPair = (leftTxt, leftStyle, rightTxt, rightStyle, h = 21) => {
+    const rn = rows.length + 1;
+    rows.push({
+      height: h,
+      cells: [
+        { v: leftTxt, s: leftStyle },
+        { v: '', s: leftStyle },
+        { v: '', s: leftStyle },
+        { v: rightTxt, s: rightStyle },
+        { v: '', s: rightStyle },
+        { v: '', s: rightStyle }
+      ]
+    });
+    merges.push(`${cellRef(rn, 0)}:${cellRef(rn, 2)}`);
+    merges.push(`${cellRef(rn, 3)}:${cellRef(rn, 5)}`);
+  };
+  pushSigPair('', 0, signatures.reporterLunarDate, 13, 21);
+  pushSigPair(signatures.directorSeenLine, 1, signatures.reporterSolarDate, 13, 21);
+  pushSigPair(signatures.directorLunarDate, 13, signatures.reporterTitle, 25, 22);
+  pushSigPair(signatures.directorSolarDate, 13, '', 0, 21);
+  pushSigPair(signatures.directorTitle, 25, '', 0, 22);
+
+  downloadStyledXlsx({
+    sheetName: 'ចំណូល-ចំណាយពិធី',
+    colWidths,
+    rows,
+    merges,
+    fileName: `${financeModel.shortFileNameTag || 'ចំណូលចំណាយចែកបណ្ណសរសើរ'}.xlsx`,
+    logoBytes,
+    ...(logoPlacement ? { logoPlacement } : {}),
+    ...(extraImages.length > 0 ? { extraImages } : {})
+  });
+}
+

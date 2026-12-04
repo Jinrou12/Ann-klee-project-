@@ -554,6 +554,8 @@ export function findActiveMobilePdfTarget() {
 
   const deriveFilename = (el) => {
     const rawId = String(el?.id || '').toLowerCase();
+    if (rawId.includes('award-report')) return 'របាយការណ៍បែងចែកទេយ្យទាន_Print.pdf';
+    if (rawId.includes('award-finance')) return 'ចំណូលចំណាយចែកបណ្ណសរសើរ_Print.pdf';
     if (rawId.includes('welcome-speech')) return 'របាយការណ៍ស្វាគមន៍_Print.pdf';
     if (rawId.includes('school-history')) return 'ប្រវត្តិសាលា_Print.pdf';
     if (rawId.includes('ministry-summary')) return 'របាយការណ៍សង្ខេបមន្ទីរ_Print.pdf';

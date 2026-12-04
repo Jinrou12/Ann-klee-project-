@@ -8,7 +8,6 @@ import {
   DollarSign,
   RotateCcw,
   Sparkles,
-  Clock,
   Printer
 } from 'lucide-react';
 import OfficialWelcomeSpeechDocument, {
@@ -16,6 +15,16 @@ import OfficialWelcomeSpeechDocument, {
   WingdingsCheckBullet,
   FourDiamondBullet
 } from './OfficialWelcomeSpeechDocument';
+import OfficialAwardReportDocument from './OfficialAwardReportDocument';
+import OfficialAwardFinanceDocument from './OfficialAwardFinanceDocument';
+import {
+  AwardReportEditorContent,
+  AwardFinanceEditorContent
+} from './AwardCeremonyEditors';
+import {
+  AwardReportMobileCards,
+  AwardFinanceMobileCards
+} from './AwardCeremonyMobileCards';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
 import TelegramSendMenu from './TelegramSendMenu';
@@ -29,10 +38,24 @@ import {
   WELCOME_SPEECH_SECTION_LABELS,
   parseStatRowColumns
 } from '../utils/welcomeSpeechBuilder';
+import {
+  buildAwardReportModel,
+  buildAwardFinanceModel,
+  AWARD_REPORT_SECTION_LABELS,
+  AWARD_FINANCE_SECTION_LABELS
+} from '../utils/awardCeremonyBuilder';
 import { exportElementToPdf } from '../utils/pdfExporter';
-import { exportWelcomeSpeechToWord } from '../utils/wordExporter';
-import { exportWelcomeSpeechToExcel } from '../utils/excelExporter';
-import { toKhmerDigits } from '../utils/khmerNumerals';
+import {
+  exportWelcomeSpeechToWord,
+  exportAwardReportToWord,
+  exportAwardFinanceToWord
+} from '../utils/wordExporter';
+import {
+  exportWelcomeSpeechToExcel,
+  exportAwardReportToExcel,
+  exportAwardFinanceToExcel
+} from '../utils/excelExporter';
+import { toKhmerDigits, parseKhmerNumber, normalizeCurrency } from '../utils/khmerNumerals';
 
 const WELCOME_EDIT_SECTIONS = [
   { id: 'welcome_header', label: WELCOME_SPEECH_SECTION_LABELS.welcome_header },
@@ -42,6 +65,21 @@ const WELCOME_EDIT_SECTIONS = [
   { id: 'welcome_stats_students', label: WELCOME_SPEECH_SECTION_LABELS.welcome_stats_students },
   { id: 'welcome_achievements', label: WELCOME_SPEECH_SECTION_LABELS.welcome_achievements },
   { id: 'welcome_conclusion', label: WELCOME_SPEECH_SECTION_LABELS.welcome_conclusion }
+];
+
+const REPORT_EDIT_SECTIONS = [
+  { id: 'report_header', label: AWARD_REPORT_SECTION_LABELS.report_header },
+  { id: 'report_staff', label: AWARD_REPORT_SECTION_LABELS.report_staff },
+  { id: 'report_winners', label: AWARD_REPORT_SECTION_LABELS.report_winners },
+  { id: 'report_non_winners', label: AWARD_REPORT_SECTION_LABELS.report_non_winners },
+  { id: 'report_signatures', label: AWARD_REPORT_SECTION_LABELS.report_signatures }
+];
+
+const FINANCE_EDIT_SECTIONS = [
+  { id: 'finance_header', label: AWARD_FINANCE_SECTION_LABELS.finance_header },
+  { id: 'finance_income', label: AWARD_FINANCE_SECTION_LABELS.finance_income },
+  { id: 'finance_expense', label: AWARD_FINANCE_SECTION_LABELS.finance_expense },
+  { id: 'finance_signatures', label: AWARD_FINANCE_SECTION_LABELS.finance_signatures }
 ];
 
 function preserveLineSpaces(str = '') {
@@ -488,7 +526,27 @@ export default function AwardCeremonyView({
     [activeYear, currentMonthKey, adminReports, studentMaster, allFinance, useKhmerNumerals]
   );
 
-  const makeDraftFromModel = useCallback((m) => ({
+  const awardReportModel = useMemo(
+    () =>
+      buildAwardReportModel({
+        year: activeYear,
+        adminReports,
+        useKhmerNumerals
+      }),
+    [activeYear, adminReports, useKhmerNumerals]
+  );
+
+  const awardFinanceModel = useMemo(
+    () =>
+      buildAwardFinanceModel({
+        year: activeYear,
+        adminReports,
+        useKhmerNumerals
+      }),
+    [activeYear, adminReports, useKhmerNumerals]
+  );
+
+  const makeWelcomeDraftFromModel = useCallback((m) => ({
     welcomeTitle: m.welcomeTitle ?? 'របាយការណ៍ស្វាគមន៍',
     eventSubtitleText: (m.eventSubtitleLines || []).join('\n'),
     eventDateLine: m.eventDateLine || '',
@@ -511,7 +569,86 @@ export default function AwardCeremonyView({
     finalThanksLine: m.finalThanksLine || 'សូមអរព្រះគុណ និងសូមអរគុណ!'
   }), []);
 
-  const serializeDraftToStorage = useCallback(
+  const makeReportDraftFromModel = useCallback((m) => ({
+    header: { ...(m.header || {}) },
+    staffGroups: (m.staffGroups || []).map((g) => ({
+      id: g.id,
+      title: g.title,
+      rows: (g.rows || []).map((r) => ({
+        id: r.id,
+        name: r.name,
+        role: r.role,
+        items: r.items,
+        amount: r.amount,
+        currency: r.currency,
+        note: r.note || ''
+      }))
+    })),
+    winnersSectionTitle: m.rawSaved?.winnersSectionTitle || '',
+    winnerRows: (m.winnerRows || []).map((w) => ({
+      id: w.id,
+      label: w.label,
+      count: w.count,
+      unit: w.unit,
+      items: w.items,
+      amountPerStudent: w.amountPerStudent,
+      currency: w.currency,
+      note: w.note || ''
+    })),
+    nonWinners: {
+      sectionTitle: m.rawSaved?.nonWinners?.sectionTitle || '',
+      count: m.nonWinners?.count ?? 60,
+      unit: m.nonWinners?.unit || 'អង្គ',
+      totalUnit: m.nonWinners?.totalUnit || 'អង្គ/នាក់',
+      rowLabel: m.nonWinners?.rowLabel || '',
+      itemsPerStudent: m.nonWinners?.itemsPerStudent || '',
+      note: m.nonWinners?.note || ''
+    },
+    signatures: { ...(m.signatures || {}) }
+  }), []);
+
+  const makeFinanceDraftFromModel = useCallback((m) => ({
+    header: { ...(m.header || {}) },
+    income: (m.incomeRows || []).map((r) => ({
+      id: r.id,
+      donor: r.donor,
+      amount: r.amount,
+      currency: r.currency,
+      inKindText: r.inKindText || '',
+      inKindSummaryLabel: r.inKindSummaryLabel || '',
+      note: r.note || ''
+    })),
+    expense: (m.expenseRows || []).map((r) => ({
+      id: r.id,
+      desc: r.desc,
+      qty: r.qty,
+      unitPrice: r.unitPrice,
+      total: r.total,
+      currency: r.currency,
+      inKindText: r.inKindText || '',
+      note: r.note || ''
+    })),
+    signatures: { ...(m.signatures || {}) }
+  }), []);
+
+  const makeDraftForActiveTab = useCallback(
+    (tab = activeDocTab) => {
+      if (tab === 'report') return makeReportDraftFromModel(awardReportModel);
+      if (tab === 'finance') return makeFinanceDraftFromModel(awardFinanceModel);
+      return makeWelcomeDraftFromModel(welcomeModel);
+    },
+    [
+      activeDocTab,
+      awardReportModel,
+      awardFinanceModel,
+      welcomeModel,
+      makeReportDraftFromModel,
+      makeFinanceDraftFromModel,
+      makeWelcomeDraftFromModel
+    ]
+  );
+
+  const serializeWelcomeDraftToStorage = useCallback(
     (d) => ({
       ...(welcomeModel.rawSaved || {}),
       id: `admin-${welcomeModel.storageKey}`,
@@ -541,10 +678,84 @@ export default function AwardCeremonyView({
     [welcomeModel]
   );
 
-  // Live preview model reflecting unsaved draft edits while Edit Mode is open
+  const serializeReportDraftToStorage = useCallback(
+    (d) => ({
+      ...(awardReportModel.rawSaved || {}),
+      id: `admin-${awardReportModel.storageKey}`,
+      awardReportV1: true,
+      header: { ...(d.header || {}) },
+      staffGroups: (d.staffGroups || []).map((g) => ({
+        id: g.id,
+        title: String(g.title || ''),
+        rows: (g.rows || []).map((r) => ({
+          id: r.id,
+          name: String(r.name || ''),
+          role: String(r.role || ''),
+          items: String(r.items || ''),
+          amount: parseKhmerNumber(r.amount),
+          currency: normalizeCurrency(r.currency),
+          note: String(r.note || '')
+        }))
+      })),
+      winnersSectionTitle: String(d.winnersSectionTitle || '').trim(),
+      winnerRows: (d.winnerRows || []).map((w) => ({
+        id: w.id,
+        label: String(w.label || ''),
+        count: Math.max(0, Math.round(parseKhmerNumber(w.count))),
+        unit: String(w.unit || 'អង្គ').trim() || 'អង្គ',
+        items: String(w.items || ''),
+        amountPerStudent: parseKhmerNumber(w.amountPerStudent),
+        currency: normalizeCurrency(w.currency),
+        note: String(w.note || '')
+      })),
+      nonWinners: {
+        sectionTitle: String(d.nonWinners?.sectionTitle || '').trim(),
+        count: Math.max(0, Math.round(parseKhmerNumber(d.nonWinners?.count))),
+        unit: String(d.nonWinners?.unit || 'អង្គ').trim() || 'អង្គ',
+        totalUnit: String(d.nonWinners?.totalUnit || 'អង្គ/នាក់').trim() || 'អង្គ/នាក់',
+        rowLabel: String(d.nonWinners?.rowLabel || ''),
+        itemsPerStudent: String(d.nonWinners?.itemsPerStudent || ''),
+        note: String(d.nonWinners?.note || '')
+      },
+      signatures: { ...(d.signatures || {}) }
+    }),
+    [awardReportModel]
+  );
+
+  const serializeFinanceDraftToStorage = useCallback(
+    (d) => ({
+      ...(awardFinanceModel.rawSaved || {}),
+      id: `admin-${awardFinanceModel.storageKey}`,
+      awardFinanceV1: true,
+      header: { ...(d.header || {}) },
+      income: (d.income || []).map((r) => ({
+        id: r.id,
+        donor: String(r.donor || ''),
+        amount: parseKhmerNumber(r.amount),
+        currency: normalizeCurrency(r.currency),
+        inKindText: String(r.inKindText || '').trim(),
+        inKindSummaryLabel: String(r.inKindSummaryLabel || '').trim(),
+        note: String(r.note || '')
+      })),
+      expense: (d.expense || []).map((r) => ({
+        id: r.id,
+        desc: String(r.desc || ''),
+        qty: String(r.qty || ''),
+        unitPrice: parseKhmerNumber(r.unitPrice),
+        total: parseKhmerNumber(r.total),
+        currency: normalizeCurrency(r.currency),
+        inKindText: String(r.inKindText || '').trim(),
+        note: String(r.note || '')
+      })),
+      signatures: { ...(d.signatures || {}) }
+    }),
+    [awardFinanceModel]
+  );
+
+  // Live preview models reflecting unsaved draft edits while Edit Mode is open
   const liveWelcomeModel = useMemo(() => {
-    if (!isEditing || !editDraft) return welcomeModel;
-    const draftPayload = serializeDraftToStorage(editDraft);
+    if (activeDocTab !== 'welcome' || !isEditing || !editDraft) return welcomeModel;
+    const draftPayload = serializeWelcomeDraftToStorage(editDraft);
     return buildWelcomeSpeechModel({
       year: activeYear,
       monthKey: currentMonthKey,
@@ -557,10 +768,11 @@ export default function AwardCeremonyView({
       useKhmerNumerals
     });
   }, [
+    activeDocTab,
     isEditing,
     editDraft,
     welcomeModel,
-    serializeDraftToStorage,
+    serializeWelcomeDraftToStorage,
     activeYear,
     currentMonthKey,
     adminReports,
@@ -569,13 +781,70 @@ export default function AwardCeremonyView({
     useKhmerNumerals
   ]);
 
+  const liveAwardReportModel = useMemo(() => {
+    if (activeDocTab !== 'report' || !isEditing || !editDraft) return awardReportModel;
+    const draftPayload = serializeReportDraftToStorage(editDraft);
+    return buildAwardReportModel({
+      year: activeYear,
+      adminReports: {
+        ...(adminReports || {}),
+        [awardReportModel.storageKey]: draftPayload
+      },
+      useKhmerNumerals
+    });
+  }, [
+    activeDocTab,
+    isEditing,
+    editDraft,
+    awardReportModel,
+    serializeReportDraftToStorage,
+    activeYear,
+    adminReports,
+    useKhmerNumerals
+  ]);
+
+  const liveAwardFinanceModel = useMemo(() => {
+    if (activeDocTab !== 'finance' || !isEditing || !editDraft) return awardFinanceModel;
+    const draftPayload = serializeFinanceDraftToStorage(editDraft);
+    return buildAwardFinanceModel({
+      year: activeYear,
+      adminReports: {
+        ...(adminReports || {}),
+        [awardFinanceModel.storageKey]: draftPayload
+      },
+      useKhmerNumerals
+    });
+  }, [
+    activeDocTab,
+    isEditing,
+    editDraft,
+    awardFinanceModel,
+    serializeFinanceDraftToStorage,
+    activeYear,
+    adminReports,
+    useKhmerNumerals
+  ]);
+
   const hasUnsavedChanges = useMemo(() => {
     if (!isEditing || !editDraft || !baselineDraftJson) return false;
     return JSON.stringify(editDraft) !== baselineDraftJson;
   }, [isEditing, editDraft, baselineDraftJson]);
 
+  const activeSectionsList = useMemo(() => {
+    if (activeDocTab === 'report') return REPORT_EDIT_SECTIONS;
+    if (activeDocTab === 'finance') return FINANCE_EDIT_SECTIONS;
+    return WELCOME_EDIT_SECTIONS;
+  }, [activeDocTab]);
+
+  const activeHasCustomOverride =
+    activeDocTab === 'report'
+      ? awardReportModel.hasCustomOverride
+      : activeDocTab === 'finance'
+        ? awardFinanceModel.hasCustomOverride
+        : welcomeModel.hasCustomOverride;
+
   const handleOpenEditor = (initialSection = null) => {
-    const fresh = makeDraftFromModel(welcomeModel);
+    const fresh = makeDraftForActiveTab(activeDocTab);
     setEditDraft(fresh);
     setBaselineDraftJson(JSON.stringify(fresh));
     setIsEditing(true);
@@ -599,14 +868,14 @@ export default function AwardCeremonyView({
     (sectionId) => {
       if (!canEdit || !sectionId) return;
       if (!isEditing || !editDraft) {
-        const fresh = makeDraftFromModel(welcomeModel);
+        const fresh = makeDraftForActiveTab(activeDocTab);
         setEditDraft(fresh);
         setBaselineDraftJson(JSON.stringify(fresh));
         setIsEditing(true);
       }
       setActiveEditSection(sectionId);
     },
-    [canEdit, isEditing, editDraft, makeDraftFromModel, welcomeModel]
+    [canEdit, isEditing, editDraft, makeDraftForActiveTab, activeDocTab]
   );
 
   // Header-aware smart auto-scroll when opening/switching focused editor sections (PC & Mobile /mp)
@@ -645,7 +914,21 @@ export default function AwardCeremonyView({
 
   const handleSaveEditor = () => {
     if (!editDraft || !onUpdateAdminReport) return;
-    const payload = serializeDraftToStorage(editDraft);
+    if (activeDocTab === 'report') {
+      const payload = serializeReportDraftToStorage(editDraft);
+      onUpdateAdminReport(awardReportModel.storageKey, payload);
+      setBaselineDraftJson(JSON.stringify(editDraft));
+      showSavedToast('បានរក្សាទុករបាយការណ៍បែងចែកទេយ្យទាន!');
+      return;
+    }
+    if (activeDocTab === 'finance') {
+      const payload = serializeFinanceDraftToStorage(editDraft);
+      onUpdateAdminReport(awardFinanceModel.storageKey, payload);
+      setBaselineDraftJson(JSON.stringify(editDraft));
+      showSavedToast('បានរក្សាទុកតារាងចំណូល-ចំណាយចែកបណ្ណសរសើរ!');
+      return;
+    }
+    const payload = serializeWelcomeDraftToStorage(editDraft);
     onUpdateAdminReport(welcomeModel.storageKey, payload);
     setBaselineDraftJson(JSON.stringify(editDraft));
     showSavedToast('បានរក្សាទុកកិច្ចស្វាគមន៍!');
@@ -656,27 +939,39 @@ export default function AwardCeremonyView({
       try {
         setEditDraft(JSON.parse(baselineDraftJson));
       } catch {
-        setEditDraft(makeDraftFromModel(welcomeModel));
+        setEditDraft(makeDraftForActiveTab(activeDocTab));
       }
     }
     setActiveEditSection(null);
   };
 
-  const handleResetWelcomeToAuto = () => {
+  const handleResetActiveDocToAuto = () => {
+    const labelMap = {
+      welcome: 'កិច្ចស្វាគមន៍',
+      report: 'របាយការណ៍បែងចែកទេយ្យទាន',
+      finance: 'ចំណូលចំណាយចែកបណ្ណសរសើរ'
+    };
+    const docLabel = labelMap[activeDocTab] || 'ឯកសារនេះ';
     if (
       typeof window !== 'undefined' &&
-      !window.confirm('តើបងពិតជាចង់ស្ដារទិន្នន័យកិច្ចស្វាគមន៍ត្រឡប់ទៅទិន្នន័យស្វ័យប្រវត្តិដើមវិញមែនទេ? (Ctrl+Z ត្រឡប់ក្រោយបាន)')
+      !window.confirm(`តើបងពិតជាចង់ស្ដារទិន្នន័យ «${docLabel}» ត្រឡប់ទៅទម្រង់ដើមវិញមែនទេ? (Ctrl+Z ត្រឡប់ក្រោយបាន)`)
     ) {
       return;
     }
+    const targetKey =
+      activeDocTab === 'report'
+        ? awardReportModel.storageKey
+        : activeDocTab === 'finance'
+          ? awardFinanceModel.storageKey
+          : welcomeModel.storageKey;
     if (onResetSynthesizedReport) {
-      onResetSynthesizedReport(welcomeModel.storageKey);
+      onResetSynthesizedReport(targetKey);
     }
     setIsEditing(false);
     setActiveEditSection(null);
     setEditDraft(null);
     setBaselineDraftJson('');
-    showSavedToast('បានស្ដារទិន្នន័យស្វ័យប្រវត្តិដើមវិញ!');
+    showSavedToast(`បានស្ដារទិន្នន័យ «${docLabel}» ដើមវិញ!`);
   };
 
   // Viewport-aware PC Docked Side-by-Side Layout (exact parity with AdminReportView)
@@ -722,20 +1017,40 @@ export default function AwardCeremonyView({
       return () => ro.disconnect();
     }
     return undefined;
-  }, [isMobile, liveWelcomeModel, activeDocTab]);
+  }, [isMobile, liveWelcomeModel, liveAwardReportModel, liveAwardFinanceModel, activeDocTab]);
 
   const handleDownloadPdf = async () => {
-    if (activeDocTab !== 'welcome' || isExportingPdf) return;
+    if (isExportingPdf) return;
     setIsExportingPdf(true);
     try {
-      const targetId = isMobile
-        ? '#printable-welcome-speech-mobile-hidden'
-        : '#printable-welcome-speech-document';
-      await exportElementToPdf(
-        targetId,
-        `${liveWelcomeModel.shortFileNameTag}.pdf`,
-        isMobile ? { isMobile: true } : {}
-      );
+      if (activeDocTab === 'report') {
+        const targetId = isMobile
+          ? '#printable-award-report-mobile-hidden'
+          : '#printable-award-report-document';
+        await exportElementToPdf(
+          targetId,
+          `${liveAwardReportModel.shortFileNameTag}.pdf`,
+          isMobile ? { isMobile: true } : {}
+        );
+      } else if (activeDocTab === 'finance') {
+        const targetId = isMobile
+          ? '#printable-award-finance-mobile-hidden'
+          : '#printable-award-finance-document';
+        await exportElementToPdf(
+          targetId,
+          `${liveAwardFinanceModel.shortFileNameTag}.pdf`,
+          isMobile ? { isMobile: true } : {}
+        );
+      } else {
+        const targetId = isMobile
+          ? '#printable-welcome-speech-mobile-hidden'
+          : '#printable-welcome-speech-document';
+        await exportElementToPdf(
+          targetId,
+          `${liveWelcomeModel.shortFileNameTag}.pdf`,
+          isMobile ? { isMobile: true } : {}
+        );
+      }
     } catch (err) {
       alert('មានបញ្ហាក្នុងការទាញយក PDF: ' + (err?.message || err));
     } finally {
@@ -744,22 +1059,41 @@ export default function AwardCeremonyView({
   };
 
   const handleDownloadWord = async () => {
-    if (activeDocTab !== 'welcome') return;
     try {
-      await exportWelcomeSpeechToWord(liveWelcomeModel, isMobile ? { mobileWysiwyg: true } : {});
+      const opts = isMobile ? { mobileWysiwyg: true } : {};
+      if (activeDocTab === 'report') {
+        await exportAwardReportToWord(liveAwardReportModel, opts);
+      } else if (activeDocTab === 'finance') {
+        await exportAwardFinanceToWord(liveAwardFinanceModel, opts);
+      } else {
+        await exportWelcomeSpeechToWord(liveWelcomeModel, opts);
+      }
     } catch (err) {
       alert('មានបញ្ហាក្នុងការទាញយក Word: ' + (err?.message || err));
     }
   };
 
   const handleDownloadExcel = async () => {
-    if (activeDocTab !== 'welcome') return;
     try {
-      await exportWelcomeSpeechToExcel(liveWelcomeModel, metadata, isMobile ? { mobileWysiwyg: true } : {});
+      const opts = isMobile ? { mobileWysiwyg: true } : {};
+      if (activeDocTab === 'report') {
+        await exportAwardReportToExcel(liveAwardReportModel, metadata, opts);
+      } else if (activeDocTab === 'finance') {
+        await exportAwardFinanceToExcel(liveAwardFinanceModel, metadata, opts);
+      } else {
+        await exportWelcomeSpeechToExcel(liveWelcomeModel, metadata, opts);
+      }
     } catch (err) {
       alert('មានបញ្ហាក្នុងការទាញយក Excel: ' + (err?.message || err));
     }
   };
+
+  const activeTelegramTitle =
+    activeDocTab === 'report'
+      ? `របាយការណ៍បែងចែកទេយ្យទាន (ឆ្នាំ${liveAwardReportModel.yearKhmer})`
+      : activeDocTab === 'finance'
+        ? `ចំណូលចំណាយចែកបណ្ណសរសើរ (ឆ្នាំ${liveAwardFinanceModel.yearKhmer})`
+        : `កិច្ចស្វាគមន៍ ចែកបណ្ណសរសើរ (ឆ្នាំ${liveWelcomeModel.yearKhmer})`;
 
   const ceremonyTabs = [
     {
@@ -773,7 +1107,7 @@ export default function AwardCeremonyView({
       id: 'report',
       label: 'របាយការណ៍',
       mobileLines: ['របាយការណ៍'],
-      sub: 'របាយការណ៍ចែកបណ្ណសរសើរ',
+      sub: 'តារាងបែងចែកទេយ្យទាន គ្រូ-សិស្ស',
       Icon: FileText
     },
     {
@@ -784,60 +1118,6 @@ export default function AwardCeremonyView({
       Icon: DollarSign
     }
   ];
-
-  const renderPendingTemplatePlaceholder = (tabTitle) => (
-    <div
-      style={{
-        maxWidth: 794,
-        margin: '0 auto',
-        background: '#ffffff',
-        border: '1.5px dashed #cbd5e1',
-        borderRadius: 16,
-        padding: isMobile ? '32px 18px' : '56px 36px',
-        textAlign: 'center',
-        boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)'
-      }}
-    >
-      <div
-        style={{
-          width: 56,
-          height: 56,
-          borderRadius: '50%',
-          background: '#fef3c7',
-          border: '1px solid #fcd34d',
-          color: '#b45309',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginBottom: 14
-        }}
-      >
-        <Clock size={26} />
-      </div>
-      <div
-        style={{
-          fontFamily: "'Khmer OS Muol Light', 'Moul', serif",
-          fontSize: isMobile ? 16 : 18,
-          color: '#002060',
-          marginBottom: 8
-        }}
-      >
-        ក្រដាស «{tabTitle}»
-      </div>
-      <div
-        style={{
-          fontSize: isMobile ? 13.5 : 14.5,
-          color: '#475569',
-          maxWidth: 520,
-          margin: '0 auto',
-          lineHeight: 1.75
-        }}
-      >
-        ក្រដាសនេះត្រូវបានរៀបចំរួចរាល់ក្នុងប្រព័ន្ធ ប៉ុន្តែ<strong>មិនទាន់មានទម្រង់ច្បាស់លាស់នៅឡើយទេ</strong>។
-        នៅពេលបងមានទម្រង់លម្អិត យើងអាចដាក់បញ្ចូលទម្រង់ក្រដាស A4 និងតារាងស្វ័យប្រវត្តិភ្លាមៗ។
-      </div>
-    </div>
-  );
 
   return (
     <div className="award-ceremony-workspace" style={{ paddingBottom: isMobile ? 90 : 32 }}>
@@ -899,7 +1179,7 @@ export default function AwardCeremonyView({
             display: 'grid',
             gridTemplateColumns: isMobile ? '1fr 0.92fr 1.28fr' : 'repeat(3, 1fr)',
             gap: isMobile ? 5 : 10,
-            marginBottom: activeDocTab === 'welcome' ? (isMobile ? 10 : 14) : 0
+            marginBottom: isMobile ? 10 : 14
           }}
         >
           {ceremonyTabs.map((tab) => {
@@ -988,9 +1268,8 @@ export default function AwardCeremonyView({
           })}
         </div>
 
-        {/* Row 2: Action Buttons for [កិច្ចស្វាគមន៍] */}
-        {activeDocTab === 'welcome' &&
-          (isMobile ? (
+        {/* Row 2: Action Buttons for ALL 3 Ceremony Papers (PC & Mobile /mp) */}
+        {isMobile ? (
             (canEdit || canDownloadPdf) && (
               <div
                 style={{
@@ -1026,7 +1305,7 @@ export default function AwardCeremonyView({
                     }}
                   >
                     <Edit3 size={14} />
-                    <span>{isEditing ? 'បិទ Edit Mode' : 'កែប្រែអត្ថបទ'}</span>
+                    <span>{isEditing ? 'បិទ Edit Mode' : 'កែប្រែទិន្នន័យ'}</span>
                   </button>
                 )}
 
@@ -1064,7 +1343,7 @@ export default function AwardCeremonyView({
                       onExportPdf={handleDownloadPdf}
                       onExportWord={handleDownloadWord}
                       onExportExcel={handleDownloadExcel}
-                      reportTitle={`កិច្ចស្វាគមន៍ ចែកបណ្ណសរសើរ (ឆ្នាំ${liveWelcomeModel.yearKhmer})`}
+                      reportTitle={activeTelegramTitle}
                       buttonStyle={{ padding: '9px 6px', fontSize: 12 }}
                     />
 
@@ -1131,10 +1410,10 @@ export default function AwardCeremonyView({
                     </button>
                   )}
 
-                  {canEdit && welcomeModel.hasCustomOverride && (
+                  {canEdit && activeHasCustomOverride && (
                     <button
                       type="button"
-                      onClick={handleResetWelcomeToAuto}
+                      onClick={handleResetActiveDocToAuto}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -1150,7 +1429,7 @@ export default function AwardCeremonyView({
                       }}
                     >
                       <RotateCcw size={14} />
-                      <span>ស្ដារទិន្នន័យស្វ័យប្រវត្តិដើមវិញ</span>
+                      <span>ស្ដារទិន្នន័យដើមវិញ</span>
                     </button>
                   )}
                 </div>
@@ -1233,7 +1512,7 @@ export default function AwardCeremonyView({
                         onExportPdf={handleDownloadPdf}
                         onExportWord={handleDownloadWord}
                         onExportExcel={handleDownloadExcel}
-                        reportTitle={`កិច្ចស្វាគមន៍ ចែកបណ្ណសរសើរ (ឆ្នាំ${liveWelcomeModel.yearKhmer})`}
+                        reportTitle={activeTelegramTitle}
                         buttonStyle={{ padding: '8px 14px', borderRadius: 8 }}
                       />
 
@@ -1262,22 +1541,22 @@ export default function AwardCeremonyView({
                 </div>
               </div>
             )
-          ))}
+          )}
       </div>
 
       {/* ================================================================== */}
-      {/* EDIT MODE BAR & DRAWER FOR [កិច្ចស្វាគមន៍]                           */}
+      {/* EDIT MODE BAR & DRAWER FOR ALL 3 CEREMONY PAPERS                   */}
       {/* ================================================================== */}
-      {activeDocTab === 'welcome' && canEdit && isEditing && (
+      {canEdit && isEditing && (
         <>
           <ReportEditModeBar
             barRef={editModeBarRef}
-            sections={WELCOME_EDIT_SECTIONS}
+            sections={activeSectionsList}
             activeSectionId={activeEditSection}
             onSelectSection={handleSelectEditSectionStable}
             onCloseEditMode={() => handleCloseEditMode(false)}
-            onResetOverride={welcomeModel.hasCustomOverride ? handleResetWelcomeToAuto : null}
-            resetLabel={isMobile ? 'ស្ដារដើម' : 'ស្ដារទិន្នន័យស្វ័យប្រវត្តិដើមវិញ'}
+            onResetOverride={activeHasCustomOverride ? handleResetActiveDocToAuto : null}
+            resetLabel={isMobile ? 'ស្ដារដើម' : 'ស្ដារទិន្នន័យដើមវិញ'}
             isMobile={isMobile}
             savedToastText={savedToastText}
             theme="amber"
@@ -1290,7 +1569,7 @@ export default function AwardCeremonyView({
           <ReportSectionDrawer
             isOpen={Boolean(activeEditSection)}
             isMobile={isMobile}
-            sections={WELCOME_EDIT_SECTIONS}
+            sections={activeSectionsList}
             activeSectionId={activeEditSection}
             onSelectSection={handleSelectEditSectionStable}
             onSave={handleSaveEditor}
@@ -1300,12 +1579,29 @@ export default function AwardCeremonyView({
             drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
             hasUnsavedChanges={hasUnsavedChanges}
           >
-            <WelcomeSectionEditorContent
-              sectionId={activeEditSection}
-              draft={editDraft}
-              setDraft={setEditDraft}
-              welcomeModel={liveWelcomeModel}
-            />
+            {activeDocTab === 'report' ? (
+              <AwardReportEditorContent
+                sectionId={activeEditSection}
+                draft={editDraft}
+                setDraft={setEditDraft}
+                reportModel={liveAwardReportModel}
+              />
+            ) : activeDocTab === 'finance' ? (
+              <AwardFinanceEditorContent
+                sectionId={activeEditSection}
+                draft={editDraft}
+                setDraft={setEditDraft}
+                financeModel={liveAwardFinanceModel}
+                awardReportModel={awardReportModel}
+              />
+            ) : (
+              <WelcomeSectionEditorContent
+                sectionId={activeEditSection}
+                draft={editDraft}
+                setDraft={setEditDraft}
+                welcomeModel={liveWelcomeModel}
+              />
+            )}
           </ReportSectionDrawer>
         </>
       )}
@@ -1313,11 +1609,7 @@ export default function AwardCeremonyView({
       {/* ================================================================== */}
       {/* DOCUMENT BODY RENDERER (PC & Mobile /mp)                           */}
       {/* ================================================================== */}
-      {activeDocTab === 'report' ? (
-        renderPendingTemplatePlaceholder('របាយការណ៍ (ពិធីចែកបណ្ណសរសើរ)')
-      ) : activeDocTab === 'finance' ? (
-        renderPendingTemplatePlaceholder('ចំណូលចំណាយចែកបណ្ណសរសើរ')
-      ) : !isMobile ? (
+      {!isMobile ? (
         <div
           className="paper-sheet-wrapper admin-report-paper-shift"
           style={{
@@ -1355,15 +1647,37 @@ export default function AwardCeremonyView({
                   : undefined
               }
             >
-              <OfficialWelcomeSpeechDocument
-                id="printable-welcome-speech-document"
-                welcomeModel={liveWelcomeModel}
-                editMode={canEdit && isEditing && !isExportingPdf}
-                canEdit={canEdit && !isExportingPdf}
-                activeEditSection={activeEditSection}
-                onSelectEditSection={handleSelectEditSectionStable}
-                isMobile={false}
-              />
+              {activeDocTab === 'report' ? (
+                <OfficialAwardReportDocument
+                  id="printable-award-report-document"
+                  reportModel={liveAwardReportModel}
+                  editMode={canEdit && isEditing && !isExportingPdf}
+                  canEdit={canEdit && !isExportingPdf}
+                  activeEditSection={activeEditSection}
+                  onSelectEditSection={handleSelectEditSectionStable}
+                  isMobile={false}
+                />
+              ) : activeDocTab === 'finance' ? (
+                <OfficialAwardFinanceDocument
+                  id="printable-award-finance-document"
+                  financeModel={liveAwardFinanceModel}
+                  editMode={canEdit && isEditing && !isExportingPdf}
+                  canEdit={canEdit && !isExportingPdf}
+                  activeEditSection={activeEditSection}
+                  onSelectEditSection={handleSelectEditSectionStable}
+                  isMobile={false}
+                />
+              ) : (
+                <OfficialWelcomeSpeechDocument
+                  id="printable-welcome-speech-document"
+                  welcomeModel={liveWelcomeModel}
+                  editMode={canEdit && isEditing && !isExportingPdf}
+                  canEdit={canEdit && !isExportingPdf}
+                  activeEditSection={activeEditSection}
+                  onSelectEditSection={handleSelectEditSectionStable}
+                  isMobile={false}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -1382,27 +1696,81 @@ export default function AwardCeremonyView({
               zIndex: -1
             }}
           >
-            <OfficialWelcomeSpeechDocument
-              id="printable-welcome-speech-mobile-hidden"
-              welcomeModel={liveWelcomeModel}
-              useKhmerNumerals={useKhmerNumerals}
-              editMode={false}
-              canEdit={false}
-            />
+            {activeDocTab === 'report' ? (
+              <OfficialAwardReportDocument
+                id="printable-award-report-mobile-hidden"
+                reportModel={liveAwardReportModel}
+                editMode={false}
+                canEdit={false}
+              />
+            ) : activeDocTab === 'finance' ? (
+              <OfficialAwardFinanceDocument
+                id="printable-award-finance-mobile-hidden"
+                financeModel={liveAwardFinanceModel}
+                editMode={false}
+                canEdit={false}
+              />
+            ) : (
+              <OfficialWelcomeSpeechDocument
+                id="printable-welcome-speech-mobile-hidden"
+                welcomeModel={liveWelcomeModel}
+                useKhmerNumerals={useKhmerNumerals}
+                editMode={false}
+                canEdit={false}
+              />
+            )}
           </div>
 
           {mobilePreviewA4 ? (
             <A4SheetScaler>
-              <OfficialWelcomeSpeechDocument
-                id="printable-welcome-speech-mobile-preview"
-                welcomeModel={liveWelcomeModel}
-                editMode={canEdit && isEditing && !isExportingPdf}
-                canEdit={canEdit && !isExportingPdf}
-                activeEditSection={activeEditSection}
-                onSelectEditSection={handleSelectEditSectionStable}
-                isMobile
-              />
+              {activeDocTab === 'report' ? (
+                <OfficialAwardReportDocument
+                  id="printable-award-report-mobile-preview"
+                  reportModel={liveAwardReportModel}
+                  editMode={canEdit && isEditing && !isExportingPdf}
+                  canEdit={canEdit && !isExportingPdf}
+                  activeEditSection={activeEditSection}
+                  onSelectEditSection={handleSelectEditSectionStable}
+                  isMobile
+                />
+              ) : activeDocTab === 'finance' ? (
+                <OfficialAwardFinanceDocument
+                  id="printable-award-finance-mobile-preview"
+                  financeModel={liveAwardFinanceModel}
+                  editMode={canEdit && isEditing && !isExportingPdf}
+                  canEdit={canEdit && !isExportingPdf}
+                  activeEditSection={activeEditSection}
+                  onSelectEditSection={handleSelectEditSectionStable}
+                  isMobile
+                />
+              ) : (
+                <OfficialWelcomeSpeechDocument
+                  id="printable-welcome-speech-mobile-preview"
+                  welcomeModel={liveWelcomeModel}
+                  editMode={canEdit && isEditing && !isExportingPdf}
+                  canEdit={canEdit && !isExportingPdf}
+                  activeEditSection={activeEditSection}
+                  onSelectEditSection={handleSelectEditSectionStable}
+                  isMobile
+                />
+              )}
             </A4SheetScaler>
+          ) : activeDocTab === 'report' ? (
+            <AwardReportMobileCards
+              reportModel={liveAwardReportModel}
+              canEdit={canEdit}
+              isEditing={isEditing}
+              activeEditSection={activeEditSection}
+              onSelectEditSection={handleSelectEditSectionStable}
+            />
+          ) : activeDocTab === 'finance' ? (
+            <AwardFinanceMobileCards
+              financeModel={liveAwardFinanceModel}
+              canEdit={canEdit}
+              isEditing={isEditing}
+              activeEditSection={activeEditSection}
+              onSelectEditSection={handleSelectEditSectionStable}
+            />
           ) : (
             /* Mobile Card View (📱) for [កិច្ចស្វាគមន៍] — Protected with ReportEditableZone (Double-tap or Edit Mode) */
             <div className="admin-mobile-cards-list no-print" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
