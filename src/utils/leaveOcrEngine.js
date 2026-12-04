@@ -219,11 +219,11 @@ export async function extractLeaveSlipWithGemini({
     const fastPrompt = [
       'You are an expert Khmer handwriting Paleographer reading a close-up upright crop of a Cambodian monastic primary school Student Leave Slip body.',
       'Transcribe the blue/black ballpoint pen ink literally character-by-character:',
-      '1. "line1PenInkName": Full handwritten Khmer student name right after "ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ:" ALL THE WAY UP TO "ភេទ:" (include ALL 2-4 syllables, surname + given name; ignore school name line below). NEVER invent or auto-correct.',
-      '2. "grade": Handwritten Khmer numeral after "ថ្នាក់ទី" ("មត្តេយ្យ", "១", "២", or "៣"; distinguish ២ vs ១ vs ៣ carefully).',
+      '1. "line1PenInkName": Full handwritten Khmer student name right after "ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ:" ALL THE WAY UP TO "ភេទ:" (include ALL 2-4 syllables, surname + given name; ignore school name line below). NEVER invent or auto-correct. Also read "signaturePenInkName" if the bottom-right student signature name ("ស្នាមមេដៃស្ដាំនិងឈ្មោះរបស់សិស្ស") is visible in the crop.',
+      '2. "grade": Handwritten Khmer numeral after "ជាសិស្សរៀននៅថ្នាក់ទី" AND cross-check with "លោកគ្រូ/អ្នកគ្រូបន្ទុកថ្នាក់ទី" below it ("មត្តេយ្យ", "១", "២", or "៣"; distinguish ២ vs ១ vs ៣ carefully).',
       '3. "duration": Pen ink after "សំណើសុំច្បាប់ចំនួន" around "ថ្ងៃ" (e.g. "១ថ្ងៃ", "១ព្រឹក", "១ល្ងាច", "២ថ្ងៃ", "១ថ្ងៃកន្លះ").',
       '4. "date": ONLY the start date after "គិតចាប់ពីថ្ងៃទី... ខែ... ឆ្នាំ..." formatted as "DD/MM/YYYY" (e.g. "20/10/2026"). Ignore end/return dates.',
-      '5. "reason": Exact handwritten Khmer words after "មូលហេតុ :". Carefully trace "អាពាធ" (illness — NEVER misread as "រវល់ការ"!).',
+      '5. "reason": Exact handwritten Khmer words after "មូលហេតុ :". Carefully trace "អាពាធ" (illness — NEVER misread "អាពាធ" as "រវល់ការ" or "ឈឺពោះ"!).',
       ...(rosterBlock
         ? [
             '6. "rosterMatchedName" + "rosterConfidence": Cross-check the literal pen ink STRICTLY inside the SAME GRADE of the official roster below (NEVER alter "line1PenInkName", NEVER pick from a different grade; output "" with 0 if no clear visual match):',
