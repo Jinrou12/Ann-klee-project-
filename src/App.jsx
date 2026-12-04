@@ -1046,7 +1046,7 @@ export default function App() {
           ...q,
           status: 'processing',
           scanStartedAt: startedAt,
-          scanStage: 'orient',
+          scanStage: nextItem.fastGuidedCapture ? 'ocr' : 'orient',
           error: null
         } : q));
         return nextItem;
@@ -1056,22 +1056,24 @@ export default function App() {
         const itemId = nextItem.id;
         const targetFile = nextItem.file;
         const targetDocType = nextItem.docTypeHint || 'auto';
+        const isFastGuided = Boolean(isMobile && nextItem.fastGuidedCapture && nextItem.guidedDataUrl);
         const oldBlobUrl = (nextItem.previewUrl && nextItem.previewUrl.startsWith('blob:')) ? nextItem.previewUrl : '';
 
         // 2. Orientation check:
-        //    - Mobile (/mobile): instant on-device 2-format check (~0.1s, 0 Gemini calls, max 1800px!)
-        //      * Format 1 (upright full page) -> keep 0°
-        //      * Format 2 (sideways top-half) -> rotate 270°
-        //      * Unknown (dark/blank/non-doc) -> reject immediately without calling Gemini
-        //    - PC: existing AI 4-candidate orientation check
-        let orientedDataUrl = nextItem.previewUrl;
-        let preResolvedDocType = '';
+        //    - Mobile Guided Fast-Capture (/mobile): already cropped upright to the Leave/Receipt guide frame,
+        //      already compressed (~70-95 KB JPEG), docType known -> 0ms local orient, 0 router calls!
+        //    - Mobile Standard: instant on-device 2-format check (~0.1s, 0 Gemini calls, max 1800px!)
+        //    - PC: existing AI 4-candidate orientation check (100% untouched)
+        let orientedDataUrl = isFastGuided ? nextItem.guidedDataUrl : nextItem.previewUrl;
+        let preResolvedDocType = isFastGuided
+          ? (targetDocType === 'finance' ? 'finance' : 'leave')
+          : '';
         let preRouterError = '';
         let preRouterTrace = [];
         let preRouterMs = 0;
         let preReadMs = 0;
         let preCompressMs = 0;
-        let preCompressed = false;
+        let preCompressed = isFastGuided;
         let precomputedImageHash = '';
         let mobileRejectedEarly = false;
         // Mobile Format-2 (sideways) guard: remember the original photo so a receipt that was
@@ -1080,7 +1082,7 @@ export default function App() {
         let mobileSidewaysRotated = false;
         let deferredBlobUrlToRevoke = '';
         try {
-          if (targetFile) {
+          if (targetFile && !isFastGuided) {
             const tRead0 = Date.now();
             const { dataUrl: rawFileDataUrl } = await fileToBase64(targetFile);
             preReadMs = Date.now() - tRead0;
@@ -1223,7 +1225,9 @@ export default function App() {
             studentMaster: appState.studentMaster,
             allLeaves: appState.leaves,
             preOrientedDataUrl: (orientedDataUrl && orientedDataUrl.startsWith('data:')) ? orientedDataUrl : '',
+            skipOrientRetry: isFastGuided,
             isMobileCapture: isMobile,
+            fastGuidedCapture: isFastGuided,
             prefetchedTrainingDataset: batchTrainingDataset,
             onStageChange: (stage) => {
               updateQueueSafe(prev => prev.map(q => q.id === itemId ? { ...q, scanStage: stage } : q));
@@ -1354,17 +1358,24 @@ export default function App() {
     }
   }, [apiKey, appState.studentMaster, appState.leaves, isMobile, updateQueueSafe]);
 
-  const handleAddToQueue = useCallback((files, docTypeHint) => {
+  const handleAddToQueue = useCallback((files, docTypeHint, queueOptions = {}) => {
     setActiveTab('upload');
 
-    // Instantly enroll all files into queue with object URLs and pending status
+    const useFastGuided = Boolean(isMobile && queueOptions?.fastGuidedCapture);
+    const guidedDataUrl = (useFastGuided && typeof queueOptions?.preOrientedDataUrl === 'string' && queueOptions.preOrientedDataUrl.startsWith('data:'))
+      ? queueOptions.preOrientedDataUrl
+      : '';
+
+    // Instantly enroll all files into queue with object URLs (or ready guided dataUrl) and pending status
     const newItems = files.map((file, idx) => ({
       id: `q-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 6)}`,
       file,
       fileName: file.name,
       fileSize: file.size,
       docTypeHint,
-      previewUrl: URL.createObjectURL(file),
+      fastGuidedCapture: Boolean(useFastGuided && idx === 0 && guidedDataUrl),
+      guidedDataUrl: (useFastGuided && idx === 0) ? guidedDataUrl : '',
+      previewUrl: (useFastGuided && idx === 0 && guidedDataUrl) ? guidedDataUrl : URL.createObjectURL(file),
       status: 'pending',
       processedData: null
     }));
@@ -1376,7 +1387,7 @@ export default function App() {
     setTimeout(() => {
       processQueueWorker();
     }, 10);
-  }, [updateQueueSafe, processQueueWorker]);
+  }, [isMobile, updateQueueSafe, processQueueWorker]);
 
   const handleRetakeQueueItem = useCallback((id, newFile) => {
     if (!newFile) return;

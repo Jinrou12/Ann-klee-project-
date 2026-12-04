@@ -207,9 +207,49 @@ export async function extractLeaveSlipWithGemini({
   reasonDateCropBase64 = '',
   signatureCropBase64 = '',
   studentMaster = [],
+  fastGuidedLeave = false,
   onTrace = null
 }) {
   const rosterBlock = buildOfficialRosterBlock(studentMaster);
+
+  // Mobile-only Fast Guided Body-Zone Path (/mobile):
+  // Single crisp cropped body image (Name+Grade, Duration, Start Date, Reason), already upright (0°),
+  // MINIMAL thinking + 3.5s hedge race -> ~1.5-3s end-to-end while keeping full roster & Khmer accuracy!
+  if (fastGuidedLeave) {
+    const fastPrompt = [
+      'You are an expert Khmer handwriting Paleographer reading a close-up upright crop of a Cambodian monastic primary school Student Leave Slip body.',
+      'Transcribe the blue/black ballpoint pen ink literally character-by-character:',
+      '1. "line1PenInkName": Full handwritten Khmer student name right after "ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ:" ALL THE WAY UP TO "ភេទ:" (include ALL 2-4 syllables, surname + given name; ignore school name line below). NEVER invent or auto-correct.',
+      '2. "grade": Handwritten Khmer numeral after "ថ្នាក់ទី" ("មត្តេយ្យ", "១", "២", or "៣"; distinguish ២ vs ១ vs ៣ carefully).',
+      '3. "duration": Pen ink after "សំណើសុំច្បាប់ចំនួន" around "ថ្ងៃ" (e.g. "១ថ្ងៃ", "១ព្រឹក", "១ល្ងាច", "២ថ្ងៃ", "១ថ្ងៃកន្លះ").',
+      '4. "date": ONLY the start date after "គិតចាប់ពីថ្ងៃទី... ខែ... ឆ្នាំ..." formatted as "DD/MM/YYYY" (e.g. "20/10/2026"). Ignore end/return dates.',
+      '5. "reason": Exact handwritten Khmer words after "មូលហេតុ :". Carefully trace "អាពាធ" (illness — NEVER misread as "រវល់ការ"!).',
+      ...(rosterBlock
+        ? [
+            '6. "rosterMatchedName" + "rosterConfidence": Cross-check the literal pen ink STRICTLY inside the SAME GRADE of the official roster below (NEVER alter "line1PenInkName", NEVER pick from a different grade; output "" with 0 if no clear visual match):',
+            rosterBlock
+          ]
+        : []),
+      'Return strictly valid JSON:',
+      '{"detectedType":"leave","rotateClockwiseDegrees":0,"confidence":0.98,"leaveItems":[{"grade":"","line1PenInkName":"","signaturePenInkName":"","rosterMatchedName":"","rosterConfidence":0,"duration":"","date":"","reason":"","note":""}]}'
+    ].join('\n');
+
+    return callGeminiJsonWithResilience({
+      parts: [
+        { text: fastPrompt },
+        { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64 } }
+      ],
+      apiKey,
+      thinkingBudget: 0,
+      thinkingLevel: 'MINIMAL',
+      preferQuality: false,
+      timeoutMs: 12000,
+      hedgeDelayMs: 3500,
+      skipCloudHealthWait: true,
+      onTrace
+    });
+  }
+
   const prompt = [
     'You are an expert Khmer handwriting Paleographer reading a Cambodian Buddhist monastic primary school Student Leave Slip (លិខិតសុំច្បាប់).',
     'Your ONLY task is LITERAL, CHARACTER-BY-CHARACTER transcription of the blue/black ballpoint pen ink written on the form.',
@@ -538,6 +578,7 @@ export async function runLeaveSlipOcrPipeline({
   apiKey = '',
   studentMaster = [],
   trainingDataset = [],
+  fastGuidedLeave = false,
   onStageChange = null
 }) {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -553,13 +594,18 @@ export async function runLeaveSlipOcrPipeline({
   let latestTrace = [];
   try {
     onStageChange?.('ocr');
-    const decodedImg = await loadImageElement(dataUrl);
-    const cropSource = decodedImg || dataUrl;
-    const [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
-      cropLeaveSlipNameLineZone(cropSource),
-      cropLeaveSlipReasonAndDateZone(cropSource),
-      cropLeaveSlipSignatureNameZone(cropSource)
-    ]);
+    let nameLineCropBase64 = '';
+    let reasonDateCropBase64 = '';
+    let signatureCropBase64 = '';
+    if (!fastGuidedLeave) {
+      const decodedImg = await loadImageElement(dataUrl);
+      const cropSource = decodedImg || dataUrl;
+      [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
+        cropLeaveSlipNameLineZone(cropSource),
+        cropLeaveSlipReasonAndDateZone(cropSource),
+        cropLeaveSlipSignatureNameZone(cropSource)
+      ]);
+    }
 
     const rawResult = await extractLeaveSlipWithGemini({
       base64,
@@ -569,6 +615,7 @@ export async function runLeaveSlipOcrPipeline({
       reasonDateCropBase64,
       signatureCropBase64,
       studentMaster,
+      fastGuidedLeave,
       onTrace: (tr) => { latestTrace = tr; }
     });
 

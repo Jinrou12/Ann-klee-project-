@@ -7,6 +7,7 @@ import ReviewModal from './ReviewModal';
 import CurrencyToggle from './CurrencyToggle';
 import OcrNameReviewHint from './OcrNameReviewHint';
 import MobileCustomSelect from './mobile/MobileCustomSelect';
+import MobileLeaveCameraModal from './mobile/MobileLeaveCameraModal';
 
 // Keep typed amounts as raw text (so "12." / "12.5" for USD cents can be typed), Khmer digits -> Arabic
 const sanitizeAmountInput = (raw) => toArabicDigits(String(raw ?? '')).replace(/[^0-9.]/g, '');
@@ -33,8 +34,11 @@ export default function UploadSection({
   const [focusedField, setFocusedField] = useState(null); // { itemId, field: 'name' | 'reason' }
   const [armedItemId, setArmedItemId] = useState(null);
   const [armedApproveAll, setArmedApproveAll] = useState(false);
+  const [isMobileCameraOpen, setIsMobileCameraOpen] = useState(false);
   const armItemTimerRef = useRef(null);
   const armAllTimerRef = useRef(null);
+  const nativeCamInputRef = useRef(null);
+  const nativeCamModeRef = useRef('leave');
 
   useEffect(() => {
     return () => {
@@ -90,6 +94,17 @@ export default function UploadSection({
     const files = Array.from(e.target.files || []);
     if (files.length > 0) {
       onAddToQueue(files, docTypeHint);
+      e.target.value = '';
+    }
+  };
+
+  // Mobile-only fallback handler when getUserMedia is unavailable (e.g., plain HTTP LAN)
+  // Still passes the explicit docTypeHint ('leave' | 'finance') so Mobile skips the AI Router!
+  const handleNativeFallbackCamera = (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length > 0) {
+      const explicitMode = nativeCamModeRef.current === 'finance' ? 'finance' : 'leave';
+      onAddToQueue(files, explicitMode);
       e.target.value = '';
     }
   };
@@ -198,6 +213,20 @@ export default function UploadSection({
   };
 
   const getScanCountdownInfo = (item) => {
+    if (isMobile && item.fastGuidedCapture) {
+      if (item.scanStage === 'match') {
+        return {
+          stepBadge: '⚡',
+          mobileText: 'ផ្ទៀងឈ្មោះសិស្ស...',
+          pcText: '⏳ កំពុងផ្ទៀងឈ្មោះសិស្ស...'
+        };
+      }
+      return {
+        stepBadge: '⚡',
+        mobileText: 'កំពុងស្កេនលឿន...',
+        pcText: '⏳ កំពុងអានអក្សរដោយ AI...'
+      };
+    }
     if (item.scanStage === 'orient') {
       return {
         stepBadge: '1/3',
@@ -272,30 +301,63 @@ export default function UploadSection({
               />
             </label>
 
-            {/* Camera Snap Button */}
-            <label style={{
-              background: '#0f766e',
-              color: '#ffffff',
-              padding: '10px 20px',
-              borderRadius: 8,
-              fontSize: 14,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              boxShadow: '0 2px 6px rgba(15,118,110,0.3)'
-            }}>
-              <Camera size={18} />
-              <span>{isMobile ? 'ថតរូបភ្លាមៗ' : 'ថតរូបភ្លាមៗ (Camera)'}</span>
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={handleFiles}
-                style={{ display: 'none' }}
-              />
-            </label>
+            {/* Camera Snap Button: Mobile opens Guided Fast-Scan Camera (/mobile); PC keeps exact original input */}
+            {isMobile ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileCameraOpen(true)}
+                  style={{
+                    background: '#0f766e',
+                    color: '#ffffff',
+                    padding: '10px 20px',
+                    borderRadius: 8,
+                    fontSize: 14,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    boxShadow: '0 2px 6px rgba(15,118,110,0.3)'
+                  }}
+                >
+                  <Camera size={18} />
+                  <span>ថតរូបភ្លាមៗ</span>
+                </button>
+                <input
+                  ref={nativeCamInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleNativeFallbackCamera}
+                  style={{ display: 'none' }}
+                />
+              </>
+            ) : (
+              <label style={{
+                background: '#0f766e',
+                color: '#ffffff',
+                padding: '10px 20px',
+                borderRadius: 8,
+                fontSize: 14,
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                boxShadow: '0 2px 6px rgba(15,118,110,0.3)'
+              }}>
+                <Camera size={18} />
+                <span>ថតរូបភ្លាមៗ (Camera)</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleFiles}
+                  style={{ display: 'none' }}
+                />
+              </label>
+            )}
           </div>
 
           {!isMobile && (
@@ -3212,6 +3274,26 @@ export default function UploadSection({
             } else {
               setSelectedReviewIndex(null);
             }
+          }}
+        />
+      )}
+
+      {/* Mobile-only Guided Fast-Scan Camera Modal (/mobile — zero PC render) */}
+      {isMobile && (
+        <MobileLeaveCameraModal
+          isOpen={isMobileCameraOpen}
+          initialMode="leave"
+          onClose={() => setIsMobileCameraOpen(false)}
+          onCaptureResult={({ file, dataUrl, docTypeHint: capturedMode, fastGuidedCapture }) => {
+            if (!file) return;
+            onAddToQueue([file], capturedMode || 'leave', {
+              fastGuidedCapture: Boolean(fastGuidedCapture),
+              preOrientedDataUrl: dataUrl || ''
+            });
+          }}
+          onFallbackNative={(mode) => {
+            nativeCamModeRef.current = mode === 'finance' ? 'finance' : 'leave';
+            nativeCamInputRef.current?.click();
           }}
         />
       )}

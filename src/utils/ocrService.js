@@ -375,6 +375,7 @@ export async function processUploadedImage(
     preOrientedDataUrl = '',
     skipOrientRetry = false,
     isMobileCapture = false,
+    fastGuidedCapture = false,
     prefetchedTrainingDataset = null,
     onStageChange = null,
     onOrientedPreview = null
@@ -390,11 +391,15 @@ export async function processUploadedImage(
   };
   let routerTrace = Array.isArray(preRouterTrace) ? [...preRouterTrace] : [];
   try {
-  onStageChange?.('orient');
+  onStageChange?.(fastGuidedCapture ? 'ocr' : 'orient');
 
   const online = typeof navigator === 'undefined' ? true : navigator.onLine;
   if (online) {
-    await ensureFreshCloudHealthLoaded(1800);
+    if (fastGuidedCapture) {
+      ensureFreshCloudHealthLoaded(1500).catch(() => {});
+    } else {
+      await ensureFreshCloudHealthLoaded(1800);
+    }
   }
   let candidateKeys = getCandidateApiKeys(apiKey);
   if (online && candidateKeys.length <= 1) {
@@ -463,7 +468,7 @@ export async function processUploadedImage(
   let trainingDataset = Array.isArray(prefetchedTrainingDataset)
     ? prefetchedTrainingDataset
     : getStoredTrainingDataset();
-  if (!Array.isArray(prefetchedTrainingDataset) && typeof navigator !== 'undefined' && navigator.onLine) {
+  if (!fastGuidedCapture && !Array.isArray(prefetchedTrainingDataset) && typeof navigator !== 'undefined' && navigator.onLine) {
     try {
       const cloudMerged = await Promise.race([
         fetchTrainingFromCloud().catch(() => null),
@@ -737,6 +742,7 @@ export async function processUploadedImage(
       apiKey: effectiveApiKey,
       studentMaster,
       trainingDataset,
+      fastGuidedLeave: Boolean(fastGuidedCapture && isMobileCapture),
       onStageChange
     });
     timings.ocrMs = Date.now() - tOcr0;
