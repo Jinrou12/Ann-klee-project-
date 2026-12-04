@@ -2,13 +2,11 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Camera, Upload, Trash2, CheckCircle2, Sparkles, RefreshCw, ZoomIn, X, RotateCw, AlertTriangle, Calendar } from 'lucide-react';
 import { matchStudentName, getPhoneticStudentSuggestions, getRealReasonSuggestions } from '../utils/studentMaster';
 import { parseDurationShorthand, getDurationSuggestions, toArabicDigits, toKhmerDigits, sumByCurrency, formatCurrencyTotals, getCurrencySymbol, normalizeCurrency, analyzeScannedLeaveDate, getTodayKhmerDateStr } from '../utils/khmerNumerals';
-import { getStoredTrainingDataset, INITIAL_LEAVE_DATA, ensureCloudApiKeyPoolLoaded } from '../utils/storage';
-import { ensureFreshCloudHealthLoaded } from '../utils/geminiKeyMonitor';
+import { getStoredTrainingDataset, INITIAL_LEAVE_DATA } from '../utils/storage';
 import ReviewModal from './ReviewModal';
 import CurrencyToggle from './CurrencyToggle';
 import OcrNameReviewHint from './OcrNameReviewHint';
 import MobileCustomSelect from './mobile/MobileCustomSelect';
-import MobileTwoZoneCameraModal from './mobile/MobileTwoZoneCameraModal';
 
 // Keep typed amounts as raw text (so "12." / "12.5" for USD cents can be typed), Khmer digits -> Arabic
 const sanitizeAmountInput = (raw) => toArabicDigits(String(raw ?? '')).replace(/[^0-9.]/g, '');
@@ -35,10 +33,8 @@ export default function UploadSection({
   const [focusedField, setFocusedField] = useState(null); // { itemId, field: 'name' | 'reason' }
   const [armedItemId, setArmedItemId] = useState(null);
   const [armedApproveAll, setArmedApproveAll] = useState(false);
-  const [isTwoZoneCameraOpen, setIsTwoZoneCameraOpen] = useState(false);
   const armItemTimerRef = useRef(null);
   const armAllTimerRef = useRef(null);
-  const nativeLeaveFallbackRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -94,23 +90,6 @@ export default function UploadSection({
     const files = Array.from(e.target.files || []);
     if (files.length > 0) {
       onAddToQueue(files, docTypeHint);
-      e.target.value = '';
-    }
-  };
-
-  // Pre-warm Gemini health & key pool silently as the iPhone's native 12MP camera opens (0ms wait on snap!)
-  const handlePrewarmMobileCamera = () => {
-    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
-      ensureFreshCloudHealthLoaded(1500).catch(() => {});
-      ensureCloudApiKeyPoolLoaded().catch(() => {});
-    }
-  };
-
-  // Mobile-only native 12MP camera capture with explicit docType ('leave' | 'finance') -> 1-Call Fast Path!
-  const handleMobileNativeCamera = (explicitMode) => (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length > 0) {
-      onAddToQueue(files, explicitMode, { fastDirectNative: true });
       e.target.value = '';
     }
   };
@@ -219,20 +198,6 @@ export default function UploadSection({
   };
 
   const getScanCountdownInfo = (item) => {
-    if (isMobile && item.fastGuidedCapture) {
-      if (item.scanStage === 'match') {
-        return {
-          stepBadge: '⚡',
-          mobileText: 'ផ្ទៀងឈ្មោះសិស្ស...',
-          pcText: '⏳ កំពុងផ្ទៀងឈ្មោះសិស្ស...'
-        };
-      }
-      return {
-        stepBadge: '⚡',
-        mobileText: 'កំពុងស្កេនលឿន...',
-        pcText: '⏳ កំពុងអានអក្សរដោយ AI...'
-      };
-    }
     if (item.scanStage === 'orient') {
       return {
         stepBadge: '1/3',
@@ -281,156 +246,57 @@ export default function UploadSection({
           justifyContent: 'center',
           gap: 12
         }}>
-          {isMobile ? (
-            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {/* Mobile-Only Camera Buttons (/mobile): 2-Zone Leave Camera (Name+Reason) + 12MP Native Receipt Camera */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, width: '100%' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    handlePrewarmMobileCamera();
-                    setIsTwoZoneCameraOpen(true);
-                  }}
-                  style={{
-                    background: '#0f766e',
-                    color: '#ffffff',
-                    padding: '11px 10px',
-                    borderRadius: 10,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                    boxShadow: '0 2px 6px rgba(15,118,110,0.3)',
-                    textAlign: 'center'
-                  }}
-                >
-                  <Camera size={17} />
-                  <span>ថតសុំច្បាប់ (2 Zone)</span>
-                </button>
-                <input
-                  ref={nativeLeaveFallbackRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={handleMobileNativeCamera('leave')}
-                  style={{ display: 'none' }}
-                />
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
+            {/* File Upload Button */}
+            <label style={{
+              background: '#b45309',
+              color: '#ffffff',
+              padding: '10px 20px',
+              borderRadius: 8,
+              fontSize: 14,
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              boxShadow: '0 2px 6px rgba(180,83,9,0.3)'
+            }}>
+              <Upload size={18} />
+              <span>{isMobile ? 'ជ្រើសរើសរូបថត' : 'ជ្រើសរើសរូបថត (ម្តងច្រើនសន្លឹក)'}</span>
+              <input
+                type="file"
+                multiple
+                accept="image/*"
+                onChange={handleFiles}
+                style={{ display: 'none' }}
+              />
+            </label>
 
-                <label
-                  onClick={handlePrewarmMobileCamera}
-                  style={{
-                    background: '#0369a1',
-                    color: '#ffffff',
-                    padding: '11px 10px',
-                    borderRadius: 10,
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                    boxShadow: '0 2px 6px rgba(3,105,161,0.3)',
-                    textAlign: 'center'
-                  }}
-                >
-                  <Camera size={17} />
-                  <span>ថតប៉ុងចំណាយ</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={handleMobileNativeCamera('finance')}
-                    style={{ display: 'none' }}
-                  />
-                </label>
-              </div>
-
-              {/* Mobile Gallery / Telegram Picker (Auto-Detect multi-file upload) */}
-              <label
-                style={{
-                  background: '#b45309',
-                  color: '#ffffff',
-                  padding: '10px 16px',
-                  borderRadius: 10,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  width: '100%',
-                  boxShadow: '0 2px 6px rgba(180,83,9,0.28)'
-                }}
-              >
-                <Upload size={17} />
-                <span>ជ្រើសរើសរូបថត (Gallery)</span>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  onChange={handleFiles}
-                  style={{ display: 'none' }}
-                />
-              </label>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
-              {/* PC File Upload Button (100% untouched) */}
-              <label style={{
-                background: '#b45309',
-                color: '#ffffff',
-                padding: '10px 20px',
-                borderRadius: 8,
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                boxShadow: '0 2px 6px rgba(180,83,9,0.3)'
-              }}>
-                <Upload size={18} />
-                <span>ជ្រើសរើសរូបថត (ម្តងច្រើនសន្លឹក)</span>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  onChange={handleFiles}
-                  style={{ display: 'none' }}
-                />
-              </label>
-
-              {/* PC Camera Snap Button (100% untouched) */}
-              <label style={{
-                background: '#0f766e',
-                color: '#ffffff',
-                padding: '10px 20px',
-                borderRadius: 8,
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                boxShadow: '0 2px 6px rgba(15,118,110,0.3)'
-              }}>
-                <Camera size={18} />
-                <span>ថតរូបភ្លាមៗ (Camera)</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={handleFiles}
-                  style={{ display: 'none' }}
-                />
-              </label>
-            </div>
-          )}
+            {/* Camera Snap Button */}
+            <label style={{
+              background: '#0f766e',
+              color: '#ffffff',
+              padding: '10px 20px',
+              borderRadius: 8,
+              fontSize: 14,
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              boxShadow: '0 2px 6px rgba(15,118,110,0.3)'
+            }}>
+              <Camera size={18} />
+              <span>{isMobile ? 'ថតរូបភ្លាមៗ' : 'ថតរូបភ្លាមៗ (Camera)'}</span>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handleFiles}
+                style={{ display: 'none' }}
+              />
+            </label>
+          </div>
 
           {!isMobile && (
             <span style={{ fontSize: 12, color: '#94a3b8' }}>
@@ -1169,11 +1035,7 @@ export default function UploadSection({
                                       ? 'រង់ចាំស្កេន...'
                                       : isLearnedMemory
                                         ? 'AI (ចងចាំ ១០០%)'
-                                        : item.isTwoZoneScan
-                                          ? `⚡ 2-Zone${item.scanElapsedMs ? ` (${(item.scanElapsedMs / 1000).toFixed(1)}s)` : ''}`
-                                          : item.fastGuidedCapture
-                                            ? `⚡ 1-Call${item.scanElapsedMs ? ` (${(item.scanElapsedMs / 1000).toFixed(1)}s)` : ''}`
-                                            : `AI Vision${item.scanElapsedMs ? ` (${(item.scanElapsedMs / 1000).toFixed(1)}s)` : ''}`}
+                                        : 'AI Vision'}
                                 </span>
                               </span>
                             )}
@@ -3350,26 +3212,6 @@ export default function UploadSection({
             } else {
               setSelectedReviewIndex(null);
             }
-          }}
-        />
-      )}
-
-      {/* Mobile-Only 2-Zone Leave Slip Camera Modal (/mobile — zero PC render) */}
-      {isMobile && (
-        <MobileTwoZoneCameraModal
-          isOpen={isTwoZoneCameraOpen}
-          onClose={() => setIsTwoZoneCameraOpen(false)}
-          onCaptureZones={({ file, stitchedDataUrl, nameZoneBase64, reasonZoneBase64 }) => {
-            if (!file || !nameZoneBase64 || !reasonZoneBase64) return;
-            onAddToQueue([file], 'leave', {
-              fastGuidedCapture: true,
-              preOrientedDataUrl: stitchedDataUrl || '',
-              twoZoneCrops: { nameZoneBase64, reasonZoneBase64 }
-            });
-          }}
-          onFallbackNative={() => {
-            handlePrewarmMobileCamera();
-            nativeLeaveFallbackRef.current?.click();
           }}
         />
       )}

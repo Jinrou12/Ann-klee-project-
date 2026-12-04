@@ -32,10 +32,8 @@ import {
 } from './ocrCore';
 import {
   runLeaveSlipOcrPipeline,
-  runTwoZoneLeaveOcrPipeline,
   createBlankLeaveResult,
-  cropLeaveSlipNameLineZone,
-  extractMobileHdLeaveCropsFromRaw
+  cropLeaveSlipNameLineZone
 } from './leaveOcrEngine';
 import {
   runFinanceReceiptOcrPipeline,
@@ -57,8 +55,7 @@ export {
   matchByImageFingerprint,
   formatKhmerScanError,
   normalizeFinanceItems,
-  cropLeaveSlipNameLineZone,
-  extractMobileHdLeaveCropsFromRaw
+  cropLeaveSlipNameLineZone
 };
 
 // Indoor / evening phone photos of leave slips commonly have mean luminance 60-95,
@@ -378,9 +375,6 @@ export async function processUploadedImage(
     preOrientedDataUrl = '',
     skipOrientRetry = false,
     isMobileCapture = false,
-    fastGuidedCapture = false,
-    preCroppedHdZones = null,
-    twoZoneCrops = null,
     prefetchedTrainingDataset = null,
     onStageChange = null,
     onOrientedPreview = null
@@ -396,15 +390,11 @@ export async function processUploadedImage(
   };
   let routerTrace = Array.isArray(preRouterTrace) ? [...preRouterTrace] : [];
   try {
-  onStageChange?.(fastGuidedCapture ? 'ocr' : 'orient');
+  onStageChange?.('orient');
 
   const online = typeof navigator === 'undefined' ? true : navigator.onLine;
   if (online) {
-    if (fastGuidedCapture) {
-      ensureFreshCloudHealthLoaded(1500).catch(() => {});
-    } else {
-      await ensureFreshCloudHealthLoaded(1800);
-    }
+    await ensureFreshCloudHealthLoaded(1800);
   }
   let candidateKeys = getCandidateApiKeys(apiKey);
   if (online && candidateKeys.length <= 1) {
@@ -473,7 +463,7 @@ export async function processUploadedImage(
   let trainingDataset = Array.isArray(prefetchedTrainingDataset)
     ? prefetchedTrainingDataset
     : getStoredTrainingDataset();
-  if (!fastGuidedCapture && !Array.isArray(prefetchedTrainingDataset) && typeof navigator !== 'undefined' && navigator.onLine) {
+  if (!Array.isArray(prefetchedTrainingDataset) && typeof navigator !== 'undefined' && navigator.onLine) {
     try {
       const cloudMerged = await Promise.race([
         fetchTrainingFromCloud().catch(() => null),
@@ -712,7 +702,6 @@ export async function processUploadedImage(
       mimeType: compressedMimeType || 'image/jpeg',
       apiKey: effectiveApiKey,
       trainingDataset,
-      skipCloudHealthWait: Boolean(fastGuidedCapture && isMobileCapture),
       onStageChange
     });
     timings.ocrMs = Date.now() - tOcr0;
@@ -740,21 +729,6 @@ export async function processUploadedImage(
         });
       }
     }
-  } else if (isMobileCapture && twoZoneCrops?.nameZoneBase64 && twoZoneCrops?.reasonZoneBase64) {
-    const twoZoneOut = await runTwoZoneLeaveOcrPipeline({
-      nameZoneBase64: twoZoneCrops.nameZoneBase64,
-      reasonZoneBase64: twoZoneCrops.reasonZoneBase64,
-      apiKey: effectiveApiKey,
-      studentMaster,
-      trainingDataset,
-      onStageChange
-    });
-    timings.ocrMs = Date.now() - tOcr0;
-    processingMode = twoZoneOut.processingMode;
-    extractionResult = twoZoneOut.extractionResult;
-    ocrTrace = twoZoneOut.attemptsTrace || [];
-    ocrErrorKind = twoZoneOut.errorKind || '';
-    ocrRawError = twoZoneOut.rawError || '';
   } else {
     const leaveOut = await runLeaveSlipOcrPipeline({
       base64,
@@ -763,8 +737,6 @@ export async function processUploadedImage(
       apiKey: effectiveApiKey,
       studentMaster,
       trainingDataset,
-      fastGuidedLeave: Boolean(fastGuidedCapture && isMobileCapture),
-      preCroppedHdZones: (isMobileCapture && preCroppedHdZones) ? preCroppedHdZones : null,
       onStageChange
     });
     timings.ocrMs = Date.now() - tOcr0;

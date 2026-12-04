@@ -7,7 +7,7 @@ import {
   computeKhmerNameSimilarity,
   getClosestStudentsByOcr
 } from './studentMaster';
-import { toArabicDigits, toKhmerDigits, getTodayKhmerDateStr } from './khmerNumerals';
+import { toArabicDigits, toKhmerDigits } from './khmerNumerals';
 import {
   callGeminiJsonWithResilience,
   formatKhmerScanError,
@@ -143,116 +143,6 @@ export async function cropLeaveSlipReasonAndDateZone(dataUrlOrImg) {
 }
 
 /**
- * Mobile-Only True 12MP Optical HD Cropper (/mobile):
- * Extracts razor-sharp Line-1 Name, Reason/Date, and Signature zoom crops DIRECTLY from the
- * original 12MP native phone camera image (e.g. 3024x4032) BEFORE `compressImageForOCR` shrinks
- * the full sheet down to 960x1280 (which otherwise destroys ~90% of real Khmer ink pixels!).
- * Decodes the 12MP image ONCE and clears each small canvas immediately to keep iOS RAM safe.
- */
-function cropHdZoneFromRawImg(img, { rx, ry, rw, rh, maxW, quality = 0.85 }) {
-  if (!img) return '';
-  try {
-    const w = img.naturalWidth || img.width;
-    const h = img.naturalHeight || img.height;
-    if (!w || !h) return '';
-    const sx = Math.max(0, Math.round(w * rx));
-    const sy = Math.max(0, Math.round(h * ry));
-    const sw = Math.min(w - sx, Math.max(1, Math.round(w * rw)));
-    const sh = Math.min(h - sy, Math.max(1, Math.round(h * rh)));
-    const targetW = Math.min(maxW, Math.max(720, sw));
-    const scale = targetW / sw;
-    const targetH = Math.max(1, Math.round(sh * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, targetW, targetH);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
-    const out = canvas.toDataURL('image/jpeg', quality);
-    canvas.width = 0;
-    canvas.height = 0;
-    return out.split(',')[1] || '';
-  } catch {
-    return '';
-  }
-}
-
-export async function extractMobileHdLeaveCropsFromRaw(rawDataUrl) {
-  if (!rawDataUrl) return null;
-  const img = await loadImageElement(rawDataUrl);
-  if (!img) return null;
-  const w = img.naturalWidth || img.width || 0;
-  const h = img.naturalHeight || img.height || 0;
-  if (!w || !h || Math.max(w, h) <= 1320) {
-    // Already small image — no benefit over normal post-compression crop
-    return null;
-  }
-
-  const isFullPortraitSheet = (h / w) >= 1.18;
-  if (isFullPortraitSheet) {
-    // Full-page portrait native photo (3:4 / A4): cut directly from real 3024px-wide optical pixels!
-    return {
-      nameLineCropBase64: cropHdZoneFromRawImg(img, {
-        rx: 0.06, ry: 0.15, rw: 0.90, rh: 0.17, maxW: 1180, quality: 0.86
-      }),
-      reasonDateCropBase64: cropHdZoneFromRawImg(img, {
-        rx: 0.04, ry: 0.28, rw: 0.92, rh: 0.24, maxW: 1120, quality: 0.84
-      }),
-      signatureCropBase64: cropHdZoneFromRawImg(img, {
-        rx: 0.40, ry: 0.42, rw: 0.58, rh: 0.32, maxW: 780, quality: 0.82
-      })
-    };
-  }
-
-  // Half-page / close-up native photo
-  return {
-    nameLineCropBase64: cropHdZoneFromRawImg(img, {
-      rx: 0.08, ry: 0.20, rw: 0.88, rh: 0.24, maxW: 1180, quality: 0.86
-    }),
-    reasonDateCropBase64: cropHdZoneFromRawImg(img, {
-      rx: 0.04, ry: 0.42, rw: 0.92, rh: 0.26, maxW: 1120, quality: 0.84
-    }),
-    signatureCropBase64: cropHdZoneFromRawImg(img, {
-      rx: 0.46, ry: 0.68, rw: 0.52, rh: 0.31, maxW: 780, quality: 0.82
-    })
-  };
-}
-
-function cropGuidedZoneFromImg(img, { rx, ry, rw, rh, maxW, quality = 0.80 }) {
-  if (!img) return '';
-  try {
-    const w = img.naturalWidth || img.width;
-    const h = img.naturalHeight || img.height;
-    if (!w || !h) return '';
-    const sx = Math.max(0, Math.round(w * rx));
-    const sy = Math.max(0, Math.round(h * ry));
-    const sw = Math.min(w - sx, Math.max(1, Math.round(w * rw)));
-    const sh = Math.min(h - sy, Math.max(1, Math.round(h * rh)));
-    const targetW = Math.min(maxW, Math.max(640, Math.round(sw * 1.25)));
-    const scale = targetW / sw;
-    const targetH = Math.max(1, Math.round(sh * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, targetW, targetH);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
-    const out = canvas.toDataURL('image/jpeg', quality);
-    canvas.width = 0;
-    canvas.height = 0;
-    return out.split(',')[1] || '';
-  } catch {
-    return '';
-  }
-}
-
-/**
  * Honest Blank Leave Item when Offline or Network Failed (Strictly Leave Type — NEVER Finance)
  */
 export function createBlankLeaveResult(errorMessage = '', { isTrulyOffline } = {}) {
@@ -317,7 +207,6 @@ export async function extractLeaveSlipWithGemini({
   reasonDateCropBase64 = '',
   signatureCropBase64 = '',
   studentMaster = [],
-  fastGuidedLeave = false,
   onTrace = null
 }) {
   const rosterBlock = buildOfficialRosterBlock(studentMaster);
@@ -361,45 +250,6 @@ export async function extractLeaveSlipWithGemini({
     'Return strictly valid JSON:',
     '{"detectedType":"leave","rotateClockwiseDegrees":0,"confidence":0.98,"leaveItems":[{"grade":"","line1PenInkName":"","signaturePenInkName":"","rosterMatchedName":"","rosterConfidence":0,"duration":"","date":"","reason":"","note":""}]}'
   ].join('\n');
-
-  // Mobile-only 1-Call Direct Native Camera Path (/mobile):
-  // Skips the 4-thumb Router & Cloud Health blocking wait (saving 3-6s!), while KEEPING full
-  // 12MP native photo sharpness + LOW/256 thinking + aspect-aware 2x zoom crops!
-  if (fastGuidedLeave) {
-    const guidedParts = [
-      { text: prompt },
-      { text: 'Full Leave Slip Document:' },
-      { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64 } }
-    ];
-    if (nameLineCropBase64) {
-      guidedParts.push({
-        text: reasonDateCropBase64
-          ? 'Zoomed Line 1 (Student Name & Grade ONLY — ignore Line 2 school name at bottom edge):'
-          : 'Zoomed Main Body Zone (Line 1 Student Name & Grade + Duration, Start Date & Reason "មូលហេតុ :"):'
-      });
-      guidedParts.push({ inlineData: { mimeType: 'image/jpeg', data: nameLineCropBase64 } });
-    }
-    if (reasonDateCropBase64) {
-      guidedParts.push({ text: 'Zoomed Duration, Start Date & Reason ("មូលហេតុ :") Zone:' });
-      guidedParts.push({ inlineData: { mimeType: 'image/jpeg', data: reasonDateCropBase64 } });
-    }
-    if (signatureCropBase64) {
-      guidedParts.push({ text: 'Zoomed Student Signature & Written Name Zone ("ស្នាមមេដៃស្ដាំនិងឈ្មោះរបស់សិស្ស"):' });
-      guidedParts.push({ inlineData: { mimeType: 'image/jpeg', data: signatureCropBase64 } });
-    }
-
-    return callGeminiJsonWithResilience({
-      parts: guidedParts,
-      apiKey,
-      thinkingBudget: 256,
-      thinkingLevel: 'LOW',
-      preferQuality: false,
-      timeoutMs: 15000,
-      hedgeDelayMs: 3200,
-      skipCloudHealthWait: true,
-      onTrace
-    });
-  }
 
   const parts = [
     { text: prompt },
@@ -688,8 +538,6 @@ export async function runLeaveSlipOcrPipeline({
   apiKey = '',
   studentMaster = [],
   trainingDataset = [],
-  fastGuidedLeave = false,
-  preCroppedHdZones = null,
   onStageChange = null
 }) {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -705,43 +553,13 @@ export async function runLeaveSlipOcrPipeline({
   let latestTrace = [];
   try {
     onStageChange?.('ocr');
-    let nameLineCropBase64 = preCroppedHdZones?.nameLineCropBase64 || '';
-    let reasonDateCropBase64 = preCroppedHdZones?.reasonDateCropBase64 || '';
-    let signatureCropBase64 = preCroppedHdZones?.signatureCropBase64 || '';
-    if (!nameLineCropBase64) {
-      const decodedImg = await loadImageElement(dataUrl);
-      if (fastGuidedLeave && decodedImg) {
-        const imgW = decodedImg.naturalWidth || decodedImg.width || 0;
-        const imgH = decodedImg.naturalHeight || decodedImg.height || 0;
-        const isFullPortraitSheet = imgW > 0 && (imgH / imgW) >= 1.18;
-        if (isFullPortraitSheet) {
-          // Full-page portrait native photo (3:4 / A4): Line 1 Name + Reason/Date + Signature
-          nameLineCropBase64 = cropGuidedZoneFromImg(decodedImg, {
-            rx: 0.06, ry: 0.15, rw: 0.90, rh: 0.17, maxW: 1120, quality: 0.84
-          });
-          reasonDateCropBase64 = cropGuidedZoneFromImg(decodedImg, {
-            rx: 0.04, ry: 0.28, rw: 0.92, rh: 0.24, maxW: 1080, quality: 0.82
-          });
-          signatureCropBase64 = cropGuidedZoneFromImg(decodedImg, {
-            rx: 0.40, ry: 0.42, rw: 0.58, rh: 0.32, maxW: 720, quality: 0.78
-          });
-        } else {
-          // Half-page / close-up / sideways-rotated native photo: use classic half-sheet crop zones
-          [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
-            cropLeaveSlipNameLineZone(decodedImg),
-            cropLeaveSlipReasonAndDateZone(decodedImg),
-            cropLeaveSlipSignatureNameZone(decodedImg)
-          ]);
-        }
-      } else {
-        const cropSource = decodedImg || dataUrl;
-        [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
-          cropLeaveSlipNameLineZone(cropSource),
-          cropLeaveSlipReasonAndDateZone(cropSource),
-          cropLeaveSlipSignatureNameZone(cropSource)
-        ]);
-      }
-    }
+    const decodedImg = await loadImageElement(dataUrl);
+    const cropSource = decodedImg || dataUrl;
+    const [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
+      cropLeaveSlipNameLineZone(cropSource),
+      cropLeaveSlipReasonAndDateZone(cropSource),
+      cropLeaveSlipSignatureNameZone(cropSource)
+    ]);
 
     const rawResult = await extractLeaveSlipWithGemini({
       base64,
@@ -751,7 +569,6 @@ export async function runLeaveSlipOcrPipeline({
       reasonDateCropBase64,
       signatureCropBase64,
       studentMaster,
-      fastGuidedLeave,
       onTrace: (tr) => { latestTrace = tr; }
     });
 
@@ -785,136 +602,6 @@ export async function runLeaveSlipOcrPipeline({
     };
   } catch (err) {
     console.warn('Leave Slip OCR Engine failed:', err);
-    return {
-      processingMode: 'offline_error',
-      errorKind: err?.scanErrorKind || '',
-      rawError: err?.message || String(err || ''),
-      attemptsTrace: err?.attemptsTrace || latestTrace,
-      extractionResult: createBlankLeaveResult(formatKhmerScanError(err))
-    };
-  }
-}
-
-/**
- * Mobile-Only Ultra-Fast 2-Zone Leave Slip OCR Engine (/mobile):
- * Reads ONLY 2 close-up handwritten strips captured by MobileTwoZoneCameraModal:
- *   - Zone 1: Student Name ("ឈ្មោះសិស្ស") -> matched against official 80-student roster (auto-fills Grade!)
- *   - Zone 2: Leave Reason ("មូលហេតុ")   -> transcribed verbatim
- *
- * Strictly excludes `flash-lite` (uses accurate full Flash models: 3.5-flash / 3.6-flash / 3-flash-preview)
- * with thinkingBudget: 128 -> ~2.9-3.7s end-to-end and 100% accuracy on close-up Khmer cursive!
- */
-const TWO_ZONE_ACCURATE_MODELS = [
-  'gemini-3.5-flash',
-  'gemini-3.6-flash',
-  'gemini-3-flash-preview',
-  'gemini-3.7-flash',
-  'gemini-3.8-flash'
-];
-
-export async function runTwoZoneLeaveOcrPipeline({
-  nameZoneBase64,
-  reasonZoneBase64,
-  apiKey = '',
-  studentMaster = [],
-  trainingDataset = [],
-  onStageChange = null
-}) {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return {
-      processingMode: 'offline_no_internet',
-      extractionResult: createBlankLeaveResult(
-        'គ្មានសេវាអ៊ីនធឺណិត (Offline) — សូមភ្ជាប់អ៊ីនធឺណិតដើម្បីស្កេនក្រដាសសុំច្បាប់',
-        { isTrulyOffline: true }
-      )
-    };
-  }
-
-  let latestTrace = [];
-  try {
-    onStageChange?.('ocr');
-    const rosterByGradeBlock = buildOfficialRosterBlock(studentMaster);
-
-    const prompt = [
-      'You are an expert Khmer handwriting Paleographer reading ONLY 2 close-up blue/black ballpoint pen strips from a Cambodian monastic primary school Student Leave Slip:',
-      '- Image 1 = Line 1 Student Name & Grade Zone ("ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ : ... ភេទ ... ជាសិស្សរៀននៅថ្នាក់ទី ...").',
-      '  * "grade": If the handwritten Khmer numeral after "ថ្នាក់ទី" is visible on the right end of Image 1, output "មត្តេយ្យ", "១", "២", or "៣" (carefully distinguish ២ vs ១ vs ៣). If cut off/not visible, output "".',
-      '  * "literalName": FIRST transcribe EVERY handwritten Khmer consonant, vowel, and diacritic (៊ ៉ ់ ័) after "ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ:" up to "ភេទ:" 100% LITERALLY stroke-by-stroke BEFORE consulting the roster. Ignore any Line 2 school name ("កម្រង ហ៊ុន ណេង...") below it. CRITICAL: NEVER copy a roster name into "literalName"!',
-      '  * "matchedName": THEN cross-check the visible ink strokes against the Official Roster below. CRITICAL GRADE LOCK: if "grade" is visible (e.g. "២"), ONLY consider students in THAT SAME GRADE ("ថ្នាក់ ២") — NEVER pick a student from another grade! Output "" with confidence 0 if the visible ink does not genuinely match a student (never guess an unrelated name). Do NOT append parentheses.',
-      '- Image 2 = Leave Reason Zone ("មូលហេតុ : ...").',
-      '  * "reason": Transcribe the EXACT handwritten Khmer reason verbatim (common monastic reasons: "អាពាធ", "ក្ដៅខ្លួន", "ក្ដៅខ្លួន ឈឺចុកពោះ", "ឈឺពោះ", "ឈឺក្បាល", "ចុកពោះ រាក", "ទៅមន្ទីរពេទ្យ", "រវល់ការងារផ្ទាល់ខ្លួន"). Ignore printed Khmer lines above or below the handwritten reason.',
-      ...(rosterByGradeBlock ? ['Official Student Roster by Grade:', rosterByGradeBlock] : []),
-      'Return strictly valid JSON: {"grade":"","literalName":"","matchedName":"","confidence":0.95,"reason":""}'
-    ].join('\n');
-
-    const rawResult = await callGeminiJsonWithResilience({
-      parts: [
-        { text: prompt },
-        { text: 'Image 1 (Student Name & Grade Zone):' },
-        { inlineData: { mimeType: 'image/jpeg', data: nameZoneBase64 } },
-        { text: 'Image 2 (Leave Reason Zone):' },
-        { inlineData: { mimeType: 'image/jpeg', data: reasonZoneBase64 } }
-      ],
-      apiKey,
-      thinkingBudget: 256,
-      thinkingLevel: 'LOW',
-      preferQuality: true,
-      timeoutMs: 12000,
-      hedgeDelayMs: 3000,
-      models: TWO_ZONE_ACCURATE_MODELS,
-      skipCloudHealthWait: true,
-      onTrace: (tr) => { latestTrace = tr; }
-    });
-
-    onStageChange?.('match');
-    const rawObj = Array.isArray(rawResult) ? (rawResult[0] || {}) : (rawResult || {});
-    const rawGrade = String(rawObj?.grade || '').trim();
-    const literalName = String(rawObj?.literalName || rawObj?.line1PenInkName || '').trim();
-    const cleanedMatched = String(rawObj?.matchedName || rawObj?.rosterMatchedName || '')
-      .replace(/\s*\([^)]*\)\s*$/g, '')
-      .trim();
-    const rawReason = String(rawObj?.reason || '').replace(/\s+/g, ' ').trim();
-    const rawConf = Number(rawObj?.confidence) || 0.9;
-
-    // Resolve matched student with Grade Lock (when grade is visible) + auto-fill official Grade from roster!
-    const syntheticItem = {
-      line1PenInkName: literalName,
-      signaturePenInkName: '',
-      rosterMatchedName: cleanedMatched,
-      rosterConfidence: cleanedMatched ? rawConf : 0,
-      grade: rawGrade,
-      duration: '១ថ្ងៃ',
-      date: getTodayKhmerDateStr(),
-      reason: rawReason,
-      note: ''
-    };
-
-    const resolvedLeaveItems = resolveLeaveSlipItems([syntheticItem], {
-      studentMaster,
-      trainingDataset
-    });
-    // Ensure today's date & default 1-day duration are preserved cleanly
-    const finalItems = resolvedLeaveItems.map(it => ({
-      ...it,
-      duration: it.duration || '១ថ្ងៃ',
-      date: it.date || getTodayKhmerDateStr(),
-      reason: rawReason || it.reason || ''
-    }));
-
-    return {
-      processingMode: 'gemini_cloud',
-      attemptsTrace: latestTrace,
-      extractionResult: {
-        detectedType: 'leave',
-        rotateClockwiseDegrees: 0,
-        confidence: rawConf,
-        leaveItems: finalItems,
-        financeItems: [],
-        initialOcrName: finalItems[0]?.initialOcrName || literalName
-      }
-    };
-  } catch (err) {
-    console.warn('2-Zone Leave Slip OCR failed:', err);
     return {
       processingMode: 'offline_error',
       errorKind: err?.scanErrorKind || '',

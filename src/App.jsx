@@ -72,8 +72,7 @@ import {
   compressImageForOCR,
   formatKhmerScanError,
   computeImageFingerprint,
-  matchByImageFingerprint,
-  extractMobileHdLeaveCropsFromRaw
+  matchByImageFingerprint
 } from './utils/ocrService';
 import { ensurePeriodicKeyHealthMonitor, setScanInProgress } from './utils/geminiKeyMonitor';
 import { reportScanDiagnosticIfNeeded } from './utils/scanDiagnostics';
@@ -1047,7 +1046,7 @@ export default function App() {
           ...q,
           status: 'processing',
           scanStartedAt: startedAt,
-          scanStage: nextItem.fastGuidedCapture ? 'ocr' : 'orient',
+          scanStage: 'orient',
           error: null
         } : q));
         return nextItem;
@@ -1057,27 +1056,22 @@ export default function App() {
         const itemId = nextItem.id;
         const targetFile = nextItem.file;
         const targetDocType = nextItem.docTypeHint || 'auto';
-        const isFastDirectNative = Boolean(isMobile && nextItem.fastDirectNative && (targetDocType === 'leave' || targetDocType === 'finance'));
-        const isTwoZone = Boolean(isMobile && nextItem.twoZoneCrops?.nameZoneBase64 && nextItem.twoZoneCrops?.reasonZoneBase64);
-        const isFastGuided = Boolean(isTwoZone || (isMobile && nextItem.fastGuidedCapture && nextItem.guidedDataUrl));
-        const isMobileOneCall = isFastDirectNative || isFastGuided;
         const oldBlobUrl = (nextItem.previewUrl && nextItem.previewUrl.startsWith('blob:')) ? nextItem.previewUrl : '';
 
         // 2. Orientation check:
-        //    - Mobile Direct 12MP Native Camera (/mobile): crisp iPhone 12MP hardware photo, explicit docType
-        //      ('leave' | 'finance') -> 0 AI Router calls, 0ms Cloud Health wait, fast on-device orientation check!
-        //    - Mobile Standard Gallery: instant on-device check + Auto-Detect
-        //    - PC: existing AI 4-candidate orientation check (100% untouched)
-        let orientedDataUrl = isFastGuided ? nextItem.guidedDataUrl : nextItem.previewUrl;
-        let preResolvedDocType = isMobileOneCall
-          ? (targetDocType === 'finance' ? 'finance' : 'leave')
-          : '';
+        //    - Mobile (/mobile): instant on-device 2-format check (~0.1s, 0 Gemini calls, max 1800px!)
+        //      * Format 1 (upright full page) -> keep 0°
+        //      * Format 2 (sideways top-half) -> rotate 270°
+        //      * Unknown (dark/blank/non-doc) -> reject immediately without calling Gemini
+        //    - PC: existing AI 4-candidate orientation check
+        let orientedDataUrl = nextItem.previewUrl;
+        let preResolvedDocType = '';
         let preRouterError = '';
         let preRouterTrace = [];
         let preRouterMs = 0;
         let preReadMs = 0;
         let preCompressMs = 0;
-        let preCompressed = isFastGuided;
+        let preCompressed = false;
         let precomputedImageHash = '';
         let mobileRejectedEarly = false;
         // Mobile Format-2 (sideways) guard: remember the original photo so a receipt that was
@@ -1085,11 +1079,10 @@ export default function App() {
         let mobileOriginalDataUrl = '';
         let mobileSidewaysRotated = false;
         let deferredBlobUrlToRevoke = '';
-        let preCroppedHdZones = null;
         try {
-          if (targetFile && !isFastGuided) {
+          if (targetFile) {
             const tRead0 = Date.now();
-            let { dataUrl: rawFileDataUrl } = await fileToBase64(targetFile);
+            const { dataUrl: rawFileDataUrl } = await fileToBase64(targetFile);
             preReadMs = Date.now() - tRead0;
             // Shrink 4-12MB raw phone camera photos ONCE up front so mobile RAM & decoders stay fast!
             let dataUrl = rawFileDataUrl;
@@ -1131,16 +1124,6 @@ export default function App() {
                   preCompressed = false;
                   deferredBlobUrlToRevoke = oldBlobUrl;
                 } else {
-                  // Mobile True 12MP Optical HD Crop (/mobile): extract razor-sharp Name, Reason/Date & Signature
-                  // crops DIRECTLY from the raw 12MP camera photo BEFORE releasing rawFileDataUrl!
-                  if (targetDocType === 'leave' && rawFileDataUrl && rawFileDataUrl !== dataUrl) {
-                    try {
-                      preCroppedHdZones = await extractMobileHdLeaveCropsFromRaw(rawFileDataUrl);
-                    } catch {
-                      preCroppedHdZones = null;
-                    }
-                  }
-                  rawFileDataUrl = '';
                   updateQueueSafe(prev => prev.map(q => q.id === itemId ? {
                     ...q,
                     previewUrl: orientedDataUrl
@@ -1240,11 +1223,7 @@ export default function App() {
             studentMaster: appState.studentMaster,
             allLeaves: appState.leaves,
             preOrientedDataUrl: (orientedDataUrl && orientedDataUrl.startsWith('data:')) ? orientedDataUrl : '',
-            skipOrientRetry: isFastGuided,
             isMobileCapture: isMobile,
-            fastGuidedCapture: isMobileOneCall,
-            preCroppedHdZones,
-            twoZoneCrops: isTwoZone ? nextItem.twoZoneCrops : null,
             prefetchedTrainingDataset: batchTrainingDataset,
             onStageChange: (stage) => {
               updateQueueSafe(prev => prev.map(q => q.id === itemId ? { ...q, scanStage: stage } : q));
@@ -1294,7 +1273,6 @@ export default function App() {
           const isUnrecognized = Boolean(isMobile && (res.unrecognizedFormat || res.result?.unrecognizedFormat));
           const unrecognizedReason = res.unrecognizedReason || res.result?.unrecognizedReason || '';
           const slimRawScan = res ? { ...res, previewUrl: undefined } : null;
-          const elapsedScanMs = Math.max(0, Date.now() - itemScanStart + preReadMs + preCompressMs + preRouterMs);
 
           updateQueueSafe(prev => prev.map(q => {
             if (q.id !== itemId) return q;
@@ -1303,7 +1281,6 @@ export default function App() {
               previewUrl: finalPreviewUrl || q.previewUrl,
               status: isUnrecognized ? 'unrecognized' : 'processed',
               scanStage: null,
-              scanElapsedMs: elapsedScanMs,
               error: isUnrecognized ? unrecognizedReason : null,
               imageHash: res.imageHash || res.result?.imageHash || '',
               processedData: {
@@ -1377,29 +1354,17 @@ export default function App() {
     }
   }, [apiKey, appState.studentMaster, appState.leaves, isMobile, updateQueueSafe]);
 
-  const handleAddToQueue = useCallback((files, docTypeHint, queueOptions = {}) => {
+  const handleAddToQueue = useCallback((files, docTypeHint) => {
     setActiveTab('upload');
 
-    const useFastDirectNative = Boolean(isMobile && queueOptions?.fastDirectNative);
-    const useTwoZone = Boolean(isMobile && queueOptions?.twoZoneCrops?.nameZoneBase64 && queueOptions?.twoZoneCrops?.reasonZoneBase64);
-    const useFastGuided = Boolean(useTwoZone || (isMobile && queueOptions?.fastGuidedCapture));
-    const guidedDataUrl = (useFastGuided && typeof queueOptions?.preOrientedDataUrl === 'string' && queueOptions.preOrientedDataUrl.startsWith('data:'))
-      ? queueOptions.preOrientedDataUrl
-      : '';
-
-    // Instantly enroll all files into queue with object URLs (or ready guided/2-zone dataUrl) and pending status
+    // Instantly enroll all files into queue with object URLs and pending status
     const newItems = files.map((file, idx) => ({
       id: `q-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 6)}`,
       file,
       fileName: file.name,
       fileSize: file.size,
       docTypeHint,
-      fastDirectNative: useFastDirectNative,
-      isTwoZoneScan: Boolean(useTwoZone && idx === 0),
-      twoZoneCrops: (useTwoZone && idx === 0) ? queueOptions.twoZoneCrops : null,
-      fastGuidedCapture: Boolean(useFastDirectNative || (useFastGuided && idx === 0 && guidedDataUrl)),
-      guidedDataUrl: (useFastGuided && idx === 0) ? guidedDataUrl : '',
-      previewUrl: (useFastGuided && idx === 0 && guidedDataUrl) ? guidedDataUrl : URL.createObjectURL(file),
+      previewUrl: URL.createObjectURL(file),
       status: 'pending',
       processedData: null
     }));
@@ -1411,7 +1376,7 @@ export default function App() {
     setTimeout(() => {
       processQueueWorker();
     }, 10);
-  }, [isMobile, updateQueueSafe, processQueueWorker]);
+  }, [updateQueueSafe, processQueueWorker]);
 
   const handleRetakeQueueItem = useCallback((id, newFile) => {
     if (!newFile) return;

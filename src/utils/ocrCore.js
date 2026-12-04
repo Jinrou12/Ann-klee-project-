@@ -481,7 +481,6 @@ export async function callGeminiJsonWithResilience({
   timeoutMs = 16000,
   hedgeDelayMs = 6000,
   models = null,
-  skipCloudHealthWait = false,
   onTrace = null
 }) {
   // On congested 2G/3G/weak-4G mobile connections, give the first upload more breathing room
@@ -495,12 +494,8 @@ export async function callGeminiJsonWithResilience({
   }
 
   // Ensure brand-new devices immediately see the 24/7 Server Caretaker's Healthy Models & Keys
-  // (Mobile guided fast-path pre-warms in camera modal and refreshes non-blocking for 0ms wait!)
-  if (skipCloudHealthWait) {
-    ensureFreshCloudHealthLoaded(1500).catch(() => {});
-  } else {
-    await ensureFreshCloudHealthLoaded(1800);
-  }
+  // (0ms for returning devices; max 1800ms once on cold-start so Supabase ~1.1s response completes!)
+  await ensureFreshCloudHealthLoaded(1800);
 
   const orderedModels = getOrderedHealthyModels({
     preferQuality,
