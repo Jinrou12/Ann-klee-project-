@@ -1056,16 +1056,18 @@ export default function App() {
         const itemId = nextItem.id;
         const targetFile = nextItem.file;
         const targetDocType = nextItem.docTypeHint || 'auto';
+        const isFastDirectNative = Boolean(isMobile && nextItem.fastDirectNative && (targetDocType === 'leave' || targetDocType === 'finance'));
         const isFastGuided = Boolean(isMobile && nextItem.fastGuidedCapture && nextItem.guidedDataUrl);
+        const isMobileOneCall = isFastDirectNative || isFastGuided;
         const oldBlobUrl = (nextItem.previewUrl && nextItem.previewUrl.startsWith('blob:')) ? nextItem.previewUrl : '';
 
         // 2. Orientation check:
-        //    - Mobile Guided Fast-Capture (/mobile): already cropped upright to the Leave/Receipt guide frame,
-        //      already compressed (~70-95 KB JPEG), docType known -> 0ms local orient, 0 router calls!
-        //    - Mobile Standard: instant on-device 2-format check (~0.1s, 0 Gemini calls, max 1800px!)
+        //    - Mobile Direct 12MP Native Camera (/mobile): crisp iPhone 12MP hardware photo, explicit docType
+        //      ('leave' | 'finance') -> 0 AI Router calls, 0ms Cloud Health wait, fast on-device orientation check!
+        //    - Mobile Standard Gallery: instant on-device check + Auto-Detect
         //    - PC: existing AI 4-candidate orientation check (100% untouched)
         let orientedDataUrl = isFastGuided ? nextItem.guidedDataUrl : nextItem.previewUrl;
-        let preResolvedDocType = isFastGuided
+        let preResolvedDocType = isMobileOneCall
           ? (targetDocType === 'finance' ? 'finance' : 'leave')
           : '';
         let preRouterError = '';
@@ -1227,7 +1229,7 @@ export default function App() {
             preOrientedDataUrl: (orientedDataUrl && orientedDataUrl.startsWith('data:')) ? orientedDataUrl : '',
             skipOrientRetry: isFastGuided,
             isMobileCapture: isMobile,
-            fastGuidedCapture: isFastGuided,
+            fastGuidedCapture: isMobileOneCall,
             prefetchedTrainingDataset: batchTrainingDataset,
             onStageChange: (stage) => {
               updateQueueSafe(prev => prev.map(q => q.id === itemId ? { ...q, scanStage: stage } : q));
@@ -1363,6 +1365,7 @@ export default function App() {
   const handleAddToQueue = useCallback((files, docTypeHint, queueOptions = {}) => {
     setActiveTab('upload');
 
+    const useFastDirectNative = Boolean(isMobile && queueOptions?.fastDirectNative);
     const useFastGuided = Boolean(isMobile && queueOptions?.fastGuidedCapture);
     const guidedDataUrl = (useFastGuided && typeof queueOptions?.preOrientedDataUrl === 'string' && queueOptions.preOrientedDataUrl.startsWith('data:'))
       ? queueOptions.preOrientedDataUrl
@@ -1375,7 +1378,8 @@ export default function App() {
       fileName: file.name,
       fileSize: file.size,
       docTypeHint,
-      fastGuidedCapture: Boolean(useFastGuided && idx === 0 && guidedDataUrl),
+      fastDirectNative: useFastDirectNative,
+      fastGuidedCapture: Boolean(useFastDirectNative || (useFastGuided && idx === 0 && guidedDataUrl)),
       guidedDataUrl: (useFastGuided && idx === 0) ? guidedDataUrl : '',
       previewUrl: (useFastGuided && idx === 0 && guidedDataUrl) ? guidedDataUrl : URL.createObjectURL(file),
       status: 'pending',

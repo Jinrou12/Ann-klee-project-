@@ -707,6 +707,7 @@ export async function processUploadedImage(
       mimeType: compressedMimeType || 'image/jpeg',
       apiKey: effectiveApiKey,
       trainingDataset,
+      skipCloudHealthWait: Boolean(fastGuidedCapture && isMobileCapture),
       onStageChange
     });
     timings.ocrMs = Date.now() - tOcr0;

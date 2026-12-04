@@ -277,6 +277,7 @@ export async function extractFinanceReceiptWithGemini({
   apiKey = '',
   tableCropBase64 = '',
   trainingDataset = [],
+  skipCloudHealthWait = false,
   onTrace = null
 }) {
   const learnedBlock = buildLearnedFinanceReferenceBlock(trainingDataset);
@@ -340,7 +341,8 @@ export async function extractFinanceReceiptWithGemini({
     thinkingLevel: 'LOW',
     preferQuality: false,
     timeoutMs: 19000,
-    hedgeDelayMs: 6000,
+    hedgeDelayMs: skipCloudHealthWait ? 3800 : 6000,
+    skipCloudHealthWait,
     onTrace
   });
 }
@@ -354,6 +356,7 @@ export async function runFinanceReceiptOcrPipeline({
   mimeType = 'image/jpeg',
   apiKey = '',
   trainingDataset = [],
+  skipCloudHealthWait = false,
   onStageChange = null
 }) {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -377,6 +380,7 @@ export async function runFinanceReceiptOcrPipeline({
       apiKey,
       tableCropBase64,
       trainingDataset,
+      skipCloudHealthWait,
       onTrace: (tr) => { latestTrace = tr; }
     });
 

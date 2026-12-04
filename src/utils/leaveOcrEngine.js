@@ -289,18 +289,26 @@ export async function extractLeaveSlipWithGemini({
     '{"detectedType":"leave","rotateClockwiseDegrees":0,"confidence":0.98,"leaveItems":[{"grade":"","line1PenInkName":"","signaturePenInkName":"","rosterMatchedName":"","rosterConfidence":0,"duration":"","date":"","reason":"","note":""}]}'
   ].join('\n');
 
-  // Mobile-only Guided 3:4 Full-Sheet 1-Call Path (/mobile):
+  // Mobile-only 1-Call Direct Native Camera Path (/mobile):
   // Skips the 4-thumb Router & Cloud Health blocking wait (saving 3-6s!), while KEEPING full
-  // LOW/256 thinking accuracy + 2x Body & Signature Zoom crops calibrated to full-sheet 3:4 framing!
+  // 12MP native photo sharpness + LOW/256 thinking + aspect-aware 2x zoom crops!
   if (fastGuidedLeave) {
     const guidedParts = [
       { text: prompt },
-      { text: 'Full Leave Slip Document (already upright 0°):' },
+      { text: 'Full Leave Slip Document:' },
       { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64 } }
     ];
     if (nameLineCropBase64) {
-      guidedParts.push({ text: 'Zoomed Main Body Zone (Line 1 Student Name & Grade + Duration, Start Date & Reason "មូលហេតុ :"):' });
+      guidedParts.push({
+        text: reasonDateCropBase64
+          ? 'Zoomed Line 1 (Student Name & Grade ONLY — ignore Line 2 school name at bottom edge):'
+          : 'Zoomed Main Body Zone (Line 1 Student Name & Grade + Duration, Start Date & Reason "មូលហេតុ :"):'
+      });
       guidedParts.push({ inlineData: { mimeType: 'image/jpeg', data: nameLineCropBase64 } });
+    }
+    if (reasonDateCropBase64) {
+      guidedParts.push({ text: 'Zoomed Duration, Start Date & Reason ("មូលហេតុ :") Zone:' });
+      guidedParts.push({ inlineData: { mimeType: 'image/jpeg', data: reasonDateCropBase64 } });
     }
     if (signatureCropBase64) {
       guidedParts.push({ text: 'Zoomed Student Signature & Written Name Zone ("ស្នាមមេដៃស្ដាំនិងឈ្មោះរបស់សិស្ស"):' });
@@ -314,7 +322,7 @@ export async function extractLeaveSlipWithGemini({
       thinkingLevel: 'LOW',
       preferQuality: false,
       timeoutMs: 15000,
-      hedgeDelayMs: 4500,
+      hedgeDelayMs: 3200,
       skipCloudHealthWait: true,
       onTrace
     });
@@ -627,14 +635,26 @@ export async function runLeaveSlipOcrPipeline({
     let reasonDateCropBase64 = '';
     let signatureCropBase64 = '';
     const decodedImg = await loadImageElement(dataUrl);
-    if (fastGuidedLeave) {
-      // Full-sheet 3:4 guided camera crops: crisp 2x upper body (Name+Grade+Date+Reason) + signature cross-check
-      nameLineCropBase64 = cropGuidedZoneFromImg(decodedImg, {
-        rx: 0.02, ry: 0.14, rw: 0.96, rh: 0.38, maxW: 1120, quality: 0.80
-      });
-      signatureCropBase64 = cropGuidedZoneFromImg(decodedImg, {
-        rx: 0.40, ry: 0.40, rw: 0.58, rh: 0.34, maxW: 720, quality: 0.76
-      });
+    if (fastGuidedLeave && decodedImg) {
+      const imgW = decodedImg.naturalWidth || decodedImg.width || 0;
+      const imgH = decodedImg.naturalHeight || decodedImg.height || 0;
+      const isFullPortraitSheet = imgW > 0 && (imgH / imgW) >= 1.18;
+      if (isFullPortraitSheet) {
+        // Full-page portrait native photo (3:4 / A4): upper body at 14%..52%, signature at 40%..74%
+        nameLineCropBase64 = cropGuidedZoneFromImg(decodedImg, {
+          rx: 0.02, ry: 0.14, rw: 0.96, rh: 0.38, maxW: 1120, quality: 0.80
+        });
+        signatureCropBase64 = cropGuidedZoneFromImg(decodedImg, {
+          rx: 0.40, ry: 0.40, rw: 0.58, rh: 0.34, maxW: 720, quality: 0.76
+        });
+      } else {
+        // Half-page / close-up / sideways-rotated native photo: use classic half-sheet crop zones
+        [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
+          cropLeaveSlipNameLineZone(decodedImg),
+          cropLeaveSlipReasonAndDateZone(decodedImg),
+          cropLeaveSlipSignatureNameZone(decodedImg)
+        ]);
+      }
     } else {
       const cropSource = decodedImg || dataUrl;
       [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
