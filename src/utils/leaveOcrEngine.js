@@ -143,6 +143,43 @@ export async function cropLeaveSlipReasonAndDateZone(dataUrlOrImg) {
 }
 
 /**
+ * Mobile Guided 3:4 Full-Sheet Zoom Crops (/mobile only):
+ * Calibrated strictly to full-page 3:4 leave slips captured inside MobileLeaveCameraModal:
+ *  - Body Zone (y: 14%..50%, x: 2%..98%): Line 1 Name+Grade + Line 3 Grade + Duration + Start Date + Reason
+ *  - Signature Zone (y: 40%..72%, x: 40%..98%): Bottom-right student written name & signature
+ */
+function cropGuidedZoneFromImg(img, { rx, ry, rw, rh, maxW, quality = 0.80 }) {
+  if (!img) return '';
+  try {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return '';
+    const sx = Math.max(0, Math.round(w * rx));
+    const sy = Math.max(0, Math.round(h * ry));
+    const sw = Math.min(w - sx, Math.max(1, Math.round(w * rw)));
+    const sh = Math.min(h - sy, Math.max(1, Math.round(h * rh)));
+    const targetW = Math.min(maxW, Math.max(640, Math.round(sw * 1.25)));
+    const scale = targetW / sw;
+    const targetH = Math.max(1, Math.round(sh * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    const out = canvas.toDataURL('image/jpeg', quality);
+    canvas.width = 0;
+    canvas.height = 0;
+    return out.split(',')[1] || '';
+  } catch {
+    return '';
+  }
+}
+
+/**
  * Honest Blank Leave Item when Offline or Network Failed (Strictly Leave Type — NEVER Finance)
  */
 export function createBlankLeaveResult(errorMessage = '', { isTrulyOffline } = {}) {
@@ -211,46 +248,6 @@ export async function extractLeaveSlipWithGemini({
   onTrace = null
 }) {
   const rosterBlock = buildOfficialRosterBlock(studentMaster);
-
-  // Mobile-only Fast Guided Body-Zone Path (/mobile):
-  // Single crisp cropped body image (Name+Grade, Duration, Start Date, Reason), already upright (0°),
-  // MINIMAL thinking + 3.5s hedge race -> ~1.5-3s end-to-end while keeping full roster & Khmer accuracy!
-  if (fastGuidedLeave) {
-    const fastPrompt = [
-      'You are an expert Khmer handwriting Paleographer reading a close-up upright crop of a Cambodian monastic primary school Student Leave Slip body.',
-      'Transcribe the blue/black ballpoint pen ink literally character-by-character:',
-      '1. "line1PenInkName": Full handwritten Khmer student name right after "ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ:" ALL THE WAY UP TO "ភេទ:" (include ALL 2-4 syllables, surname + given name; ignore school name line below). NEVER invent or auto-correct.',
-      '2. "signaturePenInkName": ALWAYS inspect the bottom-right zone under "ស្នាមមេដៃស្ដាំនិងឈ្មោះរបស់សិស្ស" and transcribe the handwritten student name written cleanly on white paper there (leave "" only if cut off/blank).',
-      '3. "grade": Handwritten Khmer numeral after "ជាសិស្សរៀននៅថ្នាក់ទី" AND cross-check with "លោកគ្រូ/អ្នកគ្រូបន្ទុកថ្នាក់ទី" below it ("មត្តេយ្យ", "១", "២", or "៣"; distinguish ២ vs ១ vs ៣ carefully).',
-      '4. "duration": Pen ink after "សំណើសុំច្បាប់ចំនួន" around "ថ្ងៃ" (e.g. "១ថ្ងៃ", "១ព្រឹក", "១ល្ងាច", "២ថ្ងៃ", "១ថ្ងៃកន្លះ").',
-      '5. "date": ONLY the start date after "គិតចាប់ពីថ្ងៃទី... ខែ... ឆ្នាំ..." formatted as "DD/MM/YYYY" (e.g. "20/10/2026"). Ignore end/return dates.',
-      '6. "reason": Exact handwritten Khmer words after "មូលហេតុ :". Carefully trace "អាពាធ" (illness — NEVER misread "អាពាធ" as "រវល់ការ" or "ឈឺពោះ"!).',
-      ...(rosterBlock
-        ? [
-            '7. "rosterMatchedName" + "rosterConfidence": Cross-check BOTH "line1PenInkName" AND the clearer "signaturePenInkName" STRICTLY inside the SAME GRADE of the official roster below (NEVER alter the literal fields; NEVER pick from a different grade; output "" with 0 if no clear visual match):',
-            rosterBlock
-          ]
-        : []),
-      'Return strictly valid JSON:',
-      '{"detectedType":"leave","rotateClockwiseDegrees":0,"confidence":0.98,"leaveItems":[{"grade":"","line1PenInkName":"","signaturePenInkName":"","rosterMatchedName":"","rosterConfidence":0,"duration":"","date":"","reason":"","note":""}]}'
-    ].join('\n');
-
-    return callGeminiJsonWithResilience({
-      parts: [
-        { text: fastPrompt },
-        { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64 } }
-      ],
-      apiKey,
-      thinkingBudget: 0,
-      thinkingLevel: 'MINIMAL',
-      preferQuality: false,
-      timeoutMs: 12000,
-      hedgeDelayMs: 3500,
-      skipCloudHealthWait: true,
-      onTrace
-    });
-  }
-
   const prompt = [
     'You are an expert Khmer handwriting Paleographer reading a Cambodian Buddhist monastic primary school Student Leave Slip (លិខិតសុំច្បាប់).',
     'Your ONLY task is LITERAL, CHARACTER-BY-CHARACTER transcription of the blue/black ballpoint pen ink written on the form.',
@@ -291,6 +288,37 @@ export async function extractLeaveSlipWithGemini({
     'Return strictly valid JSON:',
     '{"detectedType":"leave","rotateClockwiseDegrees":0,"confidence":0.98,"leaveItems":[{"grade":"","line1PenInkName":"","signaturePenInkName":"","rosterMatchedName":"","rosterConfidence":0,"duration":"","date":"","reason":"","note":""}]}'
   ].join('\n');
+
+  // Mobile-only Guided 3:4 Full-Sheet 1-Call Path (/mobile):
+  // Skips the 4-thumb Router & Cloud Health blocking wait (saving 3-6s!), while KEEPING full
+  // LOW/256 thinking accuracy + 2x Body & Signature Zoom crops calibrated to full-sheet 3:4 framing!
+  if (fastGuidedLeave) {
+    const guidedParts = [
+      { text: prompt },
+      { text: 'Full Leave Slip Document (already upright 0°):' },
+      { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64 } }
+    ];
+    if (nameLineCropBase64) {
+      guidedParts.push({ text: 'Zoomed Main Body Zone (Line 1 Student Name & Grade + Duration, Start Date & Reason "មូលហេតុ :"):' });
+      guidedParts.push({ inlineData: { mimeType: 'image/jpeg', data: nameLineCropBase64 } });
+    }
+    if (signatureCropBase64) {
+      guidedParts.push({ text: 'Zoomed Student Signature & Written Name Zone ("ស្នាមមេដៃស្ដាំនិងឈ្មោះរបស់សិស្ស"):' });
+      guidedParts.push({ inlineData: { mimeType: 'image/jpeg', data: signatureCropBase64 } });
+    }
+
+    return callGeminiJsonWithResilience({
+      parts: guidedParts,
+      apiKey,
+      thinkingBudget: 256,
+      thinkingLevel: 'LOW',
+      preferQuality: false,
+      timeoutMs: 15000,
+      hedgeDelayMs: 4500,
+      skipCloudHealthWait: true,
+      onTrace
+    });
+  }
 
   const parts = [
     { text: prompt },
@@ -598,8 +626,16 @@ export async function runLeaveSlipOcrPipeline({
     let nameLineCropBase64 = '';
     let reasonDateCropBase64 = '';
     let signatureCropBase64 = '';
-    if (!fastGuidedLeave) {
-      const decodedImg = await loadImageElement(dataUrl);
+    const decodedImg = await loadImageElement(dataUrl);
+    if (fastGuidedLeave) {
+      // Full-sheet 3:4 guided camera crops: crisp 2x upper body (Name+Grade+Date+Reason) + signature cross-check
+      nameLineCropBase64 = cropGuidedZoneFromImg(decodedImg, {
+        rx: 0.02, ry: 0.14, rw: 0.96, rh: 0.38, maxW: 1120, quality: 0.80
+      });
+      signatureCropBase64 = cropGuidedZoneFromImg(decodedImg, {
+        rx: 0.40, ry: 0.40, rw: 0.58, rh: 0.34, maxW: 720, quality: 0.76
+      });
+    } else {
       const cropSource = decodedImg || dataUrl;
       [nameLineCropBase64, reasonDateCropBase64, signatureCropBase64] = await Promise.all([
         cropLeaveSlipNameLineZone(cropSource),

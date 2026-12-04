@@ -228,9 +228,9 @@ export default function MobileLeaveCameraModal({
         const offsetX = (dispW - vRect.width) / 2;
         const offsetY = (dispH - vRect.height) / 2;
 
-        // 6% safety margin around guide frame so edges of Name/Grade/Reason are never clipped
-        const padX = fRect.width * 0.06;
-        const padY = fRect.height * 0.06;
+        // 8% safety margin around guide frame so left/right edges, grade & signature are NEVER clipped
+        const padX = fRect.width * 0.08;
+        const padY = fRect.height * 0.08;
         const leftInVideo = fRect.left - vRect.left - padX + offsetX;
         const topInVideo = fRect.top - vRect.top - padY + offsetY;
         const widthInVideo = fRect.width + padX * 2;
@@ -243,8 +243,8 @@ export default function MobileLeaveCameraModal({
       }
     }
 
-    // Crisp optimal dimensions for fast 1-image Gemini OCR (~55-85 KB JPEG)
-    const maxOut = isLeaveMode ? 1280 : 1400;
+    // Crisp full-sheet resolution without contrast distortion (avoids amplifying monitor moiré)
+    const maxOut = 1400;
     let outW = sw;
     let outH = sh;
     if (outW > maxOut || outH > maxOut) {
@@ -261,10 +261,9 @@ export default function MobileLeaveCameraModal({
     ctx.fillRect(0, 0, outW, outH);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.filter = 'contrast(1.12)';
     ctx.drawImage(video, sx, sy, sw, sh, 0, 0, outW, outH);
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
     // Free canvas backing store immediately (prevents iOS Safari memory crashes)
     canvas.width = 0;
     canvas.height = 0;
@@ -298,7 +297,7 @@ export default function MobileLeaveCameraModal({
     if (!capturedData?.dataUrl || isRotating) return;
     setIsRotating(true);
     try {
-      const rotated = await rotateImageDataUrl(capturedData.dataUrl, 90, isLeaveMode ? 1280 : 1400);
+      const rotated = await rotateImageDataUrl(capturedData.dataUrl, 90, 1400);
       if (rotated?.dataUrl) {
         const nextFile = dataUrlToJpegFile(rotated.dataUrl, capturedData.file?.name || `guided-${Date.now()}.jpg`);
         if (nextFile && isMountedRef.current) {
@@ -528,10 +527,10 @@ export default function MobileLeaveCameraModal({
                 ref={frameRef}
                 style={{
                   position: 'relative',
-                  width: isLeaveMode ? '90%' : '82%',
-                  maxWidth: isLeaveMode ? 420 : 350,
-                  aspectRatio: isLeaveMode ? '1 / 1.08' : '3 / 4.2',
-                  maxHeight: '76%',
+                  width: isLeaveMode ? '84%' : '82%',
+                  maxWidth: isLeaveMode ? 360 : 350,
+                  aspectRatio: isLeaveMode ? '3 / 4' : '3 / 4.2',
+                  maxHeight: '78%',
                   borderRadius: 14,
                   border: `2px solid ${accentColor}`,
                   boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.52)',
@@ -558,67 +557,45 @@ export default function MobileLeaveCameraModal({
                   />
                 ))}
 
-                {/* Soft Translucent 3-Zone Guides inside Leave Slip Frame (Visual aid only — includes bottom-right signature name!) */}
+                {/* Full-Sheet 3:4 Leave Slip Guides (matches authentic full-page A4/A5 leave slip layout) */}
                 {isLeaveMode ? (
                   <>
                     <div
                       style={{
+                        flex: '0 0 18%',
+                        borderBottom: '1px dashed rgba(16, 185, 129, 0.35)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 600,
+                          color: 'rgba(209, 250, 229, 0.85)',
+                          background: 'rgba(6, 78, 59, 0.52)',
+                          padding: '2px 8px',
+                          borderRadius: 999
+                        }}
+                      >
+                        ក្បាលលិខិត (ព្រះរាជាណាចក្រ)
+                      </span>
+                    </div>
+                    <div
+                      style={{
                         flex: '0 0 30%',
-                        borderBottom: '1px dashed rgba(16, 185, 129, 0.5)',
+                        borderBottom: '1px dashed rgba(16, 185, 129, 0.55)',
+                        background: 'rgba(16, 185, 129, 0.06)',
                         display: 'flex',
                         alignItems: 'flex-start',
                         justifyContent: 'flex-start',
-                        padding: '6px 8px'
+                        padding: '5px 8px'
                       }}
                     >
                       <span
                         style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: '#d1fae5',
-                          background: 'rgba(6, 78, 59, 0.72)',
-                          padding: '2px 8px',
-                          borderRadius: 999
-                        }}
-                      >
-                        ១. ឈ្មោះសិស្ស + ថ្នាក់ទី
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        flex: '0 0 38%',
-                        borderBottom: '1px dashed rgba(16, 185, 129, 0.5)',
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        justifyContent: 'flex-start',
-                        padding: '6px 8px'
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: '#d1fae5',
-                          background: 'rgba(6, 78, 59, 0.72)',
-                          padding: '2px 8px',
-                          borderRadius: 999
-                        }}
-                      >
-                        ២. ចំនួនថ្ងៃ + កាលបរិច្ឆេទ + មូលហេតុ
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        flex: 1,
-                        display: 'flex',
-                        alignItems: 'flex-end',
-                        justifyContent: 'flex-end',
-                        padding: '6px 8px'
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 11,
+                          fontSize: 10,
                           fontWeight: 700,
                           color: '#d1fae5',
                           background: 'rgba(6, 78, 59, 0.78)',
@@ -626,9 +603,33 @@ export default function MobileLeaveCameraModal({
                           borderRadius: 999
                         }}
                       >
-                        ៣. ឈ្មោះហត្ថលេខាសិស្ស ↘
+                        ១. ឈ្មោះ + ថ្នាក់ + ថ្ងៃខែ + មូលហេតុ
                       </span>
                     </div>
+                    <div
+                      style={{
+                        flex: '0 0 22%',
+                        borderBottom: '1px dashed rgba(16, 185, 129, 0.3)',
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        justifyContent: 'flex-end',
+                        padding: '5px 8px'
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          color: '#d1fae5',
+                          background: 'rgba(6, 78, 59, 0.72)',
+                          padding: '2px 8px',
+                          borderRadius: 999
+                        }}
+                      >
+                        ២. ឈ្មោះហត្ថលេខាសិស្ស ↘
+                      </span>
+                    </div>
+                    <div style={{ flex: 1 }} />
                   </>
                 ) : (
                   <div
@@ -670,7 +671,7 @@ export default function MobileLeaveCameraModal({
                 {cameraError
                   ? cameraError
                   : isLeaveMode
-                    ? 'ដាក់ពី «ឈ្មោះ» ចុះដល់ «ហត្ថលេខាសិស្សខាងក្រោមស្ដាំ» ចូលស៊ុម'
+                    ? 'ដាក់ក្រដាសសុំច្បាប់ «ពេញសន្លឹក» ចូលក្នុងស៊ុម (កុំឱ្យដាច់គែមឆ្វេង-ស្ដាំ)'
                     : 'ដាក់វិក្កយបត្រឈរត្រង់ក្នុងស៊ុម រួចចុចថត'}
               </div>
             </div>

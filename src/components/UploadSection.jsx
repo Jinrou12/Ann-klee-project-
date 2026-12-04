@@ -1097,7 +1097,9 @@ export default function UploadSection({
                                       ? 'រង់ចាំស្កេន...'
                                       : isLearnedMemory
                                         ? 'AI (ចងចាំ ១០០%)'
-                                        : 'AI Vision'}
+                                        : item.fastGuidedCapture
+                                          ? `⚡ 1-Call${item.scanElapsedMs ? ` (${(item.scanElapsedMs / 1000).toFixed(1)}s)` : ''}`
+                                          : `AI Vision${item.scanElapsedMs ? ` (${(item.scanElapsedMs / 1000).toFixed(1)}s)` : ''}`}
                                 </span>
                               </span>
                             )}

@@ -1277,6 +1277,7 @@ export default function App() {
           const isUnrecognized = Boolean(isMobile && (res.unrecognizedFormat || res.result?.unrecognizedFormat));
           const unrecognizedReason = res.unrecognizedReason || res.result?.unrecognizedReason || '';
           const slimRawScan = res ? { ...res, previewUrl: undefined } : null;
+          const elapsedScanMs = Math.max(0, Date.now() - itemScanStart + preReadMs + preCompressMs + preRouterMs);
 
           updateQueueSafe(prev => prev.map(q => {
             if (q.id !== itemId) return q;
@@ -1285,6 +1286,7 @@ export default function App() {
               previewUrl: finalPreviewUrl || q.previewUrl,
               status: isUnrecognized ? 'unrecognized' : 'processed',
               scanStage: null,
+              scanElapsedMs: elapsedScanMs,
               error: isUnrecognized ? unrecognizedReason : null,
               imageHash: res.imageHash || res.result?.imageHash || '',
               processedData: {
