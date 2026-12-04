@@ -1058,7 +1058,8 @@ export default function App() {
         const targetFile = nextItem.file;
         const targetDocType = nextItem.docTypeHint || 'auto';
         const isFastDirectNative = Boolean(isMobile && nextItem.fastDirectNative && (targetDocType === 'leave' || targetDocType === 'finance'));
-        const isFastGuided = Boolean(isMobile && nextItem.fastGuidedCapture && nextItem.guidedDataUrl);
+        const isTwoZone = Boolean(isMobile && nextItem.twoZoneCrops?.nameZoneBase64 && nextItem.twoZoneCrops?.reasonZoneBase64);
+        const isFastGuided = Boolean(isTwoZone || (isMobile && nextItem.fastGuidedCapture && nextItem.guidedDataUrl));
         const isMobileOneCall = isFastDirectNative || isFastGuided;
         const oldBlobUrl = (nextItem.previewUrl && nextItem.previewUrl.startsWith('blob:')) ? nextItem.previewUrl : '';
 
@@ -1243,6 +1244,7 @@ export default function App() {
             isMobileCapture: isMobile,
             fastGuidedCapture: isMobileOneCall,
             preCroppedHdZones,
+            twoZoneCrops: isTwoZone ? nextItem.twoZoneCrops : null,
             prefetchedTrainingDataset: batchTrainingDataset,
             onStageChange: (stage) => {
               updateQueueSafe(prev => prev.map(q => q.id === itemId ? { ...q, scanStage: stage } : q));
@@ -1379,12 +1381,13 @@ export default function App() {
     setActiveTab('upload');
 
     const useFastDirectNative = Boolean(isMobile && queueOptions?.fastDirectNative);
-    const useFastGuided = Boolean(isMobile && queueOptions?.fastGuidedCapture);
+    const useTwoZone = Boolean(isMobile && queueOptions?.twoZoneCrops?.nameZoneBase64 && queueOptions?.twoZoneCrops?.reasonZoneBase64);
+    const useFastGuided = Boolean(useTwoZone || (isMobile && queueOptions?.fastGuidedCapture));
     const guidedDataUrl = (useFastGuided && typeof queueOptions?.preOrientedDataUrl === 'string' && queueOptions.preOrientedDataUrl.startsWith('data:'))
       ? queueOptions.preOrientedDataUrl
       : '';
 
-    // Instantly enroll all files into queue with object URLs (or ready guided dataUrl) and pending status
+    // Instantly enroll all files into queue with object URLs (or ready guided/2-zone dataUrl) and pending status
     const newItems = files.map((file, idx) => ({
       id: `q-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 6)}`,
       file,
@@ -1392,6 +1395,8 @@ export default function App() {
       fileSize: file.size,
       docTypeHint,
       fastDirectNative: useFastDirectNative,
+      isTwoZoneScan: Boolean(useTwoZone && idx === 0),
+      twoZoneCrops: (useTwoZone && idx === 0) ? queueOptions.twoZoneCrops : null,
       fastGuidedCapture: Boolean(useFastDirectNative || (useFastGuided && idx === 0 && guidedDataUrl)),
       guidedDataUrl: (useFastGuided && idx === 0) ? guidedDataUrl : '',
       previewUrl: (useFastGuided && idx === 0 && guidedDataUrl) ? guidedDataUrl : URL.createObjectURL(file),

@@ -32,6 +32,7 @@ import {
 } from './ocrCore';
 import {
   runLeaveSlipOcrPipeline,
+  runTwoZoneLeaveOcrPipeline,
   createBlankLeaveResult,
   cropLeaveSlipNameLineZone,
   extractMobileHdLeaveCropsFromRaw
@@ -379,6 +380,7 @@ export async function processUploadedImage(
     isMobileCapture = false,
     fastGuidedCapture = false,
     preCroppedHdZones = null,
+    twoZoneCrops = null,
     prefetchedTrainingDataset = null,
     onStageChange = null,
     onOrientedPreview = null
@@ -738,6 +740,21 @@ export async function processUploadedImage(
         });
       }
     }
+  } else if (isMobileCapture && twoZoneCrops?.nameZoneBase64 && twoZoneCrops?.reasonZoneBase64) {
+    const twoZoneOut = await runTwoZoneLeaveOcrPipeline({
+      nameZoneBase64: twoZoneCrops.nameZoneBase64,
+      reasonZoneBase64: twoZoneCrops.reasonZoneBase64,
+      apiKey: effectiveApiKey,
+      studentMaster,
+      trainingDataset,
+      onStageChange
+    });
+    timings.ocrMs = Date.now() - tOcr0;
+    processingMode = twoZoneOut.processingMode;
+    extractionResult = twoZoneOut.extractionResult;
+    ocrTrace = twoZoneOut.attemptsTrace || [];
+    ocrErrorKind = twoZoneOut.errorKind || '';
+    ocrRawError = twoZoneOut.rawError || '';
   } else {
     const leaveOut = await runLeaveSlipOcrPipeline({
       base64,

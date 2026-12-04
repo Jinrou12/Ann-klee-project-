@@ -8,6 +8,7 @@ import ReviewModal from './ReviewModal';
 import CurrencyToggle from './CurrencyToggle';
 import OcrNameReviewHint from './OcrNameReviewHint';
 import MobileCustomSelect from './mobile/MobileCustomSelect';
+import MobileTwoZoneCameraModal from './mobile/MobileTwoZoneCameraModal';
 
 // Keep typed amounts as raw text (so "12." / "12.5" for USD cents can be typed), Khmer digits -> Arabic
 const sanitizeAmountInput = (raw) => toArabicDigits(String(raw ?? '')).replace(/[^0-9.]/g, '');
@@ -34,8 +35,10 @@ export default function UploadSection({
   const [focusedField, setFocusedField] = useState(null); // { itemId, field: 'name' | 'reason' }
   const [armedItemId, setArmedItemId] = useState(null);
   const [armedApproveAll, setArmedApproveAll] = useState(false);
+  const [isTwoZoneCameraOpen, setIsTwoZoneCameraOpen] = useState(false);
   const armItemTimerRef = useRef(null);
   const armAllTimerRef = useRef(null);
+  const nativeLeaveFallbackRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -280,10 +283,14 @@ export default function UploadSection({
         }}>
           {isMobile ? (
             <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {/* Mobile-Only 12MP Native Camera Buttons (/mobile — crisp iPhone hardware sharpness + 1-Call speed!) */}
+              {/* Mobile-Only Camera Buttons (/mobile): 2-Zone Leave Camera (Name+Reason) + 12MP Native Receipt Camera */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, width: '100%' }}>
-                <label
-                  onClick={handlePrewarmMobileCamera}
+                <button
+                  type="button"
+                  onClick={() => {
+                    handlePrewarmMobileCamera();
+                    setIsTwoZoneCameraOpen(true);
+                  }}
                   style={{
                     background: '#0f766e',
                     color: '#ffffff',
@@ -301,15 +308,16 @@ export default function UploadSection({
                   }}
                 >
                   <Camera size={17} />
-                  <span>ថតសុំច្បាប់</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={handleMobileNativeCamera('leave')}
-                    style={{ display: 'none' }}
-                  />
-                </label>
+                  <span>ថតសុំច្បាប់ (2 Zone)</span>
+                </button>
+                <input
+                  ref={nativeLeaveFallbackRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleMobileNativeCamera('leave')}
+                  style={{ display: 'none' }}
+                />
 
                 <label
                   onClick={handlePrewarmMobileCamera}
@@ -1161,9 +1169,11 @@ export default function UploadSection({
                                       ? 'រង់ចាំស្កេន...'
                                       : isLearnedMemory
                                         ? 'AI (ចងចាំ ១០០%)'
-                                        : item.fastGuidedCapture
-                                          ? `⚡ 1-Call${item.scanElapsedMs ? ` (${(item.scanElapsedMs / 1000).toFixed(1)}s)` : ''}`
-                                          : `AI Vision${item.scanElapsedMs ? ` (${(item.scanElapsedMs / 1000).toFixed(1)}s)` : ''}`}
+                                        : item.isTwoZoneScan
+                                          ? `⚡ 2-Zone${item.scanElapsedMs ? ` (${(item.scanElapsedMs / 1000).toFixed(1)}s)` : ''}`
+                                          : item.fastGuidedCapture
+                                            ? `⚡ 1-Call${item.scanElapsedMs ? ` (${(item.scanElapsedMs / 1000).toFixed(1)}s)` : ''}`
+                                            : `AI Vision${item.scanElapsedMs ? ` (${(item.scanElapsedMs / 1000).toFixed(1)}s)` : ''}`}
                                 </span>
                               </span>
                             )}
@@ -3340,6 +3350,26 @@ export default function UploadSection({
             } else {
               setSelectedReviewIndex(null);
             }
+          }}
+        />
+      )}
+
+      {/* Mobile-Only 2-Zone Leave Slip Camera Modal (/mobile — zero PC render) */}
+      {isMobile && (
+        <MobileTwoZoneCameraModal
+          isOpen={isTwoZoneCameraOpen}
+          onClose={() => setIsTwoZoneCameraOpen(false)}
+          onCaptureZones={({ file, stitchedDataUrl, nameZoneBase64, reasonZoneBase64 }) => {
+            if (!file || !nameZoneBase64 || !reasonZoneBase64) return;
+            onAddToQueue([file], 'leave', {
+              fastGuidedCapture: true,
+              preOrientedDataUrl: stitchedDataUrl || '',
+              twoZoneCrops: { nameZoneBase64, reasonZoneBase64 }
+            });
+          }}
+          onFallbackNative={() => {
+            handlePrewarmMobileCamera();
+            nativeLeaveFallbackRef.current?.click();
           }}
         />
       )}
