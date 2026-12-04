@@ -243,8 +243,8 @@ export default function MobileLeaveCameraModal({
       }
     }
 
-    // Crisp optimal dimensions for fast 1-image Gemini OCR (~65-95 KB JPEG)
-    const maxOut = isLeaveMode ? 1150 : 1400;
+    // Crisp optimal dimensions for fast 1-image Gemini OCR (~55-85 KB JPEG)
+    const maxOut = isLeaveMode ? 1280 : 1400;
     let outW = sw;
     let outH = sh;
     if (outW > maxOut || outH > maxOut) {
@@ -298,7 +298,7 @@ export default function MobileLeaveCameraModal({
     if (!capturedData?.dataUrl || isRotating) return;
     setIsRotating(true);
     try {
-      const rotated = await rotateImageDataUrl(capturedData.dataUrl, 90, isLeaveMode ? 1150 : 1400);
+      const rotated = await rotateImageDataUrl(capturedData.dataUrl, 90, isLeaveMode ? 1280 : 1400);
       if (rotated?.dataUrl) {
         const nextFile = dataUrlToJpegFile(rotated.dataUrl, capturedData.file?.name || `guided-${Date.now()}.jpg`);
         if (nextFile && isMountedRef.current) {
@@ -528,10 +528,10 @@ export default function MobileLeaveCameraModal({
                 ref={frameRef}
                 style={{
                   position: 'relative',
-                  width: isLeaveMode ? '92%' : '82%',
-                  maxWidth: isLeaveMode ? 440 : 350,
-                  aspectRatio: isLeaveMode ? '4 / 3' : '3 / 4.2',
-                  maxHeight: '72%',
+                  width: isLeaveMode ? '90%' : '82%',
+                  maxWidth: isLeaveMode ? 420 : 350,
+                  aspectRatio: isLeaveMode ? '1 / 1.08' : '3 / 4.2',
+                  maxHeight: '76%',
                   borderRadius: 14,
                   border: `2px solid ${accentColor}`,
                   boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.52)',
@@ -558,13 +558,13 @@ export default function MobileLeaveCameraModal({
                   />
                 ))}
 
-                {/* Soft Translucent Zone Guides inside Leave Slip Frame (Visual aid only — never blocks capture!) */}
+                {/* Soft Translucent 3-Zone Guides inside Leave Slip Frame (Visual aid only — includes bottom-right signature name!) */}
                 {isLeaveMode ? (
                   <>
                     <div
                       style={{
-                        flex: '0 0 40%',
-                        borderBottom: '1px dashed rgba(16, 185, 129, 0.55)',
+                        flex: '0 0 30%',
+                        borderBottom: '1px dashed rgba(16, 185, 129, 0.5)',
                         display: 'flex',
                         alignItems: 'flex-start',
                         justifyContent: 'flex-start',
@@ -586,7 +586,8 @@ export default function MobileLeaveCameraModal({
                     </div>
                     <div
                       style={{
-                        flex: 1,
+                        flex: '0 0 38%',
+                        borderBottom: '1px dashed rgba(16, 185, 129, 0.5)',
                         display: 'flex',
                         alignItems: 'flex-start',
                         justifyContent: 'flex-start',
@@ -604,6 +605,28 @@ export default function MobileLeaveCameraModal({
                         }}
                       >
                         ២. ចំនួនថ្ងៃ + កាលបរិច្ឆេទ + មូលហេតុ
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        flex: 1,
+                        display: 'flex',
+                        alignItems: 'flex-end',
+                        justifyContent: 'flex-end',
+                        padding: '6px 8px'
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: '#d1fae5',
+                          background: 'rgba(6, 78, 59, 0.78)',
+                          padding: '2px 8px',
+                          borderRadius: 999
+                        }}
+                      >
+                        ៣. ឈ្មោះហត្ថលេខាសិស្ស ↘
                       </span>
                     </div>
                   </>
@@ -647,7 +670,7 @@ export default function MobileLeaveCameraModal({
                 {cameraError
                   ? cameraError
                   : isLeaveMode
-                    ? 'ដាក់តួក្រដាសសុំច្បាប់ចូលស៊ុម (មិនបាច់ថតក្បាលព្រះរាជាណាចក្រទេ)'
+                    ? 'ដាក់ពី «ឈ្មោះ» ចុះដល់ «ហត្ថលេខាសិស្សខាងក្រោមស្ដាំ» ចូលស៊ុម'
                     : 'ដាក់វិក្កយបត្រឈរត្រង់ក្នុងស៊ុម រួចចុចថត'}
               </div>
             </div>
