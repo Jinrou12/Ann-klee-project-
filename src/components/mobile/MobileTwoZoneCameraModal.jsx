@@ -318,15 +318,15 @@ export default function MobileTwoZoneCameraModal({
     if (!video || !nameEl || !reasonEl || !video.videoWidth || !video.videoHeight) return;
 
     const nameCrop = cropBoxFromContainVideo(video, nameEl, {
-      maxW: 920,
-      padXRatio: 0.05,
-      padYRatio: 0.16,
+      maxW: 960,
+      padXRatio: 0.04,
+      padYRatio: 0.10,
       quality: 0.86
     });
     const reasonCrop = cropBoxFromContainVideo(video, reasonEl, {
-      maxW: 920,
-      padXRatio: 0.05,
-      padYRatio: 0.16,
+      maxW: 960,
+      padXRatio: 0.04,
+      padYRatio: 0.14,
       quality: 0.86
     });
     if (!nameCrop || !reasonCrop) return;
@@ -506,7 +506,7 @@ export default function MobileTwoZoneCameraModal({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: '#6ee7b7' }}>
-                ១. ប្រអប់ឈ្មោះសិស្ស (ពិនិត្យថាអក្សរច្បាស់ និងមិនដាច់)
+                ១. ប្រអប់ឈ្មោះ + ថ្នាក់ទី (ពិនិត្យថាឃើញច្បាស់ និងមិនដាច់)
               </div>
               <img
                 src={captured.namePreviewUrl}
@@ -583,7 +583,7 @@ export default function MobileTwoZoneCameraModal({
                   paddingBottom: 6
                 }}
               >
-                <div style={{ width: '92%', maxWidth: 420, display: 'flex', justifyContent: 'flex-start' }}>
+                <div style={{ width: '96%', maxWidth: 440, display: 'flex', justifyContent: 'flex-start' }}>
                   <span
                     style={{
                       fontSize: 12,
@@ -594,20 +594,20 @@ export default function MobileTwoZoneCameraModal({
                       borderRadius: 999
                     }}
                   >
-                    ១. ដាក់ «ឈ្មោះសិស្ស» ចូលប្រអប់នេះ ↓
+                    ១. ដាក់ «ឈ្មោះ + ថ្នាក់ទី» ចូលប្រអប់នេះ ↓
                   </span>
                 </div>
               </div>
 
-              {/* ZONE 1 ROW — 100% Bright Transparent Glass Window for Student Name */}
+              {/* ZONE 1 ROW — 100% Bright Transparent Glass Window for Student Name + Grade (slim to exclude Line 2!) */}
               <div style={{ display: 'flex', alignItems: 'stretch', width: '100%' }}>
                 <div style={{ flex: 1, background: 'rgba(0, 0, 0, 0.52)' }} />
                 <div
                   ref={nameZoneRef}
                   style={{
-                    width: '92%',
-                    maxWidth: 420,
-                    height: 62,
+                    width: '96%',
+                    maxWidth: 440,
+                    height: 48,
                     borderRadius: 10,
                     border: '2.5px solid #10b981',
                     background: 'transparent',
@@ -647,9 +647,9 @@ export default function MobileTwoZoneCameraModal({
                 <div
                   ref={reasonZoneRef}
                   style={{
-                    width: '92%',
-                    maxWidth: 420,
-                    height: 64,
+                    width: '96%',
+                    maxWidth: 440,
+                    height: 58,
                     borderRadius: 10,
                     border: '2.5px solid #f59e0b',
                     background: 'transparent',
@@ -671,7 +671,7 @@ export default function MobileTwoZoneCameraModal({
                   paddingTop: 6
                 }}
               >
-                <div style={{ width: '92%', maxWidth: 420, display: 'flex', justifyContent: 'flex-start' }}>
+                <div style={{ width: '96%', maxWidth: 440, display: 'flex', justifyContent: 'flex-start' }}>
                   <span
                     style={{
                       fontSize: 12,

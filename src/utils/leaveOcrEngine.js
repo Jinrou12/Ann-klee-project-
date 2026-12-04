@@ -833,32 +833,30 @@ export async function runTwoZoneLeaveOcrPipeline({
   let latestTrace = [];
   try {
     onStageChange?.('ocr');
-    const rosterCompactList = (Array.isArray(studentMaster) ? studentMaster : [])
-      .filter(s => s?.name)
-      .map(s => s.name)
-      .join(', ');
+    const rosterByGradeBlock = buildOfficialRosterBlock(studentMaster);
 
     const prompt = [
       'You are an expert Khmer handwriting Paleographer reading ONLY 2 close-up blue/black ballpoint pen strips from a Cambodian monastic primary school Student Leave Slip:',
-      '- Image 1 = Student Name Zone ("ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ : ...").',
-      '  * "literalName": Transcribe EVERY handwritten Khmer consonant, vowel, and subscript literally character-by-character (2-4 syllables). NEVER invent or auto-correct.',
-      '  * "matchedName": Pick the EXACT matching official student spelling from the Roster below ONLY when the pen strokes genuinely match (output "" with confidence 0 if unreadable/no match). Do NOT append grade numbers or parentheses.',
+      '- Image 1 = Line 1 Student Name & Grade Zone ("ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ : ... ភេទ ... ជាសិស្សរៀននៅថ្នាក់ទី ...").',
+      '  * "grade": If the handwritten Khmer numeral after "ថ្នាក់ទី" is visible on the right end of Image 1, output "មត្តេយ្យ", "១", "២", or "៣" (carefully distinguish ២ vs ១ vs ៣). If cut off/not visible, output "".',
+      '  * "literalName": FIRST transcribe EVERY handwritten Khmer consonant, vowel, and diacritic (៊ ៉ ់ ័) after "ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ:" up to "ភេទ:" 100% LITERALLY stroke-by-stroke BEFORE consulting the roster. Ignore any Line 2 school name ("កម្រង ហ៊ុន ណេង...") below it. CRITICAL: NEVER copy a roster name into "literalName"!',
+      '  * "matchedName": THEN cross-check the visible ink strokes against the Official Roster below. CRITICAL GRADE LOCK: if "grade" is visible (e.g. "២"), ONLY consider students in THAT SAME GRADE ("ថ្នាក់ ២") — NEVER pick a student from another grade! Output "" with confidence 0 if the visible ink does not genuinely match a student (never guess an unrelated name). Do NOT append parentheses.',
       '- Image 2 = Leave Reason Zone ("មូលហេតុ : ...").',
-      '  * "reason": Transcribe the EXACT handwritten Khmer reason verbatim (common monastic reasons: "អាពាធ", "ក្ដៅខ្លួន", "ក្ដៅខ្លួន ឈឺចុកពោះ", "ឈឺពោះ", "ឈឺក្បាល", "ចុកពោះ រាក", "ទៅមន្ទីរពេទ្យ", "រវល់ការងារផ្ទាល់ខ្លួន"). Ignore any printed Khmer lines above or below the handwritten reason.',
-      ...(rosterCompactList ? [`Official Student Roster (unique names): ${rosterCompactList}`] : []),
-      'Return strictly valid JSON: {"literalName":"","matchedName":"","confidence":0.98,"reason":""}'
+      '  * "reason": Transcribe the EXACT handwritten Khmer reason verbatim (common monastic reasons: "អាពាធ", "ក្ដៅខ្លួន", "ក្ដៅខ្លួន ឈឺចុកពោះ", "ឈឺពោះ", "ឈឺក្បាល", "ចុកពោះ រាក", "ទៅមន្ទីរពេទ្យ", "រវល់ការងារផ្ទាល់ខ្លួន"). Ignore printed Khmer lines above or below the handwritten reason.',
+      ...(rosterByGradeBlock ? ['Official Student Roster by Grade:', rosterByGradeBlock] : []),
+      'Return strictly valid JSON: {"grade":"","literalName":"","matchedName":"","confidence":0.95,"reason":""}'
     ].join('\n');
 
     const rawResult = await callGeminiJsonWithResilience({
       parts: [
         { text: prompt },
-        { text: 'Image 1 (Student Name Zone):' },
+        { text: 'Image 1 (Student Name & Grade Zone):' },
         { inlineData: { mimeType: 'image/jpeg', data: nameZoneBase64 } },
         { text: 'Image 2 (Leave Reason Zone):' },
         { inlineData: { mimeType: 'image/jpeg', data: reasonZoneBase64 } }
       ],
       apiKey,
-      thinkingBudget: 128,
+      thinkingBudget: 256,
       thinkingLevel: 'LOW',
       preferQuality: true,
       timeoutMs: 12000,
@@ -870,20 +868,21 @@ export async function runTwoZoneLeaveOcrPipeline({
 
     onStageChange?.('match');
     const rawObj = Array.isArray(rawResult) ? (rawResult[0] || {}) : (rawResult || {});
+    const rawGrade = String(rawObj?.grade || '').trim();
     const literalName = String(rawObj?.literalName || rawObj?.line1PenInkName || '').trim();
     const cleanedMatched = String(rawObj?.matchedName || rawObj?.rosterMatchedName || '')
       .replace(/\s*\([^)]*\)\s*$/g, '')
       .trim();
     const rawReason = String(rawObj?.reason || '').replace(/\s+/g, ' ').trim();
-    const rawConf = Number(rawObj?.confidence) || 0.92;
+    const rawConf = Number(rawObj?.confidence) || 0.9;
 
-    // Resolve matched student + auto-fill their official Grade from the 80-student master roster!
+    // Resolve matched student with Grade Lock (when grade is visible) + auto-fill official Grade from roster!
     const syntheticItem = {
       line1PenInkName: literalName,
       signaturePenInkName: '',
       rosterMatchedName: cleanedMatched,
       rosterConfidence: cleanedMatched ? rawConf : 0,
-      grade: '',
+      grade: rawGrade,
       duration: '១ថ្ងៃ',
       date: getTodayKhmerDateStr(),
       reason: rawReason,
