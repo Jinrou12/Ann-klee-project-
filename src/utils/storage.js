@@ -867,6 +867,7 @@ export function recomputeLinkedFinance(
             expense.push({
               id: `exp-${mKey}-award-${expItem.sourceRowId}`,
               autoChannel: 'award_expense',
+              awardYear: expItem.awardYear,
               awardSourceRowId: expItem.sourceRowId,
               desc: expItem.desc,
               qty: expItem.qty || '',

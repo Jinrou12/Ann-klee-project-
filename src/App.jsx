@@ -29,6 +29,7 @@ import { exportElementToPdf } from './utils/pdfExporter';
 import { startFileCapture, stopFileCapture, consumeFileCaptureError } from './utils/openXmlZip';
 import { isAcademicMonthKey, ACADEMIC_MONTH_NUMS } from './utils/summaryAnalytics';
 import { INITIAL_ADMIN_REPORTS, computeStudentStatsFromMaster } from './utils/adminReportBuilder';
+import { unlinkDeletedAwardRowsFromAdminReports } from './utils/awardCeremonyBuilder';
 
 import {
   loadAppState,
@@ -935,6 +936,14 @@ export default function App() {
 
   const mutateFinance = useCallback((updatedFinance) => {
     commitUserEdit(prev => {
+      const prevMonthFinance = prev.finance?.[currentMonthKey] || { income: [], expense: [] };
+      const { changed: awardUnlinked, adminReports: nextAdminReports } =
+        unlinkDeletedAwardRowsFromAdminReports(
+          prev.adminReports,
+          currentMonthKey,
+          prevMonthFinance,
+          updatedFinance
+        );
       const rawNextFinance = {
         ...prev.finance,
         [currentMonthKey]: updatedFinance
@@ -944,10 +953,11 @@ export default function App() {
         prev.leaves,
         prev.idCards || INITIAL_ID_CARD_DATA,
         [currentMonthKey],
-        prev.adminReports
+        nextAdminReports
       );
       return {
         ...prev,
+        ...(awardUnlinked ? { adminReports: nextAdminReports } : {}),
         finance: nextFinance
       };
     });

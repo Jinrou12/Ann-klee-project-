@@ -14,7 +14,8 @@ import {
   formatCurrencyTotals,
   isFinanceDeficit,
   parseKhmerNumber,
-  CURRENCY_KHR
+  CURRENCY_KHR,
+  CURRENCY_USD
 } from './khmerNumerals.js';
 import { getKhmerZodiac, getKhmerSak, getBuddhistEra } from './khmerCalendar.js';
 
@@ -1204,4 +1205,146 @@ export function extractAwardCeremonyMonthlyLinks(adminReports = {}) {
   });
 
   return byMonth;
+}
+
+/**
+ * Two-Way Sync Guard for Monthly Finance deletions:
+ * When the user clicks Delete (🗑️) in Monthly Finance (PC or Mobile) on a synced
+ * Award Ceremony row (`award_expense`, `award_income`, or `award_income_usd`),
+ * automatically flip the corresponding `includeInSchoolExpense` / `includeInSchoolIncome`
+ * flag to `false` inside `adminReports['award-finance-YYYY']` so `recomputeLinkedFinance`
+ * cleanly removes the row instead of re-injecting it, while keeping the original
+ * Award Ceremony sheet data 100% intact.
+ */
+export function unlinkDeletedAwardRowsFromAdminReports(
+  prevAdminReports = {},
+  monthKey = '',
+  prevMonthFinance = {},
+  nextMonthFinance = {}
+) {
+  const prevIncome = Array.isArray(prevMonthFinance?.income) ? prevMonthFinance.income : [];
+  const nextIncome = Array.isArray(nextMonthFinance?.income) ? nextMonthFinance.income : [];
+  const prevExpense = Array.isArray(prevMonthFinance?.expense) ? prevMonthFinance.expense : [];
+  const nextExpense = Array.isArray(nextMonthFinance?.expense) ? nextMonthFinance.expense : [];
+
+  const nextIncomeIds = new Set(nextIncome.map((r) => r && r.id).filter(Boolean));
+  const nextExpenseIds = new Set(nextExpense.map((r) => r && r.id).filter(Boolean));
+
+  const deletedAwardIncomes = prevIncome.filter(
+    (r) =>
+      r &&
+      (r.autoChannel === 'award_income' || r.autoChannel === 'award_income_usd') &&
+      !nextIncomeIds.has(r.id)
+  );
+  const deletedAwardExpenses = prevExpense.filter(
+    (r) =>
+      r &&
+      (r.autoChannel === 'award_expense' ||
+        Boolean(r.awardSourceRowId) ||
+        /^exp-\d{4}-\d{2}-award-/.test(String(r.id || ''))) &&
+      !nextExpenseIds.has(r.id)
+  );
+
+  if (deletedAwardIncomes.length === 0 && deletedAwardExpenses.length === 0) {
+    return { changed: false, adminReports: prevAdminReports };
+  }
+
+  const deletedKhrIncome = deletedAwardIncomes.some((r) => r.autoChannel === 'award_income');
+  const deletedUsdIncome = deletedAwardIncomes.some((r) => r.autoChannel === 'award_income_usd');
+  const deletedExpTargets = deletedAwardExpenses.map((r) => ({
+    awardYear: r.awardYear ? String(r.awardYear) : '',
+    sourceRowId:
+      r.awardSourceRowId || String(r.id || '').replace(/^exp-\d{4}-\d{2}-award-/, '')
+  }));
+
+  const candidateYears = new Set(['2026']);
+  if (monthKey && /^\d{4}-\d{2}$/.test(monthKey)) {
+    candidateYears.add(monthKey.split('-')[0]);
+  }
+  deletedExpTargets.forEach((t) => {
+    if (t.awardYear && /^\d{4}$/.test(t.awardYear)) candidateYears.add(t.awardYear);
+  });
+  Object.keys(prevAdminReports || {}).forEach((key) => {
+    if (key.startsWith(AWARD_FINANCE_STORAGE_PREFIX)) {
+      const yr = key.slice(AWARD_FINANCE_STORAGE_PREFIX.length);
+      if (/^\d{4}$/.test(yr)) candidateYears.add(yr);
+    }
+  });
+
+  const nextReports = { ...(prevAdminReports || {}) };
+  let anyChanged = false;
+
+  candidateYears.forEach((yr) => {
+    const model = buildAwardFinanceModel({ year: yr, adminReports: nextReports, useKhmerNumerals: true });
+    const matchesMonth = model.linkedMonthKey === monthKey;
+    const expRowIdsForYear = new Set(
+      deletedExpTargets
+        .filter((t) => (t.awardYear ? t.awardYear === yr : matchesMonth))
+        .map((t) => t.sourceRowId)
+        .filter(Boolean)
+    );
+
+    if (!matchesMonth && expRowIdsForYear.size === 0) return;
+
+    let yearChanged = false;
+
+    const nextIncomeRows = (model.incomeRows || []).map((r) => {
+      let nextInclude = r.includeInSchoolIncome !== false;
+      if (matchesMonth && !r.isInKind && r.amount > 0) {
+        if (deletedKhrIncome && normalizeCurrency(r.currency) !== CURRENCY_USD && nextInclude) {
+          nextInclude = false;
+          yearChanged = true;
+        }
+        if (deletedUsdIncome && normalizeCurrency(r.currency) === CURRENCY_USD && nextInclude) {
+          nextInclude = false;
+          yearChanged = true;
+        }
+      }
+      return {
+        id: r.id,
+        donor: r.donor,
+        amount: r.amount,
+        currency: r.currency,
+        inKindText: r.inKindText || '',
+        inKindSummaryLabel: r.inKindSummaryLabel || '',
+        note: r.note || '',
+        includeInSchoolIncome: nextInclude
+      };
+    });
+
+    const nextExpenseRows = (model.expenseRows || []).map((r) => {
+      let nextInclude = Boolean(r.includeInSchoolExpense);
+      if (expRowIdsForYear.has(r.id) && nextInclude) {
+        nextInclude = false;
+        yearChanged = true;
+      }
+      return {
+        id: r.id,
+        desc: r.desc,
+        qty: r.qty,
+        unitPrice: r.unitPrice,
+        total: r.total,
+        currency: r.currency,
+        inKindText: r.inKindText || '',
+        note: r.note || '',
+        includeInSchoolExpense: nextInclude
+      };
+    });
+
+    if (yearChanged) {
+      nextReports[model.storageKey] = {
+        ...(model.rawSaved || {}),
+        id: `admin-${model.storageKey}`,
+        awardFinanceV1: true,
+        linkedMonthKey: model.linkedMonthKey,
+        header: { ...(model.header || {}) },
+        income: nextIncomeRows,
+        expense: nextExpenseRows,
+        signatures: { ...(model.signatures || {}) }
+      };
+      anyChanged = true;
+    }
+  });
+
+  return { changed: anyChanged, adminReports: anyChanged ? nextReports : prevAdminReports };
 }
