@@ -47,6 +47,49 @@ function enforceWysiwygTableHairlines(rootEl) {
 }
 
 /**
+ * Finance PDF B&W Guard:
+ * Strips screen-only soft color fills/accents from the 3 official finance A4 sheets
+ * inside html2canvas's cloned DOM so downloaded PDFs remain crisp white-paper & black ink
+ * (while preserving school logos and red #b91c1c deficit text/underlines).
+ */
+function stripFinanceScreenColorsForExport(rootEl) {
+  if (!rootEl) return;
+  const sheets = [];
+  if (rootEl.classList && rootEl.classList.contains('finance-color-sheet')) {
+    sheets.push(rootEl);
+  }
+  if (typeof rootEl.querySelectorAll === 'function') {
+    rootEl.querySelectorAll('.finance-color-sheet').forEach(el => sheets.push(el));
+  }
+  if (sheets.length === 0) return;
+
+  sheets.forEach(sheet => {
+    sheet.classList.add('finance-export-bw');
+    sheet.querySelectorAll('.fin-doc-title').forEach(el => {
+      el.style.setProperty('color', '#000000', 'important');
+    });
+    sheet
+      .querySelectorAll(
+        'table.official-grid tr, table.official-grid th:not(.no-print), table.official-grid td:not(.no-print)'
+      )
+      .forEach(node => {
+        node.style.setProperty('background', '#ffffff', 'important');
+        node.style.setProperty('background-color', '#ffffff', 'important');
+        const isDeficitCell =
+          !node.classList.contains('fin-inkind-note') &&
+          (node.classList.contains('fin-deficit-row') || Boolean(node.closest('.fin-deficit-row')));
+        node.style.setProperty('color', isDeficitCell ? '#b91c1c' : '#000000', 'important');
+      });
+    sheet.querySelectorAll('.fin-underline, .fin-double-underline').forEach(span => {
+      const isDeficitSpan = Boolean(span.closest('.fin-deficit-row'));
+      const lineColor = isDeficitSpan ? '#b91c1c' : '#000000';
+      span.style.setProperty('color', lineColor, 'important');
+      span.style.setProperty('border-bottom-color', lineColor, 'important');
+    });
+  });
+}
+
+/**
  * Mobile-only Guard: Strip Edit-Mode dashed outlines, badges & .no-print elements
  * from discrete .admin-a4-page-sheet clones (fixes Mobile Print while Edit Mode is open).
  */
@@ -270,6 +313,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
                 cleanMobileEditZonesAndNoPrint(clonedEl);
                 enforceMobileCanvasBoldness(clonedDoc, clonedEl);
               }
+              stripFinanceScreenColorsForExport(clonedEl);
               enforceWysiwygTableHairlines(clonedEl);
             }
           });
@@ -453,6 +497,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         }
 
         // 1. Neutralize any ancestor CSS transforms/clipping (e.g. A4SheetScaler on mobile/narrow viewports or offscreen containers)
+        stripFinanceScreenColorsForExport(clonedEl);
         enforceWysiwygTableHairlines(clonedEl);
         let curr = clonedEl.parentElement;
         while (curr && curr !== clonedDoc.body && curr !== clonedDoc.documentElement) {

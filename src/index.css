@@ -234,6 +234,195 @@ input:focus, select:focus, textarea:focus {
   background: #ffffff !important;
 }
 
+/* ==========================================================================
+   Scoped Finance A4 Screen-Only Color System (/mp: PC & Mobile)
+   - Active ONLY on @media screen for the 3 finance A4 papers (.finance-color-sheet)
+   - Automatically stripped to pure white/black on Download PDF (.pdf-rendering-active /
+     .finance-export-bw) and Native Print (@media print / #agy-unified-print-stage)
+   - Preserves school logos & red (#b91c1c) deficit indicator on both Screen and Export/Print
+   ========================================================================== */
+.finance-color-sheet .fin-underline {
+  border-bottom-color: #000000;
+}
+
+.finance-color-sheet .fin-double-underline {
+  border-bottom-color: #000000;
+}
+
+.finance-color-sheet table.official-grid tr.fin-deficit-row th:not(.no-print),
+.finance-color-sheet table.official-grid tr.fin-deficit-row td:not(.no-print):not(.fin-inkind-note) {
+  color: #b91c1c;
+}
+
+.finance-color-sheet tr.fin-deficit-row .fin-underline,
+.finance-color-sheet tr.fin-deficit-row .fin-double-underline {
+  color: #b91c1c;
+  border-bottom-color: #b91c1c;
+}
+
+@media screen {
+  /* Document 3-line title subtle navy accent */
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) .fin-doc-title {
+    color: #1e3a8a !important;
+  }
+
+  /* Summary shared top header row (Soft Sky-Blue) */
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-sum-header,
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-sum-header th:not(.no-print),
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-sum-header td:not(.no-print) {
+    background: #e0f2fe !important;
+    color: #0c4a6e !important;
+  }
+
+  /* Section 1: Income (ចំណូល — Soft Emerald Green) */
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-inc-banner,
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-inc-banner td:not(.no-print),
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-inc-banner th:not(.no-print) {
+    background: #dcfce7 !important;
+    color: #14532d !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-inc-header,
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-inc-header th:not(.no-print),
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-inc-header td:not(.no-print) {
+    background: #ecfdf5 !important;
+    color: #166534 !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-inc-row.fin-row-alt,
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-inc-row.fin-row-alt td:not(.no-print) {
+    background: #f4fdf7 !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid td.fin-inc-amt:not(.no-print) {
+    color: #15803d !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-inc-total,
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-inc-total td:not(.no-print) {
+    background: #d1fae5 !important;
+    color: #065f46 !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) tr.fin-inc-total .fin-underline {
+    color: #065f46 !important;
+    border-bottom-color: #065f46 !important;
+  }
+
+  /* Section 2: Expense (ចំណាយ — Soft Warm Amber / Light Orange ទឹកក្រូចស្រាល) */
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-exp-banner,
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-exp-banner td:not(.no-print),
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-exp-banner th:not(.no-print) {
+    background: #ffedd5 !important;
+    color: #9a3412 !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-exp-header,
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-exp-header th:not(.no-print),
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-exp-header td:not(.no-print) {
+    background: #fff7ed !important;
+    color: #9a3412 !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-exp-row.fin-row-alt,
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-exp-row.fin-row-alt td:not(.no-print) {
+    background: #fffaf3 !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid td.fin-exp-amt:not(.no-print) {
+    color: #c2410c !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-exp-total:not(.fin-deficit-row),
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-exp-total:not(.fin-deficit-row) td:not(.no-print) {
+    background: #ffedd5 !important;
+    color: #9a3412 !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) tr.fin-exp-total:not(.fin-deficit-row) .fin-underline {
+    color: #9a3412 !important;
+    border-bottom-color: #9a3412 !important;
+  }
+
+  /* Net Balance Row (សមតុល្យ — Soft Blue when >= 0) */
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-bal-row:not(.fin-deficit-row),
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-bal-row:not(.fin-deficit-row) td:not(.no-print) {
+    background: #e0f2fe !important;
+    color: #1e40af !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) tr.fin-bal-row:not(.fin-deficit-row) .fin-double-underline {
+    color: #1e40af !important;
+    border-bottom-color: #1e40af !important;
+  }
+
+  /* Deficit Alert Row (លើសខ្ទង់ — Soft Rose Tint + Crisp Red Text on Screen) */
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-deficit-row,
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-deficit-row td:not(.no-print) {
+    background: #fee2e2 !important;
+    color: #b91c1c !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) table.official-grid tr.fin-deficit-row td.fin-inkind-note:not(.no-print) {
+    color: #0f172a !important;
+  }
+
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) tr.fin-deficit-row .fin-underline,
+  .finance-color-sheet:not(.pdf-rendering-active):not(.finance-export-bw):not(.agy-print-page-sheet) tr.fin-deficit-row .fin-double-underline {
+    color: #b91c1c !important;
+    border-bottom-color: #b91c1c !important;
+  }
+
+  /* Keep inline edit inputs & .no-print action cells crisp neutral inside tinted finance rows */
+  .finance-color-sheet table.official-grid input {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .finance-color-sheet table.official-grid th.no-print,
+  .finance-color-sheet table.official-grid td.no-print {
+    background: #f8fafc !important;
+  }
+}
+
+/* Explicit PDF B&W Export Guard (belt-and-suspenders alongside @media screen & pdfExporter.js) */
+.finance-color-sheet.finance-export-bw .fin-doc-title,
+.finance-color-sheet.pdf-rendering-active .fin-doc-title {
+  color: #000000 !important;
+}
+
+.finance-color-sheet.finance-export-bw table.official-grid tr,
+.finance-color-sheet.finance-export-bw table.official-grid th:not(.no-print),
+.finance-color-sheet.finance-export-bw table.official-grid td:not(.no-print),
+.finance-color-sheet.pdf-rendering-active table.official-grid tr,
+.finance-color-sheet.pdf-rendering-active table.official-grid th:not(.no-print),
+.finance-color-sheet.pdf-rendering-active table.official-grid td:not(.no-print) {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  color: #000000 !important;
+}
+
+.finance-color-sheet.finance-export-bw table.official-grid tr.fin-deficit-row td:not(.no-print):not(.fin-inkind-note),
+.finance-color-sheet.pdf-rendering-active table.official-grid tr.fin-deficit-row td:not(.no-print):not(.fin-inkind-note) {
+  color: #b91c1c !important;
+}
+
+.finance-color-sheet.finance-export-bw .fin-underline,
+.finance-color-sheet.finance-export-bw .fin-double-underline,
+.finance-color-sheet.pdf-rendering-active .fin-underline,
+.finance-color-sheet.pdf-rendering-active .fin-double-underline {
+  color: #000000 !important;
+  border-bottom-color: #000000 !important;
+}
+
+.finance-color-sheet.finance-export-bw tr.fin-deficit-row .fin-underline,
+.finance-color-sheet.finance-export-bw tr.fin-deficit-row .fin-double-underline,
+.finance-color-sheet.pdf-rendering-active tr.fin-deficit-row .fin-underline,
+.finance-color-sheet.pdf-rendering-active tr.fin-deficit-row .fin-double-underline {
+  color: #b91c1c !important;
+  border-bottom-color: #b91c1c !important;
+}
+
 /* Authentic A4 Paper Sheet Simulation (Screen Display) */
 .paper-sheet-wrapper {
   background: #e2e8f0;
@@ -1459,5 +1648,30 @@ html[data-theme="dark"] body,
   }
   .monastic-app .report-quick-edit-zone {
     cursor: default !important;
+  }
+
+  /* Native Print B&W Guard for all 3 finance A4 documents (preserve Logo & red deficit text only) */
+  .finance-color-sheet .fin-doc-title {
+    color: #000000 !important;
+  }
+  .finance-color-sheet table.official-grid tr,
+  .finance-color-sheet table.official-grid th:not(.no-print),
+  .finance-color-sheet table.official-grid td:not(.no-print) {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
+  .finance-color-sheet table.official-grid tr.fin-deficit-row td:not(.no-print):not(.fin-inkind-note) {
+    color: #b91c1c !important;
+  }
+  .finance-color-sheet .fin-underline,
+  .finance-color-sheet .fin-double-underline {
+    color: #000000 !important;
+    border-bottom-color: #000000 !important;
+  }
+  .finance-color-sheet tr.fin-deficit-row .fin-underline,
+  .finance-color-sheet tr.fin-deficit-row .fin-double-underline {
+    color: #b91c1c !important;
+    border-bottom-color: #b91c1c !important;
   }
 }

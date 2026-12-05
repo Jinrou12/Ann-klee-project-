@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
-  Calendar,
   Search,
   FileSpreadsheet,
   Download,
@@ -31,14 +30,12 @@ import {
   computePeriodSummary,
   formatDurationTotals,
   formatCondensedReasons,
-  formatMonthKeyLabel,
-  ACADEMIC_MONTH_NUMS
+  formatMonthKeyLabel
 } from '../utils/summaryAnalytics';
 import { KHMER_SOLAR_MONTHS } from '../utils/khmerCalendar';
 import { exportLeaveToExcel, exportIdCardToExcel, exportFinanceDualExcel } from '../utils/excelExporter';
 import { exportLeaveToWord, exportIdCardToWord, exportFinanceDualWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
-import PeriodDropdown from './PeriodDropdown';
 import A4SheetScaler from './A4SheetScaler';
 import OfficialLeaveDocument from './OfficialLeaveDocument';
 import OfficialIdCardDocument from './OfficialIdCardDocument';
@@ -54,31 +51,35 @@ export default function SummaryTableView({
   studentMaster = [],
   metadata = {},
   useKhmerNumerals = true,
-  onSelectMonth,
+  periodMode: controlledPeriodMode,
+  sectionMode: controlledSectionMode,
+  onChangeSectionMode,
   canDownloadPdf = true,
   canExportOffice = true,
   onPrint
 }) {
   // 0. Top-Level Section Switch: 'students' (ច្បាប់ឈប់) | 'idcards' (ទិញ ID កាត) | 'finance' (ចំណូល-ចំណាយ)
-  const [sectionMode, setSectionMode] = useState('students'); // 'students' | 'idcards' | 'finance'
+  const [localSectionMode, setLocalSectionMode] = useState('students');
+  const sectionMode = controlledSectionMode ?? localSectionMode;
+  const setSectionMode = useCallback(
+    (next) => {
+      if (typeof onChangeSectionMode === 'function') {
+        onChangeSectionMode(next);
+      } else {
+        setLocalSectionMode(next);
+      }
+    },
+    [onChangeSectionMode]
+  );
 
-  // 1. Period Selection State ('month' | 'semester1' | 'semester2' | 'year')
-  const [periodMode, setPeriodMode] = useState('month');
+  // 1. Period Selection State (Controlled by Top Unified Smart MonthSelector Bar)
+  const periodMode = controlledPeriodMode || 'month';
   const isMultiMonthPeriod = periodMode === 'semester1' || periodMode === 'semester2' || periodMode === 'year';
-  const [selectedMonth, setSelectedMonth] = useState(currentMonthKey);
-  const [selectedYear, setSelectedYear] = useState(() => (currentMonthKey || '2026-07').split('-')[0] || '2026');
+  const selectedMonth = currentMonthKey || '2026-07';
+  const selectedYear = String(selectedMonth).split('-')[0] || '2026';
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [viewFormatMode, setViewFormatMode] = useState('official_a4'); // 'official_a4' | 'analytics'
   const [financeViewType, setFinanceViewType] = useState('full'); // 'full' (ពេញ) | 'summary' (សង្ខេប)
-
-  // Keep selectedMonth in sync when user changes top MonthSelector bar
-  useEffect(() => {
-    if (currentMonthKey) {
-      setSelectedMonth(currentMonthKey);
-      const y = currentMonthKey.split('-')[0];
-      if (y) setSelectedYear(y);
-    }
-  }, [currentMonthKey]);
 
   // 2. Student Section Filter State ('has_leave' | 'no_leave' | 'all')
   const [filterMode, setFilterMode] = useState('has_leave');
@@ -108,12 +109,6 @@ export default function SummaryTableView({
   const fmtNum = useCallback(
     (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n)),
     [useKhmerNumerals]
-  );
-
-  // Academic months (10 months, excluding March 03 & April 04) for selectedYear
-  const monthsForYearSelector = useMemo(
-    () => ACADEMIC_MONTH_NUMS.map(mStr => `${selectedYear}-${mStr}`),
-    [selectedYear]
   );
 
   // Core Aggregation
@@ -379,15 +374,6 @@ export default function SummaryTableView({
     return `${typeLabel}ប្រចាំខែ${activeMonthName} ឆ្នាំ${yearDisplay}`;
   }, [periodMode, yearDisplay, activeMonthName, fmtNum, financeCategoryFilter]);
 
-  const handleMonthChange = (newMonthKey) => {
-    setSelectedMonth(newMonthKey);
-    const [y] = newMonthKey.split('-');
-    if (y) setSelectedYear(y);
-    if (onSelectMonth) {
-      onSelectMonth(newMonthKey);
-    }
-  };
-
   const handleExportExcel = () => {
     if (sectionMode === 'finance') {
       return exportFinanceDualExcel(financeDataForOfficialDoc, periodTitleLabel, metadata, {
@@ -635,106 +621,70 @@ export default function SummaryTableView({
           </button>
         </div>
 
-        {/* Row 2: Period Picker (មើលតាមខែ / ពេញ ១ ឆ្នាំ) + Export Excel */}
+        {/* Row 2: View Mode Toggle (Left) + Export / Print Actions (Right) — Period is controlled cleanly by the top bar */}
         <div style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: 12,
+          gap: 10,
           paddingTop: 4
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {/* Unified Period Selector: Year + Clean Months (Custom Dropdown) */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 13, fontWeight: 700, color: '#475569', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Calendar size={15} color="#b45309" />
-                <span>កាលបរិច្ឆេទ៖</span>
-              </span>
-              <PeriodDropdown
-                periodMode={periodMode}
-                setPeriodMode={setPeriodMode}
-                selectedYear={selectedYear}
-                selectedMonth={selectedMonth}
-                onSelectMonth={handleMonthChange}
-                monthsForYearSelector={monthsForYearSelector}
-                allLeaves={allLeaves}
-                allFinance={allFinance}
-                allIdCards={allIdCards}
-                sectionMode={sectionMode}
-                fmtNum={fmtNum}
-              />
-            </div>
-
-            {(periodMode === 'year' || periodMode === 'semester1' || periodMode === 'semester2') && (
-              <span style={{
+          <div style={{
+            display: 'inline-flex',
+            background: '#f1f5f9',
+            padding: 3,
+            borderRadius: 8,
+            border: '1px solid #cbd5e1'
+          }}>
+            <button
+              type="button"
+              onClick={() => setViewFormatMode('official_a4')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '5px 10px',
+                borderRadius: 6,
                 fontSize: 12,
-                color: '#92400e',
-                background: '#fef3c7',
-                border: '1px solid #fde68a',
-                padding: '4px 10px',
-                borderRadius: 20,
-                fontWeight: 600
-              }}>
-                បូកសរុបពី {fmtNum(summary.targetMonthKeys.length)} ខែសិក្សា
-              </span>
-            )}
+                fontWeight: 700,
+                border: 'none',
+                cursor: 'pointer',
+                background: viewFormatMode === 'official_a4' ? '#ffffff' : 'transparent',
+                color: viewFormatMode === 'official_a4' ? '#b45309' : '#64748b',
+                boxShadow: viewFormatMode === 'official_a4' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none'
+              }}
+              title="បង្ហាញទម្រង់ក្រដាសរបាយការណ៍ផ្លូវការ A4"
+            >
+              <FileText size={14} />
+              <span>ទម្រង់ផ្លូវការ (A4)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewFormatMode('analytics')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '5px 10px',
+                borderRadius: 6,
+                fontSize: 12,
+                fontWeight: 700,
+                border: 'none',
+                cursor: 'pointer',
+                background: viewFormatMode === 'analytics' ? '#ffffff' : 'transparent',
+                color: viewFormatMode === 'analytics' ? '#0f766e' : '#64748b',
+                boxShadow: viewFormatMode === 'analytics' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none'
+              }}
+              title="បង្ហាញតារាងបូកសរុបចំនួនដង និងប្រវត្តិលម្អិត"
+            >
+              <Table2 size={14} />
+              <span>តារាងវិភាគលម្អិត</span>
+            </button>
           </div>
 
-          {/* Action Buttons: View Mode Toggle + Export Excel + Smart Download PDF */}
+          {/* Action Buttons: Export Excel + Word + Smart Download PDF + Telegram + Print */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <div style={{
-              display: 'inline-flex',
-              background: '#f1f5f9',
-              padding: 3,
-              borderRadius: 8,
-              border: '1px solid #cbd5e1'
-            }}>
-              <button
-                type="button"
-                onClick={() => setViewFormatMode('official_a4')}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '5px 10px',
-                  borderRadius: 6,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  border: 'none',
-                  cursor: 'pointer',
-                  background: viewFormatMode === 'official_a4' ? '#ffffff' : 'transparent',
-                  color: viewFormatMode === 'official_a4' ? '#b45309' : '#64748b',
-                  boxShadow: viewFormatMode === 'official_a4' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none'
-                }}
-                title="បង្ហាញទម្រង់ក្រដាសរបាយការណ៍ផ្លូវការ A4"
-              >
-                <FileText size={14} />
-                <span>ទម្រង់ផ្លូវការ (A4)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewFormatMode('analytics')}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '5px 10px',
-                  borderRadius: 6,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  border: 'none',
-                  cursor: 'pointer',
-                  background: viewFormatMode === 'analytics' ? '#ffffff' : 'transparent',
-                  color: viewFormatMode === 'analytics' ? '#0f766e' : '#64748b',
-                  boxShadow: viewFormatMode === 'analytics' ? '0 1px 2px rgba(0,0,0,0.08)' : 'none'
-                }}
-                title="បង្ហាញតារាងបូកសរុបចំនួនដង និងប្រវត្តិលម្អិត"
-              >
-                <Table2 size={14} />
-                <span>តារាងវិភាគលម្អិត</span>
-              </button>
-            </div>
 
             {canExportOffice && (
               <>

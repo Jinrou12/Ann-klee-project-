@@ -102,8 +102,10 @@ export default function App() {
   const [trainingCount, setTrainingCount] = useState(() => getStoredTrainingDataset().length);
 
   // Active view states
-  const [appMode, setAppMode] = useState('main'); // 'main' | 'admin_report'
-  const [activeTab, setActiveTab] = useState('leave'); // 'leave' | 'finance' | 'upload'
+  const [appMode, setAppMode] = useState('main'); // 'main' | 'admin_report' | 'award_ceremony'
+  const [activeTab, setActiveTab] = useState('leave'); // 'leave' | 'idcard' | 'finance' | 'upload' | 'summary'
+  const [summaryPeriodMode, setSummaryPeriodMode] = useState('month'); // 'month' | 'semester1' | 'semester2' | 'year'
+  const [summarySectionMode, setSummarySectionMode] = useState('students'); // 'students' | 'idcards' | 'finance'
   const [mobilePreviewA4, setMobilePreviewA4] = useState(false); // false = Mobile Card (📱), true = Official A4 Preview (🖥️)
   const [isProcessing, setIsProcessing] = useState(false);
   const [cloudStatus, setCloudStatus] = useState('idle'); // 'idle' | 'connected' | 'syncing' | 'error'
@@ -1226,6 +1228,7 @@ export default function App() {
     // Auto-relock any temporarily unlocked old month when switching months
     setSessionUnlockedMonths([]);
     setSessionLockedMonths([]);
+    setSummaryPeriodMode('month');
     setAppState(prev => ({
       ...prev,
       meta: {
@@ -2342,7 +2345,7 @@ export default function App() {
 
       {/* Main Content Area */}
       <main ref={mainContainerRef} className="app-container">
-        {/* Month Selector Bar */}
+        {/* Smart Unified Month / Period Selector Bar (10 Months on Leave/ID/Finance • Full Year+Semesters on ស្ថិតិរួម) */}
         <MonthSelector
           currentMonth={currentMonthKey}
           availableMonths={availableMonths}
@@ -2359,6 +2362,21 @@ export default function App() {
           isMonthLocked={(mKey) => isMonthLockedByRule(mKey, appState.meta)}
           authRole={authRole}
           onToggleMonthLock={mutateToggleMonthLock}
+          enableMultiPeriod={appMode === 'main' && activeTab === 'summary'}
+          periodMode={appMode === 'main' && activeTab === 'summary' ? summaryPeriodMode : 'month'}
+          onSelectPeriodMode={setSummaryPeriodMode}
+          sectionMode={
+            appMode === 'main' && activeTab === 'summary'
+              ? summarySectionMode
+              : activeTab === 'finance'
+                ? 'finance'
+                : activeTab === 'idcard'
+                  ? 'idcards'
+                  : 'students'
+          }
+          allLeaves={appState.leaves}
+          allFinance={appState.finance}
+          allIdCards={appState.idCards}
         />
 
         {/* View Switcher Banner for Mobile users who manually forced PC view */}
@@ -2585,8 +2603,9 @@ export default function App() {
                   studentMaster={appState.studentMaster}
                   metadata={appState.meta}
                   useKhmerNumerals={appState.meta.useKhmerNumerals}
-                  onSelectMonth={mutateMonth}
-                  onSelectYear={mutateSelectYear}
+                  periodMode={summaryPeriodMode}
+                  sectionMode={summarySectionMode}
+                  onChangeSectionMode={setSummarySectionMode}
                   onPrint={handlePrint}
                   mobilePreviewA4={mobilePreviewA4}
                   canDownloadPdf={canDownloadPdf}
@@ -2600,8 +2619,9 @@ export default function App() {
                   studentMaster={appState.studentMaster}
                   metadata={appState.meta}
                   useKhmerNumerals={appState.meta.useKhmerNumerals}
-                  onSelectMonth={mutateMonth}
-                  onSelectYear={mutateSelectYear}
+                  periodMode={summaryPeriodMode}
+                  sectionMode={summarySectionMode}
+                  onChangeSectionMode={setSummarySectionMode}
                   canDownloadPdf={canDownloadPdf}
                   canExportOffice={canExportOffice}
                   onPrint={handlePrint}

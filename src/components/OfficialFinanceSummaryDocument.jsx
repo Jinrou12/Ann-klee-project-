@@ -49,7 +49,7 @@ export default function OfficialFinanceSummaryDocument({
   return (
     <div
       id={id}
-      className="printable-document printable-document-landscape"
+      className="printable-document printable-document-landscape finance-color-sheet"
       data-orientation="landscape"
       data-spacious-single-page="true"
     >
@@ -95,7 +95,7 @@ export default function OfficialFinanceSummaryDocument({
       </div>
 
       {/* Report Title */}
-      <div style={{ textAlign: 'center', marginTop: 4, marginBottom: 14 }}>
+      <div className="fin-doc-title" style={{ textAlign: 'center', marginTop: 4, marginBottom: 14 }}>
         <div className="font-moul" style={{ fontSize: '14pt', marginBottom: 4, whiteSpace: 'nowrap' }}>
           របាយការណ៍
         </div>
@@ -119,7 +119,7 @@ export default function OfficialFinanceSummaryDocument({
         }}
       >
         <thead>
-          <tr style={{ background: '#ffffff', textAlign: 'center', height: 30 }}>
+          <tr className="fin-sum-header" style={{ textAlign: 'center', height: 30 }}>
             <th className="font-moul" style={{ border: '1px solid #000', width: '5.5%', padding: '4px 4px', fontSize: '11.5pt', fontWeight: 400 }}>
               ល.រ
             </th>
@@ -140,13 +140,14 @@ export default function OfficialFinanceSummaryDocument({
         <tbody>
           {/* Income Rows (1 & 2) */}
           {summaryModel.incomeRows.map((row, idx) => (
-            <tr key={`inc-sum-${idx}`} style={{ height: 28 }}>
+            <tr key={`inc-sum-${idx}`} className={`fin-inc-row${idx % 2 === 1 ? ' fin-row-alt' : ''}`} style={{ height: 28 }}>
               <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 4px', lineHeight: 1.45 }}>{row.no}</td>
               <td style={{ border: '1px solid #000', textAlign: 'left', padding: '4px 8px', lineHeight: 1.45 }}>{row.desc}</td>
               <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 6px', lineHeight: 1.45, whiteSpace: 'nowrap' }}>
                 {row.qty}
               </td>
               <td
+                className="fin-inc-amt"
                 style={{
                   border: '1px solid #000',
                   textAlign: 'right',
@@ -165,7 +166,7 @@ export default function OfficialFinanceSummaryDocument({
           ))}
 
           {/* Subtotal Income Row */}
-          <tr className="official-total" style={{ height: 28, background: '#ffffff' }}>
+          <tr className="official-total fin-inc-total" style={{ height: 28 }}>
             <td
               colSpan={3}
               style={{
@@ -188,7 +189,7 @@ export default function OfficialFinanceSummaryDocument({
                 whiteSpace: 'nowrap'
               }}
             >
-              <span style={{ display: 'inline-block', borderBottom: '1px solid #000000', paddingBottom: 0.5 }}>
+              <span className="fin-underline" style={{ display: 'inline-block', borderBottomWidth: 1, borderBottomStyle: 'solid', paddingBottom: 0.5 }}>
                 {summaryModel.totalIncomeText}
               </span>
             </td>
@@ -199,13 +200,14 @@ export default function OfficialFinanceSummaryDocument({
 
           {/* Expense Rows (1 & 2) */}
           {summaryModel.expenseRows.map((row, idx) => (
-            <tr key={`exp-sum-${idx}`} style={{ height: 28 }}>
+            <tr key={`exp-sum-${idx}`} className={`fin-exp-row${idx % 2 === 1 ? ' fin-row-alt' : ''}`} style={{ height: 28 }}>
               <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 4px', lineHeight: 1.45 }}>{row.no}</td>
               <td style={{ border: '1px solid #000', textAlign: 'left', padding: '4px 8px', lineHeight: 1.45 }}>{row.desc}</td>
               <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 6px', lineHeight: 1.45, whiteSpace: 'nowrap' }}>
                 {row.qty}
               </td>
               <td
+                className="fin-exp-amt"
                 style={{
                   border: '1px solid #000',
                   textAlign: 'right',
@@ -224,7 +226,7 @@ export default function OfficialFinanceSummaryDocument({
           ))}
 
           {/* Subtotal Expense Row */}
-          <tr className="official-total" style={{ height: 28, background: '#ffffff' }}>
+          <tr className={`official-total fin-exp-total${isDeficit ? ' fin-deficit-row' : ''}`} style={{ height: 28 }}>
             <td
               colSpan={3}
               style={{
@@ -233,7 +235,7 @@ export default function OfficialFinanceSummaryDocument({
                 padding: '4px 8px'
               }}
             >
-              <span className="font-moul" style={{ fontSize: '11.5pt', color: isDeficit ? '#b91c1c' : '#000000' }}>
+              <span className="font-moul" style={{ fontSize: '11.5pt' }}>
                 {summaryModel.totalExpenseLabel}
               </span>
             </td>
@@ -244,14 +246,15 @@ export default function OfficialFinanceSummaryDocument({
                 textAlign: 'right',
                 padding: '4px 6px',
                 fontSize: getAdaptiveMoneyFontSize(summaryModel.totalExpenseText, 12, 9),
-                color: isDeficit ? '#b91c1c' : '#000000',
                 whiteSpace: 'nowrap'
               }}
             >
               <span
+                className="fin-underline"
                 style={{
                   display: 'inline-block',
-                  borderBottom: `1px solid ${isDeficit ? '#b91c1c' : '#000000'}`,
+                  borderBottomWidth: 1,
+                  borderBottomStyle: 'solid',
                   paddingBottom: 0.5
                 }}
               >
@@ -262,7 +265,7 @@ export default function OfficialFinanceSummaryDocument({
           </tr>
 
           {/* Final Net Balance Row (Double Underlined) */}
-          <tr className="official-total" style={{ height: 30, background: '#ffffff' }}>
+          <tr className={`official-total fin-bal-row${isDeficit ? ' fin-deficit-row' : ''}`} style={{ height: 30 }}>
             <td
               colSpan={3}
               style={{
@@ -271,7 +274,7 @@ export default function OfficialFinanceSummaryDocument({
                 padding: '4px 8px'
               }}
             >
-              <span className="font-moul" style={{ fontSize: '11.5pt', color: isDeficit ? '#b91c1c' : '#000000' }}>
+              <span className="font-moul" style={{ fontSize: '11.5pt' }}>
                 {summaryModel.balanceLabel}
               </span>
             </td>
@@ -282,21 +285,22 @@ export default function OfficialFinanceSummaryDocument({
                 textAlign: 'right',
                 padding: '4px 6px',
                 fontSize: getAdaptiveMoneyFontSize(summaryModel.balanceText, 12, 9),
-                color: isDeficit ? '#b91c1c' : '#000000',
                 whiteSpace: 'nowrap'
               }}
             >
               <span
+                className="fin-double-underline"
                 style={{
                   display: 'inline-block',
-                  borderBottom: `2.5px double ${isDeficit ? '#b91c1c' : '#000000'}`,
+                  borderBottomWidth: 2.5,
+                  borderBottomStyle: 'double',
                   paddingBottom: 1
                 }}
               >
                 {summaryModel.balanceText}
               </span>
             </td>
-            <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 6px', fontSize: '11.5pt', whiteSpace: 'nowrap' }}>
+            <td className="fin-inkind-note" style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 6px', fontSize: '11.5pt', whiteSpace: 'nowrap' }}>
               {summaryModel.inKindNotes || ''}
             </td>
           </tr>

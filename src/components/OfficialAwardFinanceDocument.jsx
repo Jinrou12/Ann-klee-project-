@@ -27,8 +27,6 @@ const bannerCellStyle = {
   textAlign: 'center',
   verticalAlign: 'middle',
   padding: '5px 4px',
-  color: '#000000',
-  background: '#ffffff',
   boxSizing: 'border-box'
 };
 
@@ -40,8 +38,6 @@ const thCellStyle = {
   textAlign: 'center',
   verticalAlign: 'middle',
   padding: '4.5px 3px',
-  color: '#000000',
-  background: '#ffffff',
   boxSizing: 'border-box'
 };
 
@@ -52,8 +48,6 @@ const tdCellStyle = {
   lineHeight: 1.38,
   verticalAlign: 'middle',
   padding: '3px 5px',
-  color: '#000000',
-  background: '#ffffff',
   boxSizing: 'border-box'
 };
 
@@ -64,8 +58,6 @@ const totalCellStyle = {
   lineHeight: 1.42,
   verticalAlign: 'middle',
   padding: '4px 5px',
-  color: '#000000',
-  background: '#ffffff',
   boxSizing: 'border-box'
 };
 
@@ -176,9 +168,9 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
 
         {/* Centered 3-Line Document Title */}
         <div
+          className="fin-doc-title"
           style={{
             textAlign: 'center',
-            color: '#000000',
             marginTop: -6,
             marginBottom: 8,
             lineHeight: 1.5
@@ -218,13 +210,13 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
           {colgroupNode}
           <tbody>
             {includeTitle && (
-              <tr>
+              <tr className="fin-inc-banner">
                 <td colSpan={6} style={bannerCellStyle}>
                   ចំណូល
                 </td>
               </tr>
             )}
-            <tr>
+            <tr className="fin-inc-header">
               <th style={thCellStyle}>ល.រ</th>
               <th colSpan={2} style={thCellStyle}>
                 នាមសប្បុរសជនចូលរួម
@@ -234,10 +226,10 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
               </th>
               <th style={thCellStyle}>ផ្សេងៗ</th>
             </tr>
-            {rowsSlice.map((item) => {
+            {rowsSlice.map((item, idx) => {
               const donorLen = String(item.donor || '').length;
               return (
-                <tr key={item.id}>
+                <tr key={item.id} className={`fin-inc-row${idx % 2 === 1 ? ' fin-row-alt' : ''}`}>
                   <td style={{ ...tdCellStyle, textAlign: 'center' }}>{item.noText}</td>
                   <td
                     colSpan={2}
@@ -252,6 +244,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
                   </td>
                   <td
                     colSpan={2}
+                    className="fin-inc-amt"
                     style={{
                       ...tdCellStyle,
                       textAlign: 'right',
@@ -300,7 +293,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
               );
             })}
             {includeTotal && (
-              <tr>
+              <tr className="official-total fin-inc-total">
                 <td colSpan={3} style={{ ...totalCellStyle, textAlign: 'center' }}>
                   សរុប
                 </td>
@@ -314,7 +307,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
                     fontSize: getAdaptiveMoneyFontSize(financeModel.incomeTotalText, 10.6, 8.2)
                   }}
                 >
-                  <span style={{ display: 'inline-block', borderBottom: '1px solid #000000', paddingBottom: 0.5 }}>
+                  <span className="fin-underline" style={{ display: 'inline-block', borderBottomWidth: 1, borderBottomStyle: 'solid', paddingBottom: 0.5 }}>
                     {financeModel.incomeTotalText}
                   </span>
                 </td>
@@ -328,7 +321,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
                   }}
                 >
                   {financeModel.incomeInKindSummary ? (
-                    <span style={{ display: 'inline-block', borderBottom: '1px solid #000000', paddingBottom: 0.5 }}>
+                    <span className="fin-underline" style={{ display: 'inline-block', borderBottomWidth: 1, borderBottomStyle: 'solid', paddingBottom: 0.5 }}>
                       {financeModel.incomeInKindSummary}
                     </span>
                   ) : (
@@ -370,13 +363,13 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
           {colgroupNode}
           <tbody>
             {includeTitle && (
-              <tr>
+              <tr className="fin-exp-banner">
                 <td colSpan={6} style={bannerCellStyle}>
                   ចំណាយ
                 </td>
               </tr>
             )}
-            <tr>
+            <tr className="fin-exp-header">
               <th style={thCellStyle}>ល.រ</th>
               <th style={thCellStyle}>បរិយាយឈ្មោះទំនិញ</th>
               <th style={thCellStyle}>ចំនួន</th>
@@ -384,10 +377,10 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
               <th style={thCellStyle}>តម្លៃសរុប</th>
               <th style={thCellStyle}>ផ្សេងៗ</th>
             </tr>
-            {rowsSlice.map((item) => {
+            {rowsSlice.map((item, idx) => {
               const descLen = String(item.desc || '').length;
               return (
-                <tr key={item.id}>
+                <tr key={item.id} className={`fin-exp-row${idx % 2 === 1 ? ' fin-row-alt' : ''}`}>
                   <td style={{ ...tdCellStyle, textAlign: 'center' }}>{item.noText}</td>
                   <td
                     style={{
@@ -410,6 +403,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
                     {item.qty}
                   </td>
                   <td
+                    className="fin-exp-amt"
                     style={{
                       ...tdCellStyle,
                       textAlign: 'right',
@@ -421,6 +415,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
                     {item.unitPriceText}
                   </td>
                   <td
+                    className="fin-exp-amt"
                     style={{
                       ...tdCellStyle,
                       textAlign: 'right',
@@ -470,7 +465,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
             })}
             {includeTotal && (
               <>
-                <tr>
+                <tr className="official-total fin-exp-total">
                   <td colSpan={4} style={{ ...totalCellStyle, textAlign: 'center' }}>
                     សរុប
                   </td>
@@ -483,7 +478,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
                       fontSize: getAdaptiveMoneyFontSize(financeModel.expenseTotalText, 10.6, 8.2)
                     }}
                   >
-                    <span style={{ display: 'inline-block', borderBottom: '1px solid #000000', paddingBottom: 0.5 }}>
+                    <span className="fin-underline" style={{ display: 'inline-block', borderBottomWidth: 1, borderBottomStyle: 'solid', paddingBottom: 0.5 }}>
                       {financeModel.expenseTotalText}
                     </span>
                   </td>
@@ -497,7 +492,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
                     }}
                   >
                     {financeModel.expenseInKindSummary ? (
-                      <span style={{ display: 'inline-block', borderBottom: '1px solid #000000', paddingBottom: 0.5 }}>
+                      <span className="fin-underline" style={{ display: 'inline-block', borderBottomWidth: 1, borderBottomStyle: 'solid', paddingBottom: 0.5 }}>
                         {financeModel.expenseInKindSummary}
                       </span>
                     ) : (
@@ -506,13 +501,12 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
                   </td>
                 </tr>
                 {/* Ceremony Paper Balance Row (សមតុល្យ = ចំណូល − ចំណាយ, shows '-' in red if over budget) */}
-                <tr>
+                <tr className={`official-total fin-bal-row${financeModel.isDeficit ? ' fin-deficit-row' : ''}`}>
                   <td
                     colSpan={4}
                     style={{
                       ...totalCellStyle,
-                      textAlign: 'center',
-                      color: financeModel.isDeficit ? '#b91c1c' : '#000000'
+                      textAlign: 'center'
                     }}
                   >
                     សមតុល្យ
@@ -523,21 +517,22 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
                       textAlign: 'right',
                       paddingRight: 7,
                       whiteSpace: 'nowrap',
-                      color: financeModel.isDeficit ? '#b91c1c' : '#000000',
                       fontSize: getAdaptiveMoneyFontSize(financeModel.balanceText, 10.6, 8.2)
                     }}
                   >
                     <span
+                      className="fin-double-underline"
                       style={{
                         display: 'inline-block',
-                        borderBottom: `3px double ${financeModel.isDeficit ? '#b91c1c' : '#000000'}`,
+                        borderBottomWidth: 3,
+                        borderBottomStyle: 'double',
                         paddingBottom: 0.5
                       }}
                     >
                       {financeModel.balanceText}
                     </span>
                   </td>
-                  <td style={{ ...totalCellStyle, textAlign: 'center', fontSize: 11.5, color: financeModel.isDeficit ? '#b91c1c' : '#000000' }}>
+                  <td style={{ ...totalCellStyle, textAlign: 'center', fontSize: 11.5 }}>
                     {financeModel.isDeficit ? 'លើសខ្ទង់' : ''}
                   </td>
                 </tr>
@@ -793,7 +788,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
         return (
           <div
             key={`award-finance-page-${pageNum}`}
-            className={`admin-a4-page-sheet${isLastPage ? ' is-last-page' : ''}`}
+            className={`admin-a4-page-sheet finance-color-sheet${isLastPage ? ' is-last-page' : ''}`}
             style={{
               position: 'relative',
               width: 794,

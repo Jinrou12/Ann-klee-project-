@@ -57,7 +57,7 @@ export default function OfficialFinanceDocument({
   }), [monthKey, metadata.wat, metadata.lunarDateHeader, useKhmerNumerals]);
 
   return (
-    <div id={id} className="printable-document">
+    <div id={id} className="printable-document finance-color-sheet">
       {/* Header Block */}
       <div style={{
         display: 'flex',
@@ -96,7 +96,7 @@ export default function OfficialFinanceDocument({
       </div>
 
       {/* Report Title */}
-      <div style={{ textAlign: 'center', marginTop: 4, marginBottom: 10 }}>
+      <div className="fin-doc-title" style={{ textAlign: 'center', marginTop: 4, marginBottom: 10 }}>
         <div className="font-moul" style={{ fontSize: '14pt', marginBottom: 2, whiteSpace: 'nowrap' }}>
           របាយការណ៍
         </div>
@@ -133,7 +133,7 @@ export default function OfficialFinanceDocument({
                 {isEditable && <col className="no-print" style={{ width: 26 }} />}
               </colgroup>
               <thead>
-                <tr style={{ background: '#ffffff', height: 27 }}>
+                <tr className="fin-inc-banner" style={{ height: 27 }}>
                   <td
                     colSpan={6}
                     className="font-moul"
@@ -150,7 +150,7 @@ export default function OfficialFinanceDocument({
                     <td className="no-print" style={{ border: '1px solid #cbd5e1', background: '#f8fafc' }}></td>
                   )}
                 </tr>
-                <tr style={{ background: '#ffffff', textAlign: 'center', height: 26 }}>
+                <tr className="fin-inc-header" style={{ textAlign: 'center', height: 26 }}>
                   <th style={{ border: '1px solid #000', padding: '3px 2px', fontWeight: 400 }}>ល.រ</th>
                   <th style={{ border: '1px solid #000', padding: '3px 6px', fontWeight: 400 }}>បរិយាយ</th>
                   <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ចំនួន</th>
@@ -174,7 +174,7 @@ export default function OfficialFinanceDocument({
                     const descLen = String(item.desc || '').length;
 
                     return (
-                      <tr key={item.id} style={{ height: 26 }}>
+                      <tr key={item.id} className={`fin-inc-row${index % 2 === 1 ? ' fin-row-alt' : ''}`} style={{ height: 26 }}>
                         <td style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 3px' }}>{rowNum}</td>
                         <td style={{ border: '1px solid #000', padding: '3px 6px', overflow: 'hidden' }}>
                           {isItemEditing ? (
@@ -220,7 +220,7 @@ export default function OfficialFinanceDocument({
                             </div>
                           )}
                         </td>
-                        <td style={{ border: '1px solid #000', textAlign: 'right', padding: '3px 4px', whiteSpace: 'nowrap' }}>
+                        <td className="fin-inc-amt" style={{ border: '1px solid #000', textAlign: 'right', padding: '3px 4px', whiteSpace: 'nowrap' }}>
                           {isItemEditing ? (
                             <input
                               type="text"
@@ -241,7 +241,7 @@ export default function OfficialFinanceDocument({
                             </div>
                           )}
                         </td>
-                        <td style={{ border: '1px solid #000', textAlign: 'right', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>
+                        <td className="fin-inc-amt" style={{ border: '1px solid #000', textAlign: 'right', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>
                           {isItemEditing ? (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                               <input
@@ -322,7 +322,7 @@ export default function OfficialFinanceDocument({
                   {(() => {
                     const subtotalIncText = formatCurrencyTotals(incomeTotals, useKhmerNumerals);
                     return (
-                      <tr className="official-total" style={{ height: 27, background: '#ffffff' }}>
+                      <tr className="official-total fin-inc-total" style={{ height: 27 }}>
                         <td colSpan={4} style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 4px' }}>
                           <span className="font-moul" style={{ fontSize: 12 }}>សរុបចំណូល</span>
                         </td>
@@ -336,7 +336,7 @@ export default function OfficialFinanceDocument({
                             whiteSpace: 'nowrap'
                           }}
                         >
-                          <span style={{ display: 'inline-block', borderBottom: '1px solid #000000', paddingBottom: 0.5 }}>
+                          <span className="fin-underline" style={{ display: 'inline-block', borderBottomWidth: 1, borderBottomStyle: 'solid', paddingBottom: 0.5 }}>
                             {subtotalIncText}
                           </span>
                         </td>
@@ -375,7 +375,7 @@ export default function OfficialFinanceDocument({
                 {isEditable && <col className="no-print" style={{ width: 26 }} />}
               </colgroup>
               <thead>
-                <tr style={{ background: '#ffffff', height: 27 }}>
+                <tr className="fin-exp-banner" style={{ height: 27 }}>
                   <td
                     colSpan={6}
                     className="font-moul"
@@ -392,7 +392,7 @@ export default function OfficialFinanceDocument({
                     <td className="no-print" style={{ border: '1px solid #cbd5e1', background: '#f8fafc' }}></td>
                   )}
                 </tr>
-                <tr style={{ background: '#ffffff', textAlign: 'center', height: 26 }}>
+                <tr className="fin-exp-header" style={{ textAlign: 'center', height: 26 }}>
                   <th style={{ border: '1px solid #000', padding: '3px 2px', fontWeight: 400 }}>ល.រ</th>
                   <th style={{ border: '1px solid #000', padding: '3px 6px', fontWeight: 400 }}>បរិយាយ</th>
                   <th style={{ border: '1px solid #000', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>ចំនួន</th>
@@ -416,7 +416,7 @@ export default function OfficialFinanceDocument({
                     const descLen = String(item.desc || '').length;
 
                     return (
-                      <tr key={item.id} style={{ height: 26 }}>
+                      <tr key={item.id} className={`fin-exp-row${index % 2 === 1 ? ' fin-row-alt' : ''}`} style={{ height: 26 }}>
                         <td style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 3px' }}>{rowNum}</td>
                         <td style={{ border: '1px solid #000', padding: '3px 6px', overflow: 'hidden' }}>
                           {isItemEditing ? (
@@ -462,7 +462,7 @@ export default function OfficialFinanceDocument({
                             </div>
                           )}
                         </td>
-                        <td style={{ border: '1px solid #000', textAlign: 'right', padding: '3px 4px', whiteSpace: 'nowrap' }}>
+                        <td className="fin-exp-amt" style={{ border: '1px solid #000', textAlign: 'right', padding: '3px 4px', whiteSpace: 'nowrap' }}>
                           {isItemEditing ? (
                             <input
                               type="text"
@@ -483,7 +483,7 @@ export default function OfficialFinanceDocument({
                             </div>
                           )}
                         </td>
-                        <td style={{ border: '1px solid #000', textAlign: 'right', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>
+                        <td className="fin-exp-amt" style={{ border: '1px solid #000', textAlign: 'right', padding: '3px 4px', fontWeight: 400, whiteSpace: 'nowrap' }}>
                           {isItemEditing ? (
                             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                               <input
@@ -564,9 +564,9 @@ export default function OfficialFinanceDocument({
                   {(() => {
                     const subtotalExpText = formatExpenseTotals(expenseTotals, isDeficit, useKhmerNumerals);
                     return (
-                      <tr className="official-total" style={{ height: 27, background: '#ffffff' }}>
+                      <tr className={`official-total fin-exp-total${isDeficit ? ' fin-deficit-row' : ''}`} style={{ height: 27 }}>
                         <td colSpan={4} style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 4px' }}>
-                          <span className="font-moul" style={{ fontSize: 12, color: isDeficit ? '#b91c1c' : '#000000' }}>
+                          <span className="font-moul" style={{ fontSize: 12 }}>
                             សរុបចំណាយ
                           </span>
                         </td>
@@ -577,14 +577,15 @@ export default function OfficialFinanceDocument({
                             textAlign: 'right',
                             padding: '3px 4px',
                             fontSize: getAdaptiveMoneyFontSize(subtotalExpText, 11.5, 8.5),
-                            color: isDeficit ? '#b91c1c' : '#000000',
                             whiteSpace: 'nowrap'
                           }}
                         >
                           <span
+                            className="fin-underline"
                             style={{
                               display: 'inline-block',
-                              borderBottom: `1px solid ${isDeficit ? '#b91c1c' : '#000000'}`,
+                              borderBottomWidth: 1,
+                              borderBottomStyle: 'solid',
                               paddingBottom: 0.5
                             }}
                           >

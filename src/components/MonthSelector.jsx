@@ -1,12 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Calendar, Smartphone, Monitor, FileText, LayoutGrid, Lock, Unlock, ChevronDown, Check, Award } from 'lucide-react';
-import { KHMER_SOLAR_MONTHS } from '../utils/khmerCalendar';
+import React from 'react';
+import { Calendar, Smartphone, Monitor, FileText, LayoutGrid, Lock, Unlock, Award } from 'lucide-react';
+import { toKhmerDigits } from '../utils/khmerNumerals';
 import { isAcademicMonthKey } from '../utils/summaryAnalytics';
+import PeriodDropdown from './PeriodDropdown';
 
 export default function MonthSelector({
   currentMonth,
   availableMonths,
   onSelectMonth,
+  useKhmerNumerals = true,
   isMobile = false,
   mobilePreviewA4 = false,
   onToggleMobilePreviewA4,
@@ -16,162 +18,25 @@ export default function MonthSelector({
   isOldLockedMonth = false,
   isMonthLocked,
   authRole = 'user',
-  onToggleMonthLock
+  onToggleMonthLock,
+  enableMultiPeriod = false,
+  periodMode = 'month',
+  onSelectPeriodMode,
+  sectionMode = 'students',
+  allLeaves = {},
+  allFinance = {},
+  allIdCards = {}
 }) {
-  const [isMobileMonthOpen, setIsMobileMonthOpen] = useState(false);
-  const mobileDropdownRef = useRef(null);
-
-  useEffect(() => {
-    if (!isMobileMonthOpen) return undefined;
-
-    const handleOutside = (e) => {
-      if (mobileDropdownRef.current && !mobileDropdownRef.current.contains(e.target)) {
-        setIsMobileMonthOpen(false);
-      }
-    };
-    const handleEscape = (e) => {
-      if (e.key === 'Escape') setIsMobileMonthOpen(false);
-    };
-
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('touchstart', handleOutside, { passive: true });
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('touchstart', handleOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [isMobileMonthOpen]);
-
-  const formatMonthLabel = (mKey) => {
-    // mKey is in format "YYYY-MM"
-    const [, m] = mKey.split('-');
-    const monthName = KHMER_SOLAR_MONTHS[parseInt(m, 10) - 1] || m;
-    return `ខែ${monthName}`;
-  };
-
   // Filter out March (03) & April (04)
   const cleanAvailableMonths = (availableMonths || []).filter(isAcademicMonthKey);
+  const latestMonthKey = cleanAvailableMonths[0] || currentMonth || '2026-07';
+  const selectedYear = String(currentMonth || '2026-07').split('-')[0] || '2026';
 
-  const renderMonthPopover = (minWidth = 188) => (
-    <div
-      className="month-popover-shell"
-      style={{
-        position: 'absolute',
-        top: 'calc(100% + 8px)',
-        left: 0,
-        minWidth,
-        background: '#ffffff',
-        border: '1px solid #e2e8f0',
-        borderRadius: 14,
-        overflow: 'hidden',
-        boxShadow: '0 12px 28px -4px rgba(15, 23, 42, 0.14), 0 4px 10px -2px rgba(15, 23, 42, 0.06)',
-        zIndex: 1100
-      }}
-    >
-      <div
-        role="listbox"
-        className="month-popover-scroll"
-        style={{
-          maxHeight: 212,
-          overflowY: 'auto',
-          overscrollBehavior: 'contain',
-          WebkitOverflowScrolling: 'touch',
-          padding: '5px 6px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 3
-        }}
-      >
-        {cleanAvailableMonths.map((mKey, idx) => {
-          const isSelected = mKey === currentMonth;
-          const isLatestMonth = idx === 0;
-          const isOldMonth = !isLatestMonth;
-          const isUnlockedOld = isOldMonth && typeof isMonthLocked === 'function' && !isMonthLocked(mKey);
-          return (
-            <button
-              key={mKey}
-              type="button"
-              role="option"
-              aria-selected={isSelected}
-              title={isUnlockedOld ? 'ខែចាស់ (បានបើកសិទ្ធិកែ)' : undefined}
-              className={`month-popover-item${isSelected ? ' is-selected' : ''}`}
-              onClick={() => {
-                onSelectMonth(mKey);
-                setIsMobileMonthOpen(false);
-              }}
-              style={{
-                width: '100%',
-                height: 38,
-                minHeight: 38,
-                flexShrink: 0,
-                boxSizing: 'border-box',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                padding: '0 10px',
-                borderRadius: 9,
-                border: isSelected ? '1px solid #fcd34d' : '1px solid transparent',
-                background: isSelected
-                  ? 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)'
-                  : 'transparent',
-                boxShadow: isSelected ? '0 1px 2px rgba(180, 83, 9, 0.08)' : 'none',
-                color: isSelected ? '#b45309' : (isOldMonth ? '#94a3b8' : '#0f172a'),
-                fontSize: 13.5,
-                fontWeight: isSelected ? 700 : (isOldMonth ? 500 : 700),
-                opacity: !isSelected && isOldMonth ? 0.78 : 1,
-                textAlign: 'left',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <span style={{
-                  width: isLatestMonth ? 8 : 6,
-                  height: isLatestMonth ? 8 : 6,
-                  borderRadius: '50%',
-                  background: isLatestMonth
-                    ? 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)'
-                    : (isSelected ? '#d97706' : '#cbd5e1'),
-                  boxShadow: isLatestMonth ? '0 0 0 3px rgba(37, 99, 235, 0.16)' : 'none',
-                  flexShrink: 0
-                }} />
-                <span>{formatMonthLabel(mKey)}</span>
-                {isLatestMonth && (
-                  <span style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    padding: '1px 6px',
-                    borderRadius: 999,
-                    background: '#dbeafe',
-                    color: '#1d4ed8',
-                    lineHeight: 1.4
-                  }}>
-                    ថ្មី
-                  </span>
-                )}
-              </span>
-              {isSelected && (
-                <span style={{
-                  width: 18,
-                  height: 18,
-                  borderRadius: '50%',
-                  background: '#fde68a',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0
-                }}>
-                  <Check size={12} strokeWidth={2.8} color="#b45309" />
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
+  const isMultiMonthPeriod =
+    enableMultiPeriod && (periodMode === 'year' || periodMode === 'semester1' || periodMode === 'semester2');
+
+  const multiMonthCount = periodMode === 'year' ? 10 : periodMode === 'semester1' ? 6 : periodMode === 'semester2' ? 4 : 1;
+  const fmtNum = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
 
   return (
     <div className="no-print" style={{
@@ -211,52 +76,29 @@ export default function MonthSelector({
         }}>
           {isMobile ? (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                {/* Mobile Compact Month Trigger + Semester-Free Popover */}
-                <div
-                  ref={mobileDropdownRef}
-                  style={{ position: 'relative', flexShrink: 0 }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setIsMobileMonthOpen(prev => !prev)}
-                    aria-haspopup="listbox"
-                    aria-expanded={isMobileMonthOpen}
-                    style={{
-                      height: 34,
-                      padding: '0 10px',
-                      borderRadius: 9,
-                      border: isMobileMonthOpen ? '1.5px solid #d97706' : '1.5px solid #cbd5e1',
-                      background: isMobileMonthOpen ? '#fffbeb' : '#f8fafc',
-                      color: '#0f172a',
-                      fontSize: 13,
-                      fontWeight: 700,
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <Calendar size={15} color="#b45309" style={{ flexShrink: 0 }} />
-                    <span>{formatMonthLabel(currentMonth)}</span>
-                    <ChevronDown
-                      size={14}
-                      color="#64748b"
-                      style={{
-                        flexShrink: 0,
-                        transform: isMobileMonthOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                        transition: 'transform 0.16s ease'
-                      }}
-                    />
-                  </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                {/* Mobile Smart Unified Date Picker (10-Month Grid on Leave/ID/Finance • Full Year+Semesters on ស្ថិតិរួម) */}
+                <PeriodDropdown
+                  periodMode={enableMultiPeriod ? periodMode : 'month'}
+                  setPeriodMode={onSelectPeriodMode}
+                  selectedYear={selectedYear}
+                  selectedMonth={currentMonth}
+                  onSelectMonth={onSelectMonth}
+                  allLeaves={allLeaves}
+                  allFinance={allFinance}
+                  allIdCards={allIdCards}
+                  sectionMode={sectionMode}
+                  fmtNum={fmtNum}
+                  useKhmerNumerals={useKhmerNumerals}
+                  isMobile={true}
+                  enableMultiPeriod={enableMultiPeriod}
+                  latestMonthKey={latestMonthKey}
+                  isMonthLocked={isMonthLocked}
+                  compactTrigger={true}
+                />
 
-                  {isMobileMonthOpen && renderMonthPopover(184)}
-                </div>
-
-                {/* Old Month Lock / Unlock Toggle (Owner & Admin) */}
-                {(authRole === 'owner' || authRole === 'admin') && onToggleMonthLock ? (
+                {/* Old Month Lock / Unlock Toggle (Owner & Admin — hidden when viewing multi-month summary) */}
+                {!isMultiMonthPeriod && (authRole === 'owner' || authRole === 'admin') && onToggleMonthLock ? (
                   <button
                     type="button"
                     onClick={() => onToggleMonthLock(currentMonth)}
@@ -375,52 +217,45 @@ export default function MonthSelector({
                 flexShrink: 0
               }}>
                 <Calendar size={18} />
-                <span>ខែប្រចាំការ៖</span>
+                <span>{enableMultiPeriod ? 'កាលបរិច្ឆេទ៖' : 'ខែប្រចាំការ៖'}</span>
               </div>
 
-              {/* [ខែ ▾] Custom Semester-Free Month Dropdown */}
-              <div
-                ref={mobileDropdownRef}
-                style={{ position: 'relative', flexShrink: 0 }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setIsMobileMonthOpen(prev => !prev)}
-                  aria-haspopup="listbox"
-                  aria-expanded={isMobileMonthOpen}
-                  style={{
-                    height: 36,
-                    padding: '0 12px',
-                    borderRadius: 8,
-                    border: isMobileMonthOpen ? '1.5px solid #d97706' : '1px solid #cbd5e1',
-                    background: isMobileMonthOpen ? '#fffbeb' : '#f8fafc',
-                    color: '#0f172a',
-                    fontSize: 14,
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  <span>{formatMonthLabel(currentMonth)}</span>
-                  <ChevronDown
-                    size={15}
-                    color="#64748b"
-                    style={{
-                      flexShrink: 0,
-                      transform: isMobileMonthOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.16s ease'
-                    }}
-                  />
-                </button>
+              {/* PC Smart Unified Date Picker (10-Month Grid on Leave/ID/Finance • Full Year+Semesters on ស្ថិតិរួម) */}
+              <PeriodDropdown
+                periodMode={enableMultiPeriod ? periodMode : 'month'}
+                setPeriodMode={onSelectPeriodMode}
+                selectedYear={selectedYear}
+                selectedMonth={currentMonth}
+                onSelectMonth={onSelectMonth}
+                allLeaves={allLeaves}
+                allFinance={allFinance}
+                allIdCards={allIdCards}
+                sectionMode={sectionMode}
+                fmtNum={fmtNum}
+                useKhmerNumerals={useKhmerNumerals}
+                isMobile={false}
+                enableMultiPeriod={enableMultiPeriod}
+                latestMonthKey={latestMonthKey}
+                isMonthLocked={isMonthLocked}
+                compactTrigger={true}
+              />
 
-                {isMobileMonthOpen && renderMonthPopover(196)}
-              </div>
-
-              {/* Old Month Lock / Unlock Toggle (Owner & Admin) */}
-              {(authRole === 'owner' || authRole === 'admin') && onToggleMonthLock ? (
+              {/* Multi-Month Summary Pill (when viewing Year / Semester 1 / Semester 2) OR Old Month Lock Toggle */}
+              {isMultiMonthPeriod ? (
+                <span style={{
+                  fontSize: 12,
+                  color: '#92400e',
+                  background: '#fef3c7',
+                  border: '1px solid #fde68a',
+                  padding: '4px 10px',
+                  borderRadius: 20,
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0
+                }}>
+                  បូកសរុបពី {fmtNum(multiMonthCount)} ខែសិក្សា
+                </span>
+              ) : (authRole === 'owner' || authRole === 'admin') && onToggleMonthLock ? (
                 <button
                   type="button"
                   onClick={() => onToggleMonthLock(currentMonth)}

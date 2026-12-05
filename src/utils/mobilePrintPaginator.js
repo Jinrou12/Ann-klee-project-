@@ -278,6 +278,9 @@ export function syncMobilePaginatedPrintStage() {
       const clonedSheet = sheetEl.cloneNode(true);
       stripDuplicateIds(clonedSheet);
       removeNoPrintNodes(clonedSheet);
+      if (clonedSheet.classList && clonedSheet.classList.contains('finance-color-sheet')) {
+        clonedSheet.classList.add('finance-export-bw');
+      }
       clonedSheet.querySelectorAll('.report-edit-zone-badge').forEach(b => b.remove());
       clonedSheet.querySelectorAll('.report-edit-zone').forEach(z => {
         z.style.setProperty('outline', 'none', 'important');
@@ -513,11 +516,14 @@ export function syncMobilePaginatedPrintStage() {
       isMobileSource ? 'is-mobile-source' : 'is-pc-source'
     ].join(' ');
 
+    const isFinanceColorSource = liveSourceDoc.classList.contains('finance-color-sheet');
+
     pages.forEach(page => {
       const sheet = document.createElement('div');
       sheet.className = [
         'printable-document',
         'agy-print-page-sheet',
+        isFinanceColorSource ? 'finance-color-sheet finance-export-bw' : '',
         isLandscape ? 'printable-document-landscape' : '',
         isSinglePageCandidate ? 'pdf-single-page-fit' : '',
         isSinglePageCandidate ? 'mobile-single-page-fit' : ''

@@ -23,14 +23,12 @@ import {
   computePeriodSummary,
   formatDurationTotals,
   formatCondensedReasons,
-  formatMonthKeyLabel,
-  ACADEMIC_MONTH_NUMS
+  formatMonthKeyLabel
 } from '../../utils/summaryAnalytics';
 import { KHMER_SOLAR_MONTHS } from '../../utils/khmerCalendar';
 import { exportLeaveToExcel, exportIdCardToExcel, exportFinanceDualExcel } from '../../utils/excelExporter';
 import { exportLeaveToWord, exportIdCardToWord, exportFinanceDualWord } from '../../utils/wordExporter';
 import { exportElementToPdf } from '../../utils/pdfExporter';
-import PeriodDropdown from '../PeriodDropdown';
 import A4SheetScaler, { PrintMarginFrame } from '../A4SheetScaler';
 import OfficialLeaveDocument from '../OfficialLeaveDocument';
 import OfficialIdCardDocument from '../OfficialIdCardDocument';
@@ -46,30 +44,35 @@ export default function SummaryMobileView({
   studentMaster = [],
   metadata = {},
   useKhmerNumerals = true,
-  onSelectMonth,
+  periodMode: controlledPeriodMode,
+  sectionMode: controlledSectionMode,
+  onChangeSectionMode,
   onPrint,
   mobilePreviewA4 = false,
   canDownloadPdf = true
 }) {
   // 0. Top-Level Section Switch: 'students' ⇄ 'idcards' ⇄ 'finance'
-  const [sectionMode, setSectionMode] = useState('students'); // 'students' | 'idcards' | 'finance'
+  const [localSectionMode, setLocalSectionMode] = useState('students');
+  const sectionMode = controlledSectionMode ?? localSectionMode;
+  const setSectionMode = useCallback(
+    (next) => {
+      if (typeof onChangeSectionMode === 'function') {
+        onChangeSectionMode(next);
+      } else {
+        setLocalSectionMode(next);
+      }
+    },
+    [onChangeSectionMode]
+  );
 
-  // 1. Period Selection State ('month' | 'semester1' | 'semester2' | 'year')
-  const [periodMode, setPeriodMode] = useState('month');
+  // 1. Period Selection State (Controlled by Top Unified Smart MonthSelector Bar)
+  const periodMode = controlledPeriodMode || 'month';
   const isMultiMonthPeriod = periodMode === 'semester1' || periodMode === 'semester2' || periodMode === 'year';
-  const [selectedMonth, setSelectedMonth] = useState(currentMonthKey);
-  const [selectedYear, setSelectedYear] = useState(() => (currentMonthKey || '2026-07').split('-')[0] || '2026');
+  const selectedMonth = currentMonthKey || '2026-07';
+  const selectedYear = String(selectedMonth).split('-')[0] || '2026';
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const viewFormatMode = mobilePreviewA4 ? 'official_a4' : 'analytics';
   const [financeViewType, setFinanceViewType] = useState('full'); // 'full' (ពេញ) | 'summary' (សង្ខេប)
-
-  useEffect(() => {
-    if (currentMonthKey) {
-      setSelectedMonth(currentMonthKey);
-      const y = currentMonthKey.split('-')[0];
-      if (y) setSelectedYear(y);
-    }
-  }, [currentMonthKey]);
 
   // 2. Student Section Filter State ('has_leave' | 'no_leave' | 'all')
   const [filterMode, setFilterMode] = useState('has_leave');
@@ -99,11 +102,6 @@ export default function SummaryMobileView({
   const fmtNum = useCallback(
     (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n)),
     [useKhmerNumerals]
-  );
-
-  const monthsForYearSelector = useMemo(
-    () => ACADEMIC_MONTH_NUMS.map(mStr => `${selectedYear}-${mStr}`),
-    [selectedYear]
   );
 
   const summary = useMemo(() => computePeriodSummary({
@@ -363,15 +361,6 @@ export default function SummaryMobileView({
     return `${typeLabel}ប្រចាំខែ${activeMonthName} ឆ្នាំ${yearDisplay}`;
   }, [periodMode, yearDisplay, activeMonthName, fmtNum, financeCategoryFilter]);
 
-  const handleMonthChange = (newMonthKey) => {
-    setSelectedMonth(newMonthKey);
-    const [y] = newMonthKey.split('-');
-    if (y) setSelectedYear(y);
-    if (onSelectMonth) {
-      onSelectMonth(newMonthKey);
-    }
-  };
-
   const handleExportExcel = () => {
     if (sectionMode === 'finance') {
       return exportFinanceDualExcel(financeDataForOfficialDoc, periodTitleLabel, metadata, {
@@ -600,92 +589,75 @@ export default function SummaryMobileView({
           </button>
         </div>
 
-        {/* Row 2: Unified Period Selector (Custom Dropdown) + Smart PDF Export */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <PeriodDropdown
-            periodMode={periodMode}
-            setPeriodMode={setPeriodMode}
-            selectedYear={selectedYear}
-            selectedMonth={selectedMonth}
-            onSelectMonth={handleMonthChange}
-            monthsForYearSelector={monthsForYearSelector}
-            allLeaves={allLeaves}
-            allFinance={allFinance}
-            allIdCards={allIdCards}
-            sectionMode={sectionMode}
-            fmtNum={fmtNum}
-            isMobile={true}
-          />
+        {/* Row 2: Smart PDF / Telegram / Print Actions — Period is controlled cleanly by the top bar */}
+        {canDownloadPdf && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, width: '100%' }}>
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={isExportingPdf}
+              style={{
+                width: '100%',
+                background: '#b91c1c',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: 8,
+                padding: '9px 6px',
+                fontSize: 12,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+                whiteSpace: 'nowrap',
+                opacity: isExportingPdf ? 0.7 : 1
+              }}
+            >
+              {isExportingPdf ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+              <span>{isExportingPdf ? 'កំពុងទាញ...' : 'Download PDF'}</span>
+            </button>
 
-          {canDownloadPdf && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, width: '100%' }}>
-              <button
-                type="button"
-                onClick={handleDownloadPdf}
-                disabled={isExportingPdf}
-                style={{
-                  width: '100%',
-                  background: '#b91c1c',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: 8,
-                  padding: '9px 6px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 4,
-                  whiteSpace: 'nowrap',
-                  opacity: isExportingPdf ? 0.7 : 1
-                }}
-              >
-                {isExportingPdf ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                <span>{isExportingPdf ? 'កំពុងទាញ...' : 'Download PDF'}</span>
-              </button>
+            <TelegramSendMenu
+              compact
+              fullWidth
+              onExportPdf={handleDownloadPdf}
+              onExportWord={handleExportWord}
+              onExportExcel={handleExportExcel}
+              reportTitle={
+                sectionMode === 'finance'
+                  ? financeCustomPeriodTitle
+                  : sectionMode === 'idcards'
+                    ? idCardCustomPeriodTitle
+                    : leaveCustomPeriodTitle
+              }
+              buttonStyle={{ borderRadius: 8, padding: '9px 6px', fontSize: 12 }}
+            />
 
-              <TelegramSendMenu
-                compact
-                fullWidth
-                onExportPdf={handleDownloadPdf}
-                onExportWord={handleExportWord}
-                onExportExcel={handleExportExcel}
-                reportTitle={
-                  sectionMode === 'finance'
-                    ? financeCustomPeriodTitle
-                    : sectionMode === 'idcards'
-                      ? idCardCustomPeriodTitle
-                      : leaveCustomPeriodTitle
-                }
-                buttonStyle={{ borderRadius: 8, padding: '9px 6px', fontSize: 12 }}
-              />
-
-              <button
-                type="button"
-                onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
-                style={{
-                  width: '100%',
-                  background: '#0f172a',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: 8,
-                  padding: '9px 6px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 5,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                <Printer size={14} />
-                <span>Print</span>
-              </button>
-            </div>
-          )}
-        </div>
+            <button
+              type="button"
+              onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
+              style={{
+                width: '100%',
+                background: '#0f172a',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: 8,
+                padding: '9px 6px',
+                fontSize: 12,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <Printer size={14} />
+              <span>Print</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ================================================================== */}
