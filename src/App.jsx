@@ -48,6 +48,7 @@ import {
   parseApiKeyList,
   getRealCurrentAcademicMonthKey,
   getPresentAcademicMonthKey,
+  compareAcademicMonthKeys,
   isPastAcademicMonthKey,
   getLastAutoRolledMonth,
   setLastAutoRolledMonth,
@@ -449,6 +450,9 @@ export default function App() {
 
   // Track calendar/midnight ticks so installed PWAs waking up from background immediately rollover into the new month
   const [calendarTick, setCalendarTick] = useState(() => Date.now());
+  // Session-only month lock/unlock overrides (declared before resetPastMonthToPresent to satisfy React Compiler & TDZ safety)
+  const [sessionUnlockedMonths, setSessionUnlockedMonths] = useState([]);
+  const [sessionLockedMonths, setSessionLockedMonths] = useState([]);
   // Guard native OS dialogs (file picker / camera / mobile AirPrint share) from triggering an immediate past-month exit reset
   const nativeDialogGuardUntilRef = useRef(0);
   const mobilePrintActiveRef = useRef(false);
@@ -886,9 +890,6 @@ export default function App() {
   // Both Owner and Admin can click Unlock (🔓) to edit an old month,
   // and it automatically re-locks on month switch or page refresh.
   // ================================================================
-  const [sessionUnlockedMonths, setSessionUnlockedMonths] = useState([]);
-  const [sessionLockedMonths, setSessionLockedMonths] = useState([]);
-
   const isMonthLockedByRule = useCallback((monthKey) => {
     if (!monthKey || !/^\d{4}-\d{2}$/.test(String(monthKey))) return false;
     if (sessionLockedMonths.includes(monthKey)) return true;
@@ -1279,7 +1280,7 @@ export default function App() {
         ...Object.keys(prev.leaves || {}).filter(k => k.startsWith(`${cleanYr}-`) && isAcademicMonthKey(k)),
         ...Object.keys(prev.finance || {}).filter(k => k.startsWith(`${cleanYr}-`) && isAcademicMonthKey(k)),
         ...Object.keys(prev.idCards || {}).filter(k => k.startsWith(`${cleanYr}-`) && isAcademicMonthKey(k))
-      ])).sort().reverse();
+      ])).sort((a, b) => compareAcademicMonthKeys(b, a));
 
       const nextMonthKey = existingMonthsInYear[0] || `${cleanYr}-05`;
       const prevYears = Array.isArray(prev.meta?.availableYears) ? prev.meta.availableYears : [];
@@ -2348,6 +2349,7 @@ export default function App() {
         {/* Smart Unified Month / Period Selector Bar (10 Months on Leave/ID/Finance • Full Year+Semesters on ស្ថិតិរួម) */}
         <MonthSelector
           currentMonth={currentMonthKey}
+          presentMonthKey={getPresentAcademicMonthKey(new Date(calendarTick))}
           availableMonths={availableMonths}
           onSelectMonth={mutateMonth}
           useKhmerNumerals={appState.meta.useKhmerNumerals}

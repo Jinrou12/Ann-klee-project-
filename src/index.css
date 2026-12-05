@@ -1607,6 +1607,18 @@ html[data-theme="dark"] body,
   border-color: #41556e !important;
 }
 
+/* Soften count & summary pill badges inside unified smart PeriodDropdown under Eye-Care Dark Mode */
+.monastic-app[data-theme="dark"] .period-dropdown-scope span[style*="background: rgb(241, 245, 249)"],
+.monastic-app[data-theme="dark"] .period-dropdown-scope span[style*="background: rgb(226, 232, 240)"],
+.monastic-app[data-theme="dark"] .period-dropdown-scope span[style*="background: rgb(255, 255, 255)"] {
+  background: rgba(148, 163, 184, 0.2) !important;
+  color: #cbd5e1 !important;
+}
+
+.monastic-app[data-theme="dark"] .period-dropdown-scope button[style*="border: 1px solid rgb(241, 245, 249)"] {
+  border-color: #3e5169 !important;
+}
+
 /* Soften dark blue/navy text (#0c4a6e, #075985, #0369a1, #1e3a8a, #1e40af, #1d4ed8) -> #bae6fd */
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(12, 74, 110)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(7, 89, 133)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),

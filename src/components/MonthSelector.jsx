@@ -6,6 +6,7 @@ import PeriodDropdown from './PeriodDropdown';
 
 export default function MonthSelector({
   currentMonth,
+  presentMonthKey = '',
   availableMonths,
   onSelectMonth,
   useKhmerNumerals = true,
@@ -29,8 +30,10 @@ export default function MonthSelector({
 }) {
   // Filter out March (03) & April (04)
   const cleanAvailableMonths = (availableMonths || []).filter(isAcademicMonthKey);
-  const latestMonthKey = cleanAvailableMonths[0] || currentMonth || '2026-07';
   const selectedYear = String(currentMonth || '2026-07').split('-')[0] || '2026';
+  const latestMonthKey = presentMonthKey
+    ? (presentMonthKey.startsWith(`${selectedYear}-`) ? presentMonthKey : '')
+    : (cleanAvailableMonths[0] || currentMonth || '2026-07');
 
   const isMultiMonthPeriod =
     enableMultiPeriod && (periodMode === 'year' || periodMode === 'semester1' || periodMode === 'semester2');

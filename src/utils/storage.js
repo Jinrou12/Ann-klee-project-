@@ -585,10 +585,6 @@ export function recomputeLinkedFinance(
       it.autoChannel === 'carryover' ||
       (isCarryDesc(it) && it.autoChannel !== 'carryover_usd' && normalizeCurrency(it.currency) !== 'USD')
     ));
-    const carryUsdIdx = income.findIndex(it => it && (
-      it.autoChannel === 'carryover_usd' ||
-      (isCarryDesc(it) && normalizeCurrency(it.currency) === 'USD')
-    ));
 
     // Note: In official May 2026 PDF report, May starts with ប្រាក់តម្កល់សល់ពីឆ្នាំចាស់ (2,000,000 KHR)
     // and ends with 3,802,831 KHR, which cascades into June 2026 as ប្រាក់សល់ពីខែឧសភា (3,802,831 KHR).

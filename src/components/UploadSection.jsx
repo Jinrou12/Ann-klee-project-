@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Camera, Upload, Trash2, CheckCircle2, Sparkles, RefreshCw, ZoomIn, X, RotateCw, AlertTriangle, Calendar } from 'lucide-react';
 import { matchStudentName, getPhoneticStudentSuggestions, getRealReasonSuggestions } from '../utils/studentMaster';
 import { parseDurationShorthand, getDurationSuggestions, toArabicDigits, toKhmerDigits, sumByCurrency, formatCurrencyTotals, getCurrencySymbol, normalizeCurrency, analyzeScannedLeaveDate, getTodayKhmerDateStr } from '../utils/khmerNumerals';
