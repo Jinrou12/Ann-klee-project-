@@ -1320,9 +1320,41 @@ export function buildAdminReportDisplayModel({
       ? rawCustomSubj
       : defaultAutoSubject;
 
-  const defaultAutoIntroParagraph = `សេចក្ដីដូចមានចែងក្នុងកម្មវត្ថុខាងលើ ខ្ញុំព្រះករុណាមានកិត្តិយស សូមអនុញ្ញាតប្រគេន ព្រះធម្មសាលវង្ស ព្រះអនុគណ មេត្តាជ្រាបដ៏ខ្ពង់ខ្ពស់នូវរបាយការណ៍${inPeriodPhrase}កន្លងទៅនេះ គណៈគ្រប់គ្រងសាលាបានបំពេញការងារសម្រេចបានជាលទ្ធផលដូចខាងក្រោម៖`;
-  const rawCustomIntro = preserveBodyLineSpaces(rawReport.customIntroParagraph || '');
-  const introParagraph = rawCustomIntro.trim() ? rawCustomIntro : defaultAutoIntroParagraph;
+  const HISTORY_INTRO_BRIDGE_LINE =
+    '**មុននឹងចូលដល់ស្ថានភាពទូទៅ ខ្ញុំព្រះករុណា នឹងរំលឹកពីសាវតាររបស់ពុទ្ធិកបឋមសិក្សាហ៊ុន ណេង ក្រុងកំពង់ចាមវត្តខេមវ័នបឹងស្នាយនេះបន្តិច**';
+  const HISTORY_INTRO_BRIDGE_RE =
+    /(?:\r?\n|\s)*(?:\*\*|==)?\s*មុនន[ិឹ]ងចូលដល់ស្ថានភាពទូទៅ[\s\S]*?សាវតារ[\s\S]*$/u;
+
+  const defaultStandardIntroParagraph = `សេចក្ដីដូចមានចែងក្នុងកម្មវត្ថុខាងលើ ខ្ញុំព្រះករុណាមានកិត្តិយស សូមអនុញ្ញាតប្រគេន ព្រះធម្មសាលវង្ស ព្រះអនុគណ មេត្តាជ្រាបដ៏ខ្ពង់ខ្ពស់នូវរបាយការណ៍${inPeriodPhrase}កន្លងទៅនេះ គណៈគ្រប់គ្រងសាលាបានបំពេញការងារសម្រេចបានជាលទ្ធផលដូចខាងក្រោម៖`;
+  const defaultAutoIntroParagraph = shouldIncludeHistory
+    ? `${defaultStandardIntroParagraph}\n${HISTORY_INTRO_BRIDGE_LINE}`
+    : defaultStandardIntroParagraph;
+
+  const rawCustomStandardIntro = preserveBodyLineSpaces(rawReport.customIntroParagraph || '');
+  const rawCustomCombinedIntro = preserveBodyLineSpaces(rawReport.customCombinedIntroParagraph || '');
+  const legacyHasHistoryBridge = HISTORY_INTRO_BRIDGE_RE.test(rawCustomStandardIntro);
+  const cleanedStandardCustomIntro = legacyHasHistoryBridge
+    ? preserveBodyLineSpaces(rawCustomStandardIntro.replace(HISTORY_INTRO_BRIDGE_RE, ''))
+    : rawCustomStandardIntro;
+
+  let introParagraph;
+  if (shouldIncludeHistory) {
+    if (rawCustomCombinedIntro.trim()) {
+      introParagraph = rawCustomCombinedIntro;
+    } else if (!rawReport.combinedIntroInitialized && legacyHasHistoryBridge) {
+      // Auto-migrate existing Semester 1 combined intro wording saved previously in customIntroParagraph
+      introParagraph = rawCustomStandardIntro;
+    } else if (!rawReport.combinedIntroInitialized && cleanedStandardCustomIntro.trim()) {
+      introParagraph = `${cleanedStandardCustomIntro}\n${HISTORY_INTRO_BRIDGE_LINE}`;
+    } else {
+      introParagraph = defaultAutoIntroParagraph;
+    }
+  } else {
+    // Standard report never carries the school-history bridge sentence
+    introParagraph = cleanedStandardCustomIntro.trim()
+      ? cleanedStandardCustomIntro
+      : defaultStandardIntroParagraph;
+  }
 
   // Format Section II Student Stats lines
   const st = rawReport.studentStats || {};

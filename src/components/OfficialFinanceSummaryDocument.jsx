@@ -59,15 +59,15 @@ export default function OfficialFinanceSummaryDocument({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
-          marginBottom: 12
+          marginBottom: 6
         }}
       >
         {/* Left: Ministry & School with Centered Logo */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1.85 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1.6 }}>
           <img
             src="/logo.png?v=nobg1"
             alt="Logo"
-            style={{ width: 68, height: 68, objectFit: 'contain', marginBottom: 6 }}
+            style={{ width: 58, height: 58, objectFit: 'contain', marginBottom: 4 }}
           />
           <div className="font-moul" style={{ fontSize: '11pt', textAlign: 'center', whiteSpace: 'nowrap' }}>
             {metadata.ministry}
@@ -81,25 +81,25 @@ export default function OfficialFinanceSummaryDocument({
         </div>
 
         {/* Right: National Kingdom & Motto */}
-        <div style={{ textAlign: 'center', lineHeight: 1.8, paddingTop: 6 }}>
+        <div style={{ textAlign: 'center', lineHeight: 1.6, paddingTop: 4 }}>
           <div className="font-moul" style={{ fontSize: '14pt', whiteSpace: 'nowrap' }}>
             ព្រះរាជាណាចក្រកម្ពុជា
           </div>
           <div className="font-moul" style={{ fontSize: '12pt', whiteSpace: 'nowrap' }}>
             ជាតិ សាសនា ព្រះមហាក្សត្រ
           </div>
-          <div style={{ marginTop: 4 }}>
+          <div style={{ marginTop: 2 }}>
             <KhmerRoyalDivider />
           </div>
         </div>
       </div>
 
       {/* Report Title */}
-      <div className="fin-doc-title" style={{ textAlign: 'center', marginTop: 4, marginBottom: 14 }}>
-        <div className="font-moul" style={{ fontSize: '14pt', marginBottom: 4, whiteSpace: 'nowrap' }}>
+      <div className="fin-doc-title" style={{ textAlign: 'center', marginTop: 2, marginBottom: 10 }}>
+        <div className="font-moul" style={{ fontSize: '14pt', marginBottom: 2, whiteSpace: 'nowrap' }}>
           របាយការណ៍
         </div>
-        <div className="font-moul" style={{ fontSize: '14pt', marginBottom: 4, whiteSpace: 'nowrap' }}>
+        <div className="font-moul" style={{ fontSize: '14pt', marginBottom: 2, whiteSpace: 'nowrap' }}>
           ស្ដីពី
         </div>
         <div className="font-moul" style={{ fontSize: '12pt', whiteSpace: 'nowrap' }}>
@@ -119,20 +119,20 @@ export default function OfficialFinanceSummaryDocument({
         }}
       >
         <thead>
-          <tr className="fin-sum-header" style={{ textAlign: 'center', height: 30 }}>
-            <th className="font-moul" style={{ border: '1px solid #000', width: '5.5%', padding: '4px 4px', fontSize: '11.5pt', fontWeight: 400 }}>
+          <tr className="fin-sum-header" style={{ textAlign: 'center', height: 28 }}>
+            <th className="font-moul" style={{ border: '1px solid #000', width: '5.5%', padding: '3px 4px', fontSize: '11.5pt', fontWeight: 400 }}>
               ល.រ
             </th>
-            <th className="font-moul" style={{ border: '1px solid #000', width: '44.2%', padding: '4px 10px', fontSize: '11.5pt', fontWeight: 400 }}>
+            <th className="font-moul" style={{ border: '1px solid #000', width: '44.2%', padding: '3px 10px', fontSize: '11.5pt', fontWeight: 400 }}>
               បរិយាយ
             </th>
-            <th className="font-moul" style={{ border: '1px solid #000', width: '15%', padding: '4px 6px', fontSize: '11.5pt', fontWeight: 400 }}>
+            <th className="font-moul" style={{ border: '1px solid #000', width: '15%', padding: '3px 6px', fontSize: '11.5pt', fontWeight: 400 }}>
               ចំនួន
             </th>
-            <th className="font-moul" style={{ border: '1px solid #000', width: '18.3%', padding: '4px 8px', fontSize: '11.5pt', fontWeight: 400 }}>
+            <th className="font-moul" style={{ border: '1px solid #000', width: '18.3%', padding: '3px 8px', fontSize: '11.5pt', fontWeight: 400 }}>
               ចំនួនថវិកា
             </th>
-            <th className="font-moul" style={{ border: '1px solid #000', width: '17%', padding: '4px 6px', fontSize: '11.5pt', fontWeight: 400 }}>
+            <th className="font-moul" style={{ border: '1px solid #000', width: '17%', padding: '3px 6px', fontSize: '11.5pt', fontWeight: 400 }}>
               ផ្សេងៗ
             </th>
           </tr>
@@ -140,10 +140,10 @@ export default function OfficialFinanceSummaryDocument({
         <tbody>
           {/* Income Rows (1 & 2) */}
           {summaryModel.incomeRows.map((row, idx) => (
-            <tr key={`inc-sum-${idx}`} className={`fin-inc-row${idx % 2 === 1 ? ' fin-row-alt' : ''}`} style={{ height: 28 }}>
-              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 4px', lineHeight: 1.45 }}>{row.no}</td>
-              <td style={{ border: '1px solid #000', textAlign: 'left', padding: '4px 8px', lineHeight: 1.45 }}>{row.desc}</td>
-              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 6px', lineHeight: 1.45, whiteSpace: 'nowrap' }}>
+            <tr key={`inc-sum-${idx}`} className={`fin-inc-row${idx % 2 === 1 ? ' fin-row-alt' : ''}`} style={{ height: 26 }}>
+              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 4px', lineHeight: 1.45 }}>{row.no}</td>
+              <td style={{ border: '1px solid #000', textAlign: 'left', padding: '3px 8px', lineHeight: 1.45 }}>{row.desc}</td>
+              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 6px', lineHeight: 1.45, whiteSpace: 'nowrap' }}>
                 {row.qty}
               </td>
               <td
@@ -151,7 +151,7 @@ export default function OfficialFinanceSummaryDocument({
                 style={{
                   border: '1px solid #000',
                   textAlign: 'right',
-                  padding: '4px 6px',
+                  padding: '3px 6px',
                   lineHeight: 1.45,
                   whiteSpace: 'nowrap',
                   fontSize: getAdaptiveMoneyFontSize(row.amountText, 11.5, 9)
@@ -159,20 +159,20 @@ export default function OfficialFinanceSummaryDocument({
               >
                 {row.amountText}
               </td>
-              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 6px', lineHeight: 1.45, fontSize: '11.5pt' }}>
+              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 6px', lineHeight: 1.45, fontSize: '11.5pt' }}>
                 {row.note}
               </td>
             </tr>
           ))}
 
           {/* Subtotal Income Row */}
-          <tr className="official-total fin-inc-total" style={{ height: 28 }}>
+          <tr className="official-total fin-inc-total" style={{ height: 26 }}>
             <td
               colSpan={3}
               style={{
                 border: '1px solid #000',
                 textAlign: 'center',
-                padding: '4px 8px'
+                padding: '3px 8px'
               }}
             >
               <span className="font-moul" style={{ fontSize: '11.5pt' }}>
@@ -184,7 +184,7 @@ export default function OfficialFinanceSummaryDocument({
               style={{
                 border: '1px solid #000',
                 textAlign: 'right',
-                padding: '4px 6px',
+                padding: '3px 6px',
                 fontSize: getAdaptiveMoneyFontSize(summaryModel.totalIncomeText, 12, 9),
                 whiteSpace: 'nowrap'
               }}
@@ -193,17 +193,17 @@ export default function OfficialFinanceSummaryDocument({
                 {summaryModel.totalIncomeText}
               </span>
             </td>
-            <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 6px', fontSize: '11.5pt', whiteSpace: 'nowrap' }}>
+            <td style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 6px', fontSize: '11.5pt', whiteSpace: 'nowrap' }}>
               {summaryModel.inKindNotes || ''}
             </td>
           </tr>
 
           {/* Expense Rows (1 & 2) */}
           {summaryModel.expenseRows.map((row, idx) => (
-            <tr key={`exp-sum-${idx}`} className={`fin-exp-row${idx % 2 === 1 ? ' fin-row-alt' : ''}`} style={{ height: 28 }}>
-              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 4px', lineHeight: 1.45 }}>{row.no}</td>
-              <td style={{ border: '1px solid #000', textAlign: 'left', padding: '4px 8px', lineHeight: 1.45 }}>{row.desc}</td>
-              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 6px', lineHeight: 1.45, whiteSpace: 'nowrap' }}>
+            <tr key={`exp-sum-${idx}`} className={`fin-exp-row${idx % 2 === 1 ? ' fin-row-alt' : ''}`} style={{ height: 26 }}>
+              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 4px', lineHeight: 1.45 }}>{row.no}</td>
+              <td style={{ border: '1px solid #000', textAlign: 'left', padding: '3px 8px', lineHeight: 1.45 }}>{row.desc}</td>
+              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 6px', lineHeight: 1.45, whiteSpace: 'nowrap' }}>
                 {row.qty}
               </td>
               <td
@@ -211,7 +211,7 @@ export default function OfficialFinanceSummaryDocument({
                 style={{
                   border: '1px solid #000',
                   textAlign: 'right',
-                  padding: '4px 6px',
+                  padding: '3px 6px',
                   lineHeight: 1.45,
                   whiteSpace: 'nowrap',
                   fontSize: getAdaptiveMoneyFontSize(row.amountText, 11.5, 9)
@@ -219,20 +219,20 @@ export default function OfficialFinanceSummaryDocument({
               >
                 {row.amountText}
               </td>
-              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 6px', lineHeight: 1.45, fontSize: '11.5pt' }}>
+              <td style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 6px', lineHeight: 1.45, fontSize: '11.5pt' }}>
                 {row.note}
               </td>
             </tr>
           ))}
 
           {/* Subtotal Expense Row */}
-          <tr className={`official-total fin-exp-total${isDeficit ? ' fin-deficit-row' : ''}`} style={{ height: 28 }}>
+          <tr className={`official-total fin-exp-total${isDeficit ? ' fin-deficit-row' : ''}`} style={{ height: 26 }}>
             <td
               colSpan={3}
               style={{
                 border: '1px solid #000',
                 textAlign: 'center',
-                padding: '4px 8px'
+                padding: '3px 8px'
               }}
             >
               <span className="font-moul" style={{ fontSize: '11.5pt' }}>
@@ -244,7 +244,7 @@ export default function OfficialFinanceSummaryDocument({
               style={{
                 border: '1px solid #000',
                 textAlign: 'right',
-                padding: '4px 6px',
+                padding: '3px 6px',
                 fontSize: getAdaptiveMoneyFontSize(summaryModel.totalExpenseText, 12, 9),
                 whiteSpace: 'nowrap'
               }}
@@ -261,17 +261,17 @@ export default function OfficialFinanceSummaryDocument({
                 {summaryModel.totalExpenseText}
               </span>
             </td>
-            <td style={{ border: '1px solid #000', padding: '4px 6px' }}></td>
+            <td style={{ border: '1px solid #000', padding: '3px 6px' }}></td>
           </tr>
 
           {/* Final Net Balance Row (Double Underlined) */}
-          <tr className={`official-total fin-bal-row${isDeficit ? ' fin-deficit-row' : ''}`} style={{ height: 30 }}>
+          <tr className={`official-total fin-bal-row${isDeficit ? ' fin-deficit-row' : ''}`} style={{ height: 28 }}>
             <td
               colSpan={3}
               style={{
                 border: '1px solid #000',
                 textAlign: 'center',
-                padding: '4px 8px'
+                padding: '3px 8px'
               }}
             >
               <span className="font-moul" style={{ fontSize: '11.5pt' }}>
@@ -283,7 +283,7 @@ export default function OfficialFinanceSummaryDocument({
               style={{
                 border: '1px solid #000',
                 textAlign: 'right',
-                padding: '4px 6px',
+                padding: '3px 6px',
                 fontSize: getAdaptiveMoneyFontSize(summaryModel.balanceText, 12, 9),
                 whiteSpace: 'nowrap'
               }}
@@ -300,7 +300,7 @@ export default function OfficialFinanceSummaryDocument({
                 {summaryModel.balanceText}
               </span>
             </td>
-            <td className="fin-inkind-note" style={{ border: '1px solid #000', textAlign: 'center', padding: '4px 6px', fontSize: '11.5pt', whiteSpace: 'nowrap' }}>
+            <td className="fin-inkind-note" style={{ border: '1px solid #000', textAlign: 'center', padding: '3px 6px', fontSize: '11.5pt', whiteSpace: 'nowrap' }}>
               {summaryModel.inKindNotes || ''}
             </td>
           </tr>
@@ -314,21 +314,21 @@ export default function OfficialFinanceSummaryDocument({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
-          marginTop: 26,
+          marginTop: 14,
           fontSize: '12pt',
-          lineHeight: 1.9
+          lineHeight: 1.62
         }}
       >
         {/* Left Signature: School Director */}
         <div style={{ textAlign: 'center', flex: '0 0 46%', maxWidth: '46%' }}>
-          <div className="font-moul" style={{ fontSize: '12pt', marginBottom: 6, whiteSpace: 'nowrap' }}>
+          <div className="font-moul" style={{ fontSize: '12pt', marginBottom: 3, whiteSpace: 'nowrap' }}>
             បានឃើញ និង……………..
           </div>
-          <div style={{ whiteSpace: 'nowrap', marginBottom: 4 }}>
+          <div style={{ whiteSpace: 'nowrap', marginBottom: 2 }}>
             ថ្ងៃ………..…….ខែ………..….ឆ្នាំ{reportDates.zodiac || 'មមី'} {reportDates.sak || 'អដ្ឋស័ក'} ព.ស.{reportDates.beYear || '២៥៧០'}
           </div>
           <div style={{ whiteSpace: 'nowrap' }}>ថ្ងៃទី………. ខែ……….. ឆ្នាំ{reportDates.yearKhmer}</div>
-          <div className="font-moul" style={{ fontSize: '12pt', marginTop: 10, paddingBottom: 24, whiteSpace: 'nowrap' }}>
+          <div className="font-moul" style={{ fontSize: '12pt', marginTop: 8, whiteSpace: 'nowrap' }}>
             {(!metadata.directorTitle || metadata.directorTitle === 'ព្រះចៅអធិការ' || metadata.directorTitle === 'ព្រះនាយក')
               ? 'នាយកសាលា'
               : metadata.directorTitle}
@@ -337,9 +337,9 @@ export default function OfficialFinanceSummaryDocument({
 
         {/* Right Signature: Reporter */}
         <div style={{ textAlign: 'center', flex: '0 0 53%', maxWidth: '53%' }}>
-          <div style={{ whiteSpace: 'nowrap', marginBottom: 4 }}>{reportDates.lunarDateText}</div>
+          <div style={{ whiteSpace: 'nowrap', marginBottom: 2 }}>{reportDates.lunarDateText}</div>
           <div style={{ whiteSpace: 'nowrap' }}>{reportDates.solarDateTextFinance}</div>
-          <div className="font-moul" style={{ fontSize: '12pt', marginTop: 10, paddingBottom: 24, whiteSpace: 'nowrap' }}>
+          <div className="font-moul" style={{ fontSize: '12pt', marginTop: 8, whiteSpace: 'nowrap' }}>
             {metadata.reporterTitle || 'អ្នកធ្វើរបាយការណ៍'}
           </div>
         </div>

@@ -69,7 +69,7 @@ const OfficialMinistrySummaryDocument = React.memo(function OfficialMinistrySumm
       }}
     >
       <div
-        className="admin-a4-page-sheet"
+        className="admin-a4-page-sheet finance-color-sheet"
         data-report-page="true"
         style={{
           width: 794,
@@ -164,6 +164,7 @@ const OfficialMinistrySummaryDocument = React.memo(function OfficialMinistrySumm
           onSelectSection={onSelectEditSection}
         >
         <table
+          className="official-grid"
           style={{
             width: '100%',
             borderCollapse: 'separate',
@@ -174,7 +175,7 @@ const OfficialMinistrySummaryDocument = React.memo(function OfficialMinistrySumm
           }}
         >
           <thead>
-            <tr>
+            <tr className="fin-sum-header">
               <th style={{ ...thStyle, width: '9%' }}>ល.រ</th>
               <th style={{ ...thStyle, width: '43%' }}>បរិយាយ</th>
               <th style={{ ...thStyle, width: '23%' }}>ចំនួន</th>
@@ -182,8 +183,15 @@ const OfficialMinistrySummaryDocument = React.memo(function OfficialMinistrySumm
             </tr>
           </thead>
           <tbody>
-            {(ministryModel.summaryRows || []).map((row, idx) => (
-              <tr key={`sum-row-${idx}`}>
+            {(ministryModel.summaryRows || []).map((row, idx) => {
+              const rowClass =
+                idx === 8
+                  ? 'official-total fin-inc-total'
+                  : idx === 9
+                    ? 'official-total fin-exp-total'
+                    : undefined;
+              return (
+              <tr key={`sum-row-${idx}`} className={rowClass}>
                 <td style={{ ...tdBase, textAlign: 'center' }}>{row.no}</td>
                 <td style={{ ...tdBase, textAlign: 'left' }}>
                   <div>{row.desc}</div>
@@ -203,7 +211,8 @@ const OfficialMinistrySummaryDocument = React.memo(function OfficialMinistrySumm
                 </td>
                 <td style={{ ...tdBase, textAlign: 'center' }}>{row.note || ''}</td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
         </ReportEditableZone>

@@ -653,6 +653,34 @@ export default function AdminReportView({
       }))
       .filter(m => m.name || m.role);
 
+    const HISTORY_INTRO_BRIDGE_RE =
+      /(?:\r?\n|\s)*(?:\*\*|==)?\s*មុនន[ិឹ]ងចូលដល់ស្ថានភាពទូទៅ[\s\S]*?សាវតារ[\s\S]*$/u;
+    const prevRawIntro = String(displayModel.rawReport?.customIntroParagraph || '');
+    const prevRawCombinedIntro = String(displayModel.rawReport?.customCombinedIntroParagraph || '');
+    const cleanedPrevStandardIntro = HISTORY_INTRO_BRIDGE_RE.test(prevRawIntro)
+      ? normalizeMultilinePreserveBreaks(prevRawIntro.replace(HISTORY_INTRO_BRIDGE_RE, ''))
+      : prevRawIntro;
+
+    const introStorageFields = isSem1Combined
+      ? {
+          customIntroParagraph: cleanedPrevStandardIntro,
+          customCombinedIntroParagraph: isCustomIntroEdited ? trimmedIntro : '',
+          combinedIntroInitialized: true
+        }
+      : {
+          customIntroParagraph: isCustomIntroEdited ? trimmedIntro : '',
+          // Preserve any legacy history-bridge intro for ឆមាសទី១ + ប្រវត្តិ before standard edits overwrite customIntroParagraph
+          ...(periodType === 'sem1' &&
+          !prevRawCombinedIntro.trim() &&
+          !displayModel.rawReport?.combinedIntroInitialized &&
+          HISTORY_INTRO_BRIDGE_RE.test(prevRawIntro)
+            ? {
+                customCombinedIntroParagraph: normalizeMultilinePreserveBreaks(prevRawIntro),
+                combinedIntroInitialized: true
+              }
+            : {})
+        };
+
     return {
       ...displayModel.rawReport,
       id: `admin-${displayModel.storageKey}`,
@@ -664,7 +692,7 @@ export default function AdminReportView({
       recipientTitle: String(draft.recipientTitle || '').trim(),
       customSubjectText: isCustomSubjectEdited ? trimmedSubject : '',
       manualSubjectOverride: isCustomSubjectEdited,
-      customIntroParagraph: isCustomIntroEdited ? trimmedIntro : '',
+      ...introStorageFields,
       section1Intro: cleanedSection1Intro,
       managementRoles:
         cleanedManagementRoles.length > 0 ? cleanedManagementRoles : DEFAULT_MANAGEMENT_ROLES,

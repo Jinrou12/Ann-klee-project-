@@ -34,13 +34,13 @@ function removeNoPrintNodes(root) {
   root.querySelectorAll('.no-print, datalist, script, style').forEach(el => el.remove());
 }
 
-function getOuterHeight(el) {
-  if (!el || typeof window === 'undefined') return 0;
+function getBlockMetrics(el) {
+  if (!el || typeof window === 'undefined') return { height: 0, mt: 0, mb: 0 };
   const rect = el.getBoundingClientRect();
   const cs = window.getComputedStyle(el);
-  const mt = parseFloat(cs.marginTop) || 0;
-  const mb = parseFloat(cs.marginBottom) || 0;
-  return Math.max(0, rect.height + mt + mb);
+  const mt = Math.max(0, parseFloat(cs.marginTop) || 0);
+  const mb = Math.max(0, parseFloat(cs.marginBottom) || 0);
+  return { height: Math.max(0, rect.height), mt, mb };
 }
 
 function measureTableColumnPercentages(tableEl) {
@@ -364,6 +364,11 @@ export function syncMobilePaginatedPrintStage() {
 
     // Exact same page slice height budget in CSS px as pdfExporter.js maxPageCanvasH
     const maxContentH = Math.floor(targetCapturePx * (printableHeightMm / printableWidthMm));
+    // Real measured DOM height (includes true CSS margin collapse) — when verified to fit on 1 page,
+    // lock all blocks/tables onto Page 1 so per-block summation can never strand the signature on Page 2.
+    const measuredDocH = measureDoc.scrollHeight || measureDoc.offsetHeight || 0;
+    const fitsVerifiedSinglePage =
+      isSinglePageCandidate || (measuredDocH > 0 && measuredDocH <= maxContentH);
 
     // 1. Flatten measureDoc's children into ordered blocks & official-grid tables
     const items = [];
@@ -378,6 +383,7 @@ export function syncMobilePaginatedPrintStage() {
           kind: 'table',
           tableEl: child,
           colPercentages: measureTableColumnPercentages(child),
+          marginTopPx: Math.max(0, Math.ceil(parseFloat(cs.marginTop) || 0)),
           marginBottomPx: Math.max(0, Math.ceil(parseFloat(cs.marginBottom) || 0))
         });
         return;
@@ -386,26 +392,31 @@ export function syncMobilePaginatedPrintStage() {
       const nestedTables = Array.from(child.querySelectorAll(':scope > table.official-grid'));
       if (nestedTables.length > 0) {
         const wrapperCs = window.getComputedStyle(child);
+        const wrapperMt = Math.max(0, Math.ceil(parseFloat(wrapperCs.marginTop) || 0));
         const wrapperMb = Math.max(0, Math.ceil(parseFloat(wrapperCs.marginBottom) || 0));
         nestedTables.forEach((tbl, idx) => {
           const tblCs = window.getComputedStyle(tbl);
+          const tblMt = Math.max(0, Math.ceil(parseFloat(tblCs.marginTop) || 0));
           const tblMb = Math.max(0, Math.ceil(parseFloat(tblCs.marginBottom) || 0));
           items.push({
             kind: 'table',
             tableEl: tbl,
             colPercentages: measureTableColumnPercentages(tbl),
+            marginTopPx: idx === 0 ? Math.max(tblMt, wrapperMt) : tblMt,
             marginBottomPx: idx === nestedTables.length - 1 ? tblMb + wrapperMb : tblMb
           });
         });
         return;
       }
 
-      const h = getOuterHeight(child);
-      if (h <= 0) return;
+      const metrics = getBlockMetrics(child);
+      if (metrics.height <= 0) return;
       items.push({
         kind: 'block',
         el: child,
-        height: h
+        height: metrics.height,
+        mt: metrics.mt,
+        mb: metrics.mb
       });
     });
 
@@ -413,12 +424,12 @@ export function syncMobilePaginatedPrintStage() {
     //    - Page 1 includes <thead> + rows fitting maxContentH (e.g. Rows 1..25)
     //    - Page 2+ starts directly with Row 26 (NO repeated <thead>, locked <colgroup>, closed 0.55px top border)
     const pages = [];
-    let currentPage = { nodes: [], usedH: 0, lastWasSeamlessTable: false };
+    let currentPage = { nodes: [], usedH: 0, prevMb: 0, lastWasSeamlessTable: false };
 
     const startNewPage = () => {
       if (currentPage.nodes.length > 0) {
         pages.push(currentPage);
-        currentPage = { nodes: [], usedH: 0, lastWasSeamlessTable: false };
+        currentPage = { nodes: [], usedH: 0, prevMb: 0, lastWasSeamlessTable: false };
       }
     };
 
@@ -426,18 +437,26 @@ export function syncMobilePaginatedPrintStage() {
       const item = items[i];
 
       if (item.kind === 'block') {
-        if (currentPage.nodes.length > 0 && currentPage.usedH + item.height > maxContentH) {
+        const collapsedTopGap = currentPage.nodes.length > 0
+          ? Math.max(0, item.mt - currentPage.prevMb)
+          : item.mt;
+        const neededH = collapsedTopGap + item.height;
+        if (!fitsVerifiedSinglePage && currentPage.nodes.length > 0 && currentPage.usedH + neededH > maxContentH) {
           startNewPage();
         }
+        const effectiveTopGap = currentPage.nodes.length > 0
+          ? Math.max(0, item.mt - currentPage.prevMb)
+          : item.mt;
         const clonedBlock = item.el.cloneNode(true);
         currentPage.nodes.push(clonedBlock);
-        currentPage.usedH += item.height;
+        currentPage.usedH += effectiveTopGap + item.height + item.mb;
+        currentPage.prevMb = item.mb;
         currentPage.lastWasSeamlessTable = false;
         continue;
       }
 
       if (item.kind === 'table') {
-        const { tableEl, colPercentages, marginBottomPx } = item;
+        const { tableEl, colPercentages, marginTopPx = 0, marginBottomPx } = item;
         const thead = tableEl.querySelector(':scope > thead');
         const fullTheadH = thead ? thead.getBoundingClientRect().height : 0;
         const tbodyRows = Array.from(tableEl.querySelectorAll(':scope > tbody > tr'));
@@ -446,11 +465,35 @@ export function syncMobilePaginatedPrintStage() {
 
         if (tbodyRows.length === 0) continue;
 
+        if (fitsVerifiedSinglePage) {
+          const isJoinedDirectlyBelow = wasOriginallyJoinedBelow && currentPage.lastWasSeamlessTable;
+          const chunkTable = buildTableChunk(tableEl, tbodyRows, {
+            includeThead: true,
+            colPercentages,
+            hasTopBorder: !isJoinedDirectlyBelow,
+            marginBottomPx,
+            isMobileSource,
+            isIOS
+          });
+          const tableTopGap = currentPage.nodes.length > 0
+            ? Math.max(0, marginTopPx - currentPage.prevMb)
+            : marginTopPx;
+          const totalRowsH = rowHeights.reduce((acc, h) => acc + h, 0);
+          currentPage.nodes.push(chunkTable);
+          currentPage.usedH += tableTopGap + fullTheadH + totalRowsH + marginBottomPx;
+          currentPage.prevMb = marginBottomPx;
+          currentPage.lastWasSeamlessTable = marginBottomPx === 0;
+          continue;
+        }
+
         let rowIdx = 0;
         while (rowIdx < tbodyRows.length) {
           const isFirstSliceOfTable = rowIdx === 0;
           const sliceTheadH = isFirstSliceOfTable ? fullTheadH : 0;
-          const minNeeded = sliceTheadH + rowHeights[rowIdx];
+          const tableTopGap = isFirstSliceOfTable && currentPage.nodes.length > 0
+            ? Math.max(0, marginTopPx - currentPage.prevMb)
+            : 0;
+          const minNeeded = tableTopGap + sliceTheadH + rowHeights[rowIdx];
 
           if (currentPage.nodes.length > 0 && currentPage.usedH + minNeeded > maxContentH) {
             startNewPage();
@@ -458,8 +501,14 @@ export function syncMobilePaginatedPrintStage() {
 
           const isJoinedDirectlyBelow =
             isFirstSliceOfTable && wasOriginallyJoinedBelow && currentPage.lastWasSeamlessTable;
+          const effectiveTopGap = isFirstSliceOfTable && currentPage.nodes.length > 0
+            ? Math.max(0, marginTopPx - currentPage.prevMb)
+            : 0;
 
-          const availForRows = Math.max(rowHeights[rowIdx], maxContentH - currentPage.usedH - sliceTheadH);
+          const availForRows = Math.max(
+            rowHeights[rowIdx],
+            maxContentH - currentPage.usedH - effectiveTopGap - sliceTheadH
+          );
           let rowsSumH = 0;
           let endIdx = rowIdx;
 
@@ -484,7 +533,8 @@ export function syncMobilePaginatedPrintStage() {
           });
 
           currentPage.nodes.push(chunkTable);
-          currentPage.usedH += sliceTheadH + rowsSumH + sliceMb;
+          currentPage.usedH += effectiveTopGap + sliceTheadH + rowsSumH + sliceMb;
+          currentPage.prevMb = sliceMb;
           currentPage.lastWasSeamlessTable = isLastSliceOfTable && sliceMb === 0;
 
           rowIdx = endIdx;

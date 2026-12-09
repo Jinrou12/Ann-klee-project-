@@ -50,6 +50,13 @@ const RUNNING_HF_BORDER_COLOR = '#823B0B';
 // Content box height inside 1123px A4 sheet (1123 - 62px top header area - 64px bottom footer area = 997px; 15px safety buffer)
 const MAX_PAGE_CONTENT_PX = 982;
 
+function normalizeSingleSpaces(str = '') {
+  return String(str || '')
+    .replace(/\u200B/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+}
+
 function preserveLineSpaces(str = '') {
   return String(str ?? '')
     .replace(/\u200B/g, '')
@@ -454,7 +461,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
         node: (
           <div key={key} style={{ marginTop: 8, marginBottom: 10 }}>
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16, marginBottom: 6 }}>{title}</div>
-            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}>
+            <table className="official-grid" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}>
               <colgroup>
                 <col style={{ width: '6%' }} />
                 <col style={{ width: '19%' }} />
@@ -465,7 +472,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                 <col style={{ width: '10%' }} />
               </colgroup>
               <thead>
-                <tr>
+                <tr className="fin-sum-header">
                   <th style={{ ...thCellStyle, width: '6%' }}>ល.រ</th>
                   <th style={{ ...thCellStyle, width: '19%' }}>បរិយាយ</th>
                   <th style={{ ...thCellStyle, width: '17%' }}>ចំណូលរួម</th>
@@ -477,17 +484,17 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
               </thead>
               <tbody>
                 {(tableData?.rows || []).map((r, i) => (
-                  <tr key={i}>
+                  <tr key={i} className={i % 2 === 1 ? 'fin-inc-row fin-row-alt' : undefined}>
                     <td style={{ ...tdCellStyle, textAlign: 'center' }}>
                       {renderFitTableCell(r.no, 33)}
                     </td>
                     <td style={{ ...tdCellStyle, textAlign: 'center' }}>
                       {renderFitTableCell(r.label, 120)}
                     </td>
-                    <td style={{ ...tdCellStyle, textAlign: 'center' }}>
+                    <td className={r.incomeVal > 0 ? 'fin-inc-amt' : undefined} style={{ ...tdCellStyle, textAlign: 'center' }}>
                       {renderFitTableCell(r.incomeText, 108)}
                     </td>
-                    <td style={{ ...tdCellStyle, textAlign: 'center' }}>
+                    <td className={r.expenseVal > 0 ? 'fin-exp-amt' : undefined} style={{ ...tdCellStyle, textAlign: 'center' }}>
                       {renderFitTableCell(r.expenseText, 108)}
                     </td>
                     <td style={{ ...tdCellStyle, textAlign: 'center' }}>
@@ -501,7 +508,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                     </td>
                   </tr>
                 ))}
-                <tr>
+                <tr className={`official-total fin-bal-row${(tableData?.totalBalance || 0) < 0 ? ' fin-deficit-row' : ''}`}>
                   <td
                     colSpan={2}
                     style={{
@@ -555,7 +562,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
           <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16, marginBottom: 6 }}>
             ច.{fmtNum(2)} ចំណូលចំណាយប្រាក់ម៉ោងប្រចាំឆ្នាំ {ministryModel.yearKhmer}
           </div>
-          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}>
+          <table className="official-grid" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}>
             <colgroup>
               <col style={{ width: '7%' }} />
               <col style={{ width: '21%' }} />
@@ -565,7 +572,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
               <col style={{ width: '18%' }} />
             </colgroup>
             <thead>
-              <tr>
+              <tr className="fin-sum-header">
                 <th style={{ ...thCellStyle, width: '7%' }}>ល.រ</th>
                 <th style={{ ...thCellStyle, width: '21%' }}>បរិយាយ</th>
                 <th style={{ ...thCellStyle, width: '19%' }}>ចំណូល</th>
@@ -576,17 +583,17 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
             </thead>
             <tbody>
               {(ministryModel.hourlyAnnual?.rows || []).map((r, i) => (
-                <tr key={i}>
+                <tr key={i} className={i % 2 === 1 ? 'fin-inc-row fin-row-alt' : undefined}>
                   <td style={{ ...tdCellStyle, textAlign: 'center' }}>
                     {renderFitTableCell(r.no, 40)}
                   </td>
                   <td style={{ ...tdCellStyle, textAlign: 'center' }}>
                     {renderFitTableCell(r.label, 136)}
                   </td>
-                  <td style={{ ...tdCellStyle, textAlign: 'center' }}>
+                  <td className={r.incomeText && r.incomeText !== 'គ្មាន' && r.incomeText !== 'ថវិកាសាលា' ? 'fin-inc-amt' : undefined} style={{ ...tdCellStyle, textAlign: 'center' }}>
                     {renderFitTableCell(r.incomeText, 123)}
                   </td>
-                  <td style={{ ...tdCellStyle, textAlign: 'center' }}>
+                  <td className={r.expenseText && r.expenseText !== 'គ្មាន' ? 'fin-exp-amt' : undefined} style={{ ...tdCellStyle, textAlign: 'center' }}>
                     {renderFitTableCell(r.expenseText, 123)}
                   </td>
                   <td style={{ ...tdCellStyle, textAlign: 'center' }}>
@@ -597,7 +604,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                   </td>
                 </tr>
               ))}
-              <tr>
+              <tr className={`official-total fin-bal-row${(ministryModel.hourlyAnnual?.totalBalance || 0) < 0 ? ' fin-deficit-row' : ''}`}>
                 <td
                   colSpan={2}
                   style={{ ...tdCellStyle, fontFamily: MOUL_FONT, fontSize: 12.5, lineHeight: 1.42, textAlign: 'center' }}
@@ -640,7 +647,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                 {title}
               </div>
             )}
-            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}>
+            <table className="official-grid" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}>
               <colgroup>
                 <col style={{ width: '6%' }} />
                 <col style={{ width: '39%' }} />
@@ -650,12 +657,12 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                 <col style={{ width: '11%' }} />
               </colgroup>
               <thead data-part="thead">
-                <tr>
+                <tr className="fin-exp-banner">
                   <th colSpan={6} style={{ ...thCellStyle, fontSize: 14 }}>
                     {isFirstChunk ? 'តារាងចំណាយ' : 'តារាងចំណាយ (បន្ត)'}
                   </th>
                 </tr>
-                <tr>
+                <tr className="fin-exp-header">
                   <th style={{ ...thCellStyle, width: '6%' }}>ល.រ</th>
                   <th style={{ ...thCellStyle, width: '39%' }}>បរិយាយ</th>
                   <th style={{ ...thCellStyle, width: '13%' }}>ចំនួន</th>
@@ -673,7 +680,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                   </tr>
                 ) : (
                   chunkRows.map((r, i) => (
-                    <tr key={i} data-row-idx={i}>
+                    <tr key={i} data-row-idx={i} className={`fin-exp-row${i % 2 === 1 ? ' fin-row-alt' : ''}`}>
                       <td style={{ ...tdCellStyle, textAlign: 'center' }}>
                         {renderFitTableCell(r.no, 33)}
                       </td>
@@ -688,10 +695,10 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                       <td style={{ ...tdCellStyle, textAlign: 'center' }}>
                         {renderFitTableCell(r.qty, 82, { baseFont: 16, minFont: 10.2 })}
                       </td>
-                      <td style={{ ...tdCellStyle, textAlign: 'center' }}>
+                      <td className={r.unitPriceText ? 'fin-exp-amt' : undefined} style={{ ...tdCellStyle, textAlign: 'center' }}>
                         {renderFitTableCell(r.unitPriceText, 96, { baseFont: 16, minFont: 10.2 })}
                       </td>
-                      <td style={{ ...tdCellStyle, textAlign: 'center' }}>
+                      <td className="fin-exp-amt" style={{ ...tdCellStyle, textAlign: 'center' }}>
                         {renderFitTableCell(r.amountText, 102, { baseFont: 16, minFont: 10.2 })}
                       </td>
                       <td style={{ ...tdCellStyle, textAlign: 'center' }}>
@@ -707,7 +714,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                   ))
                 )}
                 {isLastChunk && (
-                  <tr data-part="total">
+                  <tr data-part="total" className="official-total fin-exp-total">
                     <td colSpan={4} style={{ ...tdCellStyle, fontFamily: MOUL_FONT, fontSize: 13.5, textAlign: 'center' }}>
                       ចំណាយសរុប
                     </td>
@@ -753,7 +760,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
         const segKey = `${keyPrefix}-inc-seg-${chunkIdx}`;
         return (
           <div key={segKey} style={{ marginTop: 4, marginBottom: isLastChunk ? 10 : 6 }}>
-            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}>
+            <table className="official-grid" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}>
               <colgroup>
                 <col style={{ width: '7%' }} />
                 <col style={{ width: '42%' }} />
@@ -762,12 +769,12 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                 <col style={{ width: '20%' }} />
               </colgroup>
               <thead data-part="thead">
-                <tr>
+                <tr className="fin-inc-banner">
                   <th colSpan={5} style={{ ...thCellStyle, fontSize: 13.5 }}>
                     {isFirstChunk ? 'តារាងចំណូល' : 'តារាងចំណូល (បន្ត)'}
                   </th>
                 </tr>
-                <tr>
+                <tr className="fin-inc-header">
                   <th rowSpan={2} style={{ ...thCellStyle, width: '7%' }}>
                     ល.រ
                   </th>
@@ -781,7 +788,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                     សេចក្ដីផ្សេងៗ
                   </th>
                 </tr>
-                <tr>
+                <tr className="fin-inc-header">
                   <th style={{ ...thCellStyle, width: '18%' }}>រៀល</th>
                   <th style={{ ...thCellStyle, width: '13%' }}>ដុល្លារ</th>
                 </tr>
@@ -795,7 +802,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                   </tr>
                 ) : (
                   chunkRows.map((r, i) => (
-                    <tr key={i} data-row-idx={i}>
+                    <tr key={i} data-row-idx={i} className={`fin-inc-row${i % 2 === 1 ? ' fin-row-alt' : ''}`}>
                       <td style={{ ...tdCellStyle, textAlign: 'center' }}>
                         {renderFitTableCell(r.no, 40)}
                       </td>
@@ -807,10 +814,10 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                           align: 'left'
                         })}
                       </td>
-                      <td style={{ ...tdCellStyle, textAlign: 'center' }}>
+                      <td className={r.khrText ? 'fin-inc-amt' : undefined} style={{ ...tdCellStyle, textAlign: 'center' }}>
                         {renderFitTableCell(r.khrText, 116)}
                       </td>
-                      <td style={{ ...tdCellStyle, textAlign: 'center' }}>
+                      <td className={r.usdText ? 'fin-inc-amt' : undefined} style={{ ...tdCellStyle, textAlign: 'center' }}>
                         {renderFitTableCell(r.usdText, 82)}
                       </td>
                       <td style={{ ...tdCellStyle, textAlign: 'center' }}>
@@ -826,7 +833,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                   ))
                 )}
                 {isLastChunk && (
-                  <tr data-part="total">
+                  <tr data-part="total" className="official-total fin-inc-total">
                     <td colSpan={2} style={{ ...tdCellStyle, fontFamily: MOUL_FONT, fontSize: 13.5, textAlign: 'center' }}>
                       សរុបចំណូល
                     </td>
@@ -897,6 +904,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
             ច.{fmtNum(5)} ចំណូល ចំណាយ លើសម្ភារៈការិយាល័យ ប្រចាំឆ្នាំ {ministryModel.yearKhmer}
           </div>
           <table
+            className="official-grid"
             style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}
           >
             <colgroup>
@@ -907,7 +915,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
               <col style={{ width: '22%' }} />
             </colgroup>
             <thead>
-              <tr>
+              <tr className="fin-sum-header">
                 <th style={{ ...thCellStyle, width: '7%' }}>ល.រ</th>
                 <th style={{ ...thCellStyle, width: '21%' }}>បរិយាយ</th>
                 <th style={{ ...thCellStyle, width: '25%' }}>ចំណូល</th>
@@ -917,17 +925,17 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
             </thead>
             <tbody>
               {(ministryModel.officeAnnual?.rows || []).map((r, i) => (
-                <tr key={i}>
+                <tr key={i} className={i % 2 === 1 ? 'fin-inc-row fin-row-alt' : undefined}>
                   <td style={{ ...tdCellStyle, textAlign: 'center' }}>{renderFitTableCell(r.no, 40)}</td>
                   <td style={{ ...tdCellStyle, textAlign: 'center' }}>{renderFitTableCell(r.label, 136)}</td>
-                  <td style={{ ...tdCellStyle, textAlign: 'center' }}>{renderFitTableCell(r.incomeText, 164)}</td>
-                  <td style={{ ...tdCellStyle, textAlign: 'center' }}>{renderFitTableCell(r.expenseText, 164)}</td>
+                  <td className={r.incomeText && r.incomeText !== 'គ្មាន' ? 'fin-inc-amt' : undefined} style={{ ...tdCellStyle, textAlign: 'center' }}>{renderFitTableCell(r.incomeText, 164)}</td>
+                  <td className={r.expenseText && r.expenseText !== 'គ្មាន' ? 'fin-exp-amt' : undefined} style={{ ...tdCellStyle, textAlign: 'center' }}>{renderFitTableCell(r.expenseText, 164)}</td>
                   <td style={{ ...tdCellStyle, textAlign: 'center' }}>
                     {renderFitTableCell(r.note || '', 144, { baseFont: 16, minFont: 7.5, allowWrap: false })}
                   </td>
                 </tr>
               ))}
-              <tr>
+              <tr className="official-total fin-bal-row">
                 <td colSpan={2} style={{ ...tdCellStyle, fontFamily: MOUL_FONT, fontSize: 13.2, textAlign: 'center' }}>
                   សរុបទាំងពីរឆមាស
                 </td>
@@ -961,6 +969,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
             ចំណូល ចំណាយ កម្មវិធីចែកបណ្ណសរសើរ
           </div>
           <table
+            className="official-grid"
             style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}
           >
             <colgroup>
@@ -970,23 +979,23 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
               <col style={{ width: '20%' }} />
             </colgroup>
             <tbody>
-              <tr>
+              <tr className="fin-inc-row">
                 <td style={{ ...tdCellStyle, width: '7%', textAlign: 'center' }}>{renderFitTableCell(fmtNum(1), 40)}</td>
                 <td style={{ ...tdCellStyle, width: '48%' }}>ចំណូលពីការចែកបណ្ណសរសើរ</td>
-                <td style={{ ...tdCellStyle, width: '25%', textAlign: 'center' }}>
+                <td className={(ministryModel.awardCeremonyTable?.income1Val || 0) > 0 ? 'fin-inc-amt' : undefined} style={{ ...tdCellStyle, width: '25%', textAlign: 'center' }}>
                   {renderFitTableCell(ministryModel.awardCeremonyTable?.income1Text, 164)}
                 </td>
                 <td style={{ ...tdCellStyle, width: '20%' }}></td>
               </tr>
-              <tr>
+              <tr className="fin-inc-row fin-row-alt">
                 <td style={{ ...tdCellStyle, textAlign: 'center' }}>{renderFitTableCell(fmtNum(2), 40)}</td>
                 <td style={tdCellStyle}>ចំណូលពីវត្ត</td>
-                <td style={{ ...tdCellStyle, textAlign: 'center' }}>
+                <td className={(ministryModel.awardCeremonyTable?.income2Val || 0) > 0 ? 'fin-inc-amt' : undefined} style={{ ...tdCellStyle, textAlign: 'center' }}>
                   {renderFitTableCell(ministryModel.awardCeremonyTable?.income2Text, 164)}
                 </td>
                 <td style={tdCellStyle}></td>
               </tr>
-              <tr>
+              <tr className="official-total fin-inc-total">
                 <td colSpan={2} style={{ ...tdCellStyle, fontFamily: MOUL_FONT, fontSize: 13.2, textAlign: 'center' }}>
                   ចំណូលសរុបក្នុងកម្មវិធីចែកបណ្ណសរសើរ
                 </td>
@@ -995,7 +1004,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                 </td>
                 <td style={tdCellStyle}></td>
               </tr>
-              <tr>
+              <tr className="official-total fin-exp-total">
                 <td colSpan={2} style={{ ...tdCellStyle, fontFamily: MOUL_FONT, fontSize: 13.2, textAlign: 'center' }}>
                   ចំណាយសរុបក្នុងកម្មវិធីចែកបណ្ណសរសើរ
                 </td>
@@ -1019,7 +1028,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
           <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16, marginBottom: 6 }}>
             ចំណូល ចំណាយ សរុបរួមប្រចាំឆ្នាំ{ministryModel.yearKhmer}
           </div>
-          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}>
+          <table className="official-grid" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed', background: '#ffffff' }}>
             <colgroup>
               <col style={{ width: '7%' }} />
               <col style={{ width: '34%' }} />
@@ -1028,7 +1037,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
               <col style={{ width: '20%' }} />
             </colgroup>
             <thead>
-              <tr>
+              <tr className="fin-sum-header">
                 <th rowSpan={2} style={{ ...thCellStyle, width: '7%' }}>
                   ល.រ
                 </th>
@@ -1042,13 +1051,13 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                   ផ្សេងៗ
                 </th>
               </tr>
-              <tr>
+              <tr className="fin-sum-header">
                 <th style={{ ...thCellStyle, width: '24%' }}>រៀល</th>
                 <th style={{ ...thCellStyle, width: '15%' }}>ដុល្លារ</th>
               </tr>
             </thead>
             <tbody>
-              <tr>
+              <tr className="official-total fin-inc-total">
                 <td style={{ ...tdCellStyle, textAlign: 'center' }}>{renderFitTableCell(fmtNum(1), 40)}</td>
                 <td style={tdCellStyle}>ចំណូលរួមប្រចាំឆ្នាំ</td>
                 <td style={{ ...tdCellStyle, textAlign: 'center', fontWeight: 700 }}>
@@ -1059,7 +1068,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                 </td>
                 <td style={tdCellStyle}></td>
               </tr>
-              <tr>
+              <tr className="official-total fin-exp-total">
                 <td style={{ ...tdCellStyle, textAlign: 'center' }}>{renderFitTableCell(fmtNum(2), 40)}</td>
                 <td style={tdCellStyle}>ចំណាយរួមប្រចាំឆ្នាំ</td>
                 <td style={{ ...tdCellStyle, textAlign: 'center', fontWeight: 700 }}>
@@ -1070,7 +1079,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                 </td>
                 <td style={tdCellStyle}></td>
               </tr>
-              <tr>
+              <tr className={`official-total fin-bal-row${ministryModel.grandAnnualTable?.isDeficit ? ' fin-deficit-row' : ''}`}>
                 <td colSpan={2} style={{ ...tdCellStyle, fontFamily: MOUL_FONT, fontSize: 13.5, textAlign: 'center' }}>
                   សមតុល្យ
                 </td>
@@ -1088,7 +1097,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
                     moul: true
                   })}
                 </td>
-                <td style={{ ...tdCellStyle, textAlign: 'center' }}>
+                <td className={!ministryModel.grandAnnualTable?.isDeficit ? 'fin-inkind-note' : undefined} style={{ ...tdCellStyle, textAlign: 'center' }}>
                   {renderFitTableCell(ministryModel.grandAnnualTable?.balanceNote, 130, {
                     baseFont: 16,
                     minFont: 7.5,
@@ -1465,7 +1474,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
       {pages.map((pageBlocks, idx) => (
         <div
           key={`ministry-a4-sheet-${idx + 1}`}
-          className="admin-a4-page-sheet"
+          className="admin-a4-page-sheet finance-color-sheet"
           data-report-page="true"
           style={{
             position: 'relative',

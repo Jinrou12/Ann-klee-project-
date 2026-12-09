@@ -689,6 +689,7 @@ input:focus, select:focus, textarea:focus {
   .admin-report-workspace *:has(> .admin-a4-page-sheet),
   .award-ceremony-workspace *:has(> .admin-a4-page-sheet),
   .admin-multi-page-wrapper {
+    display: block !important;
     gap: 0 !important;
   }
 
@@ -727,16 +728,31 @@ input:focus, select:focus, textarea:focus {
     padding: 15mm !important;
   }
 
-  /* Discrete Multi-Page Official Sheets (Admin / Ministry / School History / Welcome Speech) */
+  /* Discrete Multi-Page Official Sheets (Admin / Ministry / School History / Welcome Speech)
+     Clamp height to 296.5mm (< 297mm = 1122.52px @ 96 DPI) in @media print so inline 1123px never spills +0.48px blank pages */
   .admin-a4-page-sheet {
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
     margin: 0 auto !important;
+    width: 210mm !important;
+    min-width: 0 !important;
+    max-width: 210mm !important;
+    height: 296.5mm !important;
+    min-height: 0 !important;
+    max-height: 296.5mm !important;
+    overflow: hidden !important;
     break-after: page !important;
     page-break-after: always !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
+  }
+
+  .admin-a4-page-sheet[data-page-format="letter"] {
+    width: 215.9mm !important;
+    max-width: 215.9mm !important;
+    height: 279mm !important;
+    max-height: 279mm !important;
   }
 
   .admin-a4-page-sheet:last-of-type {
@@ -915,10 +931,18 @@ input:focus, select:focus, textarea:focus {
     overflow: visible !important;
   }
 
+  #agy-unified-print-stage:not(.is-ios-stage) .printable-document.agy-print-page-sheet {
+    max-height: 296.5mm !important;
+  }
+
   #agy-unified-print-stage.is-landscape-stage .printable-document.agy-print-page-sheet {
     width: 1123px !important;
     min-width: 1123px !important;
     max-width: 1123px !important;
+  }
+
+  #agy-unified-print-stage.is-landscape-stage:not(.is-ios-stage) .printable-document.agy-print-page-sheet {
+    max-height: 209.5mm !important;
   }
 
   #agy-unified-print-stage.is-ios-stage.is-landscape-stage .printable-document.agy-print-page-sheet {
@@ -952,6 +976,10 @@ input:focus, select:focus, textarea:focus {
   }
 
   #agy-unified-print-stage.is-ios-stage.is-discrete-stage .admin-a4-page-sheet {
+    width: 794px !important;
+    max-width: 794px !important;
+    height: 1123px !important;
+    max-height: 1123px !important;
     break-after: auto !important;
     page-break-after: auto !important;
     margin: 0 auto !important;
