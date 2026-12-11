@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Smartphone, Monitor, FileText, LayoutGrid, Award, ChevronLeft, ChevronRight, Hand } from 'lucide-react';
+import { Smartphone, Monitor, FileText, LayoutGrid, Award, ChevronLeft, ChevronRight, ArrowRight, Hand, Home } from 'lucide-react';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import {
   EXTRA_ADMIN_MODULES,
@@ -28,6 +28,7 @@ export default function MonthSelector({
   mobilePreviewA4 = false,
   onToggleMobilePreviewA4,
   appMode = 'main',
+  onGoHome,
   onSelectAppMode,
   onToggleAppMode,
   onToggleAwardMode,
@@ -45,14 +46,36 @@ export default function MonthSelector({
   const orderRef = useRef(buttonOrder);
   orderRef.current = buttonOrder;
 
+  const barCardRef = useRef(null);
+  const leftRailRef = useRef(null);
   const buttonElsRef = useRef({});
   const pcScrollRef = useRef(null);
   const mobileScrollRef = useRef(null);
   const ghostRef = useRef(null);
 
-  // PC quick drag-to-scroll state (when user clicks & immediately drags before 240ms hold)
-  const panStateRef = useRef({ active: false, startX: 0, startScrollLeft: 0, dragged: false });
+  // PC Left Hanging Rail (Centered in Empty Left Margin — Image 3)
+  // Active only on wide PC screens where left gutter >= 190px; narrow PC & Mobile keep standard scroll bar
+  const [pcLayoutMetrics, setPcLayoutMetrics] = useState({ leftGutter: 0, cardWidth: 1160, cardHeight: 52, scrollBoxWidth: 0 });
+  const [railOffset, setRailOffset] = useState(null); // null until first layout measurement -> initializes to default 2-3 overflow buttons
+  const [lastFlowEvent, setLastFlowEvent] = useState(null); // { id, dir: 'in' | 'out', seq }
+  const railOffsetRef = useRef(0);
+  const maxRailOffsetRef = useRef(0);
+  const wheelThrottleRef = useRef(0);
+  const flowSeqRef = useRef(0);
+
+  // PC quick drag-to-scroll / conveyor swipe state + 3-point live lotus physics tension
+  const panStateRef = useRef({ active: false, startX: 0, startScrollLeft: 0, dragged: false, stepCarryPx: 0 });
+  const budPullRef = useRef({ active: false });
   const [isPanningPc, setIsPanningPc] = useState(false);
+  const [isPullingBud, setIsPullingBud] = useState(false);
+  const [isDraggingSwipeArrow, setIsDraggingSwipeArrow] = useState(false);
+  const [swipeArrowDragX, setSwipeArrowDragX] = useState(0);
+  const [lotusLiveTension, setLotusLiveTension] = useState({
+    stretchY: 0,
+    rootShiftX: 0,
+    bloomTiltDeg: 0,
+    budSwayDeg: 0
+  });
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
@@ -66,6 +89,146 @@ export default function MonthSelector({
   const [draggingButton, setDraggingButton] = useState(null); // { id, width, height, initialLeft, initialTop }
   const [reorderToastVisible, setReorderToastVisible] = useState(false);
 
+  // Estimate pill widths cleanly so maxRailOffset guarantees Box 1 starts with ZERO half-clipped buttons
+  const estimateButtonWidth = useCallback((id) => {
+    const domEl = buttonElsRef.current[id];
+    if (domEl) {
+      const w = domEl.getBoundingClientRect().width;
+      if (w > 40) return Math.ceil(w);
+    }
+    if (id === 'history_profile') return 94;
+    if (id === 'exam_application') return 150;
+    if (id === 'award_ceremony') return 160;
+    if (id === 'admin_report') return 138;
+    if (id === 'hourly_teacher_report') return 194;
+    if (id === 'school_classroom_admin') return 190;
+    if (id === 'meeting_minutes') return 198;
+    if (id === 'notice_invitation') return 224;
+    if (id === 'teacher_hr_leave') return 236;
+    return 165;
+  }, []);
+
+  const useLeftRail = !isMobile && pcLayoutMetrics.leftGutter >= 190;
+
+  // Compute how many leftmost items of ALL 9 ribbon buttons overflow Box 1 so default shows 2-3 ribbons hanging cleanly
+  const computeRecommendedOverflowCount = useCallback(
+    (scrollBoxW, ids) => {
+      if (!scrollBoxW || scrollBoxW <= 0) return 3;
+      const effectiveGap = -6.5; // chained ribbons overlap cleanly by 6.5px
+      const reserveArrow = 44; // breathing room for inline arrow
+      const available = Math.max(260, scrollBoxW - reserveArrow);
+      // Fit ribbons from right to left (indices 8, 7, 6...) to see how many stay cleanly unclipped in Box 1
+      let used = 0;
+      let fitCount = 0;
+      for (let i = ids.length - 1; i >= 0; i -= 1) {
+        const w = estimateButtonWidth(ids[i]);
+        const nextUsed = fitCount === 0 ? w : used + effectiveGap + w;
+        if (nextUsed <= available) {
+          used = nextUsed;
+          fitCount += 1;
+        } else {
+          break;
+        }
+      }
+      const overflow = Math.max(0, ids.length - Math.max(1, fitCount));
+      return Math.min(5, overflow);
+    },
+    [estimateButtonWidth]
+  );
+
+  // Measure left empty gutter (Image 3), Box 1 card height, and scrollable slot width on PC
+  useEffect(() => {
+    if (isMobile) return undefined;
+
+    const measure = () => {
+      const cardEl = barCardRef.current;
+      const scrollEl = pcScrollRef.current;
+      if (!cardEl) return;
+      const cardRect = cardEl.getBoundingClientRect();
+      const scrollW = scrollEl ? scrollEl.clientWidth : Math.max(0, cardRect.width - 170);
+      setPcLayoutMetrics((prev) => {
+        const nextLeft = Math.round(cardRect.left);
+        const nextW = Math.round(cardRect.width) || 1160;
+        const nextH = Math.round(cardRect.height) || 52;
+        const nextScrollW = Math.round(scrollW);
+        if (
+          prev.leftGutter === nextLeft &&
+          prev.cardWidth === nextW &&
+          prev.cardHeight === nextH &&
+          prev.scrollBoxWidth === nextScrollW
+        ) {
+          return prev;
+        }
+        return { leftGutter: nextLeft, cardWidth: nextW, cardHeight: nextH, scrollBoxWidth: nextScrollW };
+      });
+    };
+
+    measure();
+    const rafId = requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+
+    let ro = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure);
+      if (barCardRef.current) ro.observe(barCardRef.current);
+      if (pcScrollRef.current) ro.observe(pcScrollRef.current);
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', measure);
+      if (ro) ro.disconnect();
+    };
+  }, [isMobile]);
+
+  // ALL 9 buttons participate in the unified interlocking swallowtail ribbon conveyor:
+  // User can pull all the way until 0 buttons remain in Box 1 (maxRailOffset === 9)!
+  const pcAllScrollIds = buttonOrder;
+  const maxRailOffset = useLeftRail ? pcAllScrollIds.length : 0;
+  maxRailOffsetRef.current = maxRailOffset;
+
+  // Initialize railOffset to default 3 hanging ribbons on first wide-PC render
+  useEffect(() => {
+    if (!useLeftRail) {
+      if (railOffset !== null) setRailOffset(null);
+      return;
+    }
+    if (railOffset === null) {
+      const initialCount = Math.min(
+        3,
+        Math.max(2, computeRecommendedOverflowCount(pcLayoutMetrics.scrollBoxWidth, pcAllScrollIds))
+      );
+      setRailOffset(initialCount);
+    } else if (railOffset > maxRailOffset) {
+      setRailOffset(maxRailOffset);
+    }
+  }, [useLeftRail, railOffset, maxRailOffset, pcLayoutMetrics.scrollBoxWidth, pcAllScrollIds, computeRecommendedOverflowCount]);
+
+  const activeRailOffset = useLeftRail ? Math.max(0, Math.min(railOffset ?? 0, maxRailOffset)) : 0;
+  railOffsetRef.current = activeRailOffset;
+
+  // Step the L-shaped conveyor cleanly by -1 (Left Rail -> Top Box 1) or +1 (Top Box 1 -> Left Rail)
+  const stepRailConveyor = useCallback((delta) => {
+    if (!useLeftRail) return false;
+    const current = railOffsetRef.current;
+    const limit = maxRailOffsetRef.current;
+    const next = Math.max(0, Math.min(limit, current + delta));
+    if (next === current) return false;
+
+    const ids = orderRef.current;
+    const movedId = delta < 0 ? ids[next] : ids[current];
+    flowSeqRef.current += 1;
+    setLastFlowEvent({ id: movedId, dir: delta < 0 ? 'in' : 'out', seq: flowSeqRef.current });
+    railOffsetRef.current = next;
+    setRailOffset(next);
+
+    // Keep Box 1 cleanly flush-left whenever a button enters from the left rail
+    if (pcScrollRef.current) {
+      pcScrollRef.current.scrollTo({ left: 0, behavior: 'smooth' });
+    }
+    return true;
+  }, [useLeftRail]);
+
   const updatePcScrollEdges = useCallback(() => {
     const el = pcScrollRef.current;
     if (!el || isMobile) {
@@ -74,14 +237,22 @@ export default function MonthSelector({
       return;
     }
     const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
-    setCanScrollLeft(el.scrollLeft > 4);
-    setCanScrollRight(maxScroll - el.scrollLeft > 4);
-  }, [isMobile]);
+    if (useLeftRail) {
+      // Left arrow appears whenever buttons are waiting on the Left Hanging Rail (or strip scrolled)
+      setCanScrollLeft(railOffsetRef.current > 0 || el.scrollLeft > 4);
+      // Right arrow appears whenever more buttons overflow right OR can flow onto left rail
+      setCanScrollRight(maxScroll - el.scrollLeft > 4 || railOffsetRef.current < maxRailOffsetRef.current);
+    } else {
+      setCanScrollLeft(el.scrollLeft > 4);
+      setCanScrollRight(maxScroll - el.scrollLeft > 4);
+    }
+  }, [isMobile, useLeftRail]);
 
   useEffect(() => {
     if (isMobile) return undefined;
     const el = pcScrollRef.current;
-    if (!el) return undefined;
+    const cardEl = barCardRef.current;
+    if (!el && !cardEl) return undefined;
 
     updatePcScrollEdges();
     const rafId = requestAnimationFrame(updatePcScrollEdges);
@@ -89,31 +260,68 @@ export default function MonthSelector({
     const handleScroll = () => updatePcScrollEdges();
     const handleWheel = (e) => {
       if (reorderActiveRef.current) return;
-      if (el.scrollWidth <= el.clientWidth + 2) return;
+      const dominantDelta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (Math.abs(dominantDelta) < 2) return;
+
+      if (useLeftRail) {
+        const now = Date.now();
+        // Scroll Up/Left -> pull button UP from Left Hanging Rail into Box 1
+        // Scroll Down/Right -> push leftmost Box 1 button DOWN onto Left Hanging Rail
+        if (dominantDelta < 0 && railOffsetRef.current > 0) {
+          e.preventDefault();
+          if (now - wheelThrottleRef.current > 160) {
+            wheelThrottleRef.current = now;
+            stepRailConveyor(-1);
+          }
+          return;
+        }
+        if (dominantDelta > 0 && railOffsetRef.current < maxRailOffsetRef.current) {
+          e.preventDefault();
+          if (now - wheelThrottleRef.current > 160) {
+            wheelThrottleRef.current = now;
+            stepRailConveyor(1);
+          }
+          return;
+        }
+      }
+
+      if (!el || el.scrollWidth <= el.clientWidth + 2) return;
       if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
         e.preventDefault();
         el.scrollLeft += e.deltaY;
       }
     };
 
-    el.addEventListener('scroll', handleScroll, { passive: true });
-    el.addEventListener('wheel', handleWheel, { passive: false });
+    if (el) {
+      el.addEventListener('scroll', handleScroll, { passive: true });
+    }
+    const wheelHost = cardEl || el;
+    if (wheelHost) {
+      wheelHost.addEventListener('wheel', handleWheel, { passive: false });
+    }
+    const railEl = leftRailRef.current;
+    if (railEl) {
+      railEl.addEventListener('wheel', handleWheel, { passive: false });
+    }
     window.addEventListener('resize', updatePcScrollEdges);
 
     let ro = null;
-    if (typeof ResizeObserver !== 'undefined') {
+    if (typeof ResizeObserver !== 'undefined' && el) {
       ro = new ResizeObserver(updatePcScrollEdges);
       ro.observe(el);
     }
 
     return () => {
       cancelAnimationFrame(rafId);
-      el.removeEventListener('scroll', handleScroll);
-      el.removeEventListener('wheel', handleWheel);
+      if (el) el.removeEventListener('scroll', handleScroll);
+      if (wheelHost) wheelHost.removeEventListener('wheel', handleWheel);
+      if (railEl) {
+        railEl.removeEventListener('wheel', handleWheel);
+      }
       window.removeEventListener('resize', updatePcScrollEdges);
       if (ro) ro.disconnect();
     };
-  }, [isMobile, updatePcScrollEdges, isMultiMonthPeriod, buttonOrder]);
+  }, [isMobile, updatePcScrollEdges, isMultiMonthPeriod, buttonOrder, useLeftRail, activeRailOffset, stepRailConveyor]);
 
   // Cleanup any active drag state on unmount
   useEffect(() => {
@@ -129,6 +337,7 @@ export default function MonthSelector({
       }
       if (typeof document !== 'undefined') {
         document.body.classList.remove('module-reordering-active');
+        document.body.classList.remove('lotus-bud-pulling-active');
       }
     };
   }, []);
@@ -141,16 +350,22 @@ export default function MonthSelector({
     }, 1700);
   }, []);
 
-  // PC immediate click-drag to scroll the 7-button strip left/right
+  // PC immediate click-drag on Box 1:
+  // - When Left Hanging Rail is active: dragging Left -> Right smoothly pulls hanging buttons UP into Box 1!
+  //   Dragging Right -> Left smoothly feeds leftmost buttons DOWN onto the Left Hanging Rail (all the way to 9/9)!
+  //   Simultaneously drives live botanical tension across Top Bloom, Bottom Bud, and Box 1 Root Fibers!
+  // - On narrow PC without Left Rail: standard smooth horizontal scroll pan.
   const handlePcPanStart = (e) => {
     if (isMobile || e.button !== 0 || reorderActiveRef.current) return;
     const el = pcScrollRef.current;
-    if (!el || el.scrollWidth <= el.clientWidth + 2) return;
+    const canMove = useLeftRail || (el && el.scrollWidth > el.clientWidth + 2);
+    if (!canMove) return;
 
     panStateRef.current = {
       active: true,
       startX: e.clientX,
-      startScrollLeft: el.scrollLeft,
+      lastStepX: e.clientX,
+      startScrollLeft: el ? el.scrollLeft : 0,
       dragged: false
     };
 
@@ -158,21 +373,53 @@ export default function MonthSelector({
       if (!panStateRef.current.active || reorderActiveRef.current) {
         panStateRef.current.active = false;
         setIsPanningPc(false);
+        setLotusLiveTension({ stretchY: 0, rootShiftX: 0, bloomTiltDeg: 0, budSwayDeg: 0 });
         return;
       }
-      const dx = moveEvent.clientX - panStateRef.current.startX;
-      if (!panStateRef.current.dragged && Math.abs(dx) > MOVE_CANCEL_THRESHOLD_PX) {
+      const totalDx = moveEvent.clientX - panStateRef.current.startX;
+      if (!panStateRef.current.dragged && Math.abs(totalDx) > MOVE_CANCEL_THRESHOLD_PX) {
         panStateRef.current.dragged = true;
         setIsPanningPc(true);
       }
-      if (panStateRef.current.dragged) {
-        el.scrollLeft = panStateRef.current.startScrollLeft - dx;
+      if (!panStateRef.current.dragged) return;
+
+      if (useLeftRail) {
+        let stepDx = moveEvent.clientX - panStateRef.current.lastStepX;
+        const stepThreshold = 54;
+        if (stepDx >= stepThreshold) {
+          // Dragging Left -> Right: pull hanging button from Left Rail UP into Box 1!
+          if (stepRailConveyor(-1)) {
+            panStateRef.current.lastStepX = moveEvent.clientX;
+            stepDx = 0;
+          }
+        } else if (stepDx <= -stepThreshold) {
+          // Dragging Right -> Left: flow leftmost Box 1 button DOWN onto Left Rail (up to all 9)!
+          if (stepRailConveyor(1)) {
+            panStateRef.current.lastStepX = moveEvent.clientX;
+            stepDx = 0;
+          }
+        }
+
+        // Smooth real-time botanical response on all 3 lotus elements while dragging Left <-> Right
+        const normX = Math.tanh(stepDx / 46);
+        setLotusLiveTension({
+          stretchY: -normX * 12,
+          rootShiftX: normX * 5.2,
+          bloomTiltDeg: normX * 6.8,
+          budSwayDeg: -normX * 11
+        });
+        if (stepDx === 0) return;
+      }
+
+      if (el && el.scrollWidth > el.clientWidth + 2) {
+        el.scrollLeft = panStateRef.current.startScrollLeft - totalDx;
       }
     };
 
     const handleMouseUp = () => {
       panStateRef.current.active = false;
       setIsPanningPc(false);
+      setLotusLiveTension({ stretchY: 0, rootShiftX: 0, bloomTiltDeg: 0, budSwayDeg: 0 });
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
       setTimeout(() => {
@@ -184,8 +431,158 @@ export default function MonthSelector({
     window.addEventListener('mouseup', handleMouseUp);
   };
 
-  // Hit-test pointer X against ALL 9 buttons (supports smooth crossing between scroll strip & pinned right slots without width-jitter)
-  const evaluateReorderHit = useCallback((clientX) => {
+  // Interactive Pull-Cord Drag on Image 1 (Bottom Hanging Pink Lotus Bud):
+  // - Pull DOWN -> elastically stretches lotus stem & pulls buttons out of Box 1 one by one (all the way to 9/9 empty Box 1!)
+  // - Push UP -> smoothly reels buttons back into Box 1 (all the way back to 0)
+  // - Short tap/click -> gently tugs 1 button down (or back up if all 9 are already out)
+  const handleLotusBudPointerDown = (e) => {
+    if (isMobile || !useLeftRail || e.button !== 0 || reorderActiveRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let lastStepY = e.clientY;
+    let dragged = false;
+    const BUD_STEP_PX = 44;
+
+    budPullRef.current = { active: true, pointerId: e.pointerId };
+    setIsPullingBud(true);
+    document.body.classList.add('lotus-bud-pulling-active');
+
+    const handlePointerMove = (moveEvent) => {
+      if (!budPullRef.current.active || moveEvent.pointerId !== e.pointerId) return;
+      const totalDx = moveEvent.clientX - startX;
+      const totalDy = moveEvent.clientY - startY;
+      if (!dragged && Math.hypot(totalDx, totalDy) > 5) {
+        dragged = true;
+      }
+
+      let stepDy = moveEvent.clientY - lastStepY;
+
+      while (stepDy >= BUD_STEP_PX) {
+        if (stepRailConveyor(1)) {
+          lastStepY += BUD_STEP_PX;
+          stepDy = moveEvent.clientY - lastStepY;
+        } else {
+          break;
+        }
+      }
+
+      while (stepDy <= -BUD_STEP_PX) {
+        if (stepRailConveyor(-1)) {
+          lastStepY -= BUD_STEP_PX;
+          stepDy = moveEvent.clientY - lastStepY;
+        } else {
+          break;
+        }
+      }
+
+      const normY = Math.tanh(stepDy / 42);
+      const swayDeg = Math.max(-18, Math.min(18, -totalDx * 0.22 - normY * 5.5));
+      setLotusLiveTension({
+        stretchY: normY * 26,
+        rootShiftX: -normY * 5.5,
+        bloomTiltDeg: -normY * 6.8,
+        budSwayDeg: swayDeg
+      });
+    };
+
+    const handlePointerEnd = (endEvent) => {
+      if (endEvent.pointerId !== e.pointerId) return;
+      budPullRef.current.active = false;
+      setIsPullingBud(false);
+      document.body.classList.remove('lotus-bud-pulling-active');
+      setLotusLiveTension({ stretchY: 0, rootShiftX: 0, bloomTiltDeg: 0, budSwayDeg: 0 });
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
+
+      // Gentle single-step tug when clicked cleanly without dragging
+      if (!dragged) {
+        if (railOffsetRef.current < maxRailOffsetRef.current) {
+          stepRailConveyor(1);
+        } else if (railOffsetRef.current > 0) {
+          stepRailConveyor(-1);
+        }
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerup', handlePointerEnd);
+    window.addEventListener('pointercancel', handlePointerEnd);
+  };
+
+  // Interactive Slide-to-Pull Right Arrow Handle (when all 9 buttons are out on the left lotus rail — DRAG right only, NOT click!)
+  const handleSwipeArrowPointerDown = (e) => {
+    if (isMobile || !useLeftRail || e.button !== 0 || reorderActiveRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    let lastStepX = e.clientX;
+    let hasPulledAny = false;
+    const SWIPE_STEP_PX = 42;
+
+    setIsDraggingSwipeArrow(true);
+    setSwipeArrowDragX(0);
+    document.body.classList.add('lotus-bud-pulling-active');
+
+    const handlePointerMove = (moveEvent) => {
+      if (moveEvent.pointerId !== e.pointerId) return;
+      let stepDx = moveEvent.clientX - lastStepX;
+
+      while (stepDx >= SWIPE_STEP_PX) {
+        if (stepRailConveyor(-1)) {
+          hasPulledAny = true;
+          lastStepX += SWIPE_STEP_PX;
+          stepDx = moveEvent.clientX - lastStepX;
+        } else {
+          break;
+        }
+      }
+
+      while (stepDx <= -SWIPE_STEP_PX) {
+        if (stepRailConveyor(1)) {
+          lastStepX -= SWIPE_STEP_PX;
+          stepDx = moveEvent.clientX - lastStepX;
+        } else {
+          break;
+        }
+      }
+
+      if (!hasPulledAny) {
+        const slideX = Math.max(0, Math.min(54, stepDx));
+        setSwipeArrowDragX(slideX);
+      }
+
+      const normX = Math.tanh(stepDx / 44);
+      setLotusLiveTension({
+        stretchY: -normX * 12,
+        rootShiftX: normX * 5.2,
+        bloomTiltDeg: normX * 6.8,
+        budSwayDeg: -normX * 11
+      });
+    };
+
+    const handlePointerEnd = (endEvent) => {
+      if (endEvent.pointerId !== e.pointerId) return;
+      setIsDraggingSwipeArrow(false);
+      setSwipeArrowDragX(0);
+      document.body.classList.remove('lotus-bud-pulling-active');
+      setLotusLiveTension({ stretchY: 0, rootShiftX: 0, bloomTiltDeg: 0, budSwayDeg: 0 });
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerup', handlePointerEnd);
+    window.addEventListener('pointercancel', handlePointerEnd);
+  };
+
+  // Hit-test 2D pointer (clientX, clientY) against ALL 9 buttons:
+  // Supports dragging freely across Left Hanging Rail (vertical) <-> Top Box 1 (horizontal) <-> Pinned Right 2 Slots!
+  const evaluateReorderHit = useCallback((clientX, clientY = 0) => {
     const active = reorderActiveRef.current;
     if (!active) return;
 
@@ -195,39 +592,59 @@ export default function MonthSelector({
 
     const scrollEl = isMobile ? mobileScrollRef.current : pcScrollRef.current;
     const scrollRect = scrollEl ? scrollEl.getBoundingClientRect() : null;
+    const cardRect = barCardRef.current ? barCardRef.current.getBoundingClientRect() : null;
     const draggedWidth = active.width || 110;
+    const railCount = useLeftRail ? railOffsetRef.current : 0;
 
     let targetIdx = currentIdx;
 
-    for (let idx = 0; idx < currentOrder.length; idx += 1) {
-      if (idx === currentIdx) continue;
-      const candId = currentOrder[idx];
-      const el = buttonElsRef.current[candId];
-      if (!el) continue;
-
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0) continue;
-
-      // For items inside the scrollable strip, skip candidates scrolled completely out of view
-      const isInScrollStrip = isMobile || idx < 7;
-      if (isInScrollStrip && scrollRect) {
-        if (rect.right < scrollRect.left + 6 || rect.left > scrollRect.right - 6) {
-          continue;
+    // Zone 1: Pointer is over the PC Left Hanging Rail (Image 3 — vertical stack!)
+    if (useLeftRail && railCount > 0 && cardRect && clientX < cardRect.left - 8) {
+      // Visual top-to-bottom order on the Left Rail is indices: railCount-1 (top) ... 0 (bottom)
+      let bestRailIdx = railCount - 1;
+      let bestDist = Infinity;
+      for (let idx = railCount - 1; idx >= 0; idx -= 1) {
+        const candId = currentOrder[idx];
+        const el = buttonElsRef.current[candId];
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        const dist = Math.abs(clientY - midY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestRailIdx = idx;
         }
       }
+      targetIdx = bestRailIdx;
+    } else {
+      // Zone 2: Horizontal bar (Box 1 + Pinned Right on PC, or all 9 on Mobile)
+      const startHorizontalIdx = useLeftRail ? railCount : 0;
+      for (let idx = startHorizontalIdx; idx < currentOrder.length; idx += 1) {
+        if (idx === currentIdx) continue;
+        const candId = currentOrder[idx];
+        const el = buttonElsRef.current[candId];
+        if (!el) continue;
 
-      if (idx > currentIdx) {
-        // Dragging rightward: cross far enough past candidate so swapping never flickers back
-        const threshold = rect.right - Math.min(rect.width * 0.65, draggedWidth * 0.92);
-        if (clientX >= threshold) {
-          targetIdx = idx;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0) continue;
+
+        if (scrollRect) {
+          if (rect.right < scrollRect.left + 6 || rect.left > scrollRect.right - 6) {
+            continue;
+          }
         }
-      } else {
-        // Dragging leftward: symmetric anti-jitter threshold
-        const threshold = rect.left + Math.min(rect.width * 0.65, draggedWidth * 0.92);
-        if (clientX <= threshold) {
-          targetIdx = idx;
-          break;
+
+        if (idx > currentIdx) {
+          const threshold = rect.right - Math.min(rect.width * 0.65, draggedWidth * 0.92);
+          if (clientX >= threshold) {
+            targetIdx = idx;
+          }
+        } else {
+          const threshold = rect.left + Math.min(rect.width * 0.65, draggedWidth * 0.92);
+          if (clientX <= threshold) {
+            targetIdx = idx;
+            break;
+          }
         }
       }
     }
@@ -238,7 +655,7 @@ export default function MonthSelector({
       active.moved = true;
       setButtonOrder(nextOrder);
     }
-  }, [isMobile]);
+  }, [isMobile, useLeftRail]);
 
   // Continuous smooth auto-scrolling when dragging near left/right edge of the scroll strip
   const startAutoScrollLoop = useCallback(() => {
@@ -261,7 +678,7 @@ export default function MonthSelector({
           if (x < rect.left + edgeZone && x > rect.left - 36 && scrollEl.scrollLeft > 0) {
             const ratio = Math.min(1, (rect.left + edgeZone - x) / edgeZone);
             scrollEl.scrollLeft -= Math.max(3, Math.round(ratio * 11));
-            evaluateReorderHit(x);
+            evaluateReorderHit(x, y);
           } else if (
             x > rect.right - edgeZone &&
             x < rect.right + 18 &&
@@ -269,7 +686,7 @@ export default function MonthSelector({
           ) {
             const ratio = Math.min(1, (x - (rect.right - edgeZone)) / edgeZone);
             scrollEl.scrollLeft += Math.max(3, Math.round(ratio * 11));
-            evaluateReorderHit(x);
+            evaluateReorderHit(x, y);
           }
         }
       }
@@ -392,7 +809,7 @@ export default function MonthSelector({
         return;
       }
 
-      // Active reorder mode: 60fps floating ghost pill + live slot swapping
+      // Active reorder mode: 60fps floating ghost pill + live 2D slot swapping
       const active = reorderActiveRef.current;
       active.clientX = moveEvent.clientX;
       active.clientY = moveEvent.clientY;
@@ -403,7 +820,7 @@ export default function MonthSelector({
         ghostRef.current.style.transform = `translate3d(${gx}px, ${gy}px, 0) scale(1.06)`;
       }
 
-      evaluateReorderHit(moveEvent.clientX);
+      evaluateReorderHit(moveEvent.clientX, moveEvent.clientY);
     };
 
     const onPointerEnd = (endEvent) => {
@@ -464,22 +881,35 @@ export default function MonthSelector({
     }, HOLD_TO_REORDER_MS);
   };
 
-  const scrollPcBy = (delta) => {
+  const handlePcArrowClick = (direction) => {
     const el = pcScrollRef.current;
-    if (!el) return;
-    el.scrollBy({ left: delta, behavior: 'smooth' });
+    if (useLeftRail) {
+      if (direction === 'left') {
+        if (el && el.scrollLeft > 4) {
+          el.scrollBy({ left: -220, behavior: 'smooth' });
+          return;
+        }
+        stepRailConveyor(-1);
+        return;
+      }
+      // direction === 'right'
+      if (stepRailConveyor(1)) return;
+    }
+    if (el) {
+      el.scrollBy({ left: direction === 'left' ? -240 : 240, behavior: 'smooth' });
+    }
   };
 
-  // Build unified visual & action config for ALL 9 buttons (7 extra modules + award_ceremony + admin_report)
+  // Build unified Swallowtail Ribbon config for ALL 9 buttons (7 modules + award_ceremony + admin_report)
   const getButtonDescriptor = (id) => {
     if (id === 'award_ceremony') {
       if (!onToggleAwardMode) return null;
       const isActive = appMode === 'award_ceremony';
       return {
         id,
-        label: isActive ? 'ត្រឡប់ដើម' : 'ចែកបណ្ណសរសើរ',
+        label: 'ចែកបណ្ណសរសើរ',
         isActive,
-        isPrimary: true,
+        isRibbon: true,
         gradient: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
         border: '#d97706',
         shadow: '0 2px 6px rgba(217, 119, 6, 0.28)',
@@ -487,7 +917,7 @@ export default function MonthSelector({
         activeBorder: '#92400e',
         activeShadow: '0 2px 6px rgba(120, 53, 15, 0.32)',
         title: isActive
-          ? 'ត្រឡប់ទៅផ្ទាំងច្បាប់សមណសិស្ស និងចំណូល-ចំណាយ • ចុចសង្កត់ដើម្បីអូសដូរទីតាំង'
+          ? 'ចែកបណ្ណសរសើរ (កំពុងបើក • ចុច [ប្រចាំថ្ងៃ] ដើម្បីត្រឡប់ទំព័រដើម ឬចុចសង្កត់អូសដូរទីតាំង)'
           : 'ចូលផ្ទាំងចែកបណ្ណសរសើរ • ចុចសង្កត់ដើម្បីអូសដូរទីតាំង',
         renderIcon: () =>
           isActive ? (
@@ -504,17 +934,17 @@ export default function MonthSelector({
       const isActive = appMode === 'admin_report';
       return {
         id,
-        label: isActive ? 'ត្រឡប់ដើម' : 'របាយការណ៍',
+        label: 'របាយការណ៍',
         isActive,
-        isPrimary: true,
+        isRibbon: true,
         gradient: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
         border: '#0284c7',
         shadow: '0 2px 6px rgba(2, 132, 199, 0.28)',
-        activeGradient: 'linear-gradient(135deg, #b45309 0%, #92400e 100%)',
-        activeBorder: '#b45309',
-        activeShadow: '0 2px 6px rgba(180, 83, 9, 0.28)',
+        activeGradient: 'linear-gradient(135deg, #0369a1 0%, #0c4a6e 100%)',
+        activeBorder: '#075985',
+        activeShadow: '0 2px 6px rgba(7, 89, 133, 0.32)',
         title: isActive
-          ? 'ត្រឡប់ទៅផ្ទាំងច្បាប់សមណសិស្ស និងចំណូល-ចំណាយ • ចុចសង្កត់ដើម្បីអូសដូរទីតាំង'
+          ? 'របាយការណ៍ (កំពុងបើក • ចុច [ប្រចាំថ្ងៃ] ដើម្បីត្រឡប់ទំព័រដើម ឬចុចសង្កត់អូសដូរទីតាំង)'
           : 'ចូលផ្ទាំងរបាយការណ៍រដ្ឋបាល • ចុចសង្កត់ដើម្បីអូសដូរទីតាំង',
         renderIcon: () =>
           isActive ? (
@@ -533,7 +963,7 @@ export default function MonthSelector({
       id: mod.id,
       label: mod.label,
       isActive,
-      isPrimary: false,
+      isRibbon: true,
       gradient: mod.gradient,
       border: mod.border,
       shadow: mod.shadow,
@@ -541,7 +971,7 @@ export default function MonthSelector({
       activeBorder: mod.activeBorder,
       activeShadow: `0 0 0 2.5px rgba(15, 23, 42, 0.16), ${mod.shadow}`,
       title: isActive
-        ? `${mod.label} (ចុចម្ដងទៀតដើម្បីត្រឡប់ដើម • ចុចសង្កត់ដើម្បីអូសដូរទីតាំង)`
+        ? `${mod.label} (កំពុងបើក • ចុច [ប្រចាំថ្ងៃ] ដើម្បីត្រឡប់ទំព័រដើម ឬចុចសង្កត់អូសដូរទីតាំង)`
         : `${mod.label} — ${mod.description} • ចុចសង្កត់ដើម្បីអូសដូរទីតាំង`,
       renderIcon: () =>
         isActive ? (
@@ -572,15 +1002,45 @@ export default function MonthSelector({
     }
   };
 
-  const renderBarButton = (id) => {
+  const renderBarButton = (id, placement = 'top', prevId = null) => {
     const desc = getButtonDescriptor(id);
     if (!desc) return null;
 
     const isBeingDragged = draggingButton?.id === id;
+    const isRailItem = placement === 'rail';
+    const isChainedRibbon = Boolean(!isRailItem && prevId);
+
+    const isAnimatingIn =
+      !isRailItem && lastFlowEvent && lastFlowEvent.dir === 'in' && lastFlowEvent.id === id;
+    const isAnimatingOut =
+      isRailItem && lastFlowEvent && lastFlowEvent.dir === 'out' && lastFlowEvent.id === id;
+
+    const animClass = isAnimatingIn
+      ? ' pc-rail-flow-in'
+      : isAnimatingOut
+        ? ' pc-rail-flow-out'
+        : '';
+
+    // Horizontal Swallowtail Ribbon Clip-Path (ALL 9 buttons share this unified pennant silhouette!):
+    // - On Left Flagpole (rail): sleek uniform 38px bookmark ribbon with 12px swallowtail V-cut
+    // - Inside horizontal box (PC & Mobile): interlocking chained ribbons
+    const notchPx = isRailItem ? 12 : (isMobile ? 9 : 10);
+    const ribbonClipPath = isChainedRibbon
+      ? `polygon(${notchPx}px 0, 100% 0, calc(100% - ${notchPx}px) 50%, 100% 100%, ${notchPx}px 100%, 0 50%)`
+      : `polygon(0 0, 100% 0, calc(100% - ${notchPx}px) 50%, 100% 100%, 0 100%)`;
+
+    const buttonPadding = isRailItem
+      ? '0 22px 0 10px'
+      : isChainedRibbon
+        ? (isMobile ? '0 18px 0 18px' : '0 20px 0 20px')
+        : (isMobile ? '0 18px 0 11px' : '0 20px 0 13px');
+
+    // Parallel diagonal seam overlap (-12.5px cancels 6px flex gap -> net -6.5px overlap into 10px notch = 3.5px uniform seam!)
+    const chainMarginLeft = isChainedRibbon ? (isMobile ? -11.5 : -12.5) : 0;
 
     return (
       <button
-        key={id}
+        key={`${id}${isAnimatingIn || isAnimatingOut ? `-${lastFlowEvent.seq}` : ''}`}
         ref={(node) => {
           if (node) {
             buttonElsRef.current[id] = node;
@@ -596,28 +1056,34 @@ export default function MonthSelector({
         }}
         onPointerDown={(e) => handleButtonPointerDown(e, id)}
         onClick={(e) => handleButtonClick(e, id, desc)}
-        className={`module-pill-btn ${desc.isPrimary ? 'module-pill-primary' : 'module-pill-colored'}${isBeingDragged ? ' module-pill-placeholder' : ''}`}
+        className={`module-pill-btn module-pill-colored module-ribbon-btn${isBeingDragged ? ' module-pill-placeholder' : ''}${isRailItem ? ' pc-hanging-rail-pill' : ''}${animClass}`}
         data-module-id={id}
         data-active={desc.isActive ? 'true' : 'false'}
+        data-ribbon="true"
         title={desc.title}
         style={{
+          position: 'relative',
           display: 'inline-flex',
           alignItems: 'center',
-          justifyContent: 'center',
+          justifyContent: isRailItem ? 'flex-start' : 'center',
           gap: isMobile ? 5 : 6,
-          height: isMobile ? 33 : 34,
-          padding: isMobile ? '0 12px' : '0 13.5px',
-          borderRadius: 999,
-          border: isBeingDragged
-            ? '1.5px dashed #94a3b8'
-            : `1.5px solid ${desc.isActive ? desc.activeBorder : desc.border}`,
+          width: isRailItem ? uniformRailWidth : undefined,
+          height: isRailItem ? 38 : (isMobile ? 33 : 34),
+          marginLeft: chainMarginLeft,
+          padding: buttonPadding,
+          borderRadius: isRailItem ? '0 2px 2px 0' : 2,
+          clipPath: ribbonClipPath,
+          WebkitClipPath: ribbonClipPath,
+          border: 'none',
           background: isBeingDragged
-            ? 'rgba(148, 163, 184, 0.16)'
+            ? 'rgba(148, 163, 184, 0.24)'
             : (desc.isActive ? desc.activeGradient : desc.gradient),
           color: isBeingDragged ? 'transparent' : '#ffffff',
-          fontSize: isMobile ? 12 : 12.8,
-          fontWeight: 800,
+          fontSize: isRailItem ? 12.6 : (isMobile ? 12 : 12.6),
+          fontWeight: isRailItem ? 700 : 800,
           fontFamily: 'inherit',
+          letterSpacing: isRailItem ? '0.005em' : 'normal',
+          textShadow: isRailItem && !isBeingDragged ? '0 1px 1px rgba(15, 23, 42, 0.18)' : 'none',
           cursor: draggingButton ? 'grabbing' : (isPanningPc ? 'grabbing' : 'pointer'),
           whiteSpace: 'nowrap',
           flexShrink: 0,
@@ -626,29 +1092,234 @@ export default function MonthSelector({
           WebkitTouchCallout: 'none',
           boxShadow: isBeingDragged
             ? 'none'
-            : (desc.isActive ? desc.activeShadow : desc.shadow),
-          transition: isBeingDragged ? 'none' : 'transform 0.18s ease, box-shadow 0.2s ease, filter 0.16s ease'
+            : isRailItem
+              ? desc.isActive
+                ? 'inset 0 1.8px 0 rgba(255, 241, 242, 0.78), inset 0 -2px 0 rgba(15, 23, 42, 0.36), inset 3px 0 0 rgba(255, 255, 255, 0.85), inset 14px 0 16px -7px rgba(15, 23, 42, 0.5)'
+                : 'inset 0 1.5px 0 rgba(255, 255, 255, 0.42), inset 0 -2px 0 rgba(15, 23, 42, 0.28), inset 13px 0 14px -7px rgba(15, 23, 42, 0.46)'
+              : desc.isActive
+                ? 'inset 0 2px 0 rgba(255, 255, 255, 0.52), inset 0 -2px 0 rgba(15, 23, 42, 0.24)'
+                : 'inset 0 1px 0 rgba(255, 255, 255, 0.22)',
+          transition: isBeingDragged ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, filter 0.2s ease'
         }}
       >
+        {/* Subtle 3D Satin Silk Directional Sheen across PC Hanging Rail Ribbons */}
+        {isRailItem && !isBeingDragged && (
+          <span
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background:
+                'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.03) 44%, rgba(15,23,42,0.06) 54%, rgba(15,23,42,0.2) 100%)',
+              pointerEvents: 'none'
+            }}
+          />
+        )}
         <span
           style={{
+            position: 'relative',
             display: 'inline-flex',
             alignItems: 'center',
-            gap: isMobile ? 5 : 6,
+            gap: isRailItem ? 9 : (isMobile ? 5 : 6),
+            minWidth: 0,
             opacity: isBeingDragged ? 0 : 1,
             pointerEvents: 'none'
           }}
         >
-          {desc.renderIcon()}
-          <span>{desc.label}</span>
+          {isRailItem ? (
+            <span
+              style={{
+                width: 26,
+                height: 26,
+                borderRadius: 8,
+                background: 'linear-gradient(145deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 241, 242, 0.1) 100%)',
+                border: '1px solid rgba(255, 255, 255, 0.36)',
+                boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.4), 0 2px 4px rgba(15, 23, 42, 0.22)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}
+            >
+              {desc.renderIcon()}
+            </span>
+          ) : (
+            desc.renderIcon()
+          )}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {desc.label}
+          </span>
         </span>
       </button>
     );
   };
 
-  // Split unified 9-button list for PC: first 7 in scrollable track, last 2 pinned on Right
-  const pcScrollIds = buttonOrder.slice(0, 7);
-  const pcPinnedIds = buttonOrder.slice(7);
+  // Permanent Home Page Button: [🏠 ប្រចាំថ្ងៃ]
+  // When all 9 buttons are pulled onto the PC left lotus rail, expands smoothly full-width & centered across Box 1!
+  const isHomeActive = appMode === 'main';
+  const renderHomeButton = (expanded = false) => (
+    <button
+      type="button"
+      className={`module-home-btn${expanded ? ' module-home-btn-expanded' : ''}`}
+      data-home-active={isHomeActive ? 'true' : 'false'}
+      data-expanded={expanded ? 'true' : 'false'}
+      onMouseDown={expanded ? handlePcPanStart : undefined}
+      onClick={(e) => {
+        if (expanded && panStateRef.current.dragged) {
+          e.preventDefault();
+          return;
+        }
+        if (onGoHome) onGoHome();
+      }}
+      title={
+        expanded
+          ? 'ទំព័រដើមប្រចាំថ្ងៃ • ឬអូសពីឆ្វេង→ស្ដាំ ដើម្បីទាញប៊ូតុងចូលប្រអប់វិញ'
+          : 'ទំព័រដើមប្រចាំថ្ងៃ (សុំច្បាប់ • ទិញ ID កាត • ចំណូល-ចំណាយ • OCR • ស្ថិតិរួម)'
+      }
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: expanded ? 7 : (isMobile ? 4.5 : 6),
+        width: expanded ? '100%' : undefined,
+        flex: expanded ? 1 : undefined,
+        height: expanded ? 38 : (isMobile ? 33 : 34),
+        padding: expanded ? '0 20px' : (isMobile ? '0 10px' : '0 14px'),
+        borderRadius: 999,
+        border: isHomeActive ? '1.5px solid #b45309' : '1.5px solid #f59e0b',
+        background: isHomeActive
+          ? 'linear-gradient(135deg, #d97706 0%, #b45309 100%)'
+          : '#fffbeb',
+        color: isHomeActive ? '#ffffff' : '#b45309',
+        fontSize: expanded ? 13.8 : (isMobile ? 11.8 : 13),
+        fontWeight: 800,
+        fontFamily: 'inherit',
+        cursor: expanded && isPanningPc ? 'grabbing' : 'pointer',
+        whiteSpace: 'nowrap',
+        flexShrink: expanded ? 1 : 0,
+        boxShadow: isHomeActive
+          ? '0 2px 8px rgba(180, 83, 9, 0.32)'
+          : '0 1px 3px rgba(217, 119, 6, 0.14)',
+        transition: 'all 0.22s ease'
+      }}
+    >
+      <Home size={expanded ? 16 : (isMobile ? 13.5 : 15)} strokeWidth={2.5} style={{ flexShrink: 0 }} />
+      <span>ប្រចាំថ្ងៃ</span>
+    </button>
+  );
+
+  // Split unified 9-ribbon list for PC:
+  // - Slots 0..activeRailOffset-1 hang horizontally off the vertical flagpole in Image 3
+  // - Slots activeRailOffset..8 interlock horizontally inside Box 1
+  const pcScrollIds = useLeftRail ? pcAllScrollIds.slice(activeRailOffset) : pcAllScrollIds;
+  const isAllPulledOut = useLeftRail && pcScrollIds.length === 0;
+  const pcLeftRailIdsTopDown = useLeftRail
+    ? [...pcAllScrollIds.slice(0, activeRailOffset)].reverse()
+    : [];
+
+  // Exact symmetrical 3D Botanical Sacred Lotus geometry inside Image 3 (left empty gutter)
+  const gutterW = pcLayoutMetrics.leftGutter;
+  const lotusTopWidth = gutterW > 0 ? Math.min(104, Math.max(76, Math.round(gutterW * 0.28))) : 96;
+  const lotusTopHeight = Math.round(lotusTopWidth * (304 / 340));
+  const minPoleForLotus = Math.ceil(lotusTopWidth * 0.44) + 10;
+  const uniformRailWidth =
+    gutterW > 0 ? Math.min(208, Math.max(146, gutterW - minPoleForLotus - 22)) : 198;
+  const railPoleX =
+    gutterW > 0
+      ? Math.max(minPoleForLotus, Math.round((gutterW - uniformRailWidth) / 2))
+      : 86;
+  const barMidY = Math.round((pcLayoutMetrics.cardHeight || 52) / 2);
+  const lotusTopImgTop = -12; // blooms serenely directly beneath the top banner
+  const firstRailBtnTop = Math.max((pcLayoutMetrics.cardHeight || 52) + 36, lotusTopImgTop + lotusTopHeight + 12);
+  const railPitchY = 50; // 38px 3D beveled silk ribbon + 12px clean negative space
+  // Keep the 3D lotus rail, draggable bottom bud, and root fibers always active on wide PC (even at 0 buttons so user can pull down!)
+  const showHangingRail = useLeftRail;
+  const stemStartTop = lotusTopImgTop + lotusTopHeight - 10; // joins sub-pixel into top bloom's real 3D green stem!
+  const railLineBottomY =
+    pcLeftRailIdsTopDown.length > 0
+      ? firstRailBtnTop + (pcLeftRailIdsTopDown.length - 1) * railPitchY + 38 + 16
+      : Math.max(barMidY + 54, stemStartTop + 50);
+  const lotusTopStemLeft = Math.round(railPoleX - lotusTopWidth * 0.4324);
+  const budBottomWidth = 32;
+  const budBottomHeight = Math.round(budBottomWidth * (220 / 108)); // 65px graceful pendant bud
+  const budBottomLeft = Math.round(railPoleX - budBottomWidth * 0.4954);
+  const bridgeOriginY = Math.max(barMidY + 26, stemStartTop + 8);
+  const isLotusLiveDragging = isPullingBud || isPanningPc || isDraggingSwipeArrow;
+  const effectiveRailBottomY = Math.max(stemStartTop + 20, railLineBottomY + lotusLiveTension.stretchY);
+  const vineBowY = lotusLiveTension.stretchY * 0.22;
+  const lotusPulseDir = lastFlowEvent?.dir || 'none';
+  const lotusPulseParity = lastFlowEvent ? String(lastFlowEvent.seq % 2) : '0';
+  // Exact dimensions for the slender 3D lotus root fiber wrap embracing Box 1 (2.2px main fiber + 0.85px wispy rootlets)
+  const cardW = pcLayoutMetrics.cardWidth || 1160;
+  const cardH = pcLayoutMetrics.cardHeight || 52;
+  const rootForkOffsetX = 18; // fork begins 18px left of Box 1's left border
+  const bridgeEndY = barMidY;
+  const bridgeEndX = Math.max(railPoleX + 18, gutterW - rootForkOffsetX + 2);
+
+  // Build smooth organic slightly-undulating path along Box 1's top & bottom edges (6 gentle botanical waves)
+  const buildOrganicFiberPaths = (w, h) => {
+    const midY = h / 2;
+    const fx = -rootForkOffsetX;
+    const segs = 6;
+    const xStart = 14;
+    const xEnd = Math.max(xStart + 60, w - 14);
+    const step = (xEnd - xStart) / segs;
+
+    let topMain = `M ${fx} ${midY} C ${fx + 10} ${midY - 2}, -2 ${midY - 12}, 0 11 Q 0 0 14 0`;
+    let botMain = `M ${fx} ${midY} C ${fx + 10} ${midY + 2}, -2 ${midY + 12}, 0 ${h - 11} Q 0 ${h} 14 ${h}`;
+    let topTwin = `M ${fx + 6} ${midY - 1} C ${fx + 14} ${midY - 5}, 1 ${midY - 15}, 2 10 Q 2 1.5 14 1.2`;
+    let botTwin = `M ${fx + 6} ${midY + 1} C ${fx + 14} ${midY + 5}, 1 ${midY + 15}, 2 ${h - 10} Q 2 ${h - 1.5} 14 ${h - 1.2}`;
+
+    const rootlets = [];
+
+    for (let i = 0; i < segs; i += 1) {
+      const x0 = xStart + i * step;
+      const x1 = xStart + (i + 1) * step;
+      const xm = (x0 + x1) / 2;
+      const waveTop = i % 2 === 0 ? -1.4 : 1.1;
+      const waveBot = i % 2 === 0 ? 1.3 : -1.1;
+      const twinTop = i % 2 === 0 ? 1.6 : -1.7;
+      const twinBot = i % 2 === 0 ? -1.6 : 1.7;
+
+      topMain += ` Q ${xm.toFixed(1)} ${waveTop.toFixed(1)} ${x1.toFixed(1)} 0`;
+      botMain += ` Q ${xm.toFixed(1)} ${(h + waveBot).toFixed(1)} ${x1.toFixed(1)} ${h}`;
+      topTwin += ` Q ${xm.toFixed(1)} ${twinTop.toFixed(1)} ${x1.toFixed(1)} ${(i % 2 === 0 ? -0.6 : 0.7).toFixed(1)}`;
+      botTwin += ` Q ${xm.toFixed(1)} ${(h + twinBot).toFixed(1)} ${x1.toFixed(1)} ${(h + (i % 2 === 0 ? 0.6 : -0.7)).toFixed(1)}`;
+
+      // Delicate curling micro-rootlets sprouting sparingly along top & bottom fibers
+      const rxTop = x0 + step * (i % 2 === 0 ? 0.36 : 0.64);
+      const dirTop = i % 2 === 0 ? 1 : -1;
+      rootlets.push(
+        `M ${rxTop.toFixed(1)} 0 C ${(rxTop + dirTop * 5).toFixed(1)} -4.5, ${(rxTop + dirTop * 11).toFixed(1)} -7.5, ${(rxTop + dirTop * 16).toFixed(1)} -5.2`,
+        `M ${(rxTop + dirTop * 2).toFixed(1)} 0.5 C ${(rxTop + dirTop * 6).toFixed(1)} 3.2, ${(rxTop + dirTop * 10).toFixed(1)} 4.6, ${(rxTop + dirTop * 13).toFixed(1)} 3.4`
+      );
+
+      const rxBot = x0 + step * (i % 2 === 0 ? 0.62 : 0.34);
+      const dirBot = i % 2 === 0 ? -1 : 1;
+      rootlets.push(
+        `M ${rxBot.toFixed(1)} ${h} C ${(rxBot + dirBot * 5).toFixed(1)} ${(h + 4.8).toFixed(1)}, ${(rxBot + dirBot * 12).toFixed(1)} ${(h + 7.6).toFixed(1)}, ${(rxBot + dirBot * 17).toFixed(1)} ${(h + 5).toFixed(1)}`,
+        `M ${(rxBot + dirBot * 2).toFixed(1)} ${(h - 0.5).toFixed(1)} C ${(rxBot + dirBot * 6).toFixed(1)} ${(h - 3.2).toFixed(1)}, ${(rxBot + dirBot * 10).toFixed(1)} ${(h - 4.4).toFixed(1)}, ${(rxBot + dirBot * 13).toFixed(1)} ${(h - 3.2).toFixed(1)}`
+      );
+    }
+
+    // Graceful curling root tips embracing the right rounded corners of Box 1
+    topMain += ` Q ${w} 0 ${w} 12 C ${w} ${(midY - 6).toFixed(1)}, ${(w - 1).toFixed(1)} ${(midY - 3).toFixed(1)}, ${(w - 5.5).toFixed(1)} ${(midY - 6.5).toFixed(1)}`;
+    botMain += ` Q ${w} ${h} ${w} ${(h - 12).toFixed(1)} C ${w} ${(midY + 6).toFixed(1)}, ${(w - 1).toFixed(1)} ${(midY + 3).toFixed(1)}, ${(w - 5.5).toFixed(1)} ${(midY + 6.5).toFixed(1)}`;
+    topTwin += ` Q ${w - 1.5} 1.2 ${w - 1} 12`;
+    botTwin += ` Q ${w - 1.5} ${h - 1.2} ${w - 1} ${(h - 12).toFixed(1)}`;
+
+    // Delicate fork & right-corner wispy tendrils
+    rootlets.push(
+      `M -4 8 C -9 2, -6 -5, 1 -6.5`,
+      `M -4 ${(h - 8).toFixed(1)} C -9 ${(h - 2).toFixed(1)}, -6 ${(h + 5).toFixed(1)}, 1 ${(h + 6.5).toFixed(1)}`,
+      `M ${(w - 3).toFixed(1)} 4 C ${(w + 4).toFixed(1)} 0, ${(w + 7).toFixed(1)} 6, ${(w + 4.5).toFixed(1)} 11`,
+      `M ${(w - 3).toFixed(1)} ${(h - 4).toFixed(1)} C ${(w + 4).toFixed(1)} ${h}, ${(w + 7).toFixed(1)} ${(h - 6).toFixed(1)}, ${(w + 4.5).toFixed(1)} ${(h - 11).toFixed(1)}`
+    );
+
+    return { topMain, botMain, topTwin, botTwin, rootlets };
+  };
+
+  const fiberPaths = showHangingRail ? buildOrganicFiberPaths(cardW, cardH) : null;
 
   const draggingDesc = draggingButton ? getButtonDescriptor(draggingButton.id) : null;
   const portalHost =
@@ -659,8 +1330,10 @@ export default function MonthSelector({
   return (
     <>
       <div
+        ref={barCardRef}
         className="no-print module-action-bar"
         style={{
+          position: 'relative',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -673,10 +1346,457 @@ export default function MonthSelector({
           boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
         }}
       >
+        {/* PC-ONLY LEFT HANGING VERTICAL RAIL (Centered dead-center in empty left margin — Image 3)
+            Shows 2-3 overflow buttons vertically on a sleek hanging line; dragging/scrolling Box 1 Left->Right glides them back UP into Box 1! */}
+        {showHangingRail && (
+          <div
+            ref={leftRailRef}
+            className="no-print pc-left-hanging-rail"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: -(gutterW + 1),
+              width: gutterW,
+              height: Math.max(railLineBottomY, effectiveRailBottomY) + budBottomHeight + 28,
+              pointerEvents: 'none',
+              zIndex: 18
+            }}
+          >
+            {/* PHOTOREALISTIC 3D BOTANICAL SACRED LOTUS RAIL ASSEMBLY (PC Only /pc):
+                - Top: Real 3D soft pink-ivory blooming sacred lotus + wavy green leaf (sways organically with drag)
+                - Organic Curved 3D Green Lotus Vine with botanical shimmer bridging to Box 1 root fibers
+                - Vertical 3D Natural Green Lotus Stem stretching elastically down to all 9 buttons
+                - Bottom: Interactive draggable 3D pink lotus bud pull-cord handle (pulls 0..9 buttons!) */}
+
+            {/* 1. Continuous 3D Natural Green Vertical Lotus Stem (ដើមឈូកបៃតង 3D — យឺតយារតាមការទាញ) */}
+            <div
+              aria-hidden="true"
+              className="lotus-3d-stem-shaft"
+              style={{
+                position: 'absolute',
+                top: stemStartTop,
+                left: railPoleX - 2.2,
+                width: 4.4,
+                height: Math.max(20, effectiveRailBottomY - stemStartTop + 14),
+                borderRadius: 3,
+                background:
+                  'linear-gradient(90deg, #35521d 0%, #5e8431 28%, #98be58 50%, #648a35 76%, #314b1a 100%)',
+                WebkitMaskImage: 'linear-gradient(to bottom, #000 calc(100% - 12px), transparent 100%)',
+                maskImage: 'linear-gradient(to bottom, #000 calc(100% - 12px), transparent 100%)',
+                boxShadow: '2px 2px 6px rgba(15, 23, 42, 0.2)',
+                transition: isLotusLiveDragging ? 'none' : 'height 0.36s cubic-bezier(0.22, 1.35, 0.36, 1)',
+                pointerEvents: 'none',
+                zIndex: 1
+              }}
+            />
+
+            {/* 2. Organic Curved 3D Green Lotus Vine arching smoothly from vertical stem into Box 1 */}
+            <svg
+              aria-hidden="true"
+              className="lotus-bridge-vine-svg"
+              width={gutterW}
+              height={bridgeOriginY + 28}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                overflow: 'visible',
+                pointerEvents: 'none',
+                zIndex: 1
+              }}
+            >
+              <defs>
+                <linearGradient
+                  id="lotus-vine-3d-grad"
+                  gradientUnits="userSpaceOnUse"
+                  x1={railPoleX}
+                  y1={bridgeOriginY}
+                  x2={bridgeEndX}
+                  y2={barMidY}
+                >
+                  <stop offset="0%" stopColor="#4b6f26" />
+                  <stop offset="45%" stopColor="#7da542" />
+                  <stop offset="100%" stopColor="#5e8431" />
+                </linearGradient>
+              </defs>
+              {/* Subtle soft cast shadow beneath vine */}
+              <path
+                d={`M ${railPoleX} ${bridgeOriginY + 3.5} C ${railPoleX + 4} ${(bridgeEndY + 3.5 + vineBowY).toFixed(1)}, ${railPoleX + 28} ${(bridgeEndY + 1.8 + vineBowY * 0.7).toFixed(1)}, ${bridgeEndX} ${bridgeEndY + 1.8}`}
+                fill="none"
+                stroke="rgba(15, 23, 42, 0.13)"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+              />
+              {/* Living 3D slender green lotus vine joining seamlessly into root fiber fork */}
+              <path
+                d={`M ${railPoleX} ${bridgeOriginY + 2} C ${railPoleX + 4} ${(bridgeEndY + 2 + vineBowY).toFixed(1)}, ${railPoleX + 28} ${(bridgeEndY + vineBowY * 0.7).toFixed(1)}, ${bridgeEndX} ${bridgeEndY}`}
+                fill="none"
+                stroke="url(#lotus-vine-3d-grad)"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+              {/* Delicate sunlight specular highlight along top edge of vine */}
+              <path
+                d={`M ${railPoleX + 2} ${bridgeOriginY + 0.5} C ${railPoleX + 6} ${(bridgeEndY + 0.2 + vineBowY).toFixed(1)}, ${railPoleX + 28} ${(bridgeEndY - 0.8 + vineBowY * 0.7).toFixed(1)}, ${bridgeEndX - 1} ${bridgeEndY - 0.8}`}
+                fill="none"
+                stroke="rgba(217, 249, 157, 0.55)"
+                strokeWidth="0.8"
+                strokeLinecap="round"
+              />
+              {/* Traveling sunlit-lime botanical pulse flowing across vine when buttons move Left <-> Right */}
+              <path
+                d={`M ${railPoleX} ${bridgeOriginY + 2} C ${railPoleX + 4} ${(bridgeEndY + 2 + vineBowY).toFixed(1)}, ${railPoleX + 28} ${(bridgeEndY + vineBowY * 0.7).toFixed(1)}, ${bridgeEndX} ${bridgeEndY}`}
+                pathLength="100"
+                fill="none"
+                stroke="#ecfccb"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                className="lotus-vine-energy-pulse"
+                data-pulse-dir={lotusPulseDir}
+                data-pulse-parity={lotusPulseParity}
+              />
+            </svg>
+
+            {/* 4. Real 3D Blooming Sacred Pink-Ivory Lotus & Lush Green Leaf at Top (ផ្កាឈូករីក 3D — យោលតាមទិសទាញ) */}
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                top: lotusTopImgTop,
+                left: lotusTopStemLeft,
+                width: lotusTopWidth,
+                height: lotusTopHeight,
+                transformOrigin: '43.24% 90%',
+                transform: `translate3d(0, ${(lotusLiveTension.stretchY * 0.14).toFixed(2)}px, 0) rotate(${lotusLiveTension.bloomTiltDeg.toFixed(2)}deg)`,
+                transition: isLotusLiveDragging
+                  ? 'transform 0.06s linear'
+                  : 'transform 0.48s cubic-bezier(0.22, 1.45, 0.36, 1)',
+                pointerEvents: 'none',
+                zIndex: 4,
+                willChange: 'transform'
+              }}
+            >
+              <div
+                className="lotus-bloom-impulse-wrap"
+                data-pulse-dir={lotusPulseDir}
+                data-pulse-parity={lotusPulseParity}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  transformOrigin: '43.24% 90%'
+                }}
+              >
+                <img
+                  src="/assets/lotus-3d/lotus-bloom-top-3d.png"
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className="khmer-3d-ornament"
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    display: 'block',
+                    pointerEvents: 'none'
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* 5. Botanical 3D Green Stem-Node Clasps + Uniform 3D Beveled Silk Ribbons */}
+            {pcLeftRailIdsTopDown.map((id, visualIdx) => {
+              const rowTop = firstRailBtnTop + visualIdx * railPitchY;
+              const isThisActive = appMode === id;
+              return (
+                <React.Fragment key={id}>
+                  {/* Organic 3D Botanical Green Stem-Sheath Node wrapping the lotus stem */}
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      top: rowTop + 2,
+                      left: railPoleX - 4,
+                      width: 8,
+                      height: 34,
+                      borderRadius: 999,
+                      background: isThisActive
+                        ? 'linear-gradient(90deg, #2b4a17 0%, #7aa53e 32%, #bef264 52%, #658e33 78%, #2b4a17 100%)'
+                        : 'linear-gradient(90deg, #2d4918 0%, #5f8631 30%, #9dc45c 50%, #5c822f 78%, #2a4416 100%)',
+                      boxShadow:
+                        'inset 0 2px 1px rgba(236, 252, 203, 0.55), inset 0 -2px 1px rgba(20, 40, 12, 0.65), 1.5px 3px 5px rgba(15, 23, 42, 0.22)',
+                      pointerEvents: 'none',
+                      zIndex: 3,
+                      transition: 'top 0.26s cubic-bezier(0.22, 1, 0.36, 1)'
+                    }}
+                  />
+                  {/* Uniform 3D Beveled Silk Ribbon Flag */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: rowTop,
+                      left: railPoleX + 3.5,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'flex-start',
+                      pointerEvents: 'auto',
+                      zIndex: 2,
+                      transition: 'top 0.26s cubic-bezier(0.22, 1, 0.36, 1)'
+                    }}
+                  >
+                    {renderBarButton(id, 'rail', null)}
+                  </div>
+                </React.Fragment>
+              );
+            })}
+
+            {/* 6. Interactive Draggable 3D Hanging Pink-Ivory Lotus Bud (រូបទី ១ — ដងទាញចុះក្រោម/រុញឡើងលើ រហូតអស់ទាំង ៩ ប៊ូតុង!) */}
+            <div
+              role="slider"
+              tabIndex={0}
+              aria-label="ទាញផ្កាឈូកក្រពុំចុះក្រោម ឬរុញឡើងលើ ដើម្បីទាញប៊ូតុងចេញ-ចូលប្រអប់"
+              aria-valuemin={0}
+              aria-valuemax={maxRailOffset}
+              aria-valuenow={activeRailOffset}
+              onPointerDown={handleLotusBudPointerDown}
+              onKeyDown={(keyEvent) => {
+                if (keyEvent.key === 'ArrowDown' || keyEvent.key === 'ArrowLeft') {
+                  keyEvent.preventDefault();
+                  stepRailConveyor(1);
+                } else if (keyEvent.key === 'ArrowUp' || keyEvent.key === 'ArrowRight') {
+                  keyEvent.preventDefault();
+                  stepRailConveyor(-1);
+                }
+              }}
+              className="lotus-bud-drag-handle"
+              data-pulling={isPullingBud ? 'true' : 'false'}
+              title={`ទាញផ្កាឈូកចុះក្រោម = ទាញប៊ូតុងចេញពីប្រអប់ (${fmtNum(activeRailOffset)}/${fmtNum(maxRailOffset)}) • រុញឡើងលើ = ទាញចូលប្រអប់វិញ`}
+              style={{
+                position: 'absolute',
+                top: effectiveRailBottomY - 2,
+                left: budBottomLeft - 8,
+                width: budBottomWidth + 16,
+                height: budBottomHeight + 8,
+                display: 'flex',
+                alignItems: 'flex-start',
+                justifyContent: 'center',
+                cursor: isPullingBud ? 'grabbing' : 'grab',
+                pointerEvents: 'auto',
+                touchAction: 'none',
+                userSelect: 'none',
+                WebkitUserSelect: 'none',
+                outline: 'none',
+                transformOrigin: '50% 4px',
+                transform: `rotate(${lotusLiveTension.budSwayDeg.toFixed(2)}deg) scale(${isPullingBud ? 1.06 : 1})`,
+                transition: isLotusLiveDragging
+                  ? 'transform 0.06s linear'
+                  : 'top 0.36s cubic-bezier(0.22, 1.35, 0.36, 1), transform 0.52s cubic-bezier(0.22, 1.48, 0.36, 1)',
+                zIndex: 5,
+                willChange: 'transform, top'
+              }}
+            >
+              <div
+                className="lotus-bud-impulse-wrap"
+                data-pulse-dir={lotusPulseDir}
+                data-pulse-parity={lotusPulseParity}
+                style={{
+                  width: budBottomWidth,
+                  height: budBottomHeight,
+                  transformOrigin: '49.54% 4px',
+                  pointerEvents: 'none'
+                }}
+              >
+                <img
+                  src="/assets/lotus-3d/lotus-bud-bottom-3d.png"
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className="khmer-3d-ornament lotus-bud-img"
+                  style={{
+                    width: budBottomWidth,
+                    height: budBottomHeight,
+                    objectFit: 'contain',
+                    display: 'block',
+                    pointerEvents: 'none'
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* PC-ONLY SLENDER 3D LOTUS ROOT FIBER EMBRACE (~2.2px main fiber + 0.85px wispy rootlets + live drag flex & energy shimmer) */}
+        {showHangingRail && fiberPaths && (
+          <svg
+            aria-hidden="true"
+            className="no-print lotus-fiber-embrace-svg"
+            data-dragging={isLotusLiveDragging ? 'true' : 'false'}
+            width={cardW}
+            height={cardH}
+            style={{
+              position: 'absolute',
+              top: -1,
+              left: -1,
+              overflow: 'visible',
+              pointerEvents: 'none',
+              transformOrigin: '0% 50%',
+              transform: `translate3d(${lotusLiveTension.rootShiftX.toFixed(2)}px, 0, 0) scaleX(${(1 + Math.abs(lotusLiveTension.rootShiftX) * 0.0007).toFixed(4)})`,
+              transition: isLotusLiveDragging
+                ? 'transform 0.06s linear'
+                : 'transform 0.44s cubic-bezier(0.22, 1.4, 0.36, 1)',
+              zIndex: 19,
+              willChange: 'transform'
+            }}
+          >
+            <defs>
+              {/* Natural botanical transition: olive-green fork -> warm ivory-tan slender lotus root fibers */}
+              <linearGradient
+                id="lotus-fiber-main-grad"
+                gradientUnits="userSpaceOnUse"
+                x1={-rootForkOffsetX}
+                y1={0}
+                x2={cardW}
+                y2={0}
+              >
+                <stop offset="0%" stopColor="#5d8432" />
+                <stop offset="2.5%" stopColor="#8da558" />
+                <stop offset="6%" stopColor="#cbb88e" />
+                <stop offset="35%" stopColor="#dacaa3" />
+                <stop offset="70%" stopColor="#c4b084" />
+                <stop offset="100%" stopColor="#d6c49b" />
+              </linearGradient>
+
+              <linearGradient
+                id="lotus-fiber-twin-grad"
+                gradientUnits="userSpaceOnUse"
+                x1={-rootForkOffsetX}
+                y1={0}
+                x2={cardW}
+                y2={0}
+              >
+                <stop offset="0%" stopColor="#729642" stopOpacity="0.85" />
+                <stop offset="7%" stopColor="#b8a176" stopOpacity="0.82" />
+                <stop offset="55%" stopColor="#cfbda0" stopOpacity="0.86" />
+                <stop offset="100%" stopColor="#b9a379" stopOpacity="0.72" />
+              </linearGradient>
+
+              <linearGradient
+                id="lotus-fiber-pulse-grad"
+                gradientUnits="userSpaceOnUse"
+                x1={-rootForkOffsetX}
+                y1={0}
+                x2={cardW}
+                y2={0}
+              >
+                <stop offset="0%" stopColor="#bef264" />
+                <stop offset="30%" stopColor="#fef9c3" />
+                <stop offset="70%" stopColor="#fde68a" />
+                <stop offset="100%" stopColor="#fefce8" />
+              </linearGradient>
+            </defs>
+
+            <g
+              className="lotus-fiber-impulse-group"
+              data-pulse-dir={lotusPulseDir}
+              data-pulse-parity={lotusPulseParity}
+            >
+              {/* Layer 1: Subtle soft 3D contact shadow under fibers */}
+              <g transform="translate(0.8, 1.8)" opacity="0.22">
+                <path d={fiberPaths.topMain} fill="none" stroke="#1e293b" strokeWidth="2.5" strokeLinecap="round" />
+                <path d={fiberPaths.botMain} fill="none" stroke="#1e293b" strokeWidth="2.5" strokeLinecap="round" />
+              </g>
+
+              {/* Layer 2: Delicate wispy curling rootlets (0.85px fine botanical threads with organic micro-flutter) */}
+              <g
+                className="lotus-rootlets-sway"
+                data-pulse-dir={lotusPulseDir}
+                data-pulse-parity={lotusPulseParity}
+                opacity="0.82"
+              >
+                {fiberPaths.rootlets.map((d, idx) => (
+                  <path
+                    key={`rootlet-${idx}`}
+                    d={d}
+                    fill="none"
+                    stroke="#c2ae85"
+                    strokeWidth="0.9"
+                    strokeLinecap="round"
+                  />
+                ))}
+              </g>
+
+              {/* Layer 3: Secondary braided delicate root thread (1.1px) */}
+              <path
+                d={fiberPaths.topTwin}
+                fill="none"
+                stroke="url(#lotus-fiber-twin-grad)"
+                strokeWidth="1.15"
+                strokeLinecap="round"
+              />
+              <path
+                d={fiberPaths.botTwin}
+                fill="none"
+                stroke="url(#lotus-fiber-twin-grad)"
+                strokeWidth="1.15"
+                strokeLinecap="round"
+              />
+
+              {/* Layer 4: Primary slender 3D lotus root fiber (2.2px — clearly visible yet airy & refined!) */}
+              <path
+                d={fiberPaths.topMain}
+                fill="none"
+                stroke="url(#lotus-fiber-main-grad)"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d={fiberPaths.botMain}
+                fill="none"
+                stroke="url(#lotus-fiber-main-grad)"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+
+              {/* Layer 5: Crisp 3D cylindrical top specular gleam (0.65px ivory light) */}
+              <g transform="translate(0, -0.55)" opacity="0.68">
+                <path d={fiberPaths.topMain} fill="none" stroke="#fffdf5" strokeWidth="0.65" strokeLinecap="round" />
+                <path d={fiberPaths.botMain} fill="none" stroke="#fffdf5" strokeWidth="0.65" strokeLinecap="round" />
+              </g>
+
+              {/* Layer 6: Traveling sunlit botanical shimmer sweeping along top & bottom root fibers on drag Left <-> Right */}
+              <g
+                className="lotus-root-energy-group"
+                data-pulse-dir={lotusPulseDir}
+                data-pulse-parity={lotusPulseParity}
+              >
+                <path
+                  d={fiberPaths.topMain}
+                  pathLength="100"
+                  fill="none"
+                  stroke="url(#lotus-fiber-pulse-grad)"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  className="lotus-root-energy-path"
+                />
+                <path
+                  d={fiberPaths.botMain}
+                  pathLength="100"
+                  fill="none"
+                  stroke="url(#lotus-fiber-pulse-grad)"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  className="lotus-root-energy-path"
+                />
+              </g>
+            </g>
+          </svg>
+        )}
+
         {/* 9-Button Reorderable Action Bar (/pm):
-            - Hold any button (~240ms) -> clenched grabbing hand cursor -> drag to any slot (including pinned right slots!)
-            - PC: Strictly 1 row -> Left scrollable 7-button strip + divider + Pinned 2-button zone on Right
-            - Mobile: Single horizontal-scroll strip for all 9 buttons + pinned [📱⇄🖥️] switch on Right */}
+            - Hold any button (~240ms) -> clenched grabbing hand cursor -> drag to any slot (Left Rail <-> Box 1 <-> Pinned Right!)
+            - PC: Strictly 1 row -> Optional Left Hanging Rail + Clean unclipped Box 1 strip + divider + Pinned 2-button zone on Right
+            - Mobile (untouched): Single horizontal-scroll strip for all 9 buttons + pinned [📱⇄🖥️] switch on Right */}
         {isMobile ? (
           <div
             style={{
@@ -702,21 +1822,23 @@ export default function MonthSelector({
                 padding: '2px 2px'
               }}
             >
-              {buttonOrder.map(renderBarButton)}
+              {buttonOrder.map((id, idx) => renderBarButton(id, 'top', idx > 0 ? buttonOrder[idx - 1] : null))}
             </div>
 
-            {/* Mobile-Only Divider + Sliding Toggle Switch pinned on Right (📱 Mobile Card ⇄ 🖥️ PC A4 Preview) */}
+            {/* Mobile-Only Divider + Pinned [🏠 ប្រចាំថ្ងៃ] Home Button + Sliding Toggle Switch on Right */}
+            <span
+              aria-hidden="true"
+              className="pc-module-divider"
+              style={{
+                width: 1,
+                height: 24,
+                background: '#e2e8f0',
+                flexShrink: 0
+              }}
+            />
+            {renderHomeButton()}
             {onToggleMobilePreviewA4 && (
               <>
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 1,
-                    height: 24,
-                    background: '#e2e8f0',
-                    flexShrink: 0
-                  }}
-                />
                 <button
                   type="button"
                   role="switch"
@@ -792,6 +1914,79 @@ export default function MonthSelector({
               </>
             )}
           </div>
+        ) : isAllPulledOut ? (
+          /* PC-ONLY ALL-PULLED-OUT STATE (/pc):
+             Zero hint text — Animated swipe-right arrow [→] on left + [🏠 ប្រចាំថ្ងៃ] smoothly expanded centered full-width! */
+          <div
+            onMouseDown={handlePcPanStart}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              minWidth: 0
+            }}
+          >
+            <div
+              role="slider"
+              tabIndex={0}
+              className="pc-rail-swipe-right-btn"
+              data-dragging={isDraggingSwipeArrow ? 'true' : 'false'}
+              onPointerDown={handleSwipeArrowPointerDown}
+              onKeyDown={(keyEvent) => {
+                if (keyEvent.key === 'ArrowRight') {
+                  keyEvent.preventDefault();
+                  stepRailConveyor(-1);
+                }
+              }}
+              aria-label="ចាប់អូសព្រួញទៅស្ដាំដើម្បីទាញប៊ូតុងចូលប្រអប់វិញ"
+              aria-valuemin={0}
+              aria-valuemax={maxRailOffset}
+              aria-valuenow={activeRailOffset}
+              title="ចាប់អូសទៅស្ដាំ ដើម្បីទាញប៊ូតុងចូលប្រអប់វិញ"
+              style={{
+                position: 'relative',
+                zIndex: 2,
+                width: 40,
+                height: 34,
+                borderRadius: 999,
+                border: '1.3px solid #f59e0b',
+                background: '#fffbeb',
+                color: '#b45309',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: isDraggingSwipeArrow ? 'grabbing' : 'grab',
+                touchAction: 'none',
+                userSelect: 'none',
+                WebkitUserSelect: 'none',
+                outline: 'none',
+                boxShadow: isDraggingSwipeArrow
+                  ? '0 4px 12px rgba(217, 119, 6, 0.34)'
+                  : '0 2px 6px rgba(217, 119, 6, 0.16)',
+                flexShrink: 0,
+                overflow: 'hidden',
+                transform: `translate3d(${swipeArrowDragX.toFixed(1)}px, 0, 0) scale(${isDraggingSwipeArrow ? 1.07 : 1})`,
+                transition: isDraggingSwipeArrow
+                  ? 'none'
+                  : 'transform 0.34s cubic-bezier(0.22, 1.4, 0.36, 1), background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease',
+                willChange: 'transform'
+              }}
+            >
+              <ArrowRight size={17} strokeWidth={2.6} className="pc-swipe-right-arrow-icon" />
+            </div>
+
+            <div
+              style={{
+                flex: 1,
+                minWidth: 0,
+                display: 'flex',
+                alignItems: 'center'
+              }}
+            >
+              {renderHomeButton(true)}
+            </div>
+          </div>
         ) : (
           <div
             style={{
@@ -802,7 +1997,35 @@ export default function MonthSelector({
               minWidth: 0
             }}
           >
-            {/* Left/Center Scrollable 1-Row Strip (First 7 Buttons) */}
+            {/* When Left Hanging Rail has waiting buttons on wide PC: show clean inline [‹] pull-in button (zero text overlap!) */}
+            {useLeftRail && canScrollLeft && (
+              <button
+                type="button"
+                className="pc-scroll-arrow-btn pc-rail-pull-btn"
+                onClick={() => handlePcArrowClick('left')}
+                aria-label="ទាញប៊ូតុងពីខ្សែខាងឆ្វេងចូលវិញ"
+                title={`ទាញប៊ូតុងពីខ្សែខាងឆ្វេងចូលវិញ (${fmtNum(activeRailOffset)}) • ឬអូសប្រអប់ពីឆ្វេង→ស្ដាំ`}
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: '50%',
+                  border: '1.2px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 6px rgba(15, 23, 42, 0.09)',
+                  flexShrink: 0,
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                <ChevronLeft size={16} strokeWidth={2.5} />
+              </button>
+            )}
+
+            {/* Left/Center Scrollable 1-Row Strip */}
             <div
               className="pc-module-scroll-shell"
               style={{
@@ -813,8 +2036,8 @@ export default function MonthSelector({
                 alignItems: 'center'
               }}
             >
-              {/* Left Soft Edge Fade + Scroll Left Arrow */}
-              {canScrollLeft && (
+              {/* Left Soft Edge Fade + Arrow (Only on narrow PC when Left Hanging Rail is inactive) */}
+              {!useLeftRail && canScrollLeft && (
                 <div
                   className="pc-scroll-fade-left"
                   style={{
@@ -834,7 +2057,7 @@ export default function MonthSelector({
                   <button
                     type="button"
                     className="pc-scroll-arrow-btn"
-                    onClick={() => scrollPcBy(-240)}
+                    onClick={() => handlePcArrowClick('left')}
                     aria-label="រំកិលទៅឆ្វេង"
                     title="រំកិលទៅឆ្វេង (ឬអូសដោយ Mouse)"
                     style={{
@@ -858,17 +2081,18 @@ export default function MonthSelector({
                 </div>
               )}
 
-              {/* Single-Row Scroll Track (Quick-Drag/Wheel to scroll • Hold 0.25s on a button to reorder) */}
+              {/* Single-Row Track (Drag Left->Right to pull Left Rail buttons in • Hold 0.25s on a button to reorder) */}
               <div
                 ref={pcScrollRef}
                 className="module-bar-mobile-scroll pc-module-scroll-track"
                 onMouseDown={handlePcPanStart}
                 style={{
                   width: '100%',
+                  minHeight: 34,
                   display: 'flex',
                   alignItems: 'center',
                   flexWrap: 'nowrap',
-                  gap: 6.5,
+                  gap: 6,
                   overflowX: 'auto',
                   overflowY: 'hidden',
                   padding: '2px 2px',
@@ -892,7 +2116,7 @@ export default function MonthSelector({
                     បូកសរុប {fmtNum(multiMonthCount)} ខែ
                   </span>
                 )}
-                {pcScrollIds.map(renderBarButton)}
+                {pcScrollIds.map((id, idx) => renderBarButton(id, 'top', idx > 0 ? pcScrollIds[idx - 1] : null))}
               </div>
 
               {/* Right Soft Edge Fade + Scroll Right Arrow */}
@@ -916,9 +2140,13 @@ export default function MonthSelector({
                   <button
                     type="button"
                     className="pc-scroll-arrow-btn"
-                    onClick={() => scrollPcBy(240)}
+                    onClick={() => handlePcArrowClick('right')}
                     aria-label="រំកិលទៅស្ដាំ"
-                    title="រំកិលទៅស្ដាំ (ឬអូសដោយ Mouse)"
+                    title={
+                      useLeftRail
+                        ? 'រុញប៊ូតុងទៅខ្សែខាងឆ្វេង ដើម្បីបង្ហាញប៊ូតុងខាងស្ដាំ'
+                        : 'រំកិលទៅស្ដាំ (ឬអូសដោយ Mouse)'
+                    }
                     style={{
                       width: 28,
                       height: 28,
@@ -953,31 +2181,25 @@ export default function MonthSelector({
               }}
             />
 
-            {/* Pinned Right 2-Slot Zone (Always visible — drag any button here to pin it!) */}
+            {/* Pinned Right Permanent Home Button: [🏠 ប្រចាំថ្ងៃ] */}
             <div
-              className="pc-pinned-drop-zone"
-              data-dragging-active={draggingButton ? 'true' : 'false'}
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 7,
-                flexShrink: 0,
-                padding: draggingButton ? '2px 4px' : 0,
-                borderRadius: 999,
-                transition: 'background 0.15s ease, padding 0.15s ease'
+                flexShrink: 0
               }}
             >
-              {pcPinnedIds.map(renderBarButton)}
+              {renderHomeButton()}
             </div>
           </div>
         )}
       </div>
 
-      {/* Floating Lifted Ghost Pill (Portaled for 60fps zero-clipping drag with grabbing hand badge) */}
+      {/* Floating Lifted Ghost Ribbon (Portaled for 60fps zero-clipping drag with grabbing hand badge) */}
       {draggingButton && draggingDesc && portalHost && createPortal(
         <div
           ref={ghostRef}
-          className="no-print module-drag-ghost"
+          className="no-print module-drag-ghost module-drag-ghost-ribbon"
           style={{
             position: 'fixed',
             top: 0,
@@ -989,16 +2211,18 @@ export default function MonthSelector({
             alignItems: 'center',
             justifyContent: 'center',
             gap: isMobile ? 5 : 6,
-            padding: isMobile ? '0 12px' : '0 13.5px',
-            borderRadius: 999,
-            border: `1.5px solid ${draggingDesc.isActive ? draggingDesc.activeBorder : draggingDesc.border}`,
+            padding: '0 22px 0 13px',
+            borderRadius: 2,
+            clipPath: 'polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%)',
+            WebkitClipPath: 'polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%)',
+            border: 'none',
             background: draggingDesc.isActive ? draggingDesc.activeGradient : draggingDesc.gradient,
             color: '#ffffff',
-            fontSize: isMobile ? 12 : 12.8,
+            fontSize: isMobile ? 12 : 12.6,
             fontWeight: 800,
             fontFamily: 'inherit',
             whiteSpace: 'nowrap',
-            boxShadow: '0 0 0 2.5px rgba(255, 255, 255, 0.9), 0 14px 30px rgba(15, 23, 42, 0.34)',
+            boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.35)',
             pointerEvents: 'none',
             zIndex: 2100,
             willChange: 'transform'

@@ -1388,25 +1388,32 @@ html[data-theme="dark"] body,
   display: none;
 }
 
+.monastic-app .module-action-bar .module-ribbon-btn {
+  filter: drop-shadow(0 2px 3.5px rgba(15, 23, 42, 0.2));
+}
+
+.monastic-app .module-action-bar .module-ribbon-btn[data-active="true"] {
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.34));
+}
+
 .monastic-app .module-action-bar .module-pill-colored:hover,
 .monastic-app .module-action-bar .module-pill-primary:hover {
-  filter: brightness(1.07);
+  filter: brightness(1.07) drop-shadow(0 3px 5px rgba(15, 23, 42, 0.26));
   transform: translateY(-0.5px);
 }
 
-/* Dark Mode harmonization: soften unique colored pills into soothing matte tones while keeping each color distinct */
+/* Dark Mode harmonization: soften unique colored ribbons/pills into soothing matte tones while keeping each color distinct */
 .monastic-app[data-theme="dark"] .module-action-bar .module-pill-colored {
-  filter: saturate(0.76) brightness(0.92);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.24) !important;
+  filter: saturate(0.76) brightness(0.92) drop-shadow(0 2px 4px rgba(15, 23, 42, 0.35));
+  box-shadow: none !important;
 }
 
 .monastic-app[data-theme="dark"] .module-action-bar .module-pill-colored:hover {
-  filter: saturate(0.92) brightness(1.04);
+  filter: saturate(0.92) brightness(1.05) drop-shadow(0 3px 6px rgba(15, 23, 42, 0.42));
 }
 
 .monastic-app[data-theme="dark"] .module-action-bar .module-pill-colored[data-active="true"] {
-  filter: saturate(0.92) brightness(1.04);
-  box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.6), 0 2px 8px rgba(15, 23, 42, 0.3) !important;
+  filter: saturate(0.94) brightness(1.06) drop-shadow(0 0 4px rgba(147, 197, 253, 0.55));
 }
 
 /* PC-only 1-Row Horizontal Scroll Arrow & Edge Fade Polish (Light + Dark Mode) */
@@ -1471,9 +1478,475 @@ body.module-reordering-active * {
   filter: none !important;
 }
 
+.monastic-app .module-drag-ghost-ribbon {
+  filter: drop-shadow(0 12px 18px rgba(15, 23, 42, 0.34));
+}
+
 .monastic-app[data-theme="dark"] .module-drag-ghost {
   filter: saturate(0.84) brightness(0.96);
   box-shadow: 0 0 0 2.5px rgba(147, 197, 253, 0.75), 0 14px 30px rgba(15, 23, 42, 0.45) !important;
+}
+
+.monastic-app[data-theme="dark"] .module-drag-ghost-ribbon {
+  filter: saturate(0.88) brightness(0.98) drop-shadow(0 12px 20px rgba(15, 23, 42, 0.5));
+  box-shadow: none !important;
+}
+
+/* PC Left Hanging Rail & Full-Box 3D Lotus Root Embrace (Light + Dark Mode) */
+.monastic-app .module-action-bar .khmer-3d-ornament {
+  filter: drop-shadow(1px 3px 5px rgba(15, 23, 42, 0.22));
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .khmer-3d-ornament {
+  filter: brightness(0.92) saturate(0.92) drop-shadow(2px 5px 8px rgba(0, 0, 0, 0.48));
+}
+
+.monastic-app[data-theme="dark"] .pc-left-hanging-rail .lotus-3d-stem-shaft {
+  filter: brightness(0.86) saturate(0.88);
+}
+
+/* 3D Perspective Silk Bookmark Hover & Active Tilt on PC Left Hanging Rail */
+.monastic-app .pc-hanging-rail-pill {
+  transform-origin: left center;
+  filter: drop-shadow(3px 5px 7px rgba(15, 23, 42, 0.22));
+}
+
+.monastic-app .pc-hanging-rail-pill[data-active="true"] {
+  transform: perspective(680px) rotateY(-4deg) translateX(5px);
+  filter: drop-shadow(5px 7px 11px rgba(15, 23, 42, 0.32));
+}
+
+.monastic-app .pc-hanging-rail-pill:hover {
+  transform: perspective(680px) rotateY(-5deg) translateX(7px);
+  filter: brightness(1.06) drop-shadow(6px 9px 14px rgba(15, 23, 42, 0.28));
+}
+
+.monastic-app[data-theme="dark"] .pc-hanging-rail-pill {
+  transform-origin: left center;
+  filter: saturate(0.78) brightness(0.92) drop-shadow(3px 6px 9px rgba(0, 0, 0, 0.44));
+}
+
+.monastic-app[data-theme="dark"] .pc-hanging-rail-pill[data-active="true"] {
+  transform: perspective(680px) rotateY(-4deg) translateX(5px);
+  filter: saturate(0.92) brightness(1.04) drop-shadow(5px 8px 13px rgba(0, 0, 0, 0.56));
+}
+
+.monastic-app[data-theme="dark"] .pc-hanging-rail-pill:hover {
+  transform: perspective(680px) rotateY(-5deg) translateX(7px);
+  filter: saturate(0.94) brightness(1.06) drop-shadow(6px 10px 15px rgba(0, 0, 0, 0.52));
+}
+
+/* Permanent [🏠 ប្រចាំថ្ងៃ] Home Button Hover & Eye-Care Dark Mode */
+.monastic-app .module-action-bar .module-home-btn:hover {
+  filter: brightness(1.05);
+  transform: translateY(-0.5px);
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .module-home-btn[data-home-active="true"] {
+  background: linear-gradient(135deg, #3b6ea5 0%, #2f5b8c 100%) !important;
+  border-color: #5b8ec4 !important;
+  color: #f8fafc !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.28) !important;
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .module-home-btn[data-home-active="false"] {
+  background: #253243 !important;
+  border-color: #4a627d !important;
+  color: #bae6fd !important;
+  box-shadow: none !important;
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .module-home-btn[data-home-active="false"]:hover {
+  background: #33445a !important;
+  border-color: #60a5fa !important;
+  color: #f8fafc !important;
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .module-home-btn[data-home-active="false"] svg {
+  color: #93c5fd !important;
+  stroke: #93c5fd !important;
+}
+
+@keyframes pcRailFlowIn {
+  0% {
+    opacity: 0.45;
+    transform: translate(-34px, 18px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+@keyframes pcRailFlowOut {
+  0% {
+    opacity: 0.45;
+    transform: translate(38px, -22px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+.monastic-app .pc-rail-flow-in {
+  animation: pcRailFlowIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.monastic-app .pc-rail-flow-out {
+  animation: pcRailFlowOut 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ==========================================================================
+   PC-ONLY 3-POINT LIVING BOTANICAL LOTUS ANIMATIONS (/pc)
+   1) Bottom Hanging Lotus Bud (Interactive Pull-Cord Handle + Pendulum Sway)
+   2) Top Blooming Lotus + Leaf & Bridge Vine (Stem-Anchored Organic Pivot + Shimmer)
+   3) Box 1 Slender 3D Lotus Root Fibers (Flex Nudge + Rootlet Flutter + Traveling Energy Pulse)
+   ========================================================================== */
+body.lotus-bud-pulling-active,
+body.lotus-bud-pulling-active * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.monastic-app .pc-left-hanging-rail .lotus-bud-drag-handle .lotus-bud-img {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+}
+
+.monastic-app .pc-left-hanging-rail .lotus-bud-drag-handle:hover .lotus-bud-img {
+  transform: translateY(2.5px) scale(1.045);
+  filter: brightness(1.06) saturate(1.06) drop-shadow(1px 5px 8px rgba(15, 23, 42, 0.28));
+}
+
+.monastic-app .pc-left-hanging-rail .lotus-bud-drag-handle[data-pulling="true"] .lotus-bud-img {
+  filter: brightness(1.08) saturate(1.1) drop-shadow(2px 7px 12px rgba(15, 23, 42, 0.32));
+}
+
+.monastic-app .pc-left-hanging-rail .lotus-bud-drag-handle:focus-visible .lotus-bud-img {
+  filter: brightness(1.07) drop-shadow(0 0 6px rgba(132, 204, 22, 0.72));
+}
+
+/* 1. Bottom Hanging Pink Lotus Bud — Pendulum Tug & Spring Rebound */
+@keyframes lotusBudTugOut0 {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  22% { transform: translate3d(0, 10px, 0) rotate(-8.5deg) scale(1.03, 1.06); }
+  52% { transform: translate3d(0, -3px, 0) rotate(5.2deg) scale(0.99, 0.98); }
+  76% { transform: translate3d(0, 1.5px, 0) rotate(-2.2deg); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+@keyframes lotusBudTugOut1 {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  22% { transform: translate3d(0, 10px, 0) rotate(-8.5deg) scale(1.03, 1.06); }
+  52% { transform: translate3d(0, -3px, 0) rotate(5.2deg) scale(0.99, 0.98); }
+  76% { transform: translate3d(0, 1.5px, 0) rotate(-2.2deg); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+@keyframes lotusBudTugIn0 {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  22% { transform: translate3d(0, -8.5px, 0) rotate(8.5deg) scale(1.03, 0.96); }
+  52% { transform: translate3d(0, 3px, 0) rotate(-5deg) scale(0.99, 1.02); }
+  76% { transform: translate3d(0, -1px, 0) rotate(2deg); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+@keyframes lotusBudTugIn1 {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  22% { transform: translate3d(0, -8.5px, 0) rotate(8.5deg) scale(1.03, 0.96); }
+  52% { transform: translate3d(0, 3px, 0) rotate(-5deg) scale(0.99, 1.02); }
+  76% { transform: translate3d(0, -1px, 0) rotate(2deg); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+
+.monastic-app .lotus-bud-impulse-wrap[data-pulse-dir="out"][data-pulse-parity="0"] {
+  animation: lotusBudTugOut0 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-bud-impulse-wrap[data-pulse-dir="out"][data-pulse-parity="1"] {
+  animation: lotusBudTugOut1 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-bud-impulse-wrap[data-pulse-dir="in"][data-pulse-parity="0"] {
+  animation: lotusBudTugIn0 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-bud-impulse-wrap[data-pulse-dir="in"][data-pulse-parity="1"] {
+  animation: lotusBudTugIn1 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 2. Top Blooming Lotus + Wavy Green Leaf — Stem-Anchored Botanical Sway */
+@keyframes lotusBloomSwayOut0 {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  24% { transform: translate3d(-1.5px, 2.8px, 0) rotate(-7.2deg) scale(0.985); }
+  56% { transform: translate3d(0.8px, -1px, 0) rotate(3.2deg) scale(1.015); }
+  80% { transform: translate3d(-0.3px, 0.4px, 0) rotate(-1.2deg) scale(1); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+}
+@keyframes lotusBloomSwayOut1 {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  24% { transform: translate3d(-1.5px, 2.8px, 0) rotate(-7.2deg) scale(0.985); }
+  56% { transform: translate3d(0.8px, -1px, 0) rotate(3.2deg) scale(1.015); }
+  80% { transform: translate3d(-0.3px, 0.4px, 0) rotate(-1.2deg) scale(1); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+}
+@keyframes lotusBloomSwayIn0 {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  24% { transform: translate3d(1.8px, -2.2px, 0) rotate(7.2deg) scale(1.03); }
+  56% { transform: translate3d(-0.8px, 0.8px, 0) rotate(-3deg) scale(0.992); }
+  80% { transform: translate3d(0.3px, -0.3px, 0) rotate(1.1deg) scale(1); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+}
+@keyframes lotusBloomSwayIn1 {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  24% { transform: translate3d(1.8px, -2.2px, 0) rotate(7.2deg) scale(1.03); }
+  56% { transform: translate3d(-0.8px, 0.8px, 0) rotate(-3deg) scale(0.992); }
+  80% { transform: translate3d(0.3px, -0.3px, 0) rotate(1.1deg) scale(1); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+}
+
+.monastic-app .lotus-bloom-impulse-wrap[data-pulse-dir="out"][data-pulse-parity="0"] {
+  animation: lotusBloomSwayOut0 0.64s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-bloom-impulse-wrap[data-pulse-dir="out"][data-pulse-parity="1"] {
+  animation: lotusBloomSwayOut1 0.64s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-bloom-impulse-wrap[data-pulse-dir="in"][data-pulse-parity="0"] {
+  animation: lotusBloomSwayIn0 0.64s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-bloom-impulse-wrap[data-pulse-dir="in"][data-pulse-parity="1"] {
+  animation: lotusBloomSwayIn1 0.64s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 2b. Curved Green Bridge Vine Traveling Sunlight Pulse */
+.monastic-app .lotus-vine-energy-pulse {
+  opacity: 0;
+  stroke-dasharray: 28 100;
+  stroke-dashoffset: 100;
+}
+
+@keyframes lotusVineFlowIn0 {
+  0% { opacity: 0; stroke-dashoffset: 100; }
+  20% { opacity: 0.88; }
+  80% { opacity: 0.65; }
+  100% { opacity: 0; stroke-dashoffset: -28; }
+}
+@keyframes lotusVineFlowIn1 {
+  0% { opacity: 0; stroke-dashoffset: 100; }
+  20% { opacity: 0.88; }
+  80% { opacity: 0.65; }
+  100% { opacity: 0; stroke-dashoffset: -28; }
+}
+@keyframes lotusVineFlowOut0 {
+  0% { opacity: 0; stroke-dashoffset: -28; }
+  20% { opacity: 0.88; }
+  80% { opacity: 0.65; }
+  100% { opacity: 0; stroke-dashoffset: 100; }
+}
+@keyframes lotusVineFlowOut1 {
+  0% { opacity: 0; stroke-dashoffset: -28; }
+  20% { opacity: 0.88; }
+  80% { opacity: 0.65; }
+  100% { opacity: 0; stroke-dashoffset: 100; }
+}
+
+.monastic-app .lotus-vine-energy-pulse[data-pulse-dir="in"][data-pulse-parity="0"] {
+  animation: lotusVineFlowIn0 0.44s ease-out;
+}
+.monastic-app .lotus-vine-energy-pulse[data-pulse-dir="in"][data-pulse-parity="1"] {
+  animation: lotusVineFlowIn1 0.44s ease-out;
+}
+.monastic-app .lotus-vine-energy-pulse[data-pulse-dir="out"][data-pulse-parity="0"] {
+  animation: lotusVineFlowOut0 0.44s ease-out;
+}
+.monastic-app .lotus-vine-energy-pulse[data-pulse-dir="out"][data-pulse-parity="1"] {
+  animation: lotusVineFlowOut1 0.44s ease-out;
+}
+
+/* 3. Box 1 Slender 3D Lotus Root Fibers — Elastic Nudge, Rootlet Flutter & Traveling Energy Wave */
+.monastic-app .module-action-bar .lotus-fiber-embrace-svg[data-dragging="true"] {
+  filter: drop-shadow(0 0 3.5px rgba(190, 242, 100, 0.42));
+}
+
+@keyframes lotusRootNudgeOut0 {
+  0% { transform: translate3d(0, 0, 0); }
+  28% { transform: translate3d(-4.2px, 0, 0); }
+  64% { transform: translate3d(1.6px, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes lotusRootNudgeOut1 {
+  0% { transform: translate3d(0, 0, 0); }
+  28% { transform: translate3d(-4.2px, 0, 0); }
+  64% { transform: translate3d(1.6px, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes lotusRootNudgeIn0 {
+  0% { transform: translate3d(0, 0, 0); }
+  28% { transform: translate3d(4.2px, 0, 0); }
+  64% { transform: translate3d(-1.6px, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes lotusRootNudgeIn1 {
+  0% { transform: translate3d(0, 0, 0); }
+  28% { transform: translate3d(4.2px, 0, 0); }
+  64% { transform: translate3d(-1.6px, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+.monastic-app .lotus-fiber-impulse-group[data-pulse-dir="out"][data-pulse-parity="0"] {
+  animation: lotusRootNudgeOut0 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-fiber-impulse-group[data-pulse-dir="out"][data-pulse-parity="1"] {
+  animation: lotusRootNudgeOut1 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-fiber-impulse-group[data-pulse-dir="in"][data-pulse-parity="0"] {
+  animation: lotusRootNudgeIn0 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-fiber-impulse-group[data-pulse-dir="in"][data-pulse-parity="1"] {
+  animation: lotusRootNudgeIn1 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes lotusRootletsOut0 {
+  0% { transform: translate3d(0, 0, 0); }
+  30% { transform: translate3d(-3px, 1px, 0); }
+  65% { transform: translate3d(1.2px, -0.5px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes lotusRootletsOut1 {
+  0% { transform: translate3d(0, 0, 0); }
+  30% { transform: translate3d(-3px, 1px, 0); }
+  65% { transform: translate3d(1.2px, -0.5px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes lotusRootletsIn0 {
+  0% { transform: translate3d(0, 0, 0); }
+  30% { transform: translate3d(3px, -1px, 0); }
+  65% { transform: translate3d(-1.2px, 0.5px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes lotusRootletsIn1 {
+  0% { transform: translate3d(0, 0, 0); }
+  30% { transform: translate3d(3px, -1px, 0); }
+  65% { transform: translate3d(-1.2px, 0.5px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+.monastic-app .lotus-rootlets-sway[data-pulse-dir="out"][data-pulse-parity="0"] {
+  animation: lotusRootletsOut0 0.54s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-rootlets-sway[data-pulse-dir="out"][data-pulse-parity="1"] {
+  animation: lotusRootletsOut1 0.54s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-rootlets-sway[data-pulse-dir="in"][data-pulse-parity="0"] {
+  animation: lotusRootletsIn0 0.54s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.monastic-app .lotus-rootlets-sway[data-pulse-dir="in"][data-pulse-parity="1"] {
+  animation: lotusRootletsIn1 0.54s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.monastic-app .lotus-root-energy-path {
+  opacity: 0;
+  stroke-dasharray: 22 100;
+  stroke-dashoffset: 100;
+}
+
+@keyframes lotusRootPulseIn0 {
+  0% { opacity: 0; stroke-dashoffset: 100; }
+  18% { opacity: 0.92; }
+  75% { opacity: 0.65; }
+  100% { opacity: 0; stroke-dashoffset: -22; }
+}
+@keyframes lotusRootPulseIn1 {
+  0% { opacity: 0; stroke-dashoffset: 100; }
+  18% { opacity: 0.92; }
+  75% { opacity: 0.65; }
+  100% { opacity: 0; stroke-dashoffset: -22; }
+}
+@keyframes lotusRootPulseOut0 {
+  0% { opacity: 0; stroke-dashoffset: -22; }
+  18% { opacity: 0.92; }
+  75% { opacity: 0.65; }
+  100% { opacity: 0; stroke-dashoffset: 100; }
+}
+@keyframes lotusRootPulseOut1 {
+  0% { opacity: 0; stroke-dashoffset: -22; }
+  18% { opacity: 0.92; }
+  75% { opacity: 0.65; }
+  100% { opacity: 0; stroke-dashoffset: 100; }
+}
+
+.monastic-app .lotus-root-energy-group[data-pulse-dir="in"][data-pulse-parity="0"] .lotus-root-energy-path {
+  animation: lotusRootPulseIn0 0.58s ease-out;
+}
+.monastic-app .lotus-root-energy-group[data-pulse-dir="in"][data-pulse-parity="1"] .lotus-root-energy-path {
+  animation: lotusRootPulseIn1 0.58s ease-out;
+}
+.monastic-app .lotus-root-energy-group[data-pulse-dir="out"][data-pulse-parity="0"] .lotus-root-energy-path {
+  animation: lotusRootPulseOut0 0.58s ease-out;
+}
+.monastic-app .lotus-root-energy-group[data-pulse-dir="out"][data-pulse-parity="1"] .lotus-root-energy-path {
+  animation: lotusRootPulseOut1 0.58s ease-out;
+}
+
+/* Animated swipe-right cue arrow & full-width centered [🏠 ប្រចាំថ្ងៃ] expansion when all 9 buttons are pulled onto the PC left rail (/pc) */
+@keyframes pcSwipeRightArrow {
+  0% {
+    opacity: 0.45;
+    transform: translate3d(-4px, 0, 0);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(5px, 0, 0);
+  }
+  85% {
+    opacity: 0.9;
+    transform: translate3d(5px, 0, 0);
+  }
+  100% {
+    opacity: 0.45;
+    transform: translate3d(-4px, 0, 0);
+  }
+}
+
+@keyframes moduleHomeExpandIn {
+  0% {
+    opacity: 0.88;
+    clip-path: inset(0 0 0 76% round 999px);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0% round 999px);
+  }
+}
+
+.monastic-app .module-action-bar .pc-swipe-right-arrow-icon {
+  animation: pcSwipeRightArrow 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.monastic-app .module-action-bar .pc-rail-swipe-right-btn[data-dragging="true"] .pc-swipe-right-arrow-icon {
+  animation: none;
+  transform: translate3d(2px, 0, 0);
+  opacity: 1;
+}
+
+.monastic-app .module-action-bar .pc-rail-swipe-right-btn:hover {
+  background: #fef3c7 !important;
+  border-color: #d97706 !important;
+  color: #92400e !important;
+}
+
+.monastic-app .module-action-bar .module-home-btn-expanded {
+  transform-origin: right center;
+  animation: moduleHomeExpandIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .pc-rail-swipe-right-btn {
+  background: #253243 !important;
+  border-color: #5b8ec4 !important;
+  color: #bae6fd !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.32) !important;
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .pc-rail-swipe-right-btn:hover {
+  background: #33445a !important;
+  border-color: #60a5fa !important;
+  color: #f8fafc !important;
 }
 
 /* 1. Soft Nordic Slate-Blue Top Banner (harmonizes 100% with cards, tabs & buttons) */

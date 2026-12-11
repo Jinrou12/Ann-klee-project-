@@ -2371,13 +2371,14 @@ export default function App() {
 
       {/* Main Content Area */}
       <main ref={mainContainerRef} className="app-container">
-        {/* 9-Button Administrative Action Bar: 7 New Modules + [ចែកបណ្ណសរសើរ] + [របាយការណ៍] (+ Mobile Card ⇄ PC A4 Switch) */}
+        {/* 9-Ribbon Administrative Action Bar + Permanent [ប្រចាំថ្ងៃ] Home Button (+ Mobile Card ⇄ PC A4 Switch) */}
         <MonthSelector
           useKhmerNumerals={appState.meta.useKhmerNumerals}
           isMobile={isMobile}
           mobilePreviewA4={mobilePreviewA4}
           onToggleMobilePreviewA4={() => setMobilePreviewA4(prev => !prev)}
           appMode={appMode}
+          onGoHome={() => setAppMode('main')}
           onSelectAppMode={(modeId) => setAppMode(prev => (prev === modeId ? 'main' : modeId))}
           onToggleAppMode={() => setAppMode(prev => (prev === 'admin_report' ? 'main' : 'admin_report'))}
           onToggleAwardMode={() => setAppMode(prev => (prev === 'award_ceremony' ? 'main' : 'award_ceremony'))}
