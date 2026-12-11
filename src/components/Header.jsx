@@ -14,12 +14,15 @@ import {
   Smartphone,
   Share,
   Lock,
+  Unlock,
   ShieldCheck,
   LogOut,
   Sun,
   Moon
 } from 'lucide-react';
 import { toKhmerDigits } from '../utils/khmerNumerals';
+import { isAcademicMonthKey } from '../utils/summaryAnalytics';
+import PeriodDropdown from './PeriodDropdown';
 
 export default function Header({
   metadata,
@@ -37,7 +40,22 @@ export default function Header({
   onOpenStudentMaster,
   onOpenSettings,
   themeMode = 'light',
-  onToggleThemeMode
+  onToggleThemeMode,
+  isMobile = false,
+  currentMonth = '',
+  presentMonthKey = '',
+  availableMonths = [],
+  onSelectMonth,
+  isOldLockedMonth = false,
+  isMonthLocked = null,
+  onToggleMonthLock,
+  enableMultiPeriod = false,
+  periodMode = 'month',
+  onSelectPeriodMode,
+  sectionMode = 'students',
+  allLeaves = {},
+  allFinance = {},
+  allIdCards = {}
 }) {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isYearDrawerOpen, setIsYearDrawerOpen] = useState(false);
@@ -59,6 +77,17 @@ export default function Header({
 
   const useKhmerNumerals = metadata?.useKhmerNumerals !== false;
   const fmtNum = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
+
+  const cleanAvailableMonths = (availableMonths || []).filter(isAcademicMonthKey);
+  const selectedYear = String(currentMonth || activeYear || '2026').split('-')[0] || String(activeYear || '2026');
+  const latestMonthKey = presentMonthKey
+    ? (presentMonthKey.startsWith(`${selectedYear}-`) ? presentMonthKey : '')
+    : (cleanAvailableMonths[0] || currentMonth || `${selectedYear}-07`);
+  const isMultiMonthPeriod =
+    enableMultiPeriod && (periodMode === 'year' || periodMode === 'semester1' || periodMode === 'semester2');
+  const authRole = authSession?.role || 'user';
+  const showLockToggle =
+    !isMultiMonthPeriod && (authRole === 'owner' || authRole === 'admin') && typeof onToggleMonthLock === 'function';
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -151,7 +180,7 @@ export default function Header({
       <header className="no-print" style={{
         background: 'linear-gradient(135deg, #78350f 0%, #b45309 60%, #d97706 100%)',
         color: '#ffffff',
-        padding: '12px 20px',
+        padding: isMobile ? '9px 12px 10px' : '11px 20px',
         boxShadow: '0 4px 12px rgba(180, 83, 9, 0.25)',
         position: 'sticky',
         top: 0,
@@ -164,7 +193,7 @@ export default function Header({
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: 12
+          gap: isMobile ? 7 : 12
         }}>
           {/* Left: Clickable School Logo & Branding -> Opens Left Year Drawer */}
           <div
@@ -173,16 +202,17 @@ export default function Header({
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 12,
-              cursor: 'pointer'
+              gap: isMobile ? 9 : 11,
+              cursor: 'pointer',
+              minWidth: 0
             }}
           >
             <img
               src="/logo.png"
               alt="ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង Logo"
               style={{
-                width: 52,
-                height: 52,
+                width: isMobile ? 40 : 48,
+                height: isMobile ? 40 : 48,
                 borderRadius: '50%',
                 objectFit: 'contain',
                 background: '#ffffff',
@@ -193,18 +223,147 @@ export default function Header({
               }}
             />
 
-            <div>
-              <h1 className="font-moul" style={{ fontSize: 15, margin: 0, textShadow: '0 1px 2px rgba(0,0,0,0.2)' }}>
+            <div style={{ minWidth: 0 }}>
+              <h1 className="font-moul" style={{ fontSize: isMobile ? 13.5 : 15, margin: 0, textShadow: '0 1px 2px rgba(0,0,0,0.2)', lineHeight: 1.35 }}>
                 {metadata.school}
               </h1>
-              <p style={{ fontSize: 12, opacity: 0.9, margin: 0 }}>
+              <p style={{ fontSize: isMobile ? 10.5 : 12, opacity: 0.9, margin: 0, lineHeight: 1.3 }}>
                 {metadata.ministry} • {metadata.location}
               </p>
             </div>
           </div>
 
+          {/* Center (PC) / Bottom Strip (Mobile): Big Active Year (២០២៦) + Smart Date Button + Icon-Only Lock Toggle */}
+          {onSelectMonth && (
+            <div
+              className="header-period-capsule"
+              style={{
+                order: isMobile ? 3 : 0,
+                width: isMobile ? '100%' : 'auto',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: isMobile ? 'space-between' : 'center',
+                gap: isMobile ? 8 : 10,
+                background: 'rgba(255, 255, 255, 0.14)',
+                border: '1px solid rgba(255, 255, 255, 0.28)',
+                borderRadius: isMobile ? 12 : 14,
+                padding: isMobile ? '5px 8px 5px 12px' : '4px 6px 4px 13px',
+                backdropFilter: 'blur(6px)',
+                boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 8px rgba(0, 0, 0, 0.12)',
+                flexShrink: 0
+              }}
+            >
+              {/* Big Active Year Display (Click to open Year Switcher Drawer) */}
+              <button
+                type="button"
+                className="header-year-btn"
+                onClick={() => setIsYearDrawerOpen(true)}
+                title={`ឆ្នាំសិក្សា ${fmtNum(selectedYear)} • ចុចដើម្បីប្ដូរឆ្នាំទិន្នន័យ`}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  padding: '2px 4px',
+                  margin: 0,
+                  color: '#ffffff',
+                  fontSize: isMobile ? 23 : 27,
+                  fontWeight: 900,
+                  lineHeight: 1,
+                  letterSpacing: '0.03em',
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                  textShadow: '0 2px 6px rgba(0, 0, 0, 0.24)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  borderRadius: 8,
+                  transition: 'opacity 0.15s ease, transform 0.15s ease',
+                  flexShrink: 0
+                }}
+              >
+                {fmtNum(selectedYear)}
+              </button>
+
+              {!isMobile && (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 1,
+                    height: 24,
+                    background: 'rgba(255, 255, 255, 0.32)',
+                    flexShrink: 0
+                  }}
+                />
+              )}
+
+              {/* Date Picker Button + Icon-Only Lock Toggle */}
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                <PeriodDropdown
+                  periodMode={enableMultiPeriod ? periodMode : 'month'}
+                  setPeriodMode={onSelectPeriodMode}
+                  selectedYear={selectedYear}
+                  selectedMonth={currentMonth}
+                  onSelectMonth={onSelectMonth}
+                  allLeaves={allLeaves}
+                  allFinance={allFinance}
+                  allIdCards={allIdCards}
+                  sectionMode={sectionMode}
+                  fmtNum={fmtNum}
+                  useKhmerNumerals={useKhmerNumerals}
+                  isMobile={isMobile}
+                  enableMultiPeriod={enableMultiPeriod}
+                  latestMonthKey={latestMonthKey}
+                  isMonthLocked={isMonthLocked}
+                  compactTrigger={true}
+                  variant="header"
+                />
+
+                {showLockToggle && (
+                  <button
+                    type="button"
+                    className="header-lock-icon-btn"
+                    data-locked={isOldLockedMonth ? 'true' : 'false'}
+                    onClick={() => onToggleMonthLock(currentMonth)}
+                    aria-label={
+                      isOldLockedMonth
+                        ? 'ខែចាស់កំពុងជាប់សោរការពារ (ចុចដើម្បីដោះសោ កែប្រែទិន្នន័យ)'
+                        : 'កំពុងបើកសិទ្ធិកែប្រែ (ចុចដើម្បីចាក់សោរ ការពារ)'
+                    }
+                    title={
+                      isOldLockedMonth
+                        ? 'ខែចាស់កំពុងជាប់សោរការពារ (ចុចដើម្បីដោះសោ 🔓 កែប្រែទិន្នន័យ)'
+                        : 'កំពុងបើកសិទ្ធិកែប្រែ (ចុចដើម្បីចាក់សោរ 🔒 ការពារ)'
+                    }
+                    style={{
+                      width: isMobile ? 32 : 34,
+                      height: isMobile ? 32 : 34,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      background: isOldLockedMonth ? 'rgba(254, 243, 199, 0.96)' : 'rgba(209, 250, 229, 0.96)',
+                      border: `1px solid ${isOldLockedMonth ? '#fbbf24' : '#34d399'}`,
+                      color: isOldLockedMonth ? '#b45309' : '#047857',
+                      padding: 0,
+                      borderRadius: 9,
+                      cursor: 'pointer',
+                      boxShadow: '0 2px 5px rgba(0, 0, 0, 0.14)',
+                      transition: 'all 0.15s ease',
+                      flexShrink: 0
+                    }}
+                  >
+                    {isOldLockedMonth ? <Lock size={15} strokeWidth={2.3} /> : <Unlock size={15} strokeWidth={2.3} />}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Right: Actions and Status Indicators */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{
+            order: isMobile ? 2 : 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: isMobile ? 6 : 8,
+            flexWrap: 'wrap'
+          }}>
             {/* Online/Offline & AI Vision / Telegram Settings Shortcut */}
             <div
               onClick={onOpenSettings}

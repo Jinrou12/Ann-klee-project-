@@ -1366,11 +1366,152 @@ html[data-theme="dark"] body,
   color: #f1f5f9;
 }
 
+/* Header Big Year + Date Picker + Icon-Only Lock Capsule hover polish (Scoped under .monastic-app) */
+.monastic-app header.no-print .header-year-btn:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  transform: translateY(-0.5px);
+}
+
+.monastic-app header.no-print .header-period-trigger:hover,
+.monastic-app header.no-print .header-lock-icon-btn:hover {
+  filter: brightness(1.03);
+  transform: translateY(-0.5px);
+}
+
+/* 9-Button Administrative Action Bar (Scoped under .monastic-app — PC wrap + Mobile smooth scroll) */
+.monastic-app .module-action-bar .module-bar-mobile-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.monastic-app .module-action-bar .module-bar-mobile-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.monastic-app .module-action-bar .module-pill-colored:hover,
+.monastic-app .module-action-bar .module-pill-primary:hover {
+  filter: brightness(1.07);
+  transform: translateY(-0.5px);
+}
+
+/* Dark Mode harmonization: soften unique colored pills into soothing matte tones while keeping each color distinct */
+.monastic-app[data-theme="dark"] .module-action-bar .module-pill-colored {
+  filter: saturate(0.76) brightness(0.92);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.24) !important;
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .module-pill-colored:hover {
+  filter: saturate(0.92) brightness(1.04);
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .module-pill-colored[data-active="true"] {
+  filter: saturate(0.92) brightness(1.04);
+  box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.6), 0 2px 8px rgba(15, 23, 42, 0.3) !important;
+}
+
+/* PC-only 1-Row Horizontal Scroll Arrow & Edge Fade Polish (Light + Dark Mode) */
+.monastic-app .module-action-bar .pc-scroll-arrow-btn:hover {
+  background: #f8fafc !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+  transform: scale(1.06);
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .pc-scroll-fade-left {
+  background: linear-gradient(90deg, #2f3e52 55%, rgba(47, 62, 82, 0) 100%) !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .pc-scroll-fade-right {
+  background: linear-gradient(270deg, #2f3e52 55%, rgba(47, 62, 82, 0) 100%) !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .pc-scroll-arrow-btn {
+  background: #253243 !important;
+  border-color: #41556e !important;
+  color: #e2e8f0 !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35) !important;
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .pc-scroll-arrow-btn:hover {
+  background: #33445a !important;
+  border-color: #60a5fa !important;
+  color: #f8fafc !important;
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .pc-module-divider {
+  background: #41556e !important;
+}
+
+/* Long-press button drag-to-reorder: global clenched grabbing hand cursor + pinned drop zone glow */
+body.module-reordering-active,
+body.module-reordering-active * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+.monastic-app .module-action-bar .pc-pinned-drop-zone[data-dragging-active="true"] {
+  background: rgba(217, 119, 6, 0.08);
+  outline: 1.5px dashed rgba(217, 119, 6, 0.42);
+  outline-offset: 2px;
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .pc-pinned-drop-zone[data-dragging-active="true"] {
+  background: rgba(96, 165, 250, 0.12);
+  outline: 1.5px dashed rgba(147, 197, 253, 0.45);
+}
+
+.monastic-app[data-theme="dark"] .module-action-bar .module-pill-placeholder {
+  border-color: #64748b !important;
+  background: rgba(148, 163, 184, 0.14) !important;
+  filter: none !important;
+}
+
+.monastic-app[data-theme="dark"] .module-drag-ghost {
+  filter: saturate(0.84) brightness(0.96);
+  box-shadow: 0 0 0 2.5px rgba(147, 197, 253, 0.75), 0 14px 30px rgba(15, 23, 42, 0.45) !important;
+}
+
 /* 1. Soft Nordic Slate-Blue Top Banner (harmonizes 100% with cards, tabs & buttons) */
 .monastic-app[data-theme="dark"] header.no-print {
   background: linear-gradient(135deg, #2b3a4d 0%, #35475e 52%, #3e536e 100%) !important;
   border-bottom: 1px solid rgba(148, 163, 184, 0.28) !important;
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.28) !important;
+}
+
+/* Dark Mode: Harmonize Header Year + Date + Lock Capsule (Soft Nordic Slate-Blue) */
+.monastic-app[data-theme="dark"] header.no-print .header-period-capsule {
+  background: rgba(15, 23, 42, 0.34) !important;
+  border-color: rgba(147, 197, 253, 0.28) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(15, 23, 42, 0.25) !important;
+}
+
+.monastic-app[data-theme="dark"] header.no-print .header-period-trigger {
+  background: rgba(30, 41, 59, 0.78) !important;
+  border-color: rgba(147, 197, 253, 0.42) !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.24) !important;
+}
+
+.monastic-app[data-theme="dark"] header.no-print .header-period-trigger svg {
+  color: #93c5fd !important;
+  stroke: #93c5fd !important;
+}
+
+.monastic-app[data-theme="dark"] header.no-print .header-lock-icon-btn[data-locked="true"] {
+  background: rgba(245, 158, 11, 0.22) !important;
+  border-color: rgba(251, 191, 36, 0.52) !important;
+  color: #fde68a !important;
+}
+
+.monastic-app[data-theme="dark"] header.no-print .header-lock-icon-btn[data-locked="false"] {
+  background: rgba(16, 185, 129, 0.22) !important;
+  border-color: rgba(52, 211, 153, 0.5) !important;
+  color: #86efac !important;
 }
 
 /* Harmonize white buttons & badges inside Header Banner (no glaring white or brown text) */

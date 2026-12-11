@@ -9,7 +9,9 @@ import UploadSection from './components/UploadSection';
 import SummaryTableView from './components/SummaryTableView';
 import AdminReportView from './components/AdminReportView';
 import AwardCeremonyView from './components/AwardCeremonyView';
+import AdminModulePlaceholderView from './components/AdminModulePlaceholderView';
 import StudentMasterModal from './components/StudentMasterModal';
+import { findExtraAdminModule } from './utils/adminModulesConfig';
 import ApiKeyModal from './components/ApiKeyModal';
 
 // Mobile-Dedicated Components (Rule: Strict PC vs Mobile Isolation)
@@ -2319,7 +2321,7 @@ export default function App() {
 
   return (
     <div className="monastic-app" data-theme={themeMode}>
-      {/* Top Header */}
+      {/* Top Header (Includes Big Active Year + Unified Smart Period Selector + Icon-Only Lock) */}
       <Header
         metadata={appState.meta}
         activeYear={activeYear}
@@ -2342,43 +2344,45 @@ export default function App() {
         onPrint={handlePrint}
         themeMode={themeMode}
         onToggleThemeMode={handleToggleThemeMode}
+        isMobile={isMobile}
+        currentMonth={currentMonthKey}
+        presentMonthKey={getPresentAcademicMonthKey(new Date(calendarTick))}
+        availableMonths={availableMonths}
+        onSelectMonth={mutateMonth}
+        isOldLockedMonth={isOldLockedMonth}
+        isMonthLocked={(mKey) => isMonthLockedByRule(mKey, appState.meta)}
+        onToggleMonthLock={mutateToggleMonthLock}
+        enableMultiPeriod={appMode === 'main' && activeTab === 'summary'}
+        periodMode={appMode === 'main' && activeTab === 'summary' ? summaryPeriodMode : 'month'}
+        onSelectPeriodMode={setSummaryPeriodMode}
+        sectionMode={
+          appMode === 'main' && activeTab === 'summary'
+            ? summarySectionMode
+            : activeTab === 'finance'
+              ? 'finance'
+              : activeTab === 'idcard'
+                ? 'idcards'
+                : 'students'
+        }
+        allLeaves={appState.leaves}
+        allFinance={appState.finance}
+        allIdCards={appState.idCards}
       />
 
       {/* Main Content Area */}
       <main ref={mainContainerRef} className="app-container">
-        {/* Smart Unified Month / Period Selector Bar (10 Months on Leave/ID/Finance • Full Year+Semesters on ស្ថិតិរួម) */}
+        {/* 9-Button Administrative Action Bar: 7 New Modules + [ចែកបណ្ណសរសើរ] + [របាយការណ៍] (+ Mobile Card ⇄ PC A4 Switch) */}
         <MonthSelector
-          currentMonth={currentMonthKey}
-          presentMonthKey={getPresentAcademicMonthKey(new Date(calendarTick))}
-          availableMonths={availableMonths}
-          onSelectMonth={mutateMonth}
           useKhmerNumerals={appState.meta.useKhmerNumerals}
-          onToggleNumerals={mutateToggleNumerals}
           isMobile={isMobile}
           mobilePreviewA4={mobilePreviewA4}
           onToggleMobilePreviewA4={() => setMobilePreviewA4(prev => !prev)}
           appMode={appMode}
+          onSelectAppMode={(modeId) => setAppMode(prev => (prev === modeId ? 'main' : modeId))}
           onToggleAppMode={() => setAppMode(prev => (prev === 'admin_report' ? 'main' : 'admin_report'))}
           onToggleAwardMode={() => setAppMode(prev => (prev === 'award_ceremony' ? 'main' : 'award_ceremony'))}
-          isOldLockedMonth={isOldLockedMonth}
-          isMonthLocked={(mKey) => isMonthLockedByRule(mKey, appState.meta)}
-          authRole={authRole}
-          onToggleMonthLock={mutateToggleMonthLock}
           enableMultiPeriod={appMode === 'main' && activeTab === 'summary'}
           periodMode={appMode === 'main' && activeTab === 'summary' ? summaryPeriodMode : 'month'}
-          onSelectPeriodMode={setSummaryPeriodMode}
-          sectionMode={
-            appMode === 'main' && activeTab === 'summary'
-              ? summarySectionMode
-              : activeTab === 'finance'
-                ? 'finance'
-                : activeTab === 'idcard'
-                  ? 'idcards'
-                  : 'students'
-          }
-          allLeaves={appState.leaves}
-          allFinance={appState.finance}
-          allIdCards={appState.idCards}
         />
 
         {/* View Switcher Banner for Mobile users who manually forced PC view */}
@@ -2451,6 +2455,16 @@ export default function App() {
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
             onResetSynthesizedReport={mutateResetAdminReport}
+          />
+        ) : findExtraAdminModule(appMode) ? (
+          <AdminModulePlaceholderView
+            moduleItem={findExtraAdminModule(appMode)}
+            activeYear={activeYear}
+            currentMonthKey={currentMonthKey}
+            metadata={appState.meta}
+            useKhmerNumerals={appState.meta.useKhmerNumerals}
+            isMobile={isMobile}
+            onBackToMain={() => setAppMode('main')}
           />
         ) : (
           <>

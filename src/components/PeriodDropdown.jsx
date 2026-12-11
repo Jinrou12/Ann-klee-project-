@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar, CalendarRange, ChevronDown, Check, Sparkles, BookOpen } from 'lucide-react';
 import { KHMER_SOLAR_MONTHS } from '../utils/khmerCalendar';
 import { toKhmerDigits } from '../utils/khmerNumerals';
@@ -28,10 +29,15 @@ export default function PeriodDropdown({
   enableMultiPeriod = true,
   latestMonthKey = '',
   isMonthLocked = null,
-  compactTrigger = false
+  compactTrigger = false,
+  variant = 'default'
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [popoverCoords, setPopoverCoords] = useState(null);
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
+  const popoverRef = useRef(null);
+  const isHeaderVariant = variant === 'header';
 
   const formatNum = useCallback(
     (n) => {
@@ -50,11 +56,27 @@ export default function PeriodDropdown({
   const accentBorder = isFinance ? '#99f6e4' : isIdCards ? '#bfdbfe' : '#fde68a';
   const accentDot = isFinance ? '#14b8a6' : isIdCards ? '#3b82f6' : '#f59e0b';
 
+  const updatePopoverPosition = useCallback(() => {
+    if (!isHeaderVariant || !triggerRef.current || typeof window === 'undefined') return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const popoverWidth = isMobile ? Math.min(340, window.innerWidth - 24) : 340;
+    const centeredLeft = rect.left + rect.width / 2 - popoverWidth / 2;
+    const clampedLeft = Math.max(12, Math.min(centeredLeft, window.innerWidth - popoverWidth - 12));
+    const top = Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - 120));
+    setPopoverCoords({ top, left: clampedLeft, width: popoverWidth });
+  }, [isHeaderVariant, isMobile]);
+
   useEffect(() => {
     if (!isOpen) return undefined;
 
+    if (isHeaderVariant) {
+      updatePopoverPosition();
+    }
+
     const handleOutside = (e) => {
-      if (containerRef.current && !containerRef.current.contains(e.target)) {
+      const insideTrigger = containerRef.current && containerRef.current.contains(e.target);
+      const insidePopover = popoverRef.current && popoverRef.current.contains(e.target);
+      if (!insideTrigger && !insidePopover) {
         setIsOpen(false);
       }
     };
@@ -65,12 +87,20 @@ export default function PeriodDropdown({
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('touchstart', handleOutside, { passive: true });
     document.addEventListener('keydown', handleEscape);
+    if (isHeaderVariant) {
+      window.addEventListener('resize', updatePopoverPosition);
+      window.addEventListener('scroll', updatePopoverPosition, { passive: true });
+    }
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('touchstart', handleOutside);
       document.removeEventListener('keydown', handleEscape);
+      if (isHeaderVariant) {
+        window.removeEventListener('resize', updatePopoverPosition);
+        window.removeEventListener('scroll', updatePopoverPosition);
+      }
     };
-  }, [isOpen]);
+  }, [isOpen, isHeaderVariant, updatePopoverPosition]);
 
   const buildMonthItem = useCallback((mNum) => {
     const mKey = `${selectedYear}-${mNum}`;
@@ -136,6 +166,9 @@ export default function PeriodDropdown({
 
   const currentTriggerLabel = useMemo(() => {
     if (effectivePeriodMode === 'year') {
+      if (isHeaderVariant) {
+        return isMobile ? 'ពេញ១ឆ្នាំ' : 'ពេញមួយឆ្នាំសិក្សា';
+      }
       return isMobile
         ? `${formatNum(selectedYear)} (ពេញ១ឆ្នាំ)`
         : `${formatNum(selectedYear)} (ពេញមួយឆ្នាំសិក្សា)`;
@@ -155,7 +188,7 @@ export default function PeriodDropdown({
     const parts = String(selectedMonth || '').split('-');
     const mIdx = (parseInt(parts[1], 10) || 1) - 1;
     return KHMER_SOLAR_MONTHS[mIdx] ? `ខែ${KHMER_SOLAR_MONTHS[mIdx]}` : String(selectedMonth || '');
-  }, [effectivePeriodMode, selectedYear, selectedMonth, monthItems, formatNum, isMobile]);
+  }, [effectivePeriodMode, isHeaderVariant, selectedYear, selectedMonth, monthItems, formatNum, isMobile]);
 
   const handleChoosePeriodMode = (mode) => {
     if (setPeriodMode) setPeriodMode(mode);
@@ -254,6 +287,250 @@ export default function PeriodDropdown({
     );
   };
 
+  const popoverContent = isOpen ? (
+    <div
+      ref={popoverRef}
+      role="listbox"
+      className={isHeaderVariant ? 'period-dropdown-scope no-print' : undefined}
+      style={{
+        position: isHeaderVariant ? 'fixed' : 'absolute',
+        top: isHeaderVariant ? (popoverCoords?.top ?? 64) : 'calc(100% + 6px)',
+        left: isHeaderVariant ? (popoverCoords?.left ?? 12) : 0,
+        width: isHeaderVariant
+          ? (popoverCoords?.width ?? (isMobile ? 'min(340px, calc(100vw - 24px))' : 340))
+          : (isMobile ? 'min(332px, calc(100vw - 32px))' : 340),
+        maxHeight: isHeaderVariant ? 'min(78vh, calc(100vh - 96px))' : '80vh',
+        overflowY: 'auto',
+        background: '#ffffff',
+        border: '1px solid #e2e8f0',
+        borderRadius: 13,
+        boxShadow: '0 14px 36px rgba(15, 23, 42, 0.2), 0 2px 8px rgba(15, 23, 42, 0.08)',
+        padding: 10,
+        zIndex: 1300,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8
+      }}
+    >
+      {!enableMultiPeriod ? (
+        /* Compact 10 Academic Months Grid (for សុំច្បាប់, ទិញ ID កាត, ចំណូល-ចំណាយ, OCR, របាយការណ៍, ចែកបណ្ណសរសើរ) */
+        <div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+              padding: '2px 6px 7px',
+              fontSize: 11.5,
+              fontWeight: 700,
+              color: '#64748b'
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <Calendar size={13} color={accentColor} />
+              <span>ឆ្នាំសិក្សា {formatNum(selectedYear)}</span>
+            </span>
+            <span>{formatNum(10)} ខែ</span>
+          </div>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 5
+            }}
+          >
+            {monthItems.map(renderMonthButton)}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Group 1: Full Academic Year Summary (Only in ស្ថិតិរួម mode) */}
+          <div>
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#64748b',
+                padding: '2px 6px 5px',
+                letterSpacing: '0.01em'
+              }}
+            >
+              សរុបប្រចាំឆ្នាំសិក្សា (១០ ខែ)
+            </div>
+            <button
+              type="button"
+              onClick={() => handleChoosePeriodMode('year')}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                padding: '8.5px 11px',
+                borderRadius: 9,
+                border: effectivePeriodMode === 'year' ? `1.5px solid ${accentBorder}` : '1.5px solid transparent',
+                background: effectivePeriodMode === 'year' ? accentSoftBg : '#f8fafc',
+                color: effectivePeriodMode === 'year' ? accentColor : '#1e293b',
+                fontSize: 13,
+                fontWeight: 700,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+                textAlign: 'left',
+                transition: 'all 0.12s ease'
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                <Sparkles size={15} color={accentColor} />
+                <span>{formatNum(selectedYear)} (ពេញមួយឆ្នាំសិក្សា)</span>
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {activeMonthsInYear > 0 && (
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 600,
+                      padding: '1px 7px',
+                      borderRadius: 999,
+                      background: effectivePeriodMode === 'year' ? '#ffffff' : '#e2e8f0',
+                      color: effectivePeriodMode === 'year' ? accentColor : '#475569'
+                    }}
+                  >
+                    {formatNum(activeMonthsInYear)} ខែ
+                  </span>
+                )}
+                {effectivePeriodMode === 'year' && <Check size={15} color={accentColor} />}
+              </span>
+            </button>
+          </div>
+
+          <div style={{ height: 1, background: '#f1f5f9', margin: '0 2px' }} />
+
+          {/* Group 2: Semester 1 (ឧសភា - តុលា) */}
+          <div>
+            <button
+              type="button"
+              onClick={() => handleChoosePeriodMode('semester1')}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                padding: '7px 10px',
+                marginBottom: 6,
+                borderRadius: 8,
+                border: effectivePeriodMode === 'semester1' ? `1.5px solid ${accentColor}` : '1px solid #e2e8f0',
+                background: effectivePeriodMode === 'semester1' ? accentSoftBg : '#f8fafc',
+                color: effectivePeriodMode === 'semester1' ? accentColor : '#0f172a',
+                fontSize: 12.5,
+                fontWeight: 700,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+              title="ចុចដើម្បីមើល និងទាញយក PDF សរុបឆមាសទី ១ (ឧសភា - តុលា)"
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <BookOpen size={14} color={accentColor} />
+                <span>ឆមាសទី {formatNum(1)} (ឧសភា - តុលា)</span>
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 600,
+                    padding: '1px 7px',
+                    borderRadius: 999,
+                    background: effectivePeriodMode === 'semester1' ? '#ffffff' : '#e2e8f0',
+                    color: effectivePeriodMode === 'semester1' ? accentColor : '#475569'
+                  }}
+                >
+                  សរុប {formatNum(semester1TotalRecords)}
+                </span>
+                {effectivePeriodMode === 'semester1' && <Check size={14} color={accentColor} />}
+              </span>
+            </button>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 5
+              }}
+            >
+              {semester1Items.map(renderMonthButton)}
+            </div>
+          </div>
+
+          <div style={{ height: 1, background: '#f1f5f9', margin: '0 2px' }} />
+
+          {/* Group 3: Semester 2 (វិច្ឆិកា - កុម្ភៈ) */}
+          <div>
+            <button
+              type="button"
+              onClick={() => handleChoosePeriodMode('semester2')}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                padding: '7px 10px',
+                marginBottom: 6,
+                borderRadius: 8,
+                border: effectivePeriodMode === 'semester2' ? `1.5px solid ${accentColor}` : '1px solid #e2e8f0',
+                background: effectivePeriodMode === 'semester2' ? accentSoftBg : '#f8fafc',
+                color: effectivePeriodMode === 'semester2' ? accentColor : '#0f172a',
+                fontSize: 12.5,
+                fontWeight: 700,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+                textAlign: 'left'
+              }}
+              title="ចុចដើម្បីមើល និងទាញយក PDF សរុបឆមាសទី ២ (វិច្ឆិកា - កុម្ភៈ)"
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <BookOpen size={14} color={accentColor} />
+                <span>ឆមាសទី {formatNum(2)} (វិច្ឆិកា - កុម្ភៈ)</span>
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 600,
+                    padding: '1px 7px',
+                    borderRadius: 999,
+                    background: effectivePeriodMode === 'semester2' ? '#ffffff' : '#e2e8f0',
+                    color: effectivePeriodMode === 'semester2' ? accentColor : '#475569'
+                  }}
+                >
+                  សរុប {formatNum(semester2TotalRecords)}
+                </span>
+                {effectivePeriodMode === 'semester2' && <Check size={14} color={accentColor} />}
+              </span>
+            </button>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 5
+              }}
+            >
+              {semester2Items.map(renderMonthButton)}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  ) : null;
+
+  const portalHost =
+    isHeaderVariant && typeof document !== 'undefined'
+      ? document.querySelector('.monastic-app') || document.body
+      : null;
+
   return (
     <div
       ref={containerRef}
@@ -261,45 +538,81 @@ export default function PeriodDropdown({
       style={{
         position: 'relative',
         display: 'inline-flex',
-        flex: isMobile && !compactTrigger ? 1 : '0 0 auto',
-        maxWidth: isMobile && compactTrigger ? '100%' : 'none',
+        flex: isMobile && !compactTrigger && !isHeaderVariant ? 1 : '0 0 auto',
+        maxWidth: isMobile && (compactTrigger || isHeaderVariant) ? '100%' : 'none',
         minWidth: 0
       }}
     >
       {/* Trigger Button */}
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        className={isHeaderVariant ? 'header-period-trigger' : undefined}
+        onClick={() => {
+          if (!isOpen && isHeaderVariant) {
+            updatePopoverPosition();
+          }
+          setIsOpen((prev) => !prev);
+        }}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        style={{
-          width: isMobile && !compactTrigger ? '100%' : 'auto',
-          maxWidth: '100%',
-          height: compactTrigger ? (isMobile ? 34 : 36) : 'auto',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: isMobile ? 6 : 8,
-          padding: compactTrigger
-            ? (isMobile ? '0 10px' : '0 12px')
-            : (isMobile ? '8px 12px' : '7px 13px'),
-          background: isOpen ? accentSoftBg : (compactTrigger ? '#f8fafc' : '#ffffff'),
-          color: '#0f172a',
-          border: isOpen ? `1.5px solid ${accentColor}` : (compactTrigger ? '1.5px solid #cbd5e1' : '1.5px solid #cbd5e1'),
-          borderRadius: compactTrigger ? (isMobile ? 9 : 8) : 10,
-          fontSize: isMobile ? 13 : 14,
-          fontWeight: 700,
-          fontFamily: 'inherit',
-          cursor: 'pointer',
-          boxShadow: isOpen
-            ? `0 0 0 3px ${isFinance ? 'rgba(15,118,110,0.12)' : isIdCards ? 'rgba(29,78,216,0.12)' : 'rgba(180,83,9,0.12)'}`
-            : '0 1px 2px rgba(15,23,42,0.05)',
-          transition: 'all 0.15s ease',
-          whiteSpace: 'nowrap',
-          minWidth: 0
-        }}
+        title="ចុចដើម្បីជ្រើសរើសខែ ឬកាលបរិច្ឆេទ"
+        style={
+          isHeaderVariant
+            ? {
+                maxWidth: '100%',
+                height: isMobile ? 32 : 34,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: isMobile ? 5 : 7,
+                padding: isMobile ? '0 9px' : '0 12px',
+                background: isOpen ? accentSoftBg : 'rgba(255, 255, 255, 0.96)',
+                color: isOpen ? accentColor : '#78350f',
+                border: isOpen
+                  ? `1.5px solid ${accentColor}`
+                  : '1px solid rgba(255, 255, 255, 0.92)',
+                borderRadius: 9,
+                fontSize: isMobile ? 12.5 : 13.5,
+                fontWeight: 700,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+                boxShadow: isOpen
+                  ? '0 0 0 3px rgba(255, 255, 255, 0.28)'
+                  : '0 2px 5px rgba(0, 0, 0, 0.14)',
+                transition: 'all 0.15s ease',
+                whiteSpace: 'nowrap',
+                minWidth: 0
+              }
+            : {
+                width: isMobile && !compactTrigger ? '100%' : 'auto',
+                maxWidth: '100%',
+                height: compactTrigger ? (isMobile ? 34 : 36) : 'auto',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: isMobile ? 6 : 8,
+                padding: compactTrigger
+                  ? (isMobile ? '0 10px' : '0 12px')
+                  : (isMobile ? '8px 12px' : '7px 13px'),
+                background: isOpen ? accentSoftBg : (compactTrigger ? '#f8fafc' : '#ffffff'),
+                color: '#0f172a',
+                border: isOpen ? `1.5px solid ${accentColor}` : (compactTrigger ? '1.5px solid #cbd5e1' : '1.5px solid #cbd5e1'),
+                borderRadius: compactTrigger ? (isMobile ? 9 : 8) : 10,
+                fontSize: isMobile ? 13 : 14,
+                fontWeight: 700,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+                boxShadow: isOpen
+                  ? `0 0 0 3px ${isFinance ? 'rgba(15,118,110,0.12)' : isIdCards ? 'rgba(29,78,216,0.12)' : 'rgba(180,83,9,0.12)'}`
+                  : '0 1px 2px rgba(15,23,42,0.05)',
+                transition: 'all 0.15s ease',
+                whiteSpace: 'nowrap',
+                minWidth: 0
+              }
+        }
       >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: isMobile ? 5 : 7, minWidth: 0 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: isMobile ? 5 : 6, minWidth: 0 }}>
           {effectivePeriodMode === 'year' || effectivePeriodMode === 'semester1' || effectivePeriodMode === 'semester2' ? (
             <CalendarRange size={15} color={accentColor} style={{ flexShrink: 0 }} />
           ) : (
@@ -311,7 +624,7 @@ export default function PeriodDropdown({
         </span>
         <ChevronDown
           size={15}
-          color="#64748b"
+          color={isHeaderVariant ? '#92400e' : '#64748b'}
           style={{
             flexShrink: 0,
             transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
@@ -320,241 +633,8 @@ export default function PeriodDropdown({
         />
       </button>
 
-      {/* Grouped Popover Card */}
-      {isOpen && (
-        <div
-          role="listbox"
-          style={{
-            position: 'absolute',
-            top: 'calc(100% + 6px)',
-            left: 0,
-            width: isMobile ? 'min(332px, calc(100vw - 32px))' : 340,
-            maxHeight: '80vh',
-            overflowY: 'auto',
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: 13,
-            boxShadow: '0 12px 32px rgba(15, 23, 42, 0.15), 0 2px 6px rgba(15, 23, 42, 0.06)',
-            padding: 10,
-            zIndex: 1200,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8
-          }}
-        >
-          {!enableMultiPeriod ? (
-            /* Compact 10 Academic Months Grid (for សុំច្បាប់, ទិញ ID កាត, ចំណូល-ចំណាយ, OCR, របាយការណ៍, ចែកបណ្ណសរសើរ) */
-            <div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 6,
-                  padding: '2px 6px 7px',
-                  fontSize: 11.5,
-                  fontWeight: 700,
-                  color: '#64748b'
-                }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <Calendar size={13} color={accentColor} />
-                  <span>ឆ្នាំសិក្សា {formatNum(selectedYear)}</span>
-                </span>
-                <span>{formatNum(10)} ខែ</span>
-              </div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: 5
-                }}
-              >
-                {monthItems.map(renderMonthButton)}
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Group 1: Full Academic Year Summary (Only in ស្ថិតិរួម mode) */}
-              <div>
-                <div
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: '#64748b',
-                    padding: '2px 6px 5px',
-                    letterSpacing: '0.01em'
-                  }}
-                >
-                  សរុបប្រចាំឆ្នាំសិក្សា (១០ ខែ)
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleChoosePeriodMode('year')}
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    padding: '8.5px 11px',
-                    borderRadius: 9,
-                    border: effectivePeriodMode === 'year' ? `1.5px solid ${accentBorder}` : '1.5px solid transparent',
-                    background: effectivePeriodMode === 'year' ? accentSoftBg : '#f8fafc',
-                    color: effectivePeriodMode === 'year' ? accentColor : '#1e293b',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'all 0.12s ease'
-                  }}
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                    <Sparkles size={15} color={accentColor} />
-                    <span>{formatNum(selectedYear)} (ពេញមួយឆ្នាំសិក្សា)</span>
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    {activeMonthsInYear > 0 && (
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 600,
-                          padding: '1px 7px',
-                          borderRadius: 999,
-                          background: effectivePeriodMode === 'year' ? '#ffffff' : '#e2e8f0',
-                          color: effectivePeriodMode === 'year' ? accentColor : '#475569'
-                        }}
-                      >
-                        {formatNum(activeMonthsInYear)} ខែ
-                      </span>
-                    )}
-                    {effectivePeriodMode === 'year' && <Check size={15} color={accentColor} />}
-                  </span>
-                </button>
-              </div>
-
-              <div style={{ height: 1, background: '#f1f5f9', margin: '0 2px' }} />
-
-              {/* Group 2: Semester 1 (ឧសភា - តុលា) */}
-              <div>
-                <button
-                  type="button"
-                  onClick={() => handleChoosePeriodMode('semester1')}
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    padding: '7px 10px',
-                    marginBottom: 6,
-                    borderRadius: 8,
-                    border: effectivePeriodMode === 'semester1' ? `1.5px solid ${accentColor}` : '1px solid #e2e8f0',
-                    background: effectivePeriodMode === 'semester1' ? accentSoftBg : '#f8fafc',
-                    color: effectivePeriodMode === 'semester1' ? accentColor : '#0f172a',
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer',
-                    textAlign: 'left'
-                  }}
-                  title="ចុចដើម្បីមើល និងទាញយក PDF សរុបឆមាសទី ១ (ឧសភា - តុលា)"
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <BookOpen size={14} color={accentColor} />
-                    <span>ឆមាសទី {formatNum(1)} (ឧសភា - តុលា)</span>
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <span
-                      style={{
-                        fontSize: 10.5,
-                        fontWeight: 600,
-                        padding: '1px 7px',
-                        borderRadius: 999,
-                        background: effectivePeriodMode === 'semester1' ? '#ffffff' : '#e2e8f0',
-                        color: effectivePeriodMode === 'semester1' ? accentColor : '#475569'
-                      }}
-                    >
-                      សរុប {formatNum(semester1TotalRecords)}
-                    </span>
-                    {effectivePeriodMode === 'semester1' && <Check size={14} color={accentColor} />}
-                  </span>
-                </button>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr',
-                    gap: 5
-                  }}
-                >
-                  {semester1Items.map(renderMonthButton)}
-                </div>
-              </div>
-
-              <div style={{ height: 1, background: '#f1f5f9', margin: '0 2px' }} />
-
-              {/* Group 3: Semester 2 (វិច្ឆិកា - កុម្ភៈ) */}
-              <div>
-                <button
-                  type="button"
-                  onClick={() => handleChoosePeriodMode('semester2')}
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    padding: '7px 10px',
-                    marginBottom: 6,
-                    borderRadius: 8,
-                    border: effectivePeriodMode === 'semester2' ? `1.5px solid ${accentColor}` : '1px solid #e2e8f0',
-                    background: effectivePeriodMode === 'semester2' ? accentSoftBg : '#f8fafc',
-                    color: effectivePeriodMode === 'semester2' ? accentColor : '#0f172a',
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer',
-                    textAlign: 'left'
-                  }}
-                  title="ចុចដើម្បីមើល និងទាញយក PDF សរុបឆមាសទី ២ (វិច្ឆិកា - កុម្ភៈ)"
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <BookOpen size={14} color={accentColor} />
-                    <span>ឆមាសទី {formatNum(2)} (វិច្ឆិកា - កុម្ភៈ)</span>
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <span
-                      style={{
-                        fontSize: 10.5,
-                        fontWeight: 600,
-                        padding: '1px 7px',
-                        borderRadius: 999,
-                        background: effectivePeriodMode === 'semester2' ? '#ffffff' : '#e2e8f0',
-                        color: effectivePeriodMode === 'semester2' ? accentColor : '#475569'
-                      }}
-                    >
-                      សរុប {formatNum(semester2TotalRecords)}
-                    </span>
-                    {effectivePeriodMode === 'semester2' && <Check size={14} color={accentColor} />}
-                  </span>
-                </button>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr',
-                    gap: 5
-                  }}
-                >
-                  {semester2Items.map(renderMonthButton)}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      )}
+      {/* Grouped Popover Card (Portaled into .monastic-app in header variant for full Dark Mode + zero clipping) */}
+      {isHeaderVariant && portalHost ? createPortal(popoverContent, portalHost) : popoverContent}
     </div>
   );
 }
