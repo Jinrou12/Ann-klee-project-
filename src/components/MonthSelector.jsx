@@ -96,52 +96,7 @@ export default function MonthSelector({
   const [draggingButton, setDraggingButton] = useState(null); // { id, width, height, initialLeft, initialTop }
   const [reorderToastVisible, setReorderToastVisible] = useState(false);
 
-  // Estimate pill widths cleanly so maxRailOffset guarantees Box 1 starts with ZERO half-clipped buttons
-  const estimateButtonWidth = useCallback((id) => {
-    const domEl = buttonElsRef.current[id];
-    if (domEl) {
-      const w = domEl.getBoundingClientRect().width;
-      if (w > 40) return Math.ceil(w);
-    }
-    if (id === 'history_profile') return 94;
-    if (id === 'exam_application') return 150;
-    if (id === 'award_ceremony') return 160;
-    if (id === 'admin_report') return 138;
-    if (id === 'hourly_teacher_report') return 194;
-    if (id === 'school_classroom_admin') return 190;
-    if (id === 'meeting_minutes') return 198;
-    if (id === 'notice_invitation') return 224;
-    if (id === 'teacher_hr_leave') return 236;
-    return 165;
-  }, []);
-
   const useLeftRail = !isMobile && pcLayoutMetrics.leftGutter >= 190;
-
-  // Compute how many leftmost items of ALL 9 ribbon buttons overflow Box 1 so default shows 2-3 ribbons hanging cleanly
-  const computeRecommendedOverflowCount = useCallback(
-    (scrollBoxW, ids) => {
-      if (!scrollBoxW || scrollBoxW <= 0) return 3;
-      const effectiveGap = -6.5; // chained ribbons overlap cleanly by 6.5px
-      const reserveArrow = 44; // breathing room for inline arrow
-      const available = Math.max(260, scrollBoxW - reserveArrow);
-      // Fit ribbons from right to left (indices 8, 7, 6...) to see how many stay cleanly unclipped in Box 1
-      let used = 0;
-      let fitCount = 0;
-      for (let i = ids.length - 1; i >= 0; i -= 1) {
-        const w = estimateButtonWidth(ids[i]);
-        const nextUsed = fitCount === 0 ? w : used + effectiveGap + w;
-        if (nextUsed <= available) {
-          used = nextUsed;
-          fitCount += 1;
-        } else {
-          break;
-        }
-      }
-      const overflow = Math.max(0, ids.length - Math.max(1, fitCount));
-      return Math.min(5, overflow);
-    },
-    [estimateButtonWidth]
-  );
 
   // Measure left empty gutter (Image 3), Box 1 card height, and scrollable slot width on PC
   useEffect(() => {
@@ -194,24 +149,18 @@ export default function MonthSelector({
   const maxRailOffset = useLeftRail ? pcAllScrollIds.length : 0;
   maxRailOffsetRef.current = maxRailOffset;
 
-  // Initialize railOffset to default 3 hanging ribbons on first wide-PC render
+  // Initialize railOffset so all 9 ribbons start hanging on the left lotus rail on wide PC
   useEffect(() => {
     if (!useLeftRail) {
       if (railOffset !== null) setRailOffset(null);
       return;
     }
-    if (railOffset === null) {
-      const initialCount = Math.min(
-        3,
-        Math.max(2, computeRecommendedOverflowCount(pcLayoutMetrics.scrollBoxWidth, pcAllScrollIds))
-      );
-      setRailOffset(initialCount);
-    } else if (railOffset > maxRailOffset) {
+    if (railOffset === null || railOffset > maxRailOffset) {
       setRailOffset(maxRailOffset);
     }
-  }, [useLeftRail, railOffset, maxRailOffset, pcLayoutMetrics.scrollBoxWidth, pcAllScrollIds, computeRecommendedOverflowCount]);
+  }, [useLeftRail, railOffset, maxRailOffset]);
 
-  const activeRailOffset = useLeftRail ? Math.max(0, Math.min(railOffset ?? 0, maxRailOffset)) : 0;
+  const activeRailOffset = useLeftRail ? Math.max(0, Math.min(railOffset ?? maxRailOffset, maxRailOffset)) : 0;
   railOffsetRef.current = activeRailOffset;
 
   // Step the L-shaped conveyor cleanly by -1 (Left Rail -> Top Box 1) or +1 (Top Box 1 -> Left Rail)
@@ -1255,6 +1204,62 @@ export default function MonthSelector({
     </button>
   );
 
+  // When all 9 buttons are hanging on the PC left lotus rail (isAllPulledOut):
+  // - Home mode ('main') shows full-width [🏠 ប្រចាំថ្ងៃ]
+  // - Any active module ('admin_report', 'award_ceremony', etc.) replaces the full center box with that module's pill!
+  const renderExpandedCenterButton = () => {
+    const activeDesc = appMode !== 'main' ? getButtonDescriptor(appMode) : null;
+    if (!activeDesc) {
+      return renderHomeButton(true);
+    }
+    return (
+      <button
+        key={`center-${activeDesc.id}`}
+        type="button"
+        className="module-home-btn-expanded module-active-center-pill"
+        data-module-id={activeDesc.id}
+        data-active="true"
+        onMouseDown={handlePcPanStart}
+        onClick={(e) => {
+          if (panStateRef.current.dragged) {
+            e.preventDefault();
+            return;
+          }
+          if (activeDesc.onTrigger) activeDesc.onTrigger();
+        }}
+        title={`${activeDesc.label} (កំពុងបើក • ចុចផ្កាឈូកខាងឆ្វេង ដើម្បីត្រឡប់ទំព័រដើម ប្រចាំថ្ងៃ • ឬអូសស្ដាំដើម្បីទាញប៊ូតុងចូលប្រអប់)`}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+          width: '100%',
+          flex: 1,
+          minWidth: 0,
+          height: 38,
+          padding: '0 20px',
+          borderRadius: 999,
+          border: `1.5px solid ${activeDesc.activeBorder || activeDesc.border}`,
+          background: activeDesc.gradient,
+          color: '#ffffff',
+          fontSize: 13.8,
+          fontWeight: 800,
+          fontFamily: 'inherit',
+          cursor: isPanningPc ? 'grabbing' : 'pointer',
+          whiteSpace: 'nowrap',
+          boxShadow: activeDesc.activeShadow || activeDesc.shadow || '0 2px 8px rgba(15, 23, 42, 0.24)',
+          textShadow: '0 1px 1px rgba(15, 23, 42, 0.18)',
+          transition: 'all 0.22s ease'
+        }}
+      >
+        {activeDesc.renderIcon()}
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {activeDesc.label}
+        </span>
+      </button>
+    );
+  };
+
   // Split unified 9-ribbon list for PC:
   // - Slots 0..activeRailOffset-1 hang horizontally off the vertical flagpole in Image 3
   // - Slots activeRailOffset..8 interlock horizontally inside Box 1
@@ -1524,22 +1529,38 @@ export default function MonthSelector({
               </path>
             </svg>
 
-            {/* 4. Real 3D Blooming Sacred Pink-Ivory Lotus & Lush Green Leaf at Top (ផ្កាឈូករីក 3D — យោលតាមទិសទាញ) */}
-            <div
-              aria-hidden="true"
+            {/* 4. Real 3D Blooming Sacred Pink-Ivory Lotus & Lush Green Leaf at Top (ផ្កាឈូករីក 3D — បង្កប់ប៊ូតុងទំព័រដើម ប្រចាំថ្ងៃ ចុច ១ ដងត្រឡប់ Home!) */}
+            <button
+              type="button"
+              className="lotus-bloom-home-btn"
+              data-home-active={isHomeActive ? 'true' : 'false'}
+              onClick={() => {
+                if (onGoHome) onGoHome();
+              }}
+              aria-label="ទំព័រដើម (ប្រចាំថ្ងៃ)"
+              title={
+                isHomeActive
+                  ? 'ទំព័រដើម (ប្រចាំថ្ងៃ)'
+                  : 'ចុចផ្កាឈូក ដើម្បីត្រឡប់ទំព័រដើម (ប្រចាំថ្ងៃ) វិញ'
+              }
               style={{
                 position: 'absolute',
                 top: lotusTopImgTop,
                 left: lotusTopStemLeft,
                 width: lotusTopWidth,
                 height: lotusTopHeight,
+                padding: 0,
+                border: 'none',
+                background: 'transparent',
+                outline: 'none',
+                cursor: 'pointer',
                 transformOrigin: '43.24% 90%',
                 transform: `translate3d(0, ${(lotusLiveTension.stretchY * 0.14).toFixed(2)}px, 0) rotate(${lotusLiveTension.bloomTiltDeg.toFixed(2)}deg)`,
                 transition: isLotusLiveDragging
                   ? 'transform 0.06s linear'
                   : 'transform 0.48s cubic-bezier(0.22, 1.45, 0.36, 1)',
-                pointerEvents: 'none',
-                zIndex: 4,
+                pointerEvents: 'auto',
+                zIndex: 6,
                 willChange: 'transform'
               }}
             >
@@ -1550,7 +1571,8 @@ export default function MonthSelector({
                 style={{
                   width: '100%',
                   height: '100%',
-                  transformOrigin: '43.24% 90%'
+                  transformOrigin: '43.24% 90%',
+                  pointerEvents: 'none'
                 }}
               >
                 <img
@@ -1558,7 +1580,7 @@ export default function MonthSelector({
                   alt=""
                   aria-hidden="true"
                   draggable={false}
-                  className="khmer-3d-ornament"
+                  className="khmer-3d-ornament lotus-bloom-img"
                   style={{
                     width: '100%',
                     height: '100%',
@@ -1568,7 +1590,7 @@ export default function MonthSelector({
                   }}
                 />
               </div>
-            </div>
+            </button>
 
             {/* 5. Botanical 3D Green Stem-Node Clasps + Uniform 3D Beveled Silk Ribbons */}
             {pcLeftRailIdsTopDown.map((id, visualIdx) => {
@@ -2086,7 +2108,7 @@ export default function MonthSelector({
                 alignItems: 'center'
               }}
             >
-              {renderHomeButton(true)}
+              {renderExpandedCenterButton()}
             </div>
           </div>
         ) : (

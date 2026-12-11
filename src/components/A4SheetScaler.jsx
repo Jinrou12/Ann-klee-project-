@@ -44,7 +44,7 @@ export function PrintMarginFrame({ isLandscape = false, children }) {
   );
 }
 
-export default function A4SheetScaler({ children, orientation = 'portrait' }) {
+export default function A4SheetScaler({ children, orientation = 'portrait', rightOverlay = null, desktopScale = 1 }) {
   const containerRef = useRef(null);
   const viewportRef = useRef(null);
   const layerRef = useRef(null);
@@ -95,6 +95,11 @@ export default function A4SheetScaler({ children, orientation = 'portrait' }) {
   });
 
   const isScaled = scale < 0.99;
+  const activeDesktopScale = !isScaled && typeof desktopScale === 'number' && desktopScale > 0.4 && desktopScale < 0.99
+    ? desktopScale
+    : 1;
+  const desktopHostWidth = Math.round(sheetWidth * activeDesktopScale);
+  const desktopHostHeight = activeDesktopScale < 1 ? Math.ceil(contentHeight * activeDesktopScale) : undefined;
 
   /** Write the current zoom/pan straight to the DOM (no React render). */
   const writeTransform = useCallback((animate = false) => {
@@ -511,15 +516,32 @@ export default function A4SheetScaler({ children, orientation = 'portrait' }) {
         >
           <div
             ref={layerRef}
+            className={activeDesktopScale < 1 ? 'a4-desktop-scale-host' : undefined}
             style={{
-              width: sheetWidth,
+              position: 'relative',
+              width: desktopHostWidth,
+              height: desktopHostHeight,
               margin: '0 auto',
               flexShrink: 0
             }}
           >
-            <div ref={contentRef}>
-              {renderPrintSafeContent()}
+            <div
+              className={activeDesktopScale < 1 ? 'a4-desktop-scale-frame' : undefined}
+              style={
+                activeDesktopScale < 1
+                  ? {
+                      width: sheetWidth,
+                      transform: `scale(${activeDesktopScale})`,
+                      transformOrigin: 'top left'
+                    }
+                  : undefined
+              }
+            >
+              <div ref={contentRef}>
+                {renderPrintSafeContent()}
+              </div>
             </div>
+            {rightOverlay}
           </div>
         </div>
       )}

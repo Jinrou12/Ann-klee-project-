@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import { PrintMarginFrame } from './A4SheetScaler';
 
@@ -219,6 +220,9 @@ function OfficialExamSignatures({ signatures, isLandscape }) {
  * - subTab 'fee'                -> A4 Portrait  (794px × 1123px), 6-column exam fee income report
  * Strictly preserves single-edge 0.55px hairlines & white-paper isolation (Screen === Print === PDF).
  */
+const KHMER_DIGITS = '០១២៣៤៥៦៧៨៩';
+const NUMERIC_FIELDS = new Set(['birthDay', 'birthYear', 'vassa']);
+
 const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicationDocument({
   id = 'printable-exam-application-document',
   examModel,
@@ -226,10 +230,31 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
   canEdit = false,
   editMode = false,
   onClickCandidateRow = null,
-  onClickFeeRow = null
+  onClickFeeRow = null,
+  onEditCandidateField = null,
+  onEditMeta = null
 }) {
+  const [editingRowId, setEditingRowId] = React.useState(null);
+  const inputRefs = React.useRef({});
+  const [liveRow, setLiveRow] = React.useState(null);
+  const closeLive = () => { setEditingRowId(null); setLiveRow(null); inputRefs.current = {}; };
+  const commitLive = () => {
+    if (!liveRow || !onEditCandidateField) return closeLive();
+    const patch = {};
+    Object.keys(liveRow.values).forEach((field) => {
+      const raw = String(liveRow.values[field] ?? '').replace(/\s+/g, ' ').trim();
+      if (raw === String(liveRow.orig[field] ?? '').trim()) return;
+      patch[field] = NUMERIC_FIELDS.has(field) ? raw.replace(/[០-៩]/g, (d) => String(KHMER_DIGITS.indexOf(d))) : raw;
+    });
+    if (Object.keys(patch).length > 0) onEditCandidateField(liveRow.classKey, liveRow.rowId, patch);
+    closeLive();
+  };
+  const deleteLive = () => {
+    if (!liveRow || !onClickCandidateRow) return;
+    onClickCandidateRow(liveRow.classKey, liveRow.rowRef);
+    closeLive();
+  };
   if (!examModel) return null;
-
   const isClassTab = activeSubTab === 'tri' || activeSubTab === 'tho' || activeSubTab === 'ek';
   const isLandscape = isClassTab;
   const { header, classes, summary, feeIncome, signatures } = examModel;
@@ -241,6 +266,11 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
       id={id}
       className={`printable-document${isLandscape ? ' printable-document-landscape' : ''}`}
       data-orientation={isLandscape ? 'landscape' : 'portrait'}
+      onDoubleClick={
+        canEdit && onEditMeta
+          ? (e) => { if (!e.target.closest('table')) onEditMeta(); }
+          : undefined
+      }
       style={{
         background: '#ffffff',
         color: '#000000',
@@ -326,27 +356,65 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                   </tr>
                 ) : (
                   activeClass.rows.map((row) => {
-                    const interactive = Boolean(canEdit && editMode && onClickCandidateRow);
+                    const inline = Boolean(canEdit && onEditCandidateField);
+                    const isEditing = inline && editingRowId === row.id;
+                    const interactive = Boolean(canEdit && editMode && onClickCandidateRow && !inline);
+                    const focusField = (field) => {
+                      requestAnimationFrame(() => {
+                        const el = inputRefs.current[field];
+                        if (el) { el.focus(); el.select(); }
+                      });
+                    };
+                    const cell = (field, text, style) => (
+                      <td
+                        key={field}
+                        onClick={isEditing ? () => { setLiveRow((p) => (p ? { ...p, focus: field } : p)); focusField(field); } : undefined}
+                        style={
+                          isEditing
+                            ? { ...style, background: liveRow?.focus === field ? '#ffedd5' : '#fffbeb', outline: liveRow?.focus === field ? '2px solid #ea580c' : '1px solid #fdba74', outlineOffset: -1.5, cursor: 'text' }
+                            : style
+                        }
+                      >
+                        {isEditing && liveRow ? liveRow.values[field] : text}
+                      </td>
+                    );
                     return (
                       <tr
                         key={row.id}
                         onClick={interactive ? () => onClickCandidateRow(activeClass.key, row) : undefined}
-                        title={interactive ? 'ចុចដើម្បីកែប្រែ ឬលុបបេក្ខជននេះ' : undefined}
-                        style={interactive ? { cursor: 'pointer' } : undefined}
+                        onDoubleClick={
+                          inline && !isEditing
+                            ? (e) => {
+                                if (editingRowId) return;
+                                const td = e.target.closest ? e.target.closest('td') : null;
+                                const idx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
+                                const fields = ['no', 'name', 'gender', 'birthDay', 'birthMonth', 'birthYear', 'vassa', 'monkTitle', 'pagoda', 'commune', 'district', 'province', 'note'];
+                                const focus = fields[idx] && fields[idx] !== 'no' ? fields[idx] : 'name';
+                                const values = { name: row.name, gender: row.gender, birthDay: row.birthDayText, birthMonth: row.birthMonth, birthYear: row.birthYearText, vassa: row.vassaText, monkTitle: row.monkTitle, pagoda: row.pagoda, commune: row.commune, district: row.district, province: row.province, note: row.note };
+                                setEditingRowId(row.id);
+                                setLiveRow({ rowId: row.id, classKey: activeClass.key, no: row.noText, focus, orig: values, values: { ...values }, rowRef: row });
+                                focusField(focus);
+                              }
+                            : undefined
+                        }
+                        title={inline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+                        style={interactive || (inline && !isEditing) ? { cursor: 'pointer' } : undefined}
                       >
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.noText}</td>
-                        <td style={{ ...tdStyle, textAlign: 'left', fontWeight: 400 }}>{row.name}</td>
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.gender}</td>
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.birthDayText}</td>
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.birthMonth}</td>
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.birthYearText}</td>
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.vassaText}</td>
-                        <td style={{ ...tdStyle, textAlign: 'left' }}>{row.monkTitle}</td>
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.pagoda}</td>
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.commune}</td>
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.district}</td>
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.province}</td>
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.note}</td>
+                        <td style={{ ...tdStyle, textAlign: 'center', ...(isEditing ? { background: '#fed7aa', outline: '2px solid #ea580c', outlineOffset: -1.5, fontWeight: 700 } : {}) }}>
+                          {row.noText}
+                        </td>
+                        {cell('name', row.name, { ...tdStyle, textAlign: 'left', fontWeight: 400 })}
+                        {cell('gender', row.gender, { ...tdStyle, textAlign: 'center' })}
+                        {cell('birthDay', row.birthDayText, { ...tdStyle, textAlign: 'center' })}
+                        {cell('birthMonth', row.birthMonth, { ...tdStyle, textAlign: 'center' })}
+                        {cell('birthYear', row.birthYearText, { ...tdStyle, textAlign: 'center' })}
+                        {cell('vassa', row.vassaText, { ...tdStyle, textAlign: 'center' })}
+                        {cell('monkTitle', row.monkTitle, { ...tdStyle, textAlign: 'left' })}
+                        {cell('pagoda', row.pagoda, { ...tdStyle, textAlign: 'center' })}
+                        {cell('commune', row.commune, { ...tdStyle, textAlign: 'center' })}
+                        {cell('district', row.district, { ...tdStyle, textAlign: 'center' })}
+                        {cell('province', row.province, { ...tdStyle, textAlign: 'center' })}
+                        {cell('note', row.note, { ...tdStyle, textAlign: 'center' })}
                       </tr>
                     );
                   })
@@ -562,7 +630,57 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
           </>
         )}
       </PrintMarginFrame>
-    </div>
+      {liveRow && typeof document !== 'undefined' && createPortal(
+        <div
+          className="no-print exam-live-row-editor"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); commitLive(); }
+            else if (e.key === 'Escape') { e.preventDefault(); closeLive(); }
+          }}
+          style={{
+            position: 'fixed', left: '50%', bottom: 10, transform: 'translateX(-50%)', zIndex: 1600,
+            width: 'min(980px, 96vw)', borderRadius: 12, overflow: 'hidden',
+            background: '#fff7ed', border: '1.5px solid #fb923c', boxShadow: '0 10px 28px rgba(124, 45, 18, 0.32)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '4px 10px', background: 'linear-gradient(135deg, #ea580c, #c2410c)', color: '#fff', fontSize: 12.5, fontWeight: 800 }}>
+            <span>✏️ កែជួរទី {liveRow.no}</span>
+            <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+              <span style={{ opacity: 0.85, fontWeight: 600, fontSize: 11 }}>Tab បន្ទាប់ • Enter រក្សាទុក • Esc បោះបង់</span>
+              <button type="button" onClick={deleteLive} style={{ border: 'none', background: 'rgba(255,255,255,0.2)', color: '#fff', borderRadius: 6, padding: '2px 8px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>🗑 លុប</button>
+              <button type="button" onClick={closeLive} style={{ border: 'none', background: 'rgba(255,255,255,0.2)', color: '#fff', borderRadius: 6, padding: '2px 8px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>បោះបង់</button>
+              <button type="button" onClick={commitLive} style={{ border: 'none', background: '#ffffff', color: '#c2410c', borderRadius: 6, padding: '2px 10px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 800, cursor: 'pointer' }}>✓ រក្សាទុក</button>
+            </span>
+          </div>
+          <div style={{ display: 'grid', gap: 5, padding: '6px 8px 7px', gridTemplateColumns: '2.2fr 0.8fr 0.6fr 0.9fr 0.9fr 0.65fr 1.4fr 1fr 1.1fr 1fr 1fr 1.1fr' }}>
+            {[
+              ['name', 'ឈ្មោះ'], ['gender', 'ភេទ'], ['birthDay', 'ថ្ងៃ'], ['birthMonth', 'ខែ'], ['birthYear', 'ឆ្នាំ'], ['vassa', 'វស្សា'],
+              ['monkTitle', 'នាមបញ្ញត្តិ'], ['pagoda', 'វត្ត'], ['commune', 'ឃុំ'], ['district', 'ស្រុក'], ['province', 'ខេត្ត'], ['note', 'ផ្សេងៗ']
+            ].map(([k, label]) => {
+              const on = liveRow.focus === k;
+              return (
+                <label key={k} style={{ display: 'block', minWidth: 0 }}>
+                  <div style={{ fontSize: 9.5, fontWeight: 800, color: on ? '#c2410c' : '#9a3412', lineHeight: 1.2 }}>{label}</div>
+                  <input
+                    ref={(el) => { if (el) inputRefs.current[k] = el; }}
+                    type="text"
+                    value={liveRow.values[k] ?? ''}
+                    onFocus={() => setLiveRow((p) => (p ? { ...p, focus: k } : p))}
+                    onChange={(e) => { const v = e.target.value; setLiveRow((p) => (p ? { ...p, values: { ...p.values, [k]: v } } : p)); }}
+                    style={{
+                      width: '100%', boxSizing: 'border-box', height: 30, padding: '0 7px', fontSize: 15, fontWeight: 700, fontFamily: 'inherit',
+                      color: '#0f172a', background: '#ffffff', borderRadius: 7, outline: 'none',
+                      border: on ? '2px solid #ea580c' : '1px solid #fdba74',
+                      boxShadow: on ? '0 0 0 3px rgba(234, 88, 12, 0.2)' : 'none'
+                    }}
+                  />
+                </label>
+              );
+            })}
+          </div>
+        </div>,
+        document.body
+      )}    </div>
   );
 });
 

@@ -3615,15 +3615,8 @@ export async function exportAwardFinanceToWord(financeModel, options = {}) {
  * - Class lists (tri | tho | ek): A4 Landscape (16838 x 11906 dxa) with 13-col repeating header
  * - Summary & Fee Income: A4 Portrait (11906 x 16838 dxa)
  */
-export async function exportExamApplicationToWord(examModel, activeSubTab = 'tri', options = {}) {
-  if (!examModel) return;
-  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
-  const [tacteingOdttf, embeddedFonts] = await Promise.all([
-    isMobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
-    isMobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
-  ]);
-
-  const isClassTab = activeSubTab === 'tri' || activeSubTab === 'tho' || activeSubTab === 'ek';
+function buildExamSubTabSection(examModel, tabKey) {
+  const isClassTab = tabKey === 'tri' || tabKey === 'tho' || tabKey === 'ek';
   const isLandscape = isClassTab;
   const pageSize = isLandscape
     ? { w: 16838, h: 11906, orient: 'landscape' }
@@ -3697,7 +3690,7 @@ export async function exportExamApplicationToWord(examModel, activeSubTab = 'tri
   let fileLabel = 'បញ្ជីប្រឡងធម្មវិន័យ';
 
   if (isClassTab) {
-    const cls = classes[activeSubTab];
+    const cls = classes[tabKey];
     fileLabel = `បញ្ជីឈ្មោះប្រឡងធម្មវិន័យ_${cls.label}_${examModel.year}`;
     const colWidths = fitColumns([38, 162, 64, 36, 68, 52, 42, 126, 92, 86, 82, 84, 68], contentW);
     const dobSpanW = colWidths[3] + colWidths[4] + colWidths[5];
@@ -3768,7 +3761,7 @@ export async function exportExamApplicationToWord(examModel, activeSubTab = 'tri
         { font: FONT_SIEMREAP, sizePt: 10, bold: true, align: 'left', spaceBefore: 80 }
       )
     ].join('');
-  } else if (activeSubTab === 'summary') {
+  } else if (tabKey === 'summary') {
     fileLabel = `តារាងសង្ខេបបេក្ខជនប្រឡងធម្មវិន័យ_${examModel.year}`;
     const colWidths = fitColumns([7, 19, 12, 11, 11, 13, 13, 14], contentW);
     const genderSpanW = colWidths[2] + colWidths[3] + colWidths[4];
@@ -3869,10 +3862,42 @@ export async function exportExamApplicationToWord(examModel, activeSubTab = 'tri
     sigTableXml
   ].join('');
 
-  downloadDocxDocument(bodyXml, `${fileLabel}.docx`, null, {
+  return { bodyXml, pageSize, pageMargins, fileLabel };
+}
+
+export async function exportExamApplicationToWord(examModel, activeSubTab = 'tri', options = {}) {
+  if (!examModel) return;
+  const isMobileWysiwyg = Boolean(options?.mobileWysiwyg);
+  const [tacteingOdttf, embeddedFonts] = await Promise.all([
+    isMobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    isMobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
+  ]);
+
+  if (activeSubTab === 'all') {
+    const allKeys = ['tri', 'tho', 'ek', 'summary', 'fee'];
+    const sections = allKeys.map((k) => buildExamSubTabSection(examModel, k));
+    const combinedBodyXml = sections
+      .map((sec, idx) => {
+        if (idx === sections.length - 1) return sec.bodyXml;
+        const m = sec.pageMargins;
+        const sectBreak = `<w:p><w:pPr><w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="${sec.pageSize.w}" w:h="${sec.pageSize.h}"${sec.pageSize.orient ? ` w:orient="${sec.pageSize.orient}"` : ''}/><w:pgMar w:top="${m.top}" w:right="${m.right}" w:bottom="${m.bottom}" w:left="${m.left}" w:header="${m.header ?? 360}" w:footer="${m.footer ?? 360}" w:gutter="0"/></w:sectPr></w:pPr></w:p>`;
+        return `${sec.bodyXml}${sectBreak}`;
+      })
+      .join('');
+    const lastSec = sections[sections.length - 1];
+    downloadDocxDocument(combinedBodyXml, `បញ្ជីដាក់ពាក្យប្រឡងធម្មវិន័យ_ទាំងអស់_${examModel.year}.docx`, null, {
+      ...(isMobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
+      pageSize: lastSec.pageSize,
+      pageMargins: lastSec.pageMargins
+    });
+    return;
+  }
+
+  const singleSec = buildExamSubTabSection(examModel, activeSubTab);
+  downloadDocxDocument(singleSec.bodyXml, `${singleSec.fileLabel}.docx`, null, {
     ...(isMobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
-    pageSize,
-    pageMargins
+    pageSize: singleSec.pageSize,
+    pageMargins: singleSec.pageMargins
   });
 }
 

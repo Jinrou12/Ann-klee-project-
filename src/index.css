@@ -1627,6 +1627,28 @@ body.lotus-bud-pulling-active * {
   filter: brightness(1.07) drop-shadow(0 0 6px rgba(132, 204, 22, 0.72));
 }
 
+/* Top Blooming Lotus Home Button (1-Click Back to Home / ប្រចាំថ្ងៃ) */
+.monastic-app .pc-left-hanging-rail .lotus-bloom-home-btn .lotus-bloom-img {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+}
+
+.monastic-app .pc-left-hanging-rail .lotus-bloom-home-btn[data-home-active="false"] .lotus-bloom-img {
+  filter: drop-shadow(0 2px 9px rgba(245, 158, 11, 0.38));
+}
+
+.monastic-app .pc-left-hanging-rail .lotus-bloom-home-btn:hover .lotus-bloom-img {
+  transform: scale(1.06);
+  filter: brightness(1.06) saturate(1.06) drop-shadow(0 4px 12px rgba(244, 114, 182, 0.45));
+}
+
+.monastic-app .pc-left-hanging-rail .lotus-bloom-home-btn:active .lotus-bloom-img {
+  transform: scale(0.96);
+}
+
+.monastic-app .pc-left-hanging-rail .lotus-bloom-home-btn:focus-visible .lotus-bloom-img {
+  filter: brightness(1.07) drop-shadow(0 0 8px rgba(245, 158, 11, 0.72));
+}
+
 /* 1. Bottom Hanging Pink Lotus Bud — Pendulum Tug & Spring Rebound */
 @keyframes lotusBudTugOut0 {
   0% { transform: translate3d(0, 0, 0) rotate(0deg); }
@@ -1947,6 +1969,11 @@ body.lotus-bud-pulling-active * {
 .monastic-app .module-action-bar .module-home-btn-expanded {
   transform-origin: right center;
   animation: moduleHomeExpandIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.monastic-app .module-action-bar .module-active-center-pill:hover {
+  filter: brightness(1.05);
+  transform: translateY(-0.5px);
 }
 
 .monastic-app[data-theme="dark"] .module-action-bar .pc-rail-swipe-right-btn {
@@ -2341,4 +2368,128 @@ body.lotus-bud-pulling-active * {
     color: #b91c1c !important;
     border-bottom-color: #b91c1c !important;
   }
+
+  .monastic-app [data-multi-printable-docs="true"] .printable-document:not(:last-child) {
+    break-after: page;
+    page-break-after: always;
+  }
+}
+
+/* PC-ONLY Right-Edge Hanging Exam Bookmarks (Tilted Diagonal: Head Left / Tail Right + Gentle Breeze Sway) */
+@keyframes examBookmarkWindA {
+  0%, 100% {
+    transform: rotate(-13.8deg);
+  }
+  35% {
+    transform: rotate(-16.6deg);
+  }
+  65% {
+    transform: rotate(-12.0deg);
+  }
+  82% {
+    transform: rotate(-15.2deg);
+  }
+}
+
+@keyframes examBookmarkWindB {
+  0%, 100% {
+    transform: rotate(-15.5deg);
+  }
+  30% {
+    transform: rotate(-12.2deg);
+  }
+  62% {
+    transform: rotate(-16.8deg);
+  }
+  84% {
+    transform: rotate(-13.4deg);
+  }
+}
+
+.monastic-app .exam-right-bookmarks-rail .exam-bookmark-shell {
+  transition: transform 0.28s cubic-bezier(0.22, 1.35, 0.36, 1), opacity 0.24s ease, filter 0.24s ease;
+  transform-origin: 0% 14px;
+}
+
+.monastic-app .exam-right-bookmarks-rail .exam-bookmark-shell[data-active="true"] {
+  z-index: 4;
+  animation: examBookmarkActiveGlow 2.8s ease-in-out infinite;
+}
+
+.monastic-app .exam-right-bookmarks-rail .exam-bookmark-shell[data-dimmed="true"] {
+  opacity: 0.72;
+  filter: saturate(0.8);
+}
+
+.monastic-app .exam-right-bookmarks-rail .exam-bookmark-shell[data-dimmed="true"]:hover {
+  opacity: 0.96;
+  filter: saturate(1);
+}
+
+@keyframes examBookmarkActiveGlow {
+  0%, 100% {
+    filter: drop-shadow(0 2px 6px rgba(245, 158, 11, 0.32)) drop-shadow(0 1px 3px rgba(15, 23, 42, 0.18));
+  }
+  50% {
+    filter: drop-shadow(0 3px 9px rgba(251, 191, 36, 0.48)) drop-shadow(0 2px 4px rgba(15, 23, 42, 0.22));
+  }
+}
+
+.monastic-app .exam-right-bookmarks-rail .exam-bookmark-tag {
+  transform: rotate(-14deg);
+  transition: filter 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+  will-change: transform;
+}
+
+.monastic-app .exam-right-bookmarks-rail .exam-bookmark-tag[data-wind="a"] {
+  animation: examBookmarkWindA 4.8s ease-in-out infinite;
+}
+
+.monastic-app .exam-right-bookmarks-rail .exam-bookmark-tag[data-wind="b"] {
+  animation: examBookmarkWindB 5.5s ease-in-out infinite;
+}
+
+.monastic-app .exam-right-bookmarks-rail .exam-bookmark-tag:hover {
+  animation-play-state: paused;
+  filter: brightness(1.08);
+  transform: rotate(-10deg) translateY(2px) scale(1.04);
+}
+
+.monastic-app .exam-right-bookmarks-rail .exam-bookmark-tag[data-active="true"] {
+  filter: brightness(1.08) saturate(1.1);
+}
+
+/* ===== PC Left Rail: selected ribbon glow + idle lotus life (/pc) ===== */
+@keyframes lotusBloomBreath {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  30% { transform: scale(1.045) rotate(-1.6deg); }
+  65% { transform: scale(1.02) rotate(1.4deg); }
+}
+@keyframes lotusBudIdleSway {
+  0%, 100% { transform: rotate(-2.2deg) translateY(0); }
+  50% { transform: rotate(2.2deg) translateY(1.5px); }
+}
+@keyframes lotusBloomGlow {
+  0%, 100% { filter: drop-shadow(0 2px 8px rgba(244, 114, 182, 0.25)); }
+  50% { filter: drop-shadow(0 3px 16px rgba(244, 114, 182, 0.6)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .monastic-app .pc-left-hanging-rail .lotus-bloom-home-btn:not(:hover):not(:active) .lotus-bloom-img {
+    transform-origin: 50% 90%;
+    animation: lotusBloomBreath 6s ease-in-out infinite, lotusBloomGlow 4s ease-in-out infinite;
+  }
+  .monastic-app .pc-left-hanging-rail .lotus-bud-drag-handle:not(:hover):not([data-pulling="true"]) .lotus-bud-img {
+    transform-origin: 50% 0%;
+    animation: lotusBudIdleSway 5s ease-in-out infinite;
+  }
+}
+/* Rail: selected ribbon = most vivid color, others slightly muted (/pc) */
+.monastic-app .pc-left-hanging-rail .pc-hanging-rail-pill[data-active="false"] {
+  filter: saturate(0.62) brightness(0.97) drop-shadow(3px 5px 7px rgba(15, 23, 42, 0.2));
+}
+.monastic-app .pc-left-hanging-rail .pc-hanging-rail-pill[data-active="false"]:hover {
+  filter: saturate(0.95) brightness(1.05) drop-shadow(6px 9px 14px rgba(15, 23, 42, 0.28));
+}
+.monastic-app .pc-left-hanging-rail .pc-hanging-rail-pill[data-active="true"] {
+  filter: saturate(1.45) brightness(1.1) contrast(1.05) drop-shadow(5px 7px 11px rgba(15, 23, 42, 0.34));
 }

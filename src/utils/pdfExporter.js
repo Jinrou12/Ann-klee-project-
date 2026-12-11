@@ -352,6 +352,45 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
     }
   }
 
+  const finalFilename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+
+  // Multi-document container support (e.g. ExamApplicationView 'All' mode mixing Landscape + Portrait sheets)
+  if (element.dataset?.multiPrintableDocs === 'true' && !options?.appendToPdf) {
+    const subDocs = Array.from(element.querySelectorAll('.printable-document'));
+    if (subDocs.length > 0) {
+      let mergedPdf = null;
+      try {
+        for (let idx = 0; idx < subDocs.length; idx++) {
+          const sliceStart = 0.05 + (idx / subDocs.length) * 0.88;
+          const sliceEnd = 0.05 + ((idx + 1) / subDocs.length) * 0.88;
+          mergedPdf = await exportElementToPdf(subDocs[idx], finalFilename, {
+            ...options,
+            appendToPdf: mergedPdf,
+            skipSave: true,
+            progressRange: [
+              rangeStart + (rangeEnd - rangeStart) * sliceStart,
+              rangeStart + (rangeEnd - rangeStart) * sliceEnd
+            ]
+          });
+        }
+        if (mergedPdf) {
+          emitPdfProgress(0.96, 'បង្រួមឯកសារ PDF');
+          if (isFileCaptureActive()) {
+            recordCapturedFile(mergedPdf.output('blob'), finalFilename, 'application/pdf', { silentProgress: true });
+            emitPdfProgress(1, 'បង្កើត PDF រួចរាល់');
+          } else {
+            mergedPdf.save(finalFilename);
+          }
+        }
+        return mergedPdf;
+      } finally {
+        if (typeof window !== 'undefined') {
+          window.scrollTo(savedScrollX, savedScrollY);
+        }
+      }
+    }
+  }
+
   // 1. Temporarily hide all .no-print elements (e.g. trash cans, action buttons) during PDF generation
   const noPrintElements = Array.from(element.querySelectorAll('.no-print'));
   const originalDisplays = noPrintElements.map(el => el.style.display);
@@ -440,8 +479,6 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
       : isSinglePageCandidate
         ? [12, 12, 12, 12] // 12mm left/right = 186mm printable width = exact 1:1 with 703px element
         : [14, 12, 14, 12]; // Generous top/bottom margins for multi-page documents while preserving 186mm width
-
-  const finalFilename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
 
   try {
     // Ensure all images inside element are loaded before capture
@@ -704,7 +741,8 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
       }
     }
 
-    const pdf = new jsPDF({
+    const existingPdf = options?.appendToPdf || null;
+    const pdf = existingPdf || new jsPDF({
       unit: 'mm',
       format: 'a4',
       orientation: pageOrientation
@@ -761,14 +799,18 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         );
       }
 
-      if (i > 0) {
+      if (i > 0 || existingPdf) {
         pdf.addPage('a4', pageOrientation);
       }
-      pdf.setPage(i + 1);
+      pdf.setPage(pdf.getNumberOfPages());
       const sliceHeightMm = (srcH / masterCanvas.width) * printableWidthMm;
       const imgData = pageCanvas.toDataURL('image/jpeg', isMobileMode ? 0.95 : 0.92);
       pdf.addImage(imgData, 'JPEG', marginLeftMm, marginTopMm, printableWidthMm, sliceHeightMm);
       emitPdfProgress(0.68 + ((i + 1) / slices.length) * 0.26, `ទំព័រ ${i + 1}/${slices.length}`);
+    }
+
+    if (options?.skipSave) {
+      return pdf;
     }
 
     emitPdfProgress(0.96, 'បង្រួមឯកសារ PDF');
@@ -778,7 +820,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
     } else {
       pdf.save(finalFilename);
     }
-    return;
+    return pdf;
   } catch (err) {
     console.error('Error generating PDF:', err);
     if (isFileCaptureActive()) {

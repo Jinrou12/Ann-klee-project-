@@ -7,7 +7,6 @@ import {
   FileText,
   FileSpreadsheet,
   Printer,
-  Upload,
   RotateCcw,
   ArrowLeft,
   ArrowUpDown,
@@ -21,6 +20,7 @@ import {
 import OfficialExamApplicationDocument from './OfficialExamApplicationDocument';
 import ExamApplicationMobileCards from './ExamApplicationMobileCards';
 import A4SheetScaler from './A4SheetScaler';
+import PaliExamListDocument from './PaliExamListDocument';
 import TelegramSendMenu from './TelegramSendMenu';
 import {
   EXAM_CLASS_META,
@@ -44,6 +44,15 @@ const SUB_TABS = [
   { id: 'fee', label: 'ចំណូលលក់ពាក្យ', shortLabel: 'ចំណូល' }
 ];
 
+const PC_SUB_TABS = [
+  { id: 'all', label: 'ទាំងអស់ (All)', shortLabel: 'ទាំងអស់' },
+  { id: 'tri', label: 'ថ្នាក់ត្រី', shortLabel: 'ត្រី' },
+  { id: 'tho', label: 'ថ្នាក់ទោ', shortLabel: 'ទោ' },
+  { id: 'ek', label: 'ថ្នាក់ឯក', shortLabel: 'ឯក' }
+];
+
+const ALL_EXAM_DOC_TABS = ['tri', 'tho', 'ek', 'summary', 'fee'];
+
 const modalOverlayStyle = {
   position: 'fixed',
   inset: 0,
@@ -54,6 +63,31 @@ const modalOverlayStyle = {
   alignItems: 'center',
   justifyContent: 'center',
   padding: 14
+};
+
+const drawerOverlayStyle = {
+  position: 'fixed',
+  top: 78,
+  right: 0,
+  bottom: 0,
+  width: 380,
+  zIndex: 1400,
+  display: 'flex',
+  alignItems: 'stretch',
+  justifyContent: 'flex-end',
+  padding: 0,
+  pointerEvents: 'none'
+};
+
+const drawerCardStyle = {
+  maxWidth: 380,
+  maxHeight: 'none',
+  height: '100%',
+  borderRadius: '14px 0 0 0',
+  borderLeft: '1px solid #cbd5e1',
+  boxShadow: '-8px 0 24px rgba(15, 23, 42, 0.18)',
+  boxSizing: 'border-box',
+  pointerEvents: 'auto'
 };
 
 const fieldLabelStyle = {
@@ -110,12 +144,13 @@ export default function ExamApplicationView({
   onResetSynthesizedReport,
   onBackToMain
 }) {
+  const [examTrack, setExamTrack] = useState('dhamma'); // 'dhamma' | 'pali' (PC track toggle)
   const [activeSubTab, setActiveSubTab] = useState('tri'); // 'tri' | 'tho' | 'ek' | 'summary' | 'fee'
-  const [editMode, setEditMode] = useState(false);
+  const [editMode] = useState(false); // click-to-edit-table mode is permanently off (inline double-click edit instead)
   const [searchQuery, setSearchQuery] = useState('');
   const [genderFilter, setGenderFilter] = useState('all');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
-  const [isImporting, setIsImporting] = useState(false);
+  const [, setIsImporting] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
 
   // Modals
@@ -127,6 +162,7 @@ export default function ExamApplicationView({
 
   const fileInputRef = useRef(null);
   const toastTimerRef = useRef(null);
+  const prevNonBookmarkTabRef = useRef('tri');
 
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
@@ -144,9 +180,34 @@ export default function ExamApplicationView({
     [activeYear, adminReports, useKhmerNumerals]
   );
 
+  const isPaliTrack = !isMobile && examTrack === 'pali';
+  const isAllTab = !isMobile && activeSubTab === 'all';
+  const isBookmarkMode = !isMobile && (activeSubTab === 'summary' || activeSubTab === 'fee');
   const isClassTab = activeSubTab === 'tri' || activeSubTab === 'tho' || activeSubTab === 'ek';
   const isLandscape = isClassTab;
   const activeClass = isClassTab ? examModel.classes[activeSubTab] : null;
+
+  const handleSelectTab = useCallback((nextTabId) => {
+    if (nextTabId === 'all' || nextTabId === 'tri' || nextTabId === 'tho' || nextTabId === 'ek') {
+      prevNonBookmarkTabRef.current = nextTabId;
+    }
+    setActiveSubTab(nextTabId);
+    setSearchQuery('');
+    setGenderFilter('all');
+  }, []);
+
+  const handleToggleBookmark = useCallback((bmId) => {
+    if (activeSubTab === bmId) {
+      setActiveSubTab(prevNonBookmarkTabRef.current || 'tri');
+    } else {
+      if (activeSubTab !== 'summary' && activeSubTab !== 'fee') {
+        prevNonBookmarkTabRef.current = activeSubTab;
+      }
+      setActiveSubTab(bmId);
+    }
+    setSearchQuery('');
+    setGenderFilter('all');
+  }, [activeSubTab]);
   const fmtNum = useCallback(
     (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n)),
     [useKhmerNumerals]
@@ -294,6 +355,23 @@ export default function ExamApplicationView({
     setCandModal(null);
   }, [candModal, buildStorageSnapshot, commitExamPayload]);
 
+  const handleInlineEditField = useCallback(
+    (classKey, rowId, patch) => {
+      const snap = buildStorageSnapshot();
+      const list = [...(snap.classes[classKey] || [])];
+      const idx = list.findIndex((item) => item.id === rowId);
+      if (idx < 0) return;
+      if ('name' in patch && !String(patch.name || '').trim()) {
+        showToast('ឈ្មោះមិនអាចទទេបានទេ');
+        return;
+      }
+      list[idx] = { ...list[idx], ...patch };
+      snap.classes[classKey] = list;
+      commitExamPayload(snap, '');
+    },
+    [buildStorageSnapshot, commitExamPayload, showToast]
+  );
+
   const handleDeleteCandidate = useCallback(
     (classKey, row) => {
       if (!window.confirm(`តើបងពិតជាចង់លុបឈ្មោះបេក្ខជន «${row.name}» មែនទេ?`)) return;
@@ -388,7 +466,10 @@ export default function ExamApplicationView({
   }, [onResetSynthesizedReport, examModel.storageKey, showToast]);
 
   // Exports (PDF / Word / Excel / Telegram)
-  const activeTabLabel = SUB_TABS.find((t) => t.id === activeSubTab)?.label || 'បញ្ជីប្រឡង';
+  const activeTabLabel =
+    [...PC_SUB_TABS, ...SUB_TABS].find((t) => t.id === activeSubTab)?.shortLabel ||
+    SUB_TABS.find((t) => t.id === activeSubTab)?.label ||
+    'បញ្ជីប្រឡង';
   const activePdfFileName = `ដាក់ពាក្យប្រឡង_${activeTabLabel}_${examModel.year}.pdf`;
   const activeTelegramTitle = `ដាក់ពាក្យប្រឡង (${activeTabLabel}) ឆ្នាំសិក្សា ${examModel.academicYearRange}`;
 
@@ -433,6 +514,206 @@ export default function ExamApplicationView({
   }, [isClassTab, activeClass, searchQuery, genderFilter]);
 
   const showMobileCards = isMobile && !mobilePreviewA4;
+  const visibleSubTabs = isMobile ? SUB_TABS : PC_SUB_TABS;
+
+  // PC-only Right-Edge Hanging Bookmarks (តារាងសង្ខេប + ចំណូលលក់ពាក្យ) — slim vertical-text swallowtail ribbons stacked 1 column hugging the right edge
+  const renderRightHangingBookmarks = () => {
+    if (isMobile) return null;
+    const bookmarks = [
+      {
+        id: 'summary',
+        label: 'តារាងសង្ខេប',
+        badge: examModel.summary.totals.grandTotalText,
+        wind: 'a',
+        gradient: 'linear-gradient(180deg, #e11d48 0%, #be123c 58%, #9f1239 100%)',
+        activeGradient: 'linear-gradient(180deg, #f43f5e 0%, #e11d48 52%, #be123c 100%)',
+        minHeight: 150,
+        cordOffsetTop: 0
+      },
+      {
+        id: 'fee',
+        label: 'ចំណូលលក់ពាក្យ',
+        badge: examModel.feeIncome.grandTotal.countText,
+        wind: 'b',
+        gradient: 'linear-gradient(180deg, #059669 0%, #047857 58%, #065f46 100%)',
+        activeGradient: 'linear-gradient(180deg, #10b981 0%, #059669 52%, #047857 100%)',
+        minHeight: 190,
+        cordOffsetTop: 160
+      }
+    ];
+
+    return (
+      <div
+        className="no-print exam-right-bookmarks-rail"
+        data-has-active={isBookmarkMode ? 'true' : 'false'}
+        aria-label="ឯកសារសង្ខេប និងចំណូលលក់ពាក្យ"
+        style={{
+          position: 'absolute',
+          top: 18,
+          left: 'calc(100% + 4px)',
+          width: 112,
+          height: 430,
+          pointerEvents: 'none',
+          zIndex: 25
+        }}
+      >
+        {bookmarks.map((bm) => {
+          const active = activeSubTab === bm.id;
+          const dimmed = isBookmarkMode && !active;
+          return (
+            <div
+              key={bm.id}
+              className="exam-bookmark-shell"
+              data-active={active ? 'true' : 'false'}
+              data-dimmed={dimmed ? 'true' : 'false'}
+              style={{
+                position: 'absolute',
+                top: bm.cordOffsetTop,
+                left: 0,
+                width: 41,
+                pointerEvents: 'none'
+              }}
+            >
+              {/* Tiny Brass Tack & Hand-Tied Hanging Loop hugging A4 paper's right edge */}
+              <svg
+                aria-hidden="true"
+                width="44"
+                height="24"
+                viewBox="0 0 44 24"
+                style={{
+                  display: 'block',
+                  overflow: 'visible',
+                  marginBottom: -9,
+                  pointerEvents: 'none'
+                }}
+              >
+                {/* Tiny pin anchored right at the A4 sheet edge */}
+                <circle cx="-4" cy="11.5" r={active ? 3.6 : 3} fill={active ? '#fbbf24' : '#d97706'} stroke="#78350f" strokeWidth="1.1" />
+                <circle cx="-4.7" cy="10.8" r="1" fill="#fef3c7" />
+                {/* Straighter taut connecting cord from paper edge to bookmark eyelet */}
+                <path
+                  d="M -1.2 11.8 L 19.5 14.5 Q 22 15 22 21"
+                  fill="none"
+                  stroke={active ? '#f59e0b' : '#334155'}
+                  strokeWidth={active ? '1.8' : '1.5'}
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 19.5 14.5 Q 21.5 11.5 22.8 15 L 22 21"
+                  fill="none"
+                  stroke={active ? '#d97706' : '#1e293b'}
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+              </svg>
+
+              {/* Slim Vertical Hanging Swallowtail Bookmark with Gentle Breeze Animation */}
+              <button
+                type="button"
+                className="exam-bookmark-tag"
+                data-wind={bm.wind}
+                data-active={active ? 'true' : 'false'}
+                onClick={() => handleToggleBookmark(bm.id)}
+                title={
+                  active
+                    ? `${bm.label} (កំពុងបើក • ចុចម្ដងទៀតដើម្បីត្រឡប់ទៅវិញ)`
+                    : `${bm.label} (${bm.badge}) • ចុចដើម្បីបើកក្រដាស`
+                }
+                style={{
+                  position: 'relative',
+                  width: 41,
+                  minHeight: bm.minHeight,
+                  padding: '22px 4px 24px',
+                  border: 'none',
+                  background: active ? bm.activeGradient : bm.gradient,
+                  color: '#ffffff',
+                  cursor: 'pointer',
+                  pointerEvents: 'auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 7,
+                  textAlign: 'center',
+                  fontFamily: 'inherit',
+                  clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 13px), 0 100%)',
+                  WebkitClipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 13px), 0 100%)',
+                  boxShadow: active
+                    ? 'inset 0 2px 0 rgba(253, 224, 71, 0.85), inset 1.5px 0 0 rgba(254, 249, 195, 0.55), inset -1.5px 0 0 rgba(254, 249, 195, 0.35)'
+                    : 'inset 0 1.5px 0 rgba(255, 255, 255, 0.4)',
+                  transformOrigin: '50% 7px',
+                  outline: 'none'
+                }}
+              >
+                {/* Top Eyelet Punch Hole (soft gold tint when selected) */}
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    top: 6,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: active ? '#fef08a' : '#e2e8f0',
+                    border: active ? '1.5px solid #92400e' : '1.4px solid rgba(15, 23, 42, 0.48)',
+                    boxShadow: active ? '0 0 4px rgba(253, 224, 71, 0.7)' : 'inset 0 1px 2px rgba(15, 23, 42, 0.35)'
+                  }}
+                />
+                {/* Soft Vertical Silk Highlight */}
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    background: active
+                      ? 'linear-gradient(90deg, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0.05) 45%, rgba(15,23,42,0.12) 100%)'
+                      : 'linear-gradient(90deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.03) 42%, rgba(15,23,42,0.16) 100%)',
+                    pointerEvents: 'none'
+                  }}
+                />
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'relative',
+                      width: 15,
+                      height: 15,
+                      borderRadius: '50%',
+                      background: '#fef08a',
+                      color: '#78350f',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      boxShadow: '0 1px 3px rgba(15, 23, 42, 0.28)'
+                    }}
+                  >
+                    <ArrowLeft size={10} strokeWidth={2.6} />
+                  </span>
+                )}
+                <span
+                  style={{
+                    position: 'relative',
+                    writingMode: 'vertical-rl',
+                    textOrientation: 'mixed',
+                    whiteSpace: 'nowrap',
+                    fontSize: 15.5,
+                    fontWeight: 800,
+                    lineHeight: 1.2,
+                    letterSpacing: '0.02em',
+                    textShadow: '0 1px 2px rgba(15, 23, 42, 0.3)'
+                  }}
+                >
+                  {active ? 'ត្រឡប់មកវិញ' : bm.label}
+                </span>
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
@@ -458,177 +739,165 @@ export default function ExamApplicationView({
           boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)'
         }}
       >
-        {/* Row 1: Module Title + Year Pill + Back Button */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 10,
-            paddingBottom: 12,
-            borderBottom: '1px solid #e2e8f0'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <div
-              style={{
-                width: isMobile ? 38 : 42,
-                height: isMobile ? 38 : 42,
-                borderRadius: 11,
-                background: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
-                color: '#ffffff',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 3px 8px rgba(79, 70, 229, 0.28)',
-                flexShrink: 0
-              }}
-            >
-              <FileSignature size={isMobile ? 19 : 21} />
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <h2 style={{ margin: 0, fontSize: isMobile ? 15.5 : 18, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
-                ដាក់ពាក្យប្រឡងធម្មវិន័យ (ត្រី-ទោ-ឯក)
-              </h2>
-              <div style={{ fontSize: isMobile ? 11.5 : 12.5, color: '#64748b', marginTop: 2 }}>
-                ឆ្នាំសិក្សា {examModel.academicYearRange} • សរុប {examModel.summary.totals.grandTotalText} អង្គ/នាក់ • ចំណូល {examModel.feeIncome.grandTotal.totalAmountText}
+        {/* Row 1: PC keeps ONLY 2 buttons (ដាក់ពាក្យប្រឡងធម្មវិន័យ | ដាក់ពាក្យប្រឡងសាលាបាលីរង); Mobile stays unchanged */}
+        {isMobile ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10,
+              paddingBottom: 12,
+              borderBottom: '1px solid #e2e8f0'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 11,
+                  background: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
+                  color: '#ffffff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: '0 3px 8px rgba(79, 70, 229, 0.28)',
+                  flexShrink: 0
+                }}
+              >
+                <FileSignature size={19} />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
+                  ដាក់ពាក្យប្រឡងធម្មវិន័យ (ត្រី-ទោ-ឯក)
+                </h2>
+                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                  ឆ្នាំសិក្សា {examModel.academicYearRange} • សរុប {examModel.summary.totals.grandTotalText} អង្គ/នាក់ • ចំណូល {examModel.feeIncome.grandTotal.totalAmountText}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-            {canEdit && examModel.hasCustomOverride && (
-              <button
-                type="button"
-                onClick={handleResetToDefault}
-                title="ស្ដារទិន្នន័យដើមវិញ"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  height: 32,
-                  padding: '0 10px',
-                  borderRadius: 999,
-                  border: '1px solid #fed7aa',
-                  background: '#fff7ed',
-                  color: '#c2410c',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                <RotateCcw size={13} />
-                <span>ស្ដារដើម</span>
-              </button>
-            )}
-
-            {onBackToMain && (
-              <button
-                type="button"
-                onClick={onBackToMain}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  height: 32,
-                  padding: '0 12px',
-                  borderRadius: 999,
-                  border: '1px solid #cbd5e1',
-                  background: '#f8fafc',
-                  color: '#334155',
-                  fontSize: 12.2,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                <ArrowLeft size={14} />
-                <span>{isMobile ? 'ត្រឡប់' : 'ត្រឡប់ផ្ទាំងដើម'}</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Row 2: 5 Sub-Tabs (ថ្នាក់ត្រី | ថ្នាក់ទោ | ថ្នាក់ឯក | តារាងសង្ខេប | ចំណូលលក់ពាក្យ) */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            flexWrap: 'wrap',
-            marginTop: 11
-          }}
-        >
-          {SUB_TABS.map((tab) => {
-            const active = activeSubTab === tab.id;
-            const badge =
-              tab.id === 'tri' || tab.id === 'tho' || tab.id === 'ek'
-                ? examModel.classes[tab.id]?.counts.totalText
-                : tab.id === 'summary'
-                  ? examModel.summary.totals.grandTotalText
-                  : examModel.feeIncome.grandTotal.countText;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setActiveSubTab(tab.id);
-                  setSearchQuery('');
-                  setGenderFilter('all');
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: isMobile ? '7px 10px' : '8px 14px',
-                  borderRadius: 10,
-                  border: `1.5px solid ${active ? '#4f46e5' : '#cbd5e1'}`,
-                  background: active
-                    ? 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)'
-                    : '#f8fafc',
-                  color: active ? '#ffffff' : '#1e293b',
-                  fontSize: isMobile ? 12.2 : 13,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer',
-                  boxShadow: active ? '0 2px 6px rgba(79, 70, 229, 0.25)' : 'none'
-                }}
-              >
-                <span>{isMobile ? tab.shortLabel : tab.label}</span>
-                <span
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+              {canEdit && examModel.hasCustomOverride && (
+                <button
+                  type="button"
+                  onClick={handleResetToDefault}
+                  title="ស្ដារទិន្នន័យដើមវិញ"
                   style={{
-                    fontSize: 11,
-                    fontWeight: 800,
-                    padding: '1px 7px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    height: 32,
+                    padding: '0 10px',
                     borderRadius: 999,
-                    background: active ? 'rgba(255,255,255,0.22)' : '#e2e8f0',
-                    color: active ? '#ffffff' : '#334155'
+                    border: '1px solid #fed7aa',
+                    background: '#fff7ed',
+                    color: '#c2410c',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
                   }}
                 >
-                  {badge}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <RotateCcw size={13} />
+                  <span>ស្ដារដើម</span>
+                </button>
+              )}
 
+              {onBackToMain && (
+                <button
+                  type="button"
+                  onClick={onBackToMain}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    height: 32,
+                    padding: '0 12px',
+                    borderRadius: 999,
+                    border: '1px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#334155',
+                    fontSize: 15.5,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <ArrowLeft size={14} />
+                  <span>ត្រឡប់</span>
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div
+            role="tablist"
+            aria-label="ប្រភេទការប្រឡង"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: 10,
+              paddingBottom: isPaliTrack ? 0 : 12,
+              borderBottom: isPaliTrack ? 'none' : '1px solid #e2e8f0'
+            }}
+          >
+            {[
+              { id: 'dhamma', label: 'ដាក់ពាក្យប្រឡងធម្មវិន័យ' },
+              { id: 'pali', label: 'ដាក់ពាក្យប្រឡងសាលាបាលីរង' }
+            ].map((track) => {
+              const active = examTrack === track.id;
+              return (
+                <button
+                  key={track.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setExamTrack(track.id)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    height: 40,
+                    padding: '0 18px',
+                    borderRadius: 11,
+                    border: `1.5px solid ${active ? '#4338ca' : '#cbd5e1'}`,
+                    background: active
+                      ? 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)'
+                      : '#f8fafc',
+                    color: active ? '#ffffff' : '#1e293b',
+                    fontSize: 13.8,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer',
+                    boxShadow: active ? '0 3px 9px rgba(79, 70, 229, 0.28)' : 'none',
+                    transition: 'all 0.16s ease'
+                  }}
+                >
+                  {track.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {!isPaliTrack && (
+          <>
         {/* Row 3: Action Toolbar (Edit, Import, Export Excel/Word/PDF, Telegram, Print) */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 8,
-            marginTop: 12,
-            paddingTop: 11,
-            borderTop: '1px dashed #e2e8f0'
+            justifyContent: 'center',
+            flexWrap: isMobile ? 'wrap' : 'nowrap',
+            gap: 14,
+            marginTop: 11
           }}
         >
           {/* Left Editing Actions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
             {canEdit && isClassTab && (
               <>
                 <button
@@ -652,30 +921,6 @@ export default function ExamApplicationView({
                   <Plus size={15} />
                   <span>បន្ថែមបេក្ខជន</span>
                 </button>
-
-                {!isMobile && (
-                  <button
-                    type="button"
-                    onClick={() => setEditMode((v) => !v)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      background: editMode ? '#d97706' : '#f1f5f9',
-                      border: `1px solid ${editMode ? '#b45309' : '#cbd5e1'}`,
-                      color: editMode ? '#ffffff' : '#1e293b',
-                      padding: '8px 12px',
-                      borderRadius: 8,
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      fontFamily: 'inherit',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <Edit3 size={14} />
-                    <span>{editMode ? 'បិទរបៀបចុចកែលើតារាង' : 'ចុចកែលើតារាង'}</span>
-                  </button>
-                )}
 
                 <button
                   type="button"
@@ -726,7 +971,7 @@ export default function ExamApplicationView({
               </button>
             )}
 
-            {canEdit && (
+            {canEdit && isMobile && (
               <>
                 <button
                   type="button"
@@ -749,35 +994,12 @@ export default function ExamApplicationView({
                   <Settings size={14} />
                   <span>{isMobile ? 'ក្បាល/ហត្ថលេខា' : 'កែក្បាល/ហត្ថលេខា'}</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isImporting}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    background: '#f8fafc',
-                    border: '1px solid #cbd5e1',
-                    color: '#334155',
-                    padding: isMobile ? '7px 10px' : '8px 12px',
-                    borderRadius: 8,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: isImporting ? 'wait' : 'pointer'
-                  }}
-                >
-                  <Upload size={14} />
-                  <span>{isImporting ? 'កំពុងអាន...' : 'Import Excel'}</span>
-                </button>
               </>
             )}
           </div>
 
           {/* Right Export / Print Actions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'stretch', gap: 0, flexWrap: 'nowrap', borderRadius: 10, boxShadow: '0 2px 6px rgba(15, 23, 42, 0.18)' }}>
             {canExportOffice && (
               <>
                 <button
@@ -791,7 +1013,7 @@ export default function ExamApplicationView({
                     border: 'none',
                     color: '#ffffff',
                     padding: isMobile ? '7px 10px' : '8px 13px',
-                    borderRadius: 8,
+                    borderRadius: '10px 0 0 10px', whiteSpace: 'nowrap',
                     fontSize: 12.5,
                     fontWeight: 700,
                     fontFamily: 'inherit',
@@ -799,7 +1021,7 @@ export default function ExamApplicationView({
                   }}
                 >
                   <FileSpreadsheet size={15} />
-                  <span>{isMobile ? 'Excel' : 'Export Excel (5 Sheets)'}</span>
+                  <span>{isMobile ? 'Excel' : 'Excel (5 Sheets)'}</span>
                 </button>
 
                 <button
@@ -813,7 +1035,7 @@ export default function ExamApplicationView({
                     border: 'none',
                     color: '#ffffff',
                     padding: isMobile ? '7px 10px' : '8px 13px',
-                    borderRadius: 8,
+                    borderRadius: '0', whiteSpace: 'nowrap', borderLeft: '1px solid rgba(255,255,255,0.45)',
                     fontSize: 12.5,
                     fontWeight: 700,
                     fontFamily: 'inherit',
@@ -821,7 +1043,7 @@ export default function ExamApplicationView({
                   }}
                 >
                   <FileText size={15} />
-                  <span>{isMobile ? 'Word' : 'Download Word'}</span>
+                  <span>{isMobile ? 'Word' : 'Word'}</span>
                 </button>
               </>
             )}
@@ -840,7 +1062,7 @@ export default function ExamApplicationView({
                     border: 'none',
                     color: '#ffffff',
                     padding: isMobile ? '7px 10px' : '8px 13px',
-                    borderRadius: 8,
+                    borderRadius: '0', whiteSpace: 'nowrap', borderLeft: '1px solid rgba(255,255,255,0.45)',
                     fontSize: 12.5,
                     fontWeight: 700,
                     fontFamily: 'inherit',
@@ -848,7 +1070,7 @@ export default function ExamApplicationView({
                   }}
                 >
                   <FileText size={15} />
-                  <span>{isExportingPdf ? 'កំពុងផលិត...' : isMobile ? 'PDF' : 'Download PDF'}</span>
+                  <span>{isExportingPdf ? 'កំពុងផលិត...' : isMobile ? 'PDF' : 'PDF'}</span>
                 </button>
 
                 <TelegramSendMenu
@@ -856,7 +1078,7 @@ export default function ExamApplicationView({
                   onExportWord={handleDownloadWord}
                   onExportExcel={handleDownloadExcel}
                   reportTitle={activeTelegramTitle}
-                  buttonStyle={{ padding: isMobile ? '7px 10px' : '8px 12px', borderRadius: 8 }}
+                  buttonStyle={{ padding: isMobile ? '7px 10px' : '8px 12px', borderRadius: 0, whiteSpace: 'nowrap', borderLeft: '1px solid rgba(255,255,255,0.45)' }}
                 />
 
                 <button
@@ -870,7 +1092,7 @@ export default function ExamApplicationView({
                     border: 'none',
                     color: '#ffffff',
                     padding: isMobile ? '7px 10px' : '8px 13px',
-                    borderRadius: 8,
+                    borderRadius: '0 10px 10px 0', whiteSpace: 'nowrap', borderLeft: '1px solid rgba(255,255,255,0.45)',
                     fontSize: 12.5,
                     fontWeight: 700,
                     fontFamily: 'inherit',
@@ -883,6 +1105,70 @@ export default function ExamApplicationView({
               </>
             )}
           </div>
+        </div>
+
+        {/* Row 2: PC shows 4 tabs (ទាំងអស់ | ថ្នាក់ត្រី | ថ្នាក់ទោ | ថ្នាក់ឯក) + summary/fee in right bookmarks; Mobile keeps 5 tabs */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            marginTop: 12,
+            paddingTop: 11,
+            borderTop: '1px dashed #e2e8f0'
+          }}
+        >
+          {visibleSubTabs.map((tab) => {
+            const active = activeSubTab === tab.id;
+            const badge =
+              tab.id === 'all'
+                ? examModel.summary.totals.grandTotalText
+                : tab.id === 'tri' || tab.id === 'tho' || tab.id === 'ek'
+                  ? examModel.classes[tab.id]?.counts.totalText
+                  : tab.id === 'summary'
+                    ? examModel.summary.totals.grandTotalText
+                    : examModel.feeIncome.grandTotal.countText;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleSelectTab(tab.id)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: isMobile ? '7px 10px' : '8px 14px',
+                  borderRadius: 10,
+                  border: `1.5px solid ${active ? '#4f46e5' : '#cbd5e1'}`,
+                  background: active
+                    ? 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)'
+                    : '#f8fafc',
+                  color: active ? '#ffffff' : '#1e293b',
+                  fontSize: isMobile ? 12.2 : 13,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                  boxShadow: active ? '0 2px 6px rgba(79, 70, 229, 0.25)' : 'none'
+                }}
+              >
+                <span>{isMobile ? tab.shortLabel : tab.label}</span>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 800,
+                    padding: '1px 7px',
+                    borderRadius: 999,
+                    background: active ? 'rgba(255,255,255,0.22)' : '#e2e8f0',
+                    color: active ? '#ffffff' : '#334155'
+                  }}
+                >
+                  {badge}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* PC Quick Search & Edit Mode Hint Bar (never printed) */}
@@ -1002,12 +1288,18 @@ export default function ExamApplicationView({
             )}
           </div>
         )}
+          </>
+        )}
       </div>
 
       {/* ================================================================== */}
-      {/* MAIN CONTENT: MOBILE CARDS vs OFFICIAL A4 SHEET                    */}
+      {/* MAIN CONTENT: PALI PLACEHOLDER vs MOBILE CARDS vs OFFICIAL A4      */}
       {/* ================================================================== */}
-      {showMobileCards ? (
+      {isPaliTrack ? (
+        <A4SheetScaler orientation="portrait" desktopScale={1}>
+          <PaliExamListDocument />
+        </A4SheetScaler>
+      ) : showMobileCards ? (
         <>
           <ExamApplicationMobileCards
             examModel={examModel}
@@ -1034,8 +1326,42 @@ export default function ExamApplicationView({
             />
           </div>
         </>
+      ) : isAllTab ? (
+        <div
+          id="printable-exam-application-document"
+          data-multi-printable-docs="true"
+          style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
+        >
+          {ALL_EXAM_DOC_TABS.map((tabId, idx) => {
+            const tabIsLandscape = tabId === 'tri' || tabId === 'tho' || tabId === 'ek';
+            return (
+              <A4SheetScaler
+                key={tabId}
+                orientation={tabIsLandscape ? 'landscape' : 'portrait'}
+                desktopScale={tabIsLandscape ? 0.7071 : 1}
+                rightOverlay={idx === 0 ? renderRightHangingBookmarks() : null}
+              >
+                <OfficialExamApplicationDocument
+                  id={`printable-exam-application-sheet-${tabId}`}
+                  examModel={examModel}
+                  activeSubTab={tabId}
+                  canEdit={canEdit && !isExportingPdf}
+                  editMode={editMode && !isExportingPdf}
+                  onClickCandidateRow={openEditCandidate}
+                  onEditCandidateField={isMobile ? null : handleInlineEditField}
+                  onClickFeeRow={() => openFeeModal()}
+                  onEditMeta={isMobile ? null : openMetaModal}
+                />
+              </A4SheetScaler>
+            );
+          })}
+        </div>
       ) : (
-        <A4SheetScaler orientation={isLandscape ? 'landscape' : 'portrait'}>
+        <A4SheetScaler
+          orientation={isLandscape ? 'landscape' : 'portrait'}
+          desktopScale={isLandscape ? 0.7071 : 1}
+          rightOverlay={renderRightHangingBookmarks()}
+        >
           <OfficialExamApplicationDocument
             id="printable-exam-application-document"
             examModel={examModel}
@@ -1043,7 +1369,9 @@ export default function ExamApplicationView({
             canEdit={canEdit && !isExportingPdf}
             editMode={editMode && !isExportingPdf}
             onClickCandidateRow={openEditCandidate}
+                  onEditCandidateField={isMobile ? null : handleInlineEditField}
             onClickFeeRow={() => openFeeModal()}
+                  onEditMeta={isMobile ? null : openMetaModal}
           />
         </A4SheetScaler>
       )}
@@ -1052,7 +1380,7 @@ export default function ExamApplicationView({
       {/* MODAL 1: ADD / EDIT CANDIDATE                                      */}
       {/* ================================================================== */}
       {candModal && (
-        <div style={modalOverlayStyle} onClick={() => setCandModal(null)}>
+        <div style={isMobile ? modalOverlayStyle : drawerOverlayStyle} onClick={() => setCandModal(null)}>
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
@@ -1063,7 +1391,8 @@ export default function ExamApplicationView({
               background: '#ffffff',
               borderRadius: 16,
               padding: isMobile ? '16px 14px' : '20px 22px',
-              boxShadow: '0 18px 40px rgba(15, 23, 42, 0.25)'
+              boxShadow: '0 18px 40px rgba(15, 23, 42, 0.25)',
+              ...(isMobile ? {} : drawerCardStyle)
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
@@ -1346,7 +1675,7 @@ export default function ExamApplicationView({
       {/* MODAL 2: EDIT FEE INCOME TABLE                                     */}
       {/* ================================================================== */}
       {feeModalOpen && (
-        <div style={modalOverlayStyle} onClick={() => setFeeModalOpen(false)}>
+        <div style={isMobile ? modalOverlayStyle : drawerOverlayStyle} onClick={() => setFeeModalOpen(false)}>
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
@@ -1357,7 +1686,8 @@ export default function ExamApplicationView({
               background: '#ffffff',
               borderRadius: 16,
               padding: isMobile ? '16px 14px' : '20px 22px',
-              boxShadow: '0 18px 40px rgba(15, 23, 42, 0.25)'
+              boxShadow: '0 18px 40px rgba(15, 23, 42, 0.25)',
+              ...(isMobile ? {} : drawerCardStyle)
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -1531,7 +1861,7 @@ export default function ExamApplicationView({
       {/* MODAL 3: EDIT HEADER & SIGNATURES                                  */}
       {/* ================================================================== */}
       {metaModalOpen && metaDraft && (
-        <div style={modalOverlayStyle} onClick={() => setMetaModalOpen(false)}>
+        <div style={isMobile ? modalOverlayStyle : drawerOverlayStyle} onClick={() => setMetaModalOpen(false)}>
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
@@ -1542,7 +1872,8 @@ export default function ExamApplicationView({
               background: '#ffffff',
               borderRadius: 16,
               padding: isMobile ? '16px 14px' : '20px 22px',
-              boxShadow: '0 18px 40px rgba(15, 23, 42, 0.25)'
+              boxShadow: '0 18px 40px rgba(15, 23, 42, 0.25)',
+              ...(isMobile ? {} : drawerCardStyle)
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
