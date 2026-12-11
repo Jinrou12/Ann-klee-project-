@@ -9,6 +9,13 @@ import UploadSection from './components/UploadSection';
 import SummaryTableView from './components/SummaryTableView';
 import AdminReportView from './components/AdminReportView';
 import AwardCeremonyView from './components/AwardCeremonyView';
+import ExamApplicationView from './components/ExamApplicationView';
+import HourlyTeacherReportView from './components/HourlyTeacherReportView';
+import NoticeInvitationView from './components/NoticeInvitationView';
+import MeetingMinutesView from './components/MeetingMinutesView';
+import TeacherHrLeaveView from './components/TeacherHrLeaveView';
+import StudentHistoryView from './components/StudentHistoryView';
+import SchoolClassroomAdminView from './components/SchoolClassroomAdminView';
 import AdminModulePlaceholderView from './components/AdminModulePlaceholderView';
 import StudentMasterModal from './components/StudentMasterModal';
 import { findExtraAdminModule } from './utils/adminModulesConfig';
@@ -2456,6 +2463,120 @@ export default function App() {
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
             onResetSynthesizedReport={mutateResetAdminReport}
+          />
+        ) : appMode === 'exam_application' ? (
+          <ExamApplicationView
+            key={`exam-${activeYear}`}
+            activeYear={activeYear}
+            adminReports={appState.adminReports}
+            studentMaster={appState.studentMaster}
+            useKhmerNumerals={appState.meta.useKhmerNumerals}
+            isMobile={isMobile}
+            mobilePreviewA4={mobilePreviewA4}
+            canEdit={isOwner || isAdmin || canEditCurrentMonth}
+            canDownloadPdf={canDownloadPdf}
+            canExportOffice={canExportOffice}
+            onPrint={handlePrint}
+            onUpdateAdminReport={mutateAdminReport}
+            onResetSynthesizedReport={mutateResetAdminReport}
+            onBackToMain={() => setAppMode('main')}
+          />
+        ) : appMode === 'hourly_teacher_report' ? (
+          <HourlyTeacherReportView
+            key={`hourly-${currentMonthKey}`}
+            currentMonthKey={currentMonthKey}
+            adminReports={appState.adminReports}
+            useKhmerNumerals={appState.meta.useKhmerNumerals}
+            isMobile={isMobile}
+            mobilePreviewA4={mobilePreviewA4}
+            canEdit={isOwner || isAdmin || canEditCurrentMonth}
+            canDownloadPdf={canDownloadPdf}
+            canExportOffice={canExportOffice}
+            onPrint={handlePrint}
+            onUpdateAdminReport={mutateAdminReport}
+            onResetSynthesizedReport={mutateResetAdminReport}
+            onBackToMain={() => setAppMode('main')}
+          />
+        ) : appMode === 'notice_invitation' ? (
+          <NoticeInvitationView
+            key={`notice-${activeYear}`}
+            activeYear={activeYear}
+            adminReports={appState.adminReports}
+            useKhmerNumerals={appState.meta.useKhmerNumerals}
+            isMobile={isMobile}
+            mobilePreviewA4={mobilePreviewA4}
+            canEdit={isOwner || isAdmin || canEditCurrentMonth}
+            canDownloadPdf={canDownloadPdf}
+            canExportOffice={canExportOffice}
+            onPrint={handlePrint}
+            onUpdateAdminReport={mutateAdminReport}
+            onResetSynthesizedReport={mutateResetAdminReport}
+            onBackToMain={() => setAppMode('main')}
+          />
+        ) : appMode === 'meeting_minutes' ? (
+          <MeetingMinutesView
+            key={`meeting-${currentMonthKey}`}
+            currentMonthKey={currentMonthKey}
+            adminReports={appState.adminReports}
+            useKhmerNumerals={appState.meta.useKhmerNumerals}
+            isMobile={isMobile}
+            mobilePreviewA4={mobilePreviewA4}
+            canEdit={isOwner || isAdmin || canEditCurrentMonth}
+            canDownloadPdf={canDownloadPdf}
+            canExportOffice={canExportOffice}
+            onPrint={handlePrint}
+            onUpdateAdminReport={mutateAdminReport}
+            onResetSynthesizedReport={mutateResetAdminReport}
+            onBackToMain={() => setAppMode('main')}
+          />
+        ) : appMode === 'teacher_hr_leave' ? (
+          <TeacherHrLeaveView
+            key={`teacher-hr-${activeYear}`}
+            activeYear={activeYear}
+            adminReports={appState.adminReports}
+            useKhmerNumerals={appState.meta.useKhmerNumerals}
+            isMobile={isMobile}
+            mobilePreviewA4={mobilePreviewA4}
+            canEdit={isOwner || isAdmin || canEditCurrentMonth}
+            canDownloadPdf={canDownloadPdf}
+            canExportOffice={canExportOffice}
+            onPrint={handlePrint}
+            onUpdateAdminReport={mutateAdminReport}
+            onResetSynthesizedReport={mutateResetAdminReport}
+            onBackToMain={() => setAppMode('main')}
+          />
+        ) : appMode === 'history_profile' ? (
+          <StudentHistoryView
+            key={`history-${activeYear}`}
+            activeYear={activeYear}
+            adminReports={appState.adminReports}
+            studentMaster={appState.studentMaster}
+            useKhmerNumerals={appState.meta.useKhmerNumerals}
+            isMobile={isMobile}
+            mobilePreviewA4={mobilePreviewA4}
+            canEdit={isOwner || isAdmin || canEditCurrentMonth}
+            canDownloadPdf={canDownloadPdf}
+            canExportOffice={canExportOffice}
+            onPrint={handlePrint}
+            onUpdateAdminReport={mutateAdminReport}
+            onResetSynthesizedReport={mutateResetAdminReport}
+            onBackToMain={() => setAppMode('main')}
+          />
+        ) : appMode === 'school_classroom_admin' ? (
+          <SchoolClassroomAdminView
+            key={`school-admin-${activeYear}`}
+            activeYear={activeYear}
+            adminReports={appState.adminReports}
+            useKhmerNumerals={appState.meta.useKhmerNumerals}
+            isMobile={isMobile}
+            mobilePreviewA4={mobilePreviewA4}
+            canEdit={isOwner || isAdmin || canEditCurrentMonth}
+            canDownloadPdf={canDownloadPdf}
+            canExportOffice={canExportOffice}
+            onPrint={handlePrint}
+            onUpdateAdminReport={mutateAdminReport}
+            onResetSynthesizedReport={mutateResetAdminReport}
+            onBackToMain={() => setAppMode('main')}
           />
         ) : findExtraAdminModule(appMode) ? (
           <AdminModulePlaceholderView

@@ -1758,9 +1758,22 @@ body.lotus-bud-pulling-active * {
   animation: lotusVineFlowOut1 0.44s ease-out;
 }
 
-/* 3. Box 1 Slender 3D Lotus Root Fibers — Elastic Nudge, Rootlet Flutter & Traveling Energy Wave */
+/* 3. Box 1 Slender 3D Lotus Root Fibers & Bridge Vine — Interactive Hover Glow + Elastic Nudge + Traveling Wave */
+.monastic-app .pc-left-hanging-rail .lotus-bridge-vine-svg {
+  transition: filter 0.2s ease;
+}
+
+.monastic-app .pc-left-hanging-rail .lotus-bridge-vine-svg[data-hovered="true"],
+.monastic-app .pc-left-hanging-rail .lotus-bridge-vine-svg[data-dragging="true"] {
+  filter: drop-shadow(0 0 3.5px rgba(132, 204, 22, 0.58)) brightness(1.08);
+}
+
+.monastic-app .module-action-bar .lotus-fiber-embrace-svg[data-hovered="true"] {
+  filter: drop-shadow(0 0 4px rgba(132, 204, 22, 0.56)) brightness(1.06);
+}
+
 .monastic-app .module-action-bar .lotus-fiber-embrace-svg[data-dragging="true"] {
-  filter: drop-shadow(0 0 3.5px rgba(190, 242, 100, 0.42));
+  filter: drop-shadow(0 0 4.5px rgba(190, 242, 100, 0.58)) brightness(1.08);
 }
 
 @keyframes lotusRootNudgeOut0 {

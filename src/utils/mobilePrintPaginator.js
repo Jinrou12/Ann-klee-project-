@@ -610,6 +610,15 @@ export function findActiveMobilePdfTarget() {
 
   const deriveFilename = (el) => {
     const rawId = String(el?.id || '').toLowerCase();
+    if (rawId.includes('exam-application')) return 'ដាក់ពាក្យប្រឡងធម្មវិន័យ_Print.pdf';
+    if (rawId.includes('hourly-teacher')) return 'របាយការណ៍គ្រូប្រាក់ម៉ោង_Print.pdf';
+    if (rawId.includes('notice')) return 'សេចក្ដីជូនដំណឹង_Print.pdf';
+    if (rawId.includes('invitation')) return 'លិខិតនិមន្ត_អញ្ជើញ_Print.pdf';
+    if (rawId.includes('meeting-minutes')) return 'កំណត់ហេតុប្រជុំ_Print.pdf';
+    if (rawId.includes('meeting-attendance')) return 'បញ្ជីវត្តមានប្រជុំ_Print.pdf';
+    if (rawId.includes('teacher-hr')) return 'ឯកសារគ្រូបង្រៀន_Print.pdf';
+    if (rawId.includes('student-profiles')) return 'ប្រវត្តិរូបសមណសិស្ស_Print.pdf';
+    if (rawId.includes('school-admin')) return 'រដ្ឋបាលសាលា_សារពើភ័ណ្ឌ_Print.pdf';
     if (rawId.includes('award-report')) return 'របាយការណ៍បែងចែកទេយ្យទាន_Print.pdf';
     if (rawId.includes('award-finance')) return 'ចំណូលចំណាយចែកបណ្ណសរសើរ_Print.pdf';
     if (rawId.includes('welcome-speech')) return 'របាយការណ៍ស្វាគមន៍_Print.pdf';

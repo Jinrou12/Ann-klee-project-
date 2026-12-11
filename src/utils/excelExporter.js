@@ -3477,3 +3477,701 @@ export async function exportAwardFinanceToExcel(financeModel, _metadata = {}, op
   });
 }
 
+/**
+ * Multi-Sheet Styled OpenXML (.xlsx) Builder sharing xl/styles.xml and optional PNG ornaments per sheet.
+ */
+function downloadMultiSheetStyledXlsx(sheets = [], fileName = 'Workbook.xlsx') {
+  if (!Array.isArray(sheets) || sheets.length === 0) return;
+
+  const entries = [];
+  const sheetOverrides = [];
+  const drawingOverrides = [];
+  const workbookSheetsXml = [];
+  const workbookRelsXml = [];
+  let hasAnyPng = false;
+  let globalMediaIdx = 0;
+
+  sheets.forEach((sheet, idx) => {
+    const sNum = idx + 1;
+    const safeName = String(sheet.sheetName || `Sheet${sNum}`)
+      .replace(/[\\/?*[\]:]/g, ' ')
+      .trim()
+      .slice(0, 31) || `Sheet${sNum}`;
+    const colWidths = sheet.colWidths || [];
+    const rows = sheet.rows || [];
+    const merges = sheet.merges || [];
+    const orientation = sheet.orientation === 'landscape' ? 'landscape' : 'portrait';
+    const validImgs = (sheet.extraImages || []).filter((img) => img && img.bytes && img.bytes.length > 0);
+    const hasDrawing = validImgs.length > 0;
+    if (hasDrawing) hasAnyPng = true;
+
+    const colsXml = colWidths
+      .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`)
+      .join('');
+
+    const rowsXml = rows
+      .map((rowObj, rIdx) => {
+        const rNum = rIdx + 1;
+        const htAttr = rowObj.height ? ` ht="${rowObj.height}" customHeight="1"` : ' ht="22" customHeight="1"';
+        const cellsXml = (rowObj.cells || [])
+          .map((cell, cIdx) => {
+            if (!cell) return '';
+            const ref = cellRef(rNum, cIdx);
+            const styleIdx = cell.s ?? 0;
+            const valStr = String(cell.v ?? '');
+            if (!valStr && styleIdx === 0) return '';
+            return `<c r="${ref}" s="${styleIdx}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(valStr)}</t></is></c>`;
+          })
+          .join('');
+        return `<row r="${rNum}"${htAttr}>${cellsXml}</row>`;
+      })
+      .join('');
+
+    const mergesXml =
+      merges.length > 0
+        ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
+        : '';
+
+    const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+  <sheetViews><sheetView workbookViewId="0" showGridLines="1"/></sheetViews>
+  <cols>${colsXml}</cols>
+  <sheetData>${rowsXml}</sheetData>
+  ${mergesXml}
+  <printOptions horizontalCentered="1"/>
+  <pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>
+  <pageSetup paperSize="9" orientation="${orientation}" fitToWidth="1" fitToHeight="0"/>
+  ${hasDrawing ? '<drawing r:id="rId1"/>' : ''}
+</worksheet>`;
+
+    entries.push({ path: `xl/worksheets/sheet${sNum}.xml`, data: sheetXml });
+    sheetOverrides.push(
+      `  <Override PartName="/xl/worksheets/sheet${sNum}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+    );
+    workbookSheetsXml.push(
+      `    <sheet name="${escapeXml(safeName)}" sheetId="${sNum}" r:id="rId${sNum}"/>`
+    );
+    workbookRelsXml.push(
+      `  <Relationship Id="rId${sNum}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${sNum}.xml"/>`
+    );
+
+    if (hasDrawing) {
+      drawingOverrides.push(
+        `  <Override PartName="/xl/drawings/drawing${sNum}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`
+      );
+      const drawingItems = validImgs.map((img, iIdx) => {
+        globalMediaIdx += 1;
+        return {
+          id: 2 + iIdx,
+          rId: `rIdImg${iIdx + 1}`,
+          mediaName: `img_${globalMediaIdx}.png`,
+          name: img.name || `Graphic ${iIdx + 1}`,
+          bytes: img.bytes,
+          col: img.col ?? 0,
+          colOff: img.colOff ?? 0,
+          row: img.row ?? 0,
+          rowOff: img.rowOff ?? 0,
+          cx: img.cx ?? 1066800,
+          cy: img.cy ?? 76200
+        };
+      });
+
+      const anchorsXml = drawingItems
+        .map(
+          (item) => `  <xdr:oneCellAnchor>
+    <xdr:from>
+      <xdr:col>${item.col}</xdr:col>
+      <xdr:colOff>${item.colOff}</xdr:colOff>
+      <xdr:row>${item.row}</xdr:row>
+      <xdr:rowOff>${item.rowOff}</xdr:rowOff>
+    </xdr:from>
+    <xdr:ext cx="${item.cx}" cy="${item.cy}"/>
+    <xdr:pic>
+      <xdr:nvPicPr>
+        <xdr:cNvPr id="${item.id}" name="${escapeXml(item.name)}"/>
+        <xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr>
+      </xdr:nvPicPr>
+      <xdr:blipFill>
+        <a:blip r:embed="${item.rId}"/>
+        <a:stretch><a:fillRect/></a:stretch>
+      </xdr:blipFill>
+      <xdr:spPr>
+        <a:xfrm><a:off x="0" y="0"/><a:ext cx="${item.cx}" cy="${item.cy}"/></a:xfrm>
+        <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+      </xdr:spPr>
+    </xdr:pic>
+    <xdr:clientData/>
+  </xdr:oneCellAnchor>`
+        )
+        .join('\n');
+
+      const drawingXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+${anchorsXml}
+</xdr:wsDr>`;
+
+      const drawingRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+${drawingItems
+  .map(
+    (item) =>
+      `  <Relationship Id="${item.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${item.mediaName}"/>`
+  )
+  .join('\n')}
+</Relationships>`;
+
+      const sheetRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${sNum}.xml"/>
+</Relationships>`;
+
+      entries.push({ path: `xl/worksheets/_rels/sheet${sNum}.xml.rels`, data: sheetRelsXml });
+      entries.push({ path: `xl/drawings/drawing${sNum}.xml`, data: drawingXml });
+      entries.push({ path: `xl/drawings/_rels/drawing${sNum}.xml.rels`, data: drawingRelsXml });
+      drawingItems.forEach((item) => {
+        entries.push({ path: `xl/media/${item.mediaName}`, data: item.bytes });
+      });
+    }
+  });
+
+  const styleRelId = `rId${sheets.length + 1}`;
+  workbookRelsXml.push(
+    `  <Relationship Id="${styleRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
+  );
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  ${hasAnyPng ? '<Default Extension="png" ContentType="image/png"/>' : ''}
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+${sheetOverrides.join('\n')}
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+${drawingOverrides.join('\n')}
+</Types>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+${workbookSheetsXml.join('\n')}
+  </sheets>
+</workbook>`;
+
+  const finalEntries = [
+    { path: '[Content_Types].xml', data: contentTypesXml },
+    { path: '_rels/.rels', data: rootRelsXml },
+    { path: 'xl/workbook.xml', data: workbookXml },
+    {
+      path: 'xl/_rels/workbook.xml.rels',
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n${workbookRelsXml.join('\n')}\n</Relationships>`
+    },
+    { path: 'xl/styles.xml', data: buildExcelStylesXml() },
+    ...entries
+  ];
+
+  const zipBytes = buildZipArchive(finalEntries);
+  const blob = new Blob([zipBytes], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+  triggerBlobDownload(blob, fileName);
+}
+
+/**
+ * Export full 5-Sheet Dhamma-Vinaya Exam Application Workbook (.xlsx):
+ * 1. ថ្នាក់ត្រី (Landscape)
+ * 2. ថ្នាក់ទោ (Landscape)
+ * 3. ថ្នាក់ឯក (Landscape)
+ * 4. តារាងសង្ខេប (Portrait)
+ * 5. ចំណូលលក់ពាក្យ (Portrait)
+ */
+export async function exportExamApplicationToExcel(examModel) {
+  if (!examModel) return;
+  const dividerPng = await loadRoyalDividerPngBytes('#000000');
+  const { header, classes, summary, feeIncome, signatures } = examModel;
+
+  const buildLetterheadRows = (numCols, leftEndCol, rightStartCol, colWidths) => {
+    const rows = [];
+    const merges = [];
+    const extraImages = [];
+    const mkRow = (cellsMap) =>
+      new Array(numCols).fill(null).map((_, c) => cellsMap[c] || { v: '', s: 0 });
+
+    rows.push({ height: 24, cells: mkRow({ [rightStartCol]: { v: 'ព្រះរាជាណាចក្រកម្ពុជា', s: 2 } }) });
+    merges.push(`${cellRef(1, rightStartCol)}:${cellRef(1, numCols - 1)}`);
+
+    rows.push({
+      height: 22,
+      cells: mkRow({
+        0: { v: header.ministry, s: 1 },
+        [rightStartCol]: { v: 'ជាតិ   សាសនា   ព្រះមហាក្សត្រ', s: 25 }
+      })
+    });
+    merges.push(`${cellRef(2, 0)}:${cellRef(2, leftEndCol)}`);
+    merges.push(`${cellRef(2, rightStartCol)}:${cellRef(2, numCols - 1)}`);
+
+    rows.push({
+      height: 22,
+      cells: mkRow({
+        0: { v: header.department, s: 1 },
+        [rightStartCol]: { v: dividerPng ? '' : '3', s: dividerPng ? 0 : 24 }
+      })
+    });
+    merges.push(`${cellRef(3, 0)}:${cellRef(3, leftEndCol)}`);
+    merges.push(`${cellRef(3, rightStartCol)}:${cellRef(3, numCols - 1)}`);
+    if (dividerPng) {
+      const anchor = computeSpanCenterAnchor(colWidths, rightStartCol, numCols - 1, 1080000);
+      extraImages.push({
+        name: 'Royal Divider',
+        bytes: dividerPng,
+        col: anchor.col,
+        colOff: anchor.colOff,
+        row: 2,
+        rowOff: 45000,
+        cx: 1080000,
+        cy: 58500
+      });
+    }
+
+    rows.push({ height: 22, cells: mkRow({ 0: { v: header.provinceLine, s: 1 } }) });
+    merges.push(`${cellRef(4, 0)}:${cellRef(4, leftEndCol)}`);
+
+    return { rows, merges, extraImages };
+  };
+
+  const appendSignatureRows = (rows, merges, numCols, leftEndCol, rightStartCol) => {
+    rows.push({ height: 12, cells: [] });
+    const pushPair = (lTxt, lStyle, rTxt, rStyle, h = 21) => {
+      const rn = rows.length + 1;
+      const cells = new Array(numCols).fill(null).map(() => ({ v: '', s: 0 }));
+      cells[0] = { v: lTxt, s: lStyle };
+      cells[rightStartCol] = { v: rTxt, s: rStyle };
+      rows.push({ height: h, cells });
+      merges.push(`${cellRef(rn, 0)}:${cellRef(rn, leftEndCol)}`);
+      merges.push(`${cellRef(rn, rightStartCol)}:${cellRef(rn, numCols - 1)}`);
+    };
+    pushPair('', 0, signatures.preparerLunarDate, 13, 21);
+    pushPair(signatures.approverSeenLine, 1, signatures.preparerSolarDate, 13, 21);
+    pushPair(signatures.approverLunarDate, 13, signatures.preparerTitle, 25, 22);
+    pushPair(signatures.approverSolarDate, 13, '', 0, 21);
+    pushPair(signatures.approverTitle, 25, '', 0, 22);
+  };
+
+  const sheets = [];
+
+  // Sheets 1-3: Class Candidate Lists (Landscape, 13 cols)
+  const classColWidths = [5.5, 22, 9.5, 5.5, 10, 7.5, 6.5, 18, 13, 12.5, 12, 12, 10];
+  ['tri', 'tho', 'ek'].forEach((key) => {
+    const cls = classes[key];
+    const numCols = 13;
+    const { rows, merges, extraImages } = buildLetterheadRows(numCols, 4, 8, classColWidths);
+
+    const rTitle = rows.length + 1;
+    rows.push({ height: 24, cells: [{ v: header.docTitle, s: 2 }] });
+    merges.push(`${cellRef(rTitle, 0)}:${cellRef(rTitle, numCols - 1)}`);
+
+    const rYear = rows.length + 1;
+    rows.push({ height: 22, cells: [{ v: header.academicYearLine, s: 1 }] });
+    merges.push(`${cellRef(rYear, 0)}:${cellRef(rYear, numCols - 1)}`);
+
+    const rSub = rows.length + 1;
+    const subCells = new Array(numCols).fill(null).map(() => ({ v: '', s: 0 }));
+    subCells[0] = { v: header.districtLabel, s: 1 };
+    subCells[10] = { v: cls.label, s: 1 };
+    rows.push({ height: 22, cells: subCells });
+    merges.push(`${cellRef(rSub, 0)}:${cellRef(rSub, 3)}`);
+    merges.push(`${cellRef(rSub, 10)}:${cellRef(rSub, 12)}`);
+
+    // 2-row merged table header
+    const hRow1 = rows.length + 1;
+    rows.push({
+      height: 24,
+      cells: [
+        { v: 'ល.រ', s: 4 },
+        { v: 'គោត្តនាម-នាម', s: 4 },
+        { v: 'ភេទ', s: 4 },
+        { v: 'ថ្ងៃខែឆ្នាំកំណើត', s: 4 },
+        { v: '', s: 4 },
+        { v: '', s: 4 },
+        { v: 'វស្សា', s: 4 },
+        { v: 'នាមបញ្ញត្តិ', s: 4 },
+        { v: 'ទីតាំងសាលាស្ថិតនៅ', s: 4 },
+        { v: '', s: 4 },
+        { v: '', s: 4 },
+        { v: '', s: 4 },
+        { v: 'ផ្សេងៗ', s: 4 }
+      ]
+    });
+    const hRow2 = rows.length + 1;
+    rows.push({
+      height: 22,
+      cells: [
+        { v: '', s: 4 },
+        { v: '', s: 4 },
+        { v: '', s: 4 },
+        { v: 'ថ្ងៃ', s: 17 },
+        { v: 'ខែ', s: 17 },
+        { v: 'ឆ្នាំ', s: 17 },
+        { v: '', s: 4 },
+        { v: '', s: 4 },
+        { v: 'វត្ត', s: 17 },
+        { v: 'ឃុំ/សង្កាត់', s: 17 },
+        { v: 'ក្រុង/ស្រុក', s: 17 },
+        { v: 'រាជធានី/ខេត្ត', s: 17 },
+        { v: '', s: 4 }
+      ]
+    });
+    [0, 1, 2, 6, 7, 12].forEach((c) => merges.push(`${cellRef(hRow1, c)}:${cellRef(hRow2, c)}`));
+    merges.push(`${cellRef(hRow1, 3)}:${cellRef(hRow1, 5)}`);
+    merges.push(`${cellRef(hRow1, 8)}:${cellRef(hRow1, 11)}`);
+
+    cls.rows.forEach((r) => {
+      rows.push({
+        height: 22,
+        cells: [
+          { v: r.noText, s: 5 },
+          { v: r.name, s: 6 },
+          { v: r.gender, s: 5 },
+          { v: r.birthDayText, s: 5 },
+          { v: r.birthMonth, s: 5 },
+          { v: r.birthYearText, s: 5 },
+          { v: r.vassaText, s: 5 },
+          { v: r.monkTitle, s: 6 },
+          { v: r.pagoda, s: 5 },
+          { v: r.commune, s: 5 },
+          { v: r.district, s: 5 },
+          { v: r.province, s: 5 },
+          { v: r.note, s: 5 }
+        ]
+      });
+    });
+
+    const rFoot = rows.length + 1;
+    rows.push({
+      height: 22,
+      cells: [
+        {
+          v: `សរុបបេក្ខជន${cls.label}៖ ${cls.counts.totalText} អង្គ/នាក់ (បព្វជិត ${cls.counts.monkText} អង្គ • ប្រុស ${cls.counts.maleText} នាក់ • ស្រី ${cls.counts.femaleText} នាក់)`,
+          s: 12
+        }
+      ]
+    });
+    merges.push(`${cellRef(rFoot, 0)}:${cellRef(rFoot, numCols - 1)}`);
+
+    appendSignatureRows(rows, merges, numCols, 5, 7);
+
+    sheets.push({
+      sheetName: cls.label,
+      colWidths: classColWidths,
+      rows,
+      merges,
+      orientation: 'landscape',
+      extraImages
+    });
+  });
+
+  // Sheet 4: Summary Table (Portrait, 8 cols)
+  {
+    const colWidths = [7, 18, 12, 11, 11, 13, 13, 14];
+    const numCols = 8;
+    const { rows, merges, extraImages } = buildLetterheadRows(numCols, 3, 4, colWidths);
+
+    const rTitle = rows.length + 1;
+    rows.push({ height: 25, cells: [{ v: header.summaryTitle, s: 2 }] });
+    merges.push(`${cellRef(rTitle, 0)}:${cellRef(rTitle, numCols - 1)}`);
+
+    const rYear = rows.length + 1;
+    rows.push({ height: 22, cells: [{ v: header.academicYearLine, s: 1 }] });
+    merges.push(`${cellRef(rYear, 0)}:${cellRef(rYear, numCols - 1)}`);
+
+    const rDist = rows.length + 1;
+    rows.push({ height: 22, cells: [{ v: header.districtLabel, s: 1 }] });
+    merges.push(`${cellRef(rDist, 0)}:${cellRef(rDist, 2)}`);
+
+    const h1 = rows.length + 1;
+    rows.push({
+      height: 24,
+      cells: [
+        { v: 'ល.រ', s: 4 },
+        { v: 'ថ្នាក់', s: 4 },
+        { v: 'ភេទ', s: 4 },
+        { v: '', s: 4 },
+        { v: '', s: 4 },
+        { v: 'សរុប', s: 4 },
+        { v: '', s: 4 },
+        { v: 'ផ្សេងៗ', s: 4 }
+      ]
+    });
+    const h2 = rows.length + 1;
+    rows.push({
+      height: 22,
+      cells: [
+        { v: '', s: 4 },
+        { v: '', s: 4 },
+        { v: 'បព្វជិត', s: 17 },
+        { v: 'ប្រុស', s: 17 },
+        { v: 'ស្រី', s: 17 },
+        { v: 'តាមថ្នាក់', s: 17 },
+        { v: 'ទាំងអស់', s: 17 },
+        { v: '', s: 4 }
+      ]
+    });
+    [0, 1, 7].forEach((c) => merges.push(`${cellRef(h1, c)}:${cellRef(h2, c)}`));
+    merges.push(`${cellRef(h1, 2)}:${cellRef(h1, 4)}`);
+    merges.push(`${cellRef(h1, 5)}:${cellRef(h1, 6)}`);
+
+    const firstDataRow = rows.length + 1;
+    summary.rows.forEach((r, idx) => {
+      rows.push({
+        height: 24,
+        cells: [
+          { v: r.noText, s: 5 },
+          { v: r.label, s: 6 },
+          { v: r.monkText, s: 5 },
+          { v: r.maleText, s: 5 },
+          { v: r.femaleText, s: 5 },
+          { v: r.totalText, s: 17 },
+          { v: idx === 0 ? summary.totals.grandTotalText : '', s: 17 },
+          { v: r.note, s: 5 }
+        ]
+      });
+    });
+    if (summary.rows.length > 1) {
+      merges.push(`${cellRef(firstDataRow, 6)}:${cellRef(firstDataRow + summary.rows.length - 1, 6)}`);
+    }
+
+    const rTotal = rows.length + 1;
+    rows.push({
+      height: 25,
+      cells: [
+        { v: 'សរុបរួម', s: 17 },
+        { v: '', s: 17 },
+        { v: summary.totals.monkText, s: 17 },
+        { v: summary.totals.maleText, s: 17 },
+        { v: summary.totals.femaleText, s: 17 },
+        { v: summary.totals.grandTotalText, s: 17 },
+        { v: summary.totals.grandTotalText, s: 17 },
+        { v: '', s: 17 }
+      ]
+    });
+    merges.push(`${cellRef(rTotal, 0)}:${cellRef(rTotal, 1)}`);
+
+    appendSignatureRows(rows, merges, numCols, 3, 4);
+
+    sheets.push({
+      sheetName: `តារាងសង្ខេប${examModel.year}`,
+      colWidths,
+      rows,
+      merges,
+      orientation: 'portrait',
+      extraImages
+    });
+  }
+
+  // Sheet 5: Fee Income Table (Portrait, 6 cols)
+  {
+    const colWidths = [8, 30, 12, 16, 20, 14];
+    const numCols = 6;
+    const { rows, merges, extraImages } = buildLetterheadRows(numCols, 2, 3, colWidths);
+
+    const rTitle = rows.length + 1;
+    rows.push({ height: 26, cells: [{ v: feeIncome.title, s: 2 }] });
+    merges.push(`${cellRef(rTitle, 0)}:${cellRef(rTitle, numCols - 1)}`);
+
+    const rYear = rows.length + 1;
+    rows.push({ height: 22, cells: [{ v: header.academicYearLine, s: 1 }] });
+    merges.push(`${cellRef(rYear, 0)}:${cellRef(rYear, numCols - 1)}`);
+
+    rows.push({ height: 8, cells: [] });
+    rows.push({
+      height: 25,
+      cells: ['ល.រ', 'បរិយាយ', 'ចំនួន', 'តម្លៃរាយ', 'តម្លៃសរុប', 'ផ្សេងៗ'].map((h) => ({ v: h, s: 4 }))
+    });
+
+    feeIncome.rows.forEach((r) => {
+      rows.push({
+        height: 24,
+        cells: [
+          { v: r.noText, s: 5 },
+          { v: r.label, s: 6 },
+          { v: r.countText, s: 5 },
+          { v: r.unitPriceText, s: 7 },
+          { v: r.totalAmountText, s: 8 },
+          { v: r.note, s: 5 }
+        ]
+      });
+    });
+
+    const rSub = rows.length + 1;
+    rows.push({
+      height: 25,
+      cells: [
+        { v: feeIncome.dhammaSubtotal.label, s: 17 },
+        { v: '', s: 17 },
+        { v: feeIncome.dhammaSubtotal.countText, s: 17 },
+        { v: feeIncome.dhammaSubtotal.unitPriceText, s: 8 },
+        { v: feeIncome.dhammaSubtotal.totalAmountText, s: 18 },
+        { v: '', s: 17 }
+      ]
+    });
+    merges.push(`${cellRef(rSub, 0)}:${cellRef(rSub, 1)}`);
+
+    const rGrand = rows.length + 1;
+    rows.push({
+      height: 26,
+      cells: [
+        { v: feeIncome.grandTotal.label, s: 17 },
+        { v: '', s: 17 },
+        { v: feeIncome.grandTotal.countText, s: 17 },
+        { v: feeIncome.grandTotal.unitPriceText, s: 8 },
+        { v: feeIncome.grandTotal.totalAmountText, s: 20 },
+        { v: '', s: 17 }
+      ]
+    });
+    merges.push(`${cellRef(rGrand, 0)}:${cellRef(rGrand, 1)}`);
+
+    appendSignatureRows(rows, merges, numCols, 2, 3);
+
+    sheets.push({
+      sheetName: 'ចំណូលលក់ពាក្យប្រឡង',
+      colWidths,
+      rows,
+      merges,
+      orientation: 'portrait',
+      extraImages
+    });
+  }
+
+  downloadMultiSheetStyledXlsx(sheets, `បញ្ជីប្រឡងធម្មវិន័យ_${examModel.year}.xlsx`);
+}
+
+function buildGenericAdminWorksheetSpec(spec, dividerPng) {
+  const colWidths = spec.colWidths || (spec.headers || []).map(() => 15);
+  const numCols = Math.max(2, colWidths.length);
+  const rows = [];
+  const merges = [];
+  const extraImages = [];
+  const leftEnd = Math.max(0, Math.floor(numCols / 2) - 1);
+  const rightStart = Math.min(numCols - 1, leftEnd + 1);
+
+  if (Array.isArray(spec.leftHeaderLines) && spec.leftHeaderLines.length > 0) {
+    const mkRow = (map) => new Array(numCols).fill(null).map((_, i) => map[i] || { v: '', s: 0 });
+    rows.push({ height: 24, cells: mkRow({ [rightStart]: { v: 'ព្រះរាជាណាចក្រកម្ពុជា', s: 2 } }) });
+    merges.push(`${cellRef(1, rightStart)}:${cellRef(1, numCols - 1)}`);
+
+    rows.push({
+      height: 22,
+      cells: mkRow({
+        0: { v: spec.leftHeaderLines[0] || '', s: 1 },
+        [rightStart]: { v: 'ជាតិ   សាសនា   ព្រះមហាក្សត្រ', s: 25 }
+      })
+    });
+    if (leftEnd > 0) merges.push(`${cellRef(2, 0)}:${cellRef(2, leftEnd)}`);
+    merges.push(`${cellRef(2, rightStart)}:${cellRef(2, numCols - 1)}`);
+
+    rows.push({
+      height: 22,
+      cells: mkRow({
+        0: { v: spec.leftHeaderLines[1] || '', s: 1 },
+        [rightStart]: { v: dividerPng ? '' : '3', s: dividerPng ? 0 : 24 }
+      })
+    });
+    if (leftEnd > 0) merges.push(`${cellRef(3, 0)}:${cellRef(3, leftEnd)}`);
+    merges.push(`${cellRef(3, rightStart)}:${cellRef(3, numCols - 1)}`);
+    if (dividerPng) {
+      const anchor = computeSpanCenterAnchor(colWidths, rightStart, numCols - 1, 1020000);
+      extraImages.push({
+        name: 'Royal Divider',
+        bytes: dividerPng,
+        col: anchor.col,
+        colOff: anchor.colOff,
+        row: 2,
+        rowOff: 42000,
+        cx: 1020000,
+        cy: 55000
+      });
+    }
+  }
+
+  (spec.titleLines || []).forEach((line, idx) => {
+    const rn = rows.length + 1;
+    rows.push({ height: idx === 0 ? 25 : 22, cells: [{ v: line, s: idx === 0 ? 2 : 1 }] });
+    merges.push(`${cellRef(rn, 0)}:${cellRef(rn, numCols - 1)}`);
+  });
+
+  if (Array.isArray(spec.headers) && spec.headers.length > 0) {
+    rows.push({ height: 24, cells: spec.headers.map((h) => ({ v: h, s: 4 })) });
+  }
+
+  const alignStyleMap = { left: 6, center: 5, right: 7 };
+  (spec.rows || []).forEach((r) => {
+    rows.push({
+      height: estimateTableRowHeight(r, colWidths, 22),
+      cells: r.map((val, cIdx) => {
+        const a = (spec.colAligns && spec.colAligns[cIdx]) || 'center';
+        return { v: String(val ?? ''), s: alignStyleMap[a] ?? 5 };
+      })
+    });
+  });
+
+  if (Array.isArray(spec.footerRow) && spec.footerRow.length > 0) {
+    const rn = rows.length + 1;
+    rows.push({
+      height: 25,
+      cells: spec.footerRow.map((val, cIdx) => {
+        const a = (spec.colAligns && spec.colAligns[cIdx]) || 'center';
+        return { v: String(val ?? ''), s: a === 'right' ? 10 : 17 };
+      })
+    });
+    if (Array.isArray(spec.footerMergeCols) && spec.footerMergeCols.length === 2) {
+      merges.push(`${cellRef(rn, spec.footerMergeCols[0])}:${cellRef(rn, spec.footerMergeCols[1])}`);
+    }
+  }
+
+  if (spec.signatures) {
+    const sig = spec.signatures;
+    rows.push({ height: 12, cells: [] });
+    const pushPair = (lTxt, lS, rTxt, rS) => {
+      const rn = rows.length + 1;
+      const cells = new Array(numCols).fill(null).map(() => ({ v: '', s: 0 }));
+      cells[0] = { v: lTxt || '', s: lS };
+      cells[rightStart] = { v: rTxt || '', s: rS };
+      rows.push({ height: 21, cells });
+      if (leftEnd > 0) merges.push(`${cellRef(rn, 0)}:${cellRef(rn, leftEnd)}`);
+      merges.push(`${cellRef(rn, rightStart)}:${cellRef(rn, numCols - 1)}`);
+    };
+    if (sig.rightLunar) pushPair('', 0, sig.rightLunar, 13);
+    if (sig.leftSeen || sig.rightSolar) pushPair(sig.leftSeen || '', 1, sig.rightSolar || '', 13);
+    if (sig.leftLunar || sig.rightTitle) pushPair(sig.leftLunar || '', 13, sig.rightTitle || '', 25);
+    if (sig.leftSolar) pushPair(sig.leftSolar || '', 13, '', 0);
+    if (sig.leftTitle) pushPair(sig.leftTitle || '', 25, '', 0);
+  }
+
+  return {
+    sheetName: spec.sheetName || 'របាយការណ៍',
+    colWidths,
+    rows,
+    merges,
+    orientation: spec.orientation === 'landscape' ? 'landscape' : 'portrait',
+    extraImages
+  };
+}
+
+export async function exportGenericAdminSheetToExcel(spec = {}) {
+  const dividerPng = await loadRoyalDividerPngBytes('#000000');
+  const built = buildGenericAdminWorksheetSpec(spec, dividerPng);
+  downloadMultiSheetStyledXlsx([built], spec.fileName || 'Report.xlsx');
+}
+
+export async function exportMultiSheetAdminExcel(sheetSpecs = [], fileName = 'Workbook.xlsx') {
+  if (!Array.isArray(sheetSpecs) || sheetSpecs.length === 0) return;
+  const dividerPng = await loadRoyalDividerPngBytes('#000000');
+  const builtSheets = sheetSpecs.map((sp) => buildGenericAdminWorksheetSpec(sp, dividerPng));
+  downloadMultiSheetStyledXlsx(builtSheets, fileName);
+}
+

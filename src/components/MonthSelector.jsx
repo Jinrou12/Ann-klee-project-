@@ -8,6 +8,11 @@ import {
   saveModuleBarOrder
 } from '../utils/adminModulesConfig';
 import { renderModuleIcon } from './AdminModulePlaceholderView';
+import {
+  playLotusSlideSound,
+  playLotusReorderTick,
+  playLotusDropConfirm
+} from '../utils/lotusSoundEffects';
 
 const HOLD_TO_REORDER_MS = 240;
 const MOVE_CANCEL_THRESHOLD_PX = 8;
@@ -60,6 +65,7 @@ export default function MonthSelector({
   const [lastFlowEvent, setLastFlowEvent] = useState(null); // { id, dir: 'in' | 'out', seq }
   const railOffsetRef = useRef(0);
   const maxRailOffsetRef = useRef(0);
+  const railGeomRef = useRef({ firstRailBtnTop: 88, railPitchY: 50 });
   const wheelThrottleRef = useRef(0);
   const flowSeqRef = useRef(0);
 
@@ -70,6 +76,7 @@ export default function MonthSelector({
   const [isPullingBud, setIsPullingBud] = useState(false);
   const [isDraggingSwipeArrow, setIsDraggingSwipeArrow] = useState(false);
   const [swipeArrowDragX, setSwipeArrowDragX] = useState(0);
+  const [isHoveringLotusRoots, setIsHoveringLotusRoots] = useState(false);
   const [lotusLiveTension, setLotusLiveTension] = useState({
     stretchY: 0,
     rootShiftX: 0,
@@ -222,12 +229,16 @@ export default function MonthSelector({
     railOffsetRef.current = next;
     setRailOffset(next);
 
+    if (!isMobile) {
+      playLotusSlideSound(delta < 0 ? 'in' : 'out', next, limit);
+    }
+
     // Keep Box 1 cleanly flush-left whenever a button enters from the left rail
     if (pcScrollRef.current) {
       pcScrollRef.current.scrollTo({ left: 0, behavior: 'smooth' });
     }
     return true;
-  }, [useLeftRail]);
+  }, [useLeftRail, isMobile]);
 
   const updatePcScrollEdges = useCallback(() => {
     const el = pcScrollRef.current;
@@ -355,24 +366,33 @@ export default function MonthSelector({
   //   Dragging Right -> Left smoothly feeds leftmost buttons DOWN onto the Left Hanging Rail (all the way to 9/9)!
   //   Simultaneously drives live botanical tension across Top Bloom, Bottom Bud, and Box 1 Root Fibers!
   // - On narrow PC without Left Rail: standard smooth horizontal scroll pan.
-  const handlePcPanStart = (e) => {
+  const handlePcPanStart = (e, options = {}) => {
     if (isMobile || e.button !== 0 || reorderActiveRef.current) return;
+    const immediateGrab = Boolean(options?.immediateGrab);
     const el = pcScrollRef.current;
     const canMove = useLeftRail || (el && el.scrollWidth > el.clientWidth + 2);
     if (!canMove) return;
+
+    if (immediateGrab) {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsPanningPc(true);
+      document.body.classList.add('lotus-bud-pulling-active');
+    }
 
     panStateRef.current = {
       active: true,
       startX: e.clientX,
       lastStepX: e.clientX,
       startScrollLeft: el ? el.scrollLeft : 0,
-      dragged: false
+      dragged: immediateGrab
     };
 
     const handleMouseMove = (moveEvent) => {
       if (!panStateRef.current.active || reorderActiveRef.current) {
         panStateRef.current.active = false;
         setIsPanningPc(false);
+        document.body.classList.remove('lotus-bud-pulling-active');
         setLotusLiveTension({ stretchY: 0, rootShiftX: 0, bloomTiltDeg: 0, budSwayDeg: 0 });
         return;
       }
@@ -380,6 +400,7 @@ export default function MonthSelector({
       if (!panStateRef.current.dragged && Math.abs(totalDx) > MOVE_CANCEL_THRESHOLD_PX) {
         panStateRef.current.dragged = true;
         setIsPanningPc(true);
+        document.body.classList.add('lotus-bud-pulling-active');
       }
       if (!panStateRef.current.dragged) return;
 
@@ -419,6 +440,7 @@ export default function MonthSelector({
     const handleMouseUp = () => {
       panStateRef.current.active = false;
       setIsPanningPc(false);
+      document.body.classList.remove('lotus-bud-pulling-active');
       setLotusLiveTension({ stretchY: 0, rootShiftX: 0, bloomTiltDeg: 0, budSwayDeg: 0 });
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
@@ -598,24 +620,21 @@ export default function MonthSelector({
 
     let targetIdx = currentIdx;
 
-    // Zone 1: Pointer is over the PC Left Hanging Rail (Image 3 — vertical stack!)
-    if (useLeftRail && railCount > 0 && cardRect && clientX < cardRect.left - 8) {
+    // Zone 1: PC Left Hanging Lotus Rail (Vertical stack — uses exact static slot math for zero transition jitter!)
+    const allOnRail = useLeftRail && railCount >= currentOrder.length;
+    const inLeftRailZone =
+      useLeftRail &&
+      railCount > 0 &&
+      cardRect &&
+      (allOnRail || clientX < cardRect.left + 14 || clientY > cardRect.bottom + 14);
+
+    if (inLeftRailZone) {
       // Visual top-to-bottom order on the Left Rail is indices: railCount-1 (top) ... 0 (bottom)
-      let bestRailIdx = railCount - 1;
-      let bestDist = Infinity;
-      for (let idx = railCount - 1; idx >= 0; idx -= 1) {
-        const candId = currentOrder[idx];
-        const el = buttonElsRef.current[candId];
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        const midY = rect.top + rect.height / 2;
-        const dist = Math.abs(clientY - midY);
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestRailIdx = idx;
-        }
-      }
-      targetIdx = bestRailIdx;
+      const { firstRailBtnTop: railTopOffset, railPitchY: pitchY } = railGeomRef.current;
+      const railStartCenterY = cardRect.top + 1 + railTopOffset + 19;
+      const rawVisualIdx = Math.round((clientY - railStartCenterY) / pitchY);
+      const clampedVisualIdx = Math.max(0, Math.min(railCount - 1, rawVisualIdx));
+      targetIdx = railCount - 1 - clampedVisualIdx;
     } else {
       // Zone 2: Horizontal bar (Box 1 + Pinned Right on PC, or all 9 on Mobile)
       const startHorizontalIdx = useLeftRail ? railCount : 0;
@@ -654,6 +673,9 @@ export default function MonthSelector({
       orderRef.current = nextOrder;
       active.moved = true;
       setButtonOrder(nextOrder);
+      if (!isMobile) {
+        playLotusReorderTick();
+      }
     }
   }, [isMobile, useLeftRail]);
 
@@ -698,9 +720,10 @@ export default function MonthSelector({
     autoScrollRafRef.current = requestAnimationFrame(tick);
   }, [isMobile, evaluateReorderHit]);
 
-  const handleButtonPointerDown = (e, id) => {
+  const handleButtonPointerDown = (e, id, placement = 'top') => {
     // Only primary mouse button or touch/pen
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const isRailPlacement = placement === 'rail';
 
     const btnEl = e.currentTarget;
     const rect = btnEl.getBoundingClientRect();
@@ -716,6 +739,7 @@ export default function MonthSelector({
 
     const pending = {
       id,
+      placement,
       pointerId: e.pointerId,
       pointerType: e.pointerType,
       startX,
@@ -738,105 +762,12 @@ export default function MonthSelector({
       window.removeEventListener('keydown', onKeyDown);
     };
 
-    const finishReorder = (restoreInitial = false) => {
+    const activateReorder = () => {
+      if (pending.cancelled || reorderActiveRef.current) return;
       if (pending.timer) {
         clearTimeout(pending.timer);
         pending.timer = null;
       }
-      pending.cancelled = true;
-      pressPendingRef.current = null;
-      cleanupGlobalListeners();
-
-      if (autoScrollRafRef.current) {
-        cancelAnimationFrame(autoScrollRafRef.current);
-        autoScrollRafRef.current = null;
-      }
-
-      const active = reorderActiveRef.current;
-      if (active) {
-        if (restoreInitial && active.initialOrder) {
-          orderRef.current = active.initialOrder;
-          setButtonOrder(active.initialOrder);
-        } else {
-          saveModuleBarOrder(orderRef.current);
-          if (active.moved) {
-            showSavedOrderToast();
-          }
-        }
-        reorderActiveRef.current = null;
-        setDraggingButton(null);
-        document.body.classList.remove('module-reordering-active');
-
-        // Prevent trailing synthetic click from triggering navigation right after dropping
-        suppressNextClickRef.current = true;
-        setTimeout(() => {
-          suppressNextClickRef.current = false;
-        }, 60);
-      }
-    };
-
-    const onTouchMoveGuard = (touchEvent) => {
-      if (reorderActiveRef.current && touchEvent.cancelable) {
-        touchEvent.preventDefault();
-      }
-    };
-
-    const onKeyDown = (keyEvent) => {
-      if (keyEvent.key === 'Escape' && reorderActiveRef.current) {
-        finishReorder(true);
-      }
-    };
-
-    const onPointerMove = (moveEvent) => {
-      if (moveEvent.pointerId !== pending.pointerId) return;
-
-      pending.currentX = moveEvent.clientX;
-      pending.currentY = moveEvent.clientY;
-
-      // Before 240ms hold completes: moving > 8px cancels hold so normal scroll/pan works seamlessly
-      if (!reorderActiveRef.current) {
-        const dx = moveEvent.clientX - pending.startX;
-        const dy = moveEvent.clientY - pending.startY;
-        if (Math.hypot(dx, dy) > MOVE_CANCEL_THRESHOLD_PX) {
-          if (pending.timer) {
-            clearTimeout(pending.timer);
-            pending.timer = null;
-          }
-          pending.cancelled = true;
-          pressPendingRef.current = null;
-          cleanupGlobalListeners();
-        }
-        return;
-      }
-
-      // Active reorder mode: 60fps floating ghost pill + live 2D slot swapping
-      const active = reorderActiveRef.current;
-      active.clientX = moveEvent.clientX;
-      active.clientY = moveEvent.clientY;
-
-      if (ghostRef.current) {
-        const gx = moveEvent.clientX - active.offsetX;
-        const gy = moveEvent.clientY - active.offsetY;
-        ghostRef.current.style.transform = `translate3d(${gx}px, ${gy}px, 0) scale(1.06)`;
-      }
-
-      evaluateReorderHit(moveEvent.clientX, moveEvent.clientY);
-    };
-
-    const onPointerEnd = (endEvent) => {
-      if (endEvent.pointerId !== pending.pointerId) return;
-      finishReorder(false);
-    };
-
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('pointerup', onPointerEnd);
-    window.addEventListener('pointercancel', onPointerEnd);
-    window.addEventListener('touchmove', onTouchMoveGuard, { passive: false });
-    window.addEventListener('keydown', onKeyDown);
-
-    // Enter Reorder Mode after holding cleanly for 240ms
-    pending.timer = setTimeout(() => {
-      if (pending.cancelled) return;
 
       // Cancel PC horizontal pan-drag if it was armed
       panStateRef.current.active = false;
@@ -878,6 +809,122 @@ export default function MonthSelector({
       });
 
       startAutoScrollLoop();
+    };
+
+    const finishReorder = (restoreInitial = false) => {
+      if (pending.timer) {
+        clearTimeout(pending.timer);
+        pending.timer = null;
+      }
+      pending.cancelled = true;
+      pressPendingRef.current = null;
+      cleanupGlobalListeners();
+
+      if (autoScrollRafRef.current) {
+        cancelAnimationFrame(autoScrollRafRef.current);
+        autoScrollRafRef.current = null;
+      }
+
+      const active = reorderActiveRef.current;
+      if (active) {
+        if (restoreInitial && active.initialOrder) {
+          orderRef.current = active.initialOrder;
+          setButtonOrder(active.initialOrder);
+        } else {
+          saveModuleBarOrder(orderRef.current);
+          if (active.moved) {
+            showSavedOrderToast();
+            if (!isMobile) {
+              playLotusDropConfirm();
+            }
+          }
+        }
+        reorderActiveRef.current = null;
+        setDraggingButton(null);
+        document.body.classList.remove('module-reordering-active');
+
+        // Prevent trailing synthetic click from triggering navigation right after dropping
+        suppressNextClickRef.current = true;
+        setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 60);
+      }
+    };
+
+    const onTouchMoveGuard = (touchEvent) => {
+      if (reorderActiveRef.current && touchEvent.cancelable) {
+        touchEvent.preventDefault();
+      }
+    };
+
+    const onKeyDown = (keyEvent) => {
+      if (keyEvent.key === 'Escape' && reorderActiveRef.current) {
+        finishReorder(true);
+      }
+    };
+
+    const onPointerMove = (moveEvent) => {
+      if (moveEvent.pointerId !== pending.pointerId) return;
+
+      pending.currentX = moveEvent.clientX;
+      pending.currentY = moveEvent.clientY;
+
+      // Before reorder activates:
+      // - On Left Lotus Rail (vertical stack): dragging > 5px IMMEDIATELY lifts & reorders (zero wait!)
+      // - Inside Box 1 (horizontal strip): moving > 8px cancels 240ms hold so horizontal pan/scroll works smoothly
+      if (!reorderActiveRef.current) {
+        const dx = moveEvent.clientX - pending.startX;
+        const dy = moveEvent.clientY - pending.startY;
+        const dist = Math.hypot(dx, dy);
+
+        if (isRailPlacement) {
+          if (dist > 5) {
+            activateReorder();
+            evaluateReorderHit(moveEvent.clientX, moveEvent.clientY);
+          }
+          return;
+        }
+
+        if (dist > MOVE_CANCEL_THRESHOLD_PX) {
+          if (pending.timer) {
+            clearTimeout(pending.timer);
+            pending.timer = null;
+          }
+          pending.cancelled = true;
+          pressPendingRef.current = null;
+          cleanupGlobalListeners();
+        }
+        return;
+      }
+
+      // Active reorder mode: 60fps floating ghost pill + live 2D slot swapping
+      const active = reorderActiveRef.current;
+      active.clientX = moveEvent.clientX;
+      active.clientY = moveEvent.clientY;
+
+      if (ghostRef.current) {
+        const gx = moveEvent.clientX - active.offsetX;
+        const gy = moveEvent.clientY - active.offsetY;
+        ghostRef.current.style.transform = `translate3d(${gx}px, ${gy}px, 0) scale(1.06)`;
+      }
+
+      evaluateReorderHit(moveEvent.clientX, moveEvent.clientY);
+    };
+
+    const onPointerEnd = (endEvent) => {
+      if (endEvent.pointerId !== pending.pointerId) return;
+      finishReorder(false);
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
+    window.addEventListener('touchmove', onTouchMoveGuard, { passive: false });
+    window.addEventListener('keydown', onKeyDown);
+
+    // Also enter Reorder Mode when held steadily for 240ms (works on both Box 1 and Left Rail)
+    pending.timer = setTimeout(() => {
+      activateReorder();
     }, HOLD_TO_REORDER_MS);
   };
 
@@ -1054,7 +1101,7 @@ export default function MonthSelector({
         onContextMenu={(e) => {
           if (isMobile) e.preventDefault();
         }}
-        onPointerDown={(e) => handleButtonPointerDown(e, id)}
+        onPointerDown={(e) => handleButtonPointerDown(e, id, placement)}
         onClick={(e) => handleButtonClick(e, id, desc)}
         className={`module-pill-btn module-pill-colored module-ribbon-btn${isBeingDragged ? ' module-pill-placeholder' : ''}${isRailItem ? ' pc-hanging-rail-pill' : ''}${animClass}`}
         data-module-id={id}
@@ -1232,6 +1279,7 @@ export default function MonthSelector({
   const lotusTopImgTop = -12; // blooms serenely directly beneath the top banner
   const firstRailBtnTop = Math.max((pcLayoutMetrics.cardHeight || 52) + 36, lotusTopImgTop + lotusTopHeight + 12);
   const railPitchY = 50; // 38px 3D beveled silk ribbon + 12px clean negative space
+  railGeomRef.current = { firstRailBtnTop, railPitchY };
   // Keep the 3D lotus rail, draggable bottom bud, and root fibers always active on wide PC (even at 0 buttons so user can pull down!)
   const showHangingRail = useLeftRail;
   const stemStartTop = lotusTopImgTop + lotusTopHeight - 10; // joins sub-pixel into top bloom's real 3D green stem!
@@ -1390,10 +1438,12 @@ export default function MonthSelector({
               }}
             />
 
-            {/* 2. Organic Curved 3D Green Lotus Vine arching smoothly from vertical stem into Box 1 */}
+            {/* 2. Organic Curved 3D Green Lotus Vine arching smoothly from vertical stem into Box 1 (Interactive Drag Handle!) */}
             <svg
               aria-hidden="true"
               className="lotus-bridge-vine-svg"
+              data-hovered={isHoveringLotusRoots ? 'true' : 'false'}
+              data-dragging={isLotusLiveDragging ? 'true' : 'false'}
               width={gutterW}
               height={bridgeOriginY + 28}
               style={{
@@ -1402,7 +1452,7 @@ export default function MonthSelector({
                 left: 0,
                 overflow: 'visible',
                 pointerEvents: 'none',
-                zIndex: 1
+                zIndex: 3
               }}
             >
               <defs>
@@ -1455,6 +1505,23 @@ export default function MonthSelector({
                 data-pulse-dir={lotusPulseDir}
                 data-pulse-parity={lotusPulseParity}
               />
+              {/* Interactive grab hit-stroke along curved green lotus vine (shows hand grab cursor & drags Left <-> Right!) */}
+              <path
+                d={`M ${railPoleX} ${bridgeOriginY + 2} C ${railPoleX + 4} ${(bridgeEndY + 2 + vineBowY).toFixed(1)}, ${railPoleX + 28} ${(bridgeEndY + vineBowY * 0.7).toFixed(1)}, ${bridgeEndX} ${bridgeEndY}`}
+                fill="none"
+                stroke="transparent"
+                strokeWidth="16"
+                strokeLinecap="round"
+                onMouseEnter={() => setIsHoveringLotusRoots(true)}
+                onMouseLeave={() => setIsHoveringLotusRoots(false)}
+                onMouseDown={(e) => handlePcPanStart(e, { immediateGrab: true })}
+                style={{
+                  pointerEvents: 'stroke',
+                  cursor: isPanningPc ? 'grabbing' : 'grab'
+                }}
+              >
+                <title>ចាប់អូសឆ្វេង-ស្ដាំលើទងឈូក ដើម្បីទាញប៊ូតុងចេញ-ចូលប្រអប់</title>
+              </path>
             </svg>
 
             {/* 4. Real 3D Blooming Sacred Pink-Ivory Lotus & Lush Green Leaf at Top (ផ្កាឈូករីក 3D — យោលតាមទិសទាញ) */}
@@ -1624,11 +1691,12 @@ export default function MonthSelector({
           </div>
         )}
 
-        {/* PC-ONLY SLENDER 3D LOTUS ROOT FIBER EMBRACE (~2.2px main fiber + 0.85px wispy rootlets + live drag flex & energy shimmer) */}
+        {/* PC-ONLY SLENDER 3D LOTUS ROOT FIBER EMBRACE (~2.2px main fiber + 0.85px wispy rootlets + interactive grab & glow!) */}
         {showHangingRail && fiberPaths && (
           <svg
             aria-hidden="true"
             className="no-print lotus-fiber-embrace-svg"
+            data-hovered={isHoveringLotusRoots ? 'true' : 'false'}
             data-dragging={isLotusLiveDragging ? 'true' : 'false'}
             width={cardW}
             height={cardH}
@@ -1641,8 +1709,8 @@ export default function MonthSelector({
               transformOrigin: '0% 50%',
               transform: `translate3d(${lotusLiveTension.rootShiftX.toFixed(2)}px, 0, 0) scaleX(${(1 + Math.abs(lotusLiveTension.rootShiftX) * 0.0007).toFixed(4)})`,
               transition: isLotusLiveDragging
-                ? 'transform 0.06s linear'
-                : 'transform 0.44s cubic-bezier(0.22, 1.4, 0.36, 1)',
+                ? 'transform 0.06s linear, filter 0.16s ease'
+                : 'transform 0.44s cubic-bezier(0.22, 1.4, 0.36, 1), filter 0.2s ease',
               zIndex: 19,
               willChange: 'transform'
             }}
@@ -1789,6 +1857,40 @@ export default function MonthSelector({
                   className="lotus-root-energy-path"
                 />
               </g>
+            </g>
+
+            {/* Layer 7: Interactive stroke-only grab zone directly on lotus roots (zero obstruction to inner buttons!) */}
+            <g
+              onMouseEnter={() => setIsHoveringLotusRoots(true)}
+              onMouseLeave={() => setIsHoveringLotusRoots(false)}
+              onMouseDown={(e) => handlePcPanStart(e, { immediateGrab: true })}
+              style={{
+                pointerEvents: 'stroke',
+                cursor: isPanningPc ? 'grabbing' : 'grab'
+              }}
+            >
+              <path
+                d={fiberPaths.topMain}
+                fill="none"
+                stroke="transparent"
+                strokeWidth="14"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ pointerEvents: 'stroke' }}
+              >
+                <title>ចាប់អូសឆ្វេង-ស្ដាំលើសរសៃឫសឈូក ដើម្បីទាញប៊ូតុងចេញ-ចូលប្រអប់</title>
+              </path>
+              <path
+                d={fiberPaths.botMain}
+                fill="none"
+                stroke="transparent"
+                strokeWidth="14"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                style={{ pointerEvents: 'stroke' }}
+              >
+                <title>ចាប់អូសឆ្វេង-ស្ដាំលើសរសៃឫសឈូក ដើម្បីទាញប៊ូតុងចេញ-ចូលប្រអប់</title>
+              </path>
             </g>
           </svg>
         )}
