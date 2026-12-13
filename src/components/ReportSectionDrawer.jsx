@@ -1,317 +1,131 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Check, X, ChevronLeft, ChevronRight, Edit3, CheckCircle2, ArrowRightLeft, Trash2 } from 'lucide-react';
-import { findTouchDropTargetAtPoint } from './ReportEditableZone';
+import { Check, X, ChevronLeft, ChevronRight, ArrowRightLeft, Trash2 } from 'lucide-react';
+
+// Shared active edit-mode session registry linking ReportEditModeBar + ReportSectionDrawer
+// across all 8+ document views for 1-click blank-space Cancel / Auto-Save.
+const ACTIVE_EDIT_SESSION = {
+  barMounted: false,
+  closeEditMode: null,
+  drawerOpen: false,
+  save: null,
+  cancel: null,
+  hasUnsaved: false,
+  drawerTouched: false
+};
+
+const EDIT_INTERACTIVE_SELECTOR = [
+  '[data-report-section-drawer="true"]',
+  '.report-edit-zone',
+  '[data-edit-section]',
+  '.right-paper-bookmark-rail',
+  '.right-paper-bookmark-strip-mobile',
+  '.report-edit-ignore-outside',
+  'button',
+  'a',
+  'input',
+  'select',
+  'textarea',
+  'label',
+  '[contenteditable="true"]',
+  '[role="button"]',
+  '[role="tab"]',
+  '[role="menuitem"]',
+  '[role="option"]',
+  '[role="dialog"]',
+  '.inline-a4-cell-input'
+].join(', ');
+
+function isBlankOutsideTarget(target) {
+  if (!(target instanceof Element)) return false;
+  if (target.closest(EDIT_INTERACTIVE_SELECTOR)) return false;
+  return true;
+}
+
+function handleBlankOutsideDismiss() {
+  const s = ACTIVE_EDIT_SESSION;
+  const shouldAutoSave = Boolean(s.hasUnsaved || (s.drawerOpen && s.drawerTouched));
+  if (shouldAutoSave && typeof s.save === 'function') {
+    s.drawerTouched = false;
+    s.save();
+    if (s.barMounted && typeof s.closeEditMode === 'function') {
+      s.closeEditMode(true);
+    }
+    return;
+  }
+  if (s.barMounted && typeof s.closeEditMode === 'function') {
+    s.closeEditMode(true);
+    return;
+  }
+  if (s.drawerOpen && typeof s.cancel === 'function') {
+    s.cancel();
+  }
+}
 
 /**
- * ReportEditModeBar (Quick Jump Section Switcher + Direct Chip Drag & Drop — ZERO extra buttons):
- * Compact 1-bar banner shown right above the A4 paper / Mobile Cards when Edit Mode is active.
- * Lets the user click directly on the paper, tap any section chip, OR drag any reorderable chip
- * to another chip in the same level (super fast for cross-page reordering!).
+ * ReportEditModeBar (Headless Edit-Mode Blank-Click Controller):
+ * Yellow floating edit banner has been intentionally removed per UX design.
+ * Keeps mounted views working seamlessly while providing 1-click blank-space Cancel / Auto-Save
+ * and Escape-key dismissal across all documents (PC & Mobile /mp).
  */
-export function ReportEditModeBar({
-  sections = [],
-  activeSectionId = null,
-  onSelectSection,
-  onCloseEditMode,
-  isMobile = false,
-  savedToastText = '',
-  theme = 'amber', // 'amber' | 'sky'
-  dragController = null,
-  supportsReorder = false,
-  headerHeight = 76,
-  barRef = null,
-  pcLayoutStyle = null,
-  compact = false
-}) {
-  const isSky = theme === 'sky';
-  const bg = isSky ? 'rgba(240, 249, 255, 0.97)' : 'rgba(255, 251, 235, 0.97)';
-  const border = isSky ? '#7dd3fc' : '#fcd34d';
-  const accent = isSky ? '#0369a1' : '#92400e';
-  const chipActiveBg = isSky ? '#0284c7' : '#b45309';
+export function ReportEditModeBar({ onCloseEditMode }) {
+  const closeRef = useRef(onCloseEditMode);
 
-  const touchTimerRef = useRef(null);
-  const touchOriginRef = useRef(null);
-  const touchActiveDragRef = useRef(null);
-  const suppressChipClickRef = useRef(false);
+  useEffect(() => {
+    closeRef.current = onCloseEditMode;
+  }, [onCloseEditMode]);
 
-  const clearTouchTimer = () => {
-    if (touchTimerRef.current) {
-      clearTimeout(touchTimerRef.current);
-      touchTimerRef.current = null;
-    }
-  };
+  useEffect(() => {
+    ACTIVE_EDIT_SESSION.barMounted = true;
+    ACTIVE_EDIT_SESSION.closeEditMode = (silent = true) => {
+      if (typeof closeRef.current === 'function') {
+        closeRef.current(silent);
+      }
+    };
 
-  useEffect(() => clearTouchTimer, []);
+    let downWasBlank = false;
+    let downX = 0;
+    let downY = 0;
 
-  const dragState = dragController?.dragState || null;
+    const onPointerDown = (e) => {
+      if (e.button !== undefined && e.button !== 0) {
+        downWasBlank = false;
+        return;
+      }
+      downWasBlank = isBlankOutsideTarget(e.target);
+      downX = e.clientX ?? 0;
+      downY = e.clientY ?? 0;
+    };
 
-  return (
-    <div
-      ref={barRef}
-      className="no-print admin-report-paper-shift"
-      style={{
-        position: 'sticky',
-        top: Math.max(0, Math.round(headerHeight) + (isMobile ? 2 : 4)),
-        zIndex: 85,
-        background: bg,
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
-        border: `1.5px solid ${border}`,
-        borderRadius: 12,
-        padding: isMobile ? '8px 10px' : compact ? '7px 12px' : '9px 14px',
-        marginBottom: 12,
-        boxShadow: '0 4px 14px rgba(15, 23, 42, 0.10)',
-        boxSizing: 'border-box',
-        ...(pcLayoutStyle || {})
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 6,
-          marginBottom: compact ? 6 : 8
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            fontSize: isMobile ? 11.5 : compact ? 12 : 12.5,
-            fontWeight: 700,
-            color: accent,
-            minWidth: 0
-          }}
-        >
-          <Edit3 size={14} style={{ flexShrink: 0 }} />
-          <span>
-            {isMobile
-              ? supportsReorder
-                ? 'របៀបកែប្រែ៖ ចុចកែ • ចុចសង្កត់អូសប្ដូរទីតាំង'
-                : 'របៀបកែប្រែ៖ ចុចលើផ្នែកណាមួយ ឬជ្រើសខាងក្រោម'
-              : supportsReorder
-                ? 'របៀបកែប្រែ៖ ចុចលើចំណុចដើម្បីកែ • អូសទាញលើក្រដាស ឬបន្ទះខាងក្រោមដើម្បីប្ដូរទីតាំង • Ctrl+Z ត្រឡប់ក្រោយ'
-                : 'របៀបកែប្រែបើកហើយ — ចុចផ្ទាល់លើចំណុចណាមួយលើក្រដាស A4 ឬចុចជ្រើសផ្នែកខាងក្រោម (Ctrl+Z ត្រឡប់ក្រោយ)៖'}
-          </span>
-        </div>
+    const onClick = (e) => {
+      if (!downWasBlank) return;
+      downWasBlank = false;
+      const dist = Math.hypot((e.clientX ?? 0) - downX, (e.clientY ?? 0) - downY);
+      if (dist > 8) return;
+      if (!isBlankOutsideTarget(e.target)) return;
+      handleBlankOutsideDismiss();
+    };
 
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-          {savedToastText && (
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                background: '#dcfce7',
-                color: '#15803d',
-                border: '1px solid #86efac',
-                borderRadius: 999,
-                padding: '2px 9px',
-                fontSize: 11.5,
-                fontWeight: 700
-              }}
-            >
-              <CheckCircle2 size={13} />
-              <span>{savedToastText}</span>
-            </span>
-          )}
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !ACTIVE_EDIT_SESSION.drawerOpen) {
+        e.preventDefault();
+        handleBlankOutsideDismiss();
+      }
+    };
 
-          <button
-            type="button"
-            onClick={onCloseEditMode}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              background: '#0f172a',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: 7,
-              padding: '4px 10px',
-              fontSize: 11.5,
-              fontWeight: 700,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap'
-            }}
-          >
-            <X size={13} />
-            <span>បិទ Edit Mode</span>
-          </button>
-        </div>
-      </div>
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('click', onClick, false);
+    window.addEventListener('keydown', onKeyDown);
 
-      {/* Quick Jump Section Chips (also directly draggable when sec.dragGroup & sec.dragId exist!) */}
-      <div
-        className="report-edit-chips-scroll"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          flexWrap: isMobile ? 'nowrap' : 'wrap',
-          overflowX: isMobile ? 'auto' : 'visible',
-          paddingBottom: isMobile ? 3 : 0,
-          WebkitOverflowScrolling: 'touch'
-        }}
-      >
-        {sections.map(sec => {
-          const active = activeSectionId === sec.id;
-          const canDrag = Boolean(dragController && sec.dragGroup && sec.dragId);
-          const isDraggingSelf = Boolean(
-            canDrag && dragState && dragState.group === sec.dragGroup && dragState.fromId === sec.dragId
-          );
-          const resolvedChipDrop =
-            dragController && dragState?.group && dragState?.fromId
-              ? canDrag && dragState.group === sec.dragGroup
-                ? { group: sec.dragGroup, targetId: sec.dragId }
-                : sec.fallbackTopId && dragState.group === 'top'
-                  ? { group: 'top', targetId: sec.fallbackTopId }
-                  : null
-              : null;
-          const isMatchingTarget = Boolean(
-            resolvedChipDrop && dragState.fromId !== resolvedChipDrop.targetId
-          );
-          const isDragOver = Boolean(
-            isMatchingTarget && dragState?.overId === resolvedChipDrop.targetId
-          );
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('click', onClick, false);
+      window.removeEventListener('keydown', onKeyDown);
+      ACTIVE_EDIT_SESSION.barMounted = false;
+      ACTIVE_EDIT_SESSION.closeEditMode = null;
+    };
+  }, []);
 
-          return (
-            <button
-              key={sec.id}
-              type="button"
-              className="report-edit-chip"
-              draggable={canDrag && !isMobile}
-              data-draggable={canDrag ? 'true' : 'false'}
-              data-dragging={isDraggingSelf ? 'true' : 'false'}
-              data-drag-over={isDragOver ? 'true' : 'false'}
-              data-drag-group={sec.dragGroup || undefined}
-              data-drag-id={sec.dragId || undefined}
-              data-fallback-top-id={sec.fallbackTopId || undefined}
-              title={
-                canDrag
-                  ? `ចុចដើម្បីកែ ឬអូសទាញប្ដូរទីតាំង៖ ${sec.label}`
-                  : sec.label
-              }
-              onDragStart={e => {
-                if (!canDrag || isMobile) return;
-                try {
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData(
-                    'text/plain',
-                    JSON.stringify({ group: sec.dragGroup, fromId: sec.dragId })
-                  );
-                } catch {
-                  // Ignore browser drag restrictions
-                }
-                dragController.onStart(sec.dragGroup, sec.dragId);
-              }}
-              onDragOver={e => {
-                if (!isMatchingTarget || !resolvedChipDrop) return;
-                e.preventDefault();
-                if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-                if (dragState?.overId !== resolvedChipDrop.targetId) {
-                  dragController.onOver(resolvedChipDrop.group, resolvedChipDrop.targetId);
-                }
-              }}
-              onDrop={e => {
-                if (!isMatchingTarget || !resolvedChipDrop) return;
-                e.preventDefault();
-                dragController.onDrop(resolvedChipDrop.group, dragState.fromId, resolvedChipDrop.targetId);
-              }}
-              onDragEnd={() => {
-                if (canDrag) dragController.onEnd();
-              }}
-              onTouchStart={e => {
-                if (!isMobile || !canDrag || !e.touches || e.touches.length !== 1) return;
-                const t = e.touches[0];
-                touchOriginRef.current = { x: t.clientX, y: t.clientY };
-                touchActiveDragRef.current = null;
-                clearTouchTimer();
-                touchTimerRef.current = setTimeout(() => {
-                  touchActiveDragRef.current = { group: sec.dragGroup, fromId: sec.dragId };
-                  suppressChipClickRef.current = true;
-                  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                    navigator.vibrate(25);
-                  }
-                  dragController.onStart(sec.dragGroup, sec.dragId);
-                }, 300);
-              }}
-              onTouchMove={e => {
-                if (!isMobile || !canDrag || !e.touches || e.touches.length !== 1) return;
-                const t = e.touches[0];
-                if (!touchActiveDragRef.current) {
-                  const orig = touchOriginRef.current;
-                  if (orig && (Math.abs(t.clientX - orig.x) > 10 || Math.abs(t.clientY - orig.y) > 10)) {
-                    clearTouchTimer();
-                  }
-                  return;
-                }
-                e.preventDefault();
-                const hit = findTouchDropTargetAtPoint(t.clientX, t.clientY, sec.dragGroup);
-                dragController.onOver(sec.dragGroup, hit ? hit.targetId : null);
-              }}
-              onTouchEnd={e => {
-                clearTouchTimer();
-                const activeDrag = touchActiveDragRef.current;
-                if (!activeDrag) return;
-                touchActiveDragRef.current = null;
-                const t = e.changedTouches && e.changedTouches[0];
-                const hit = t ? findTouchDropTargetAtPoint(t.clientX, t.clientY, activeDrag.group) : null;
-                if (hit && hit.targetId && hit.targetId !== activeDrag.fromId) {
-                  dragController.onDrop(activeDrag.group, activeDrag.fromId, hit.targetId);
-                } else {
-                  dragController.onEnd();
-                }
-                setTimeout(() => {
-                  suppressChipClickRef.current = false;
-                }, 80);
-              }}
-              onTouchCancel={() => {
-                clearTouchTimer();
-                if (touchActiveDragRef.current) {
-                  touchActiveDragRef.current = null;
-                  dragController?.onEnd();
-                }
-              }}
-              onClick={() => {
-                if (suppressChipClickRef.current) {
-                  suppressChipClickRef.current = false;
-                  return;
-                }
-                onSelectSection(sec.id);
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                padding: isMobile ? '4.5px 9px' : compact ? '3px 8px' : '4px 10px',
-                borderRadius: 999,
-                fontSize: compact ? 11 : 11.5,
-                fontWeight: 700,
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-                cursor: canDrag && !isMobile ? 'grab' : 'pointer',
-                background: active ? chipActiveBg : '#ffffff',
-                color: active ? '#ffffff' : '#334155',
-                border: `1px solid ${active ? chipActiveBg : '#cbd5e1'}`,
-                boxShadow: active ? '0 2px 6px rgba(15, 23, 42, 0.16)' : 'none',
-                transition: 'all 0.14s ease'
-              }}
-            >
-              {canDrag && (
-                <span style={{ opacity: active ? 0.85 : 0.48, fontSize: 10, letterSpacing: -1 }} aria-hidden="true">
-                  ⋮⋮
-                </span>
-              )}
-              <span>{sec.shortLabel || sec.label}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
+  return null;
 }
 
 /**
@@ -522,6 +336,73 @@ export default function ReportSectionDrawer({
     typeof window !== 'undefined' ? (document.documentElement?.clientWidth || window.innerWidth) : 1440
   );
   const sheetSwipeStartYRef = useRef(null);
+  const saveRef = useRef(onSave);
+  const cancelRef = useRef(onCancel);
+
+  useEffect(() => {
+    saveRef.current = onSave;
+    cancelRef.current = onCancel;
+  }, [onSave, onCancel]);
+
+  // Sync active drawer state into shared blank-click Auto-Save / Cancel registry
+  useEffect(() => {
+    ACTIVE_EDIT_SESSION.drawerOpen = Boolean(isOpen && activeSectionId);
+    ACTIVE_EDIT_SESSION.hasUnsaved = Boolean(hasUnsavedChanges);
+    ACTIVE_EDIT_SESSION.save = () => {
+      if (typeof saveRef.current === 'function') saveRef.current();
+    };
+    ACTIVE_EDIT_SESSION.cancel = () => {
+      if (typeof cancelRef.current === 'function') cancelRef.current();
+    };
+    if (!isOpen) {
+      ACTIVE_EDIT_SESSION.drawerTouched = false;
+    }
+    return () => {
+      ACTIVE_EDIT_SESSION.drawerOpen = false;
+      ACTIVE_EDIT_SESSION.hasUnsaved = false;
+      ACTIVE_EDIT_SESSION.drawerTouched = false;
+      ACTIVE_EDIT_SESSION.save = null;
+      ACTIVE_EDIT_SESSION.cancel = null;
+    };
+  }, [isOpen, activeSectionId, hasUnsavedChanges]);
+
+  // Standalone drawer (when ReportEditModeBar is NOT mounted, e.g. SchoolClassroomAdminView / row modals)
+  // still supports 1-click blank-space Auto-Save (if touched/edited) or Cancel (if untouched)!
+  useEffect(() => {
+    if (!isOpen || !activeSectionId) return undefined;
+
+    let downWasBlank = false;
+    let downX = 0;
+    let downY = 0;
+
+    const onPointerDown = (e) => {
+      if (ACTIVE_EDIT_SESSION.barMounted) return;
+      if (e.button !== undefined && e.button !== 0) {
+        downWasBlank = false;
+        return;
+      }
+      downWasBlank = isBlankOutsideTarget(e.target);
+      downX = e.clientX ?? 0;
+      downY = e.clientY ?? 0;
+    };
+
+    const onClick = (e) => {
+      if (ACTIVE_EDIT_SESSION.barMounted) return;
+      if (!downWasBlank) return;
+      downWasBlank = false;
+      const dist = Math.hypot((e.clientX ?? 0) - downX, (e.clientY ?? 0) - downY);
+      if (dist > 8) return;
+      if (!isBlankOutsideTarget(e.target)) return;
+      handleBlankOutsideDismiss();
+    };
+
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('click', onClick, false);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('click', onClick, false);
+    };
+  }, [isOpen, activeSectionId]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -614,11 +495,27 @@ export default function ReportSectionDrawer({
         };
 
   return (
-    <div className="no-print" role="dialog" aria-modal={useWideCenteredModal} aria-label={activeSec.label}>
+    <div
+      className="no-print"
+      data-report-section-drawer="true"
+      role="dialog"
+      aria-modal={useWideCenteredModal}
+      aria-label={activeSec.label}
+    >
       {/* Only show backdrop for narrow-screen centered wide modals; keep PC Side Drawer & Mobile Live Sheet backdrop-free so the paper stays 100% bright & live! */}
       {useWideCenteredModal && (
         <div
-          onClick={onCancel}
+          onClick={() => {
+            if ((hasUnsavedChanges || ACTIVE_EDIT_SESSION.drawerTouched) && onSave) {
+              ACTIVE_EDIT_SESSION.drawerTouched = false;
+              onSave();
+              if (ACTIVE_EDIT_SESSION.barMounted && ACTIVE_EDIT_SESSION.closeEditMode) {
+                ACTIVE_EDIT_SESSION.closeEditMode(true);
+              }
+            } else if (onCancel) {
+              onCancel();
+            }
+          }}
           style={{
             position: 'fixed',
             inset: 0,
@@ -630,8 +527,15 @@ export default function ReportSectionDrawer({
 
       {/* Focused Section Panel */}
       <form
+        onInput={() => {
+          ACTIVE_EDIT_SESSION.drawerTouched = true;
+        }}
+        onChange={() => {
+          ACTIVE_EDIT_SESSION.drawerTouched = true;
+        }}
         onSubmit={e => {
           e.preventDefault();
+          ACTIVE_EDIT_SESSION.drawerTouched = false;
           if (onSave) onSave();
         }}
         style={panelStyle}

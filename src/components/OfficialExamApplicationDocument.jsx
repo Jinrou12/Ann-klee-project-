@@ -52,8 +52,8 @@ const FEE_COLS = [
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 10.8,
-  lineHeight: 1.52,
+  fontSize: 12.2,
+  lineHeight: 1.5,
   textAlign: 'center',
   verticalAlign: 'middle',
   padding: '5.5px 3px',
@@ -62,20 +62,38 @@ const thStyle = {
   boxSizing: 'border-box'
 };
 
+const thRosterStyle = {
+  ...thStyle,
+  fontFamily: SIEMREAP_FONT,
+  fontWeight: 700,
+  fontSize: 12.2,
+  fontSynthesis: 'weight'
+};
+
 const thSubStyle = {
   ...thStyle,
   fontFamily: SIEMREAP_FONT,
   fontWeight: 700,
-  fontSize: 10.5,
+  fontSize: 11.8,
   lineHeight: 1.48,
-  padding: '4.5px 2.5px'
+  padding: '4.5px 2.5px',
+  fontSynthesis: 'weight'
+};
+
+const thSummarySubStyle = {
+  ...thStyle,
+  fontFamily: MOUL_FONT,
+  fontWeight: 400,
+  fontSize: 12.2,
+  lineHeight: 1.48,
+  padding: '5px 3px'
 };
 
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 11.2,
-  lineHeight: 1.52,
+  fontSize: 12.6,
+  lineHeight: 1.5,
   verticalAlign: 'middle',
   padding: '4.5px 4px',
   color: '#000000',
@@ -85,14 +103,15 @@ const tdStyle = {
 
 const tdPortraitStyle = {
   ...tdStyle,
-  fontSize: 12.6,
+  fontSize: 14.2,
   lineHeight: 1.55,
-  padding: '6.5px 7px'
+  padding: '7px 7px'
 };
 
 const tdBoldPortraitStyle = {
   ...tdPortraitStyle,
-  fontWeight: 700
+  fontWeight: 700,
+  fontSynthesis: 'weight'
 };
 
 function OfficialExamLetterhead({ header, isLandscape }) {
@@ -171,20 +190,20 @@ function OfficialExamSignatures({ signatures, isLandscape }) {
           lineHeight: 1.65
         }}
       >
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: isLandscape ? 12 : 12.5 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400, fontSize: isLandscape ? 13.5 : 14 }}>
           {signatures.approverSeenLine}
         </div>
-        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 11.8 : 12.2 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 13.5 : 14 }}>
           {signatures.approverLunarDate}
         </div>
-        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 11.8 : 12.2 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 13.5 : 14 }}>
           {signatures.approverSolarDate}
         </div>
         <div
           style={{
             fontFamily: MOUL_FONT,
             fontWeight: 400,
-            fontSize: isLandscape ? 12.2 : 12.8,
+            fontSize: isLandscape ? 13.8 : 14.5,
             marginTop: 4
           }}
         >
@@ -200,17 +219,17 @@ function OfficialExamSignatures({ signatures, isLandscape }) {
           lineHeight: 1.65
         }}
       >
-        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 11.8 : 12.2 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 13.5 : 14 }}>
           {signatures.preparerLunarDate}
         </div>
-        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 11.8 : 12.2 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 13.5 : 14 }}>
           {signatures.preparerSolarDate}
         </div>
         <div
           style={{
             fontFamily: MOUL_FONT,
             fontWeight: 400,
-            fontSize: isLandscape ? 12.2 : 12.8,
+            fontSize: isLandscape ? 13.8 : 14.5,
             marginTop: 4
           }}
         >
@@ -330,7 +349,8 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
         boxSizing: 'border-box'
       }}
     >
-      <OfficialExamLetterhead header={header} isLandscape={isLandscape} />
+      {/* Only Candidate Roster uses the 2-column Ministry letterhead; Summary has none & Fee Income has its own centered-Kingdom school letterhead */}
+      {isClassTab && <OfficialExamLetterhead header={header} isLandscape={isLandscape} />}
 
         {/* ============================================================ */}
         {/* VIEW 1: CANDIDATE CLASS ROSTER (ថ្នាក់ត្រី / ថ្នាក់ទោ / ថ្នាក់ឯក)  */}
@@ -376,14 +396,14 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
               </colgroup>
               <thead>
                 <tr>
-                  <th rowSpan={2} style={thStyle}>ល.រ</th>
-                  <th rowSpan={2} style={thStyle}>គោត្តនាម-នាម</th>
-                  <th rowSpan={2} style={thStyle}>ភេទ</th>
-                  <th colSpan={3} style={thStyle}>ថ្ងៃខែឆ្នាំកំណើត</th>
-                  <th rowSpan={2} style={thStyle}>វស្សា</th>
-                  <th rowSpan={2} style={thStyle}>នាមបញ្ញត្តិ</th>
-                  <th colSpan={4} style={thStyle}>ទីតាំងសាលាស្ថិតនៅ</th>
-                  <th rowSpan={2} style={thStyle}>ផ្សេងៗ</th>
+                  <th rowSpan={2} style={thRosterStyle}>ល.រ</th>
+                  <th rowSpan={2} style={thRosterStyle}>គោត្តនាម-នាម</th>
+                  <th rowSpan={2} style={thRosterStyle}>ភេទ</th>
+                  <th colSpan={3} style={thRosterStyle}>ថ្ងៃខែឆ្នាំកំណើត</th>
+                  <th rowSpan={2} style={thRosterStyle}>វស្សា</th>
+                  <th rowSpan={2} style={thRosterStyle}>នាមបញ្ញត្តិ</th>
+                  <th colSpan={4} style={thRosterStyle}>ទីតាំងសាលាស្ថិតនៅ</th>
+                  <th rowSpan={2} style={thRosterStyle}>ផ្សេងៗ</th>
                   <InlineActionTh show={canInlineCandidate} rowSpan={2} width={30} />
                 </tr>
                 <tr>
@@ -558,14 +578,15 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
 
         {/* ============================================================ */}
         {/* VIEW 2: SUMMARY TABLE (តារាងសង្ខេបបេក្ខជន ត្រី-ទោ-ឯក)          */}
+        {/* Matches source Excel sheet 'តារាងសង្ខេប២០២៦' 1:1 (no extra letterhead/signatures) */}
         {/* ============================================================ */}
         {activeSubTab === 'summary' && (
           <>
             <div style={{ textAlign: 'center', marginBottom: 10, color: '#000000' }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8, lineHeight: 1.6 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 18, lineHeight: 1.6 }}>
                 {header.summaryTitle}
               </div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.6, lineHeight: 1.5 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5, lineHeight: 1.5 }}>
                 {header.academicYearLine}
               </div>
             </div>
@@ -574,8 +595,8 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
               style={{
                 fontFamily: MOUL_FONT,
                 fontWeight: 400,
-                fontSize: 12.5,
-                marginBottom: 6,
+                fontSize: 14.5,
+                marginBottom: 8,
                 color: '#000000'
               }}
             >
@@ -590,29 +611,29 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
               </colgroup>
               <thead>
                 <tr>
-                  <th rowSpan={2} style={{ ...thStyle, fontSize: 12 }}>ល.រ</th>
-                  <th rowSpan={2} style={{ ...thStyle, fontSize: 12 }}>ថ្នាក់</th>
-                  <th colSpan={3} style={{ ...thStyle, fontSize: 12 }}>ភេទ</th>
-                  <th colSpan={2} style={{ ...thStyle, fontSize: 12 }}>សរុប</th>
-                  <th rowSpan={2} style={{ ...thStyle, fontSize: 12 }}>ផ្សេងៗ</th>
+                  <th rowSpan={2} style={{ ...thStyle, fontSize: 13.2 }}>ល.រ</th>
+                  <th rowSpan={2} style={{ ...thStyle, fontSize: 13.2 }}>ថ្នាក់</th>
+                  <th colSpan={3} style={{ ...thStyle, fontSize: 13.2 }}>ភេទ</th>
+                  <th colSpan={2} style={{ ...thStyle, fontSize: 13.2 }}>សរុប</th>
+                  <th rowSpan={2} style={{ ...thStyle, fontSize: 13.2 }}>ផ្សេងៗ</th>
                 </tr>
                 <tr>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 12 }}>បព្វជិត</th>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 12 }}>ប្រុស</th>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 12 }}>ស្រី</th>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 12 }}>តាមថ្នាក់</th>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 12 }}>ទាំងអស់</th>
+                  <th className="official-subth" style={thSummarySubStyle}>បព្វជិត</th>
+                  <th className="official-subth" style={thSummarySubStyle}>ប្រុស</th>
+                  <th className="official-subth" style={thSummarySubStyle}>ស្រី</th>
+                  <th className="official-subth" style={thSummarySubStyle}>តាមថ្នាក់</th>
+                  <th className="official-subth" style={thSummarySubStyle}>ទាំងអស់</th>
                 </tr>
               </thead>
               <tbody>
                 {summary.rows.map((row, idx) => (
                   <tr key={row.id}>
                     <td style={{ ...tdPortraitStyle, textAlign: 'center' }}>{row.noText}</td>
-                    <td className="official-subtotal-bold" style={{ ...tdPortraitStyle, textAlign: 'left', fontWeight: 700 }}>{row.label}</td>
+                    <td className="official-subtotal-bold" style={{ ...tdPortraitStyle, textAlign: 'left', fontWeight: 700, fontSynthesis: 'weight' }}>{row.label}</td>
                     <td style={{ ...tdPortraitStyle, textAlign: 'center' }}>{row.monkText}</td>
                     <td style={{ ...tdPortraitStyle, textAlign: 'center' }}>{row.maleText}</td>
                     <td style={{ ...tdPortraitStyle, textAlign: 'center' }}>{row.femaleText}</td>
-                    <td className="official-subtotal-bold" style={{ ...tdPortraitStyle, textAlign: 'center', fontWeight: 700 }}>{row.totalText}</td>
+                    <td className="official-subtotal-bold" style={{ ...tdPortraitStyle, textAlign: 'center', fontWeight: 700, fontSynthesis: 'weight' }}>{row.totalText}</td>
                     {idx === 0 && (
                       <td
                         rowSpan={summary.rows.length}
@@ -620,7 +641,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                         style={{
                           ...tdBoldPortraitStyle,
                           textAlign: 'center',
-                          fontSize: 14.5
+                          fontSize: 16
                         }}
                       >
                         {summary.totals.grandTotalText}
@@ -630,8 +651,8 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                   </tr>
                 ))}
                 <tr>
-                  <td colSpan={2} className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>
-                    សរុបរួម
+                  <td colSpan={2} className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center', fontSize: 15.5 }}>
+                    សរុប
                   </td>
                   <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.monkText}</td>
                   <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.maleText}</td>
@@ -642,22 +663,51 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                 </tr>
               </tbody>
             </table>
-
-            <OfficialExamSignatures signatures={signatures} isLandscape={false} />
           </>
         )}
 
         {/* ============================================================ */}
         {/* VIEW 3: EXAM APPLICATION FEE INCOME TABLE (ចំណូលលក់ពាក្យប្រឡង) */}
+        {/* Matches source Excel sheet 6 + drawing2.xml 1:1                */}
         {/* ============================================================ */}
         {activeSubTab === 'fee' && (
           <>
-            <div style={{ textAlign: 'center', marginBottom: 12, color: '#000000' }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5, lineHeight: 1.65 }}>
-                {feeIncome.title}
+            {/* Top-Centered Kingdom + Left-Below School Header */}
+            <div style={{ textAlign: 'center', lineHeight: 1.5, marginBottom: 4, color: '#000000' }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16.5 }}>
+                ព្រះរាជាណាចក្រកម្ពុជា
               </div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5, lineHeight: 1.5 }}>
-                {header.academicYearLine}
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15 }}>
+                ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+              </div>
+              <div style={{ marginTop: 2 }}>
+                <KhmerRoyalDivider width={116} height={9} color="#000000" />
+              </div>
+            </div>
+
+            <div style={{ width: '56%', textAlign: 'center', lineHeight: 1.55, marginBottom: 10, color: '#000000' }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>មន្ទីរធម្មការនិងសាសនា</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>{header.districtLabel}</div>
+            </div>
+
+            {/* Main Report Title from Source TextBox 9 */}
+            <div style={{ textAlign: 'center', marginBottom: 12, color: '#000000', lineHeight: 1.62 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>
+                តារាងរបាយការណ៍សង្ខេបស្ដីពី
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>
+                ចំនួនសមណសិស្សដាក់ពាក្យប្រឡង (បាលីរង) និង (ធម្មវិន័យ ត្រី ទោ ឯក)
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>
+                {header.districtLabel}
+              </div>
+            </div>
+
+            {/* Table Subtitle Row (R14) */}
+            <div style={{ textAlign: 'center', marginBottom: 8, color: '#000000' }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2, lineHeight: 1.55 }}>
+                {feeIncome.title}
               </div>
             </div>
 
@@ -829,7 +879,43 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
               </tbody>
             </table>
 
-            <OfficialExamSignatures signatures={signatures} isLandscape={false} />
+            {/* Exact Fee Income Signatures from source drawing2.xml: អ្នកទទួល (left) & អ្នកប្រគល់ជូន (right, 22 Oct 2026) */}
+            <div
+              className="signature-block avoid-break"
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                marginTop: 22,
+                color: '#000000',
+                lineHeight: 1.65,
+                pageBreakInside: 'avoid',
+                breakInside: 'avoid'
+              }}
+            >
+              <div style={{ width: '48%', textAlign: 'center', paddingTop: 18 }}>
+                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.2 }}>
+                  ថ្ងៃ...................... ខែ.............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០
+                </div>
+                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.2 }}>
+                  ថ្ងៃទី.............. ខែ........... ឆ្នាំ២០២៦
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, marginTop: 6 }}>
+                  អ្នកទទួល
+                </div>
+              </div>
+              <div style={{ width: '48%', textAlign: 'center' }}>
+                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.5 }}>
+                  ថ្ងៃព្រហស្បតិ៍ ១១កើត ខែអស្សុជ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០
+                </div>
+                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.5 }}>
+                  ធ្វើនៅ ថ្ងៃទី២២ ខែតុលា ឆ្នាំ២០២៦
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, marginTop: 6 }}>
+                  អ្នកប្រគល់ជូន
+                </div>
+              </div>
+            </div>
           </>
         )}
     </div>

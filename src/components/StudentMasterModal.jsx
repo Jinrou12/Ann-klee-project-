@@ -429,13 +429,19 @@ export default function StudentMasterModal({
 
   const handleDeleteStudent = (student) => {
     const gradeLabel = getGradeBadgeStyle(student.grade).label;
-    if (window.confirm(`តើបងពិតជាចង់លុបឈ្មោះសមណសិស្ស «${student.name}» (${gradeLabel}) ចេញពីបញ្ជីមេមែនទេ?`)) {
+    if (
+      window.confirm(
+        `តើបងពិតជាចង់លុបឈ្មោះសមណសិស្ស «${student.name}» (${gradeLabel}) ចេញពីបញ្ជីសកម្មមែនទេ?\n• នឹងបាត់ចេញពីបញ្ជីប្រឡងសាលាបាលីរងស្វ័យប្រវត្តិ\n• ប្រវត្តិរូបសមណសិស្សនៅរក្សាទុកដដែល (ចេញពណ៌សម្គាល់លើអេក្រង់)`
+      )
+    ) {
       const remaining = sortStudentMasterList(sortedStudents.filter((s) => s.id !== student.id));
-      onUpdateStudents(remaining);
+      onUpdateStudents(remaining, {
+        syncChanges: [{ type: 'remove', previousName: student.name, student }]
+      });
       setSelectedIds((prev) => prev.filter((id) => id !== student.id));
       setUploadStatus({
         type: 'success',
-        msg: `បានលុបឈ្មោះ «${student.name}» ចេញពីបញ្ជីរួចរាល់។`
+        msg: `បានលុប «${student.name}» ពីបញ្ជីសកម្ម & បាលីរង (រក្សាទុកក្នុងប្រវត្តិរូបជាពណ៌សម្គាល់)!`
       });
     }
   };

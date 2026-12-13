@@ -3902,11 +3902,13 @@ export async function exportExamApplicationToExcel(examModel) {
     });
   });
 
-  // Sheet 4: Summary Table (Portrait, 8 cols)
+  // Sheet 4: Summary Table (Portrait, 8 cols — matches source Excel តារាងសង្ខេប២០២៦ without extra letterhead/signatures)
   {
     const colWidths = [7, 18, 12, 11, 11, 13, 13, 14];
     const numCols = 8;
-    const { rows, merges, extraImages } = buildLetterheadRows(numCols, 3, 4, colWidths);
+    const rows = [];
+    const merges = [];
+    const extraImages = [];
 
     const rTitle = rows.length + 1;
     rows.push({ height: 25, cells: [{ v: header.summaryTitle, s: 2 }] });
@@ -3940,11 +3942,11 @@ export async function exportExamApplicationToExcel(examModel) {
       cells: [
         { v: '', s: 4 },
         { v: '', s: 4 },
-        { v: 'បព្វជិត', s: 17 },
-        { v: 'ប្រុស', s: 17 },
-        { v: 'ស្រី', s: 17 },
-        { v: 'តាមថ្នាក់', s: 17 },
-        { v: 'ទាំងអស់', s: 17 },
+        { v: 'បព្វជិត', s: 4 },
+        { v: 'ប្រុស', s: 4 },
+        { v: 'ស្រី', s: 4 },
+        { v: 'តាមថ្នាក់', s: 4 },
+        { v: 'ទាំងអស់', s: 4 },
         { v: '', s: 4 }
       ]
     });
@@ -3976,7 +3978,7 @@ export async function exportExamApplicationToExcel(examModel) {
     rows.push({
       height: 25,
       cells: [
-        { v: 'សរុបរួម', s: 17 },
+        { v: 'សរុប', s: 17 },
         { v: '', s: 17 },
         { v: summary.totals.monkText, s: 17 },
         { v: summary.totals.maleText, s: 17 },
@@ -3988,8 +3990,6 @@ export async function exportExamApplicationToExcel(examModel) {
     });
     merges.push(`${cellRef(rTotal, 0)}:${cellRef(rTotal, 1)}`);
 
-    appendSignatureRows(rows, merges, numCols, 3, 4);
-
     sheets.push({
       sheetName: `តារាងសង្ខេប${examModel.year}`,
       colWidths,
@@ -4000,14 +4000,48 @@ export async function exportExamApplicationToExcel(examModel) {
     });
   }
 
-  // Sheet 5: Fee Income Table (Portrait, 6 cols)
+  // Sheet 5: Fee Income Table (Portrait, 6 cols — exact top-center Kingdom + left org + 3-line main title + អ្នកទទួល/អ្នកប្រគល់ជូន)
   {
     const colWidths = [8, 30, 12, 16, 20, 14];
     const numCols = 6;
-    const { rows, merges, extraImages } = buildLetterheadRows(numCols, 2, 3, colWidths);
+    const rows = [];
+    const merges = [];
+    const extraImages = [];
+
+    const rK = rows.length + 1;
+    rows.push({ height: 24, cells: [{ v: 'ព្រះរាជាណាចក្រកម្ពុជា', s: 2 }] });
+    merges.push(`${cellRef(rK, 0)}:${cellRef(rK, numCols - 1)}`);
+
+    const rM = rows.length + 1;
+    rows.push({ height: 22, cells: [{ v: 'ជាតិ   សាសនា   ព្រះមហាក្សត្រ', s: 25 }] });
+    merges.push(`${cellRef(rM, 0)}:${cellRef(rM, numCols - 1)}`);
+
+    const rOrg1 = rows.length + 1;
+    rows.push({ height: 20, cells: [{ v: 'មន្ទីរធម្មការនិងសាសនា', s: 1 }] });
+    merges.push(`${cellRef(rOrg1, 0)}:${cellRef(rOrg1, 2)}`);
+
+    const rOrg2 = rows.length + 1;
+    rows.push({ height: 20, cells: [{ v: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', s: 1 }] });
+    merges.push(`${cellRef(rOrg2, 0)}:${cellRef(rOrg2, 2)}`);
+
+    const rOrg3 = rows.length + 1;
+    rows.push({ height: 20, cells: [{ v: 'ក្រុងកំពង់ចាម', s: 1 }] });
+    merges.push(`${cellRef(rOrg3, 0)}:${cellRef(rOrg3, 2)}`);
+
+    const rMain1 = rows.length + 1;
+    rows.push({ height: 24, cells: [{ v: 'តារាងរបាយការណ៍សង្ខេបស្ដីពី', s: 2 }] });
+    merges.push(`${cellRef(rMain1, 0)}:${cellRef(rMain1, numCols - 1)}`);
+
+    const rMain2 = rows.length + 1;
+    rows.push({ height: 24, cells: [{ v: 'ចំនួនសមណសិស្សដាក់ពាក្យប្រឡង (បាលីរង) និង (ធម្មវិន័យ ត្រី ទោ ឯក)', s: 2 }] });
+    merges.push(`${cellRef(rMain2, 0)}:${cellRef(rMain2, numCols - 1)}`);
+
+    const rMain3 = rows.length + 1;
+    rows.push({ height: 22, cells: [{ v: 'ក្រុងកំពង់ចាម', s: 1 }] });
+    merges.push(`${cellRef(rMain3, 0)}:${cellRef(rMain3, numCols - 1)}`);
 
     const rTitle = rows.length + 1;
-    rows.push({ height: 26, cells: [{ v: feeIncome.title, s: 2 }] });
+    rows.push({ height: 24, cells: [{ v: feeIncome.title, s: 1 }] });
     merges.push(`${cellRef(rTitle, 0)}:${cellRef(rTitle, numCols - 1)}`);
 
     const rYear = rows.length + 1;
@@ -4062,7 +4096,49 @@ export async function exportExamApplicationToExcel(examModel) {
     });
     merges.push(`${cellRef(rGrand, 0)}:${cellRef(rGrand, 1)}`);
 
-    appendSignatureRows(rows, merges, numCols, 2, 3);
+    rows.push({ height: 14, cells: [] });
+    const rSig1 = rows.length + 1;
+    rows.push({
+      height: 21,
+      cells: [
+        { v: '', s: 0 },
+        { v: '', s: 0 },
+        { v: '', s: 0 },
+        { v: signatures.preparerLunarDate || 'ថ្ងៃព្រហស្បតិ៍ ១១ កើត ខែអស្សុជ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០', s: 12 },
+        { v: '', s: 0 },
+        { v: '', s: 0 }
+      ]
+    });
+    merges.push(`${cellRef(rSig1, 3)}:${cellRef(rSig1, numCols - 1)}`);
+
+    const rSig2 = rows.length + 1;
+    rows.push({
+      height: 21,
+      cells: [
+        { v: '', s: 0 },
+        { v: '', s: 0 },
+        { v: '', s: 0 },
+        { v: signatures.preparerSolarDate || 'កំពង់ចាម ថ្ងៃទី ២២ ខែ តុលា ឆ្នាំ ២០២៦', s: 12 },
+        { v: '', s: 0 },
+        { v: '', s: 0 }
+      ]
+    });
+    merges.push(`${cellRef(rSig2, 3)}:${cellRef(rSig2, numCols - 1)}`);
+
+    const rSig3 = rows.length + 1;
+    rows.push({
+      height: 24,
+      cells: [
+        { v: 'អ្នកទទួល', s: 1 },
+        { v: '', s: 0 },
+        { v: '', s: 0 },
+        { v: 'អ្នកប្រគល់ជូន', s: 1 },
+        { v: '', s: 0 },
+        { v: '', s: 0 }
+      ]
+    });
+    merges.push(`${cellRef(rSig3, 0)}:${cellRef(rSig3, 2)}`);
+    merges.push(`${cellRef(rSig3, 3)}:${cellRef(rSig3, numCols - 1)}`);
 
     sheets.push({
       sheetName: 'ចំណូលលក់ពាក្យប្រឡង',

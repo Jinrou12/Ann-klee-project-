@@ -87,8 +87,11 @@ function buildDefaultMeetingState(monthKey = '2026-06') {
     meetingMinutesV1: true,
     monthKey,
     minutes: {
-      leftLine1: 'សាលាអនុគណក្រុងកំពង់ចាម',
-      leftLine2: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
+      leftLine1: 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម',
+      leftLine2: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
+      attendanceLeftLine1: 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម',
+      attendanceLeftLine2: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
+      attendanceSignerTitle: 'អ្នកយកវត្តមាន',
       titleLine1: 'កំណត់ហេតុប្រជុំ',
       titleLine2: 'ស្ដីពី',
       subject: `អនុវត្តការងារប្រចាំខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`,
@@ -125,10 +128,10 @@ function buildDefaultMeetingState(monthKey = '2026-06') {
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 12,
+  fontSize: 14.5,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '6px 4px',
+  padding: '7px 4px',
   color: '#000000',
   background: '#ffffff'
 };
@@ -136,9 +139,9 @@ const thStyle = {
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 12.5,
+  fontSize: 14.5,
   verticalAlign: 'middle',
-  padding: '5px 6px',
+  padding: '6px 6px',
   color: '#000000',
   background: '#ffffff'
 };
@@ -166,7 +169,7 @@ function OfficialMeetingMinutesDocument({
         <ReportEditableZone {...zoneProps} sectionId="title" label="ប្រធានបទ">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
             <div style={{ width: '52%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
-              <img src="/logo.png" alt="Logo" style={{ width: 52, height: 52, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }} />
+              <img src="/logo-red.png" alt="Logo" style={{ width: 68, height: 68, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }} />
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{m.leftLine1}</div>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4 }}>{m.leftLine2}</div>
             </div>
@@ -268,9 +271,6 @@ function OfficialMeetingAttendanceDocument({
   const m = data.minutes;
   const attendees = data.attendees || [];
   const fmt = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
-  const presentCount = attendees.filter((a) => a.status === 'វត្តមាន').length;
-  const leaveCount = attendees.filter((a) => a.status === 'សុំច្បាប់').length;
-  const absentCount = attendees.filter((a) => a.status === 'អវត្តមាន').length;
 
   const canInline = Boolean(canEdit && onInlineSaveAttendee);
   const activeDraft =
@@ -288,25 +288,31 @@ function OfficialMeetingAttendanceDocument({
     closeEdit();
   };
 
+  const attLeft1 = m.attendanceLeftLine1 || 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម';
+  const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម';
+  const attSignerTitle = m.attendanceSignerTitle || 'អ្នកយកវត្តមាន';
+
   return (
     <div id={id} className="printable-document" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-          <div style={{ width: '52%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{m.leftLine1}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4 }}>{m.leftLine2}</div>
-          </div>
-          <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
-            <div style={{ marginTop: 2 }}>
-              <KhmerRoyalDivider width={106} height={8} color="#000000" />
-            </div>
+        {/* Authentic Top-Centered Kingdom + Left-Below Ministry/School (Source 03. តារាងវត្តមានចុះវត្តមានប្រជុំ.xlsx) */}
+        <div style={{ textAlign: 'center', lineHeight: 1.5, marginBottom: 4 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
+          <div style={{ marginTop: 2 }}>
+            <KhmerRoyalDivider width={116} height={9} color="#000000" />
           </div>
         </div>
 
-        <div style={{ textAlign: 'center', marginBottom: 12, lineHeight: 1.6 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>បញ្ជីវត្តមានប្រជុំ</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.6 }}>ស្ដីពី {m.subject}</div>
+        <div style={{ marginBottom: 10, lineHeight: 1.55, textAlign: 'left' }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>{attLeft1}</div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>{attLeft2}</div>
+        </div>
+
+        <div style={{ textAlign: 'center', marginBottom: 10, lineHeight: 1.65 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>បញ្ជីវត្តមានអង្គប្រជុំ</div>
+          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8, textAlign: 'left', marginTop: 4 }}>
+            ស្ដីពី៖ {m.subject}
+          </div>
         </div>
 
         <table
@@ -315,11 +321,11 @@ function OfficialMeetingAttendanceDocument({
         >
           <colgroup>
             <col style={{ width: '7%' }} />
-            <col style={{ width: '28%' }} />
-            <col style={{ width: '11%' }} />
-            <col style={{ width: '21%' }} />
-            <col style={{ width: '13%' }} />
-            <col style={{ width: '20%' }} />
+            <col style={{ width: '25%' }} />
+            <col style={{ width: '10%' }} />
+            <col style={{ width: '23%' }} />
+            <col style={{ width: '19%' }} />
+            <col style={{ width: '16%' }} />
             <InlineActionCol show={canInline} width={30} />
           </colgroup>
           <thead>
@@ -328,8 +334,8 @@ function OfficialMeetingAttendanceDocument({
               <th style={thStyle}>គោត្តនាម-នាម</th>
               <th style={thStyle}>ភេទ</th>
               <th style={thStyle}>តួនាទី</th>
-              <th style={thStyle}>វត្តមាន</th>
-              <th style={thStyle}>ហត្ថលេខា/ផ្សេងៗ</th>
+              <th style={thStyle}>លេខទូរសព្ទ</th>
+              <th style={thStyle}>ហត្ថលេខា</th>
               <InlineActionTh show={canInline} width={30} />
             </tr>
           </thead>
@@ -346,6 +352,7 @@ function OfficialMeetingAttendanceDocument({
                     name: a.name || '',
                     gender: a.gender || 'បព្វជិត',
                     role: a.role || '',
+                    phone: a.phone || '',
                     status: a.status || 'វត្តមាន',
                     note: a.note || ''
                   }
@@ -361,7 +368,7 @@ function OfficialMeetingAttendanceDocument({
                       ? (e) => {
                           const td = e.target.closest ? e.target.closest('td') : null;
                           const idxCol = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
-                          const fields = ['no', 'name', 'gender', 'role', 'status', 'note'];
+                          const fields = ['no', 'name', 'gender', 'role', 'phone', 'note'];
                           const focus = fields[idxCol] && fields[idxCol] !== 'no' ? fields[idxCol] : 'name';
                           startEdit(focus);
                         }
@@ -414,27 +421,18 @@ function OfficialMeetingAttendanceDocument({
                       a.role
                     )}
                   </td>
-                  <td
-                    className={!isEditing && a.status === 'វត្តមាន' ? 'official-subtotal-bold' : undefined}
-                    style={{
-                      ...tdStyle,
-                      textAlign: 'center',
-                      fontWeight: a.status === 'វត្តមាន' ? 700 : 400,
-                      padding: isEditing ? '3px 3px' : tdStyle.padding
-                    }}
-                  >
+                  <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
                     {isEditing && activeDraft ? (
-                      <InlineCellSelect
+                      <InlineCellInput
                         align="center"
-                        value={activeDraft.values.status}
-                        options={['វត្តមាន', 'សុំច្បាប់', 'អវត្តមាន']}
-                        onChange={(v) => setVal('status', v)}
+                        value={activeDraft.values.phone}
+                        onChange={(v) => setVal('phone', v)}
                         onEnter={commitEdit}
                         onEscape={closeEdit}
-                        autoFocus={activeDraft.focus === 'status'}
+                        autoFocus={activeDraft.focus === 'phone'}
                       />
                     ) : (
-                      a.status
+                      a.phone || ''
                     )}
                   </td>
                   <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
@@ -463,19 +461,12 @@ function OfficialMeetingAttendanceDocument({
           </tbody>
         </table>
 
-        <div style={{ marginTop: 8, fontFamily: SIEMREAP_FONT, fontSize: 12.2 }}>
-          សរុបសមាសភាព៖ <strong>{fmt(data.attendees.length)} អង្គ/នាក់</strong> (វត្តមាន <strong>{fmt(presentCount)}</strong> • សុំច្បាប់ <strong>{fmt(leaveCount)}</strong> • អវត្តមាន <strong>{fmt(absentCount)}</strong>)
-        </div>
-
-        <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 22, lineHeight: 1.65 }}>
-          <div style={{ width: '48%', textAlign: 'center', paddingTop: 20 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{m.chairSeenLine}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 6 }}>{m.chairTitle}</div>
-          </div>
-          <div style={{ width: '48%', textAlign: 'center' }}>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{m.lunarDate}</div>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{m.solarDate}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>{m.secretaryTitle}</div>
+        {/* Single Right-Side Signature Block (Exact match to source 03 drawing1.xml: អ្នកយកវត្តមាន) */}
+        <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 22, lineHeight: 1.65 }}>
+          <div style={{ width: '54%', textAlign: 'center' }}>
+            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.5 }}>{m.lunarDate}</div>
+            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.5 }}>{m.solarDate}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15, marginTop: 4 }}>{attSignerTitle}</div>
           </div>
         </div>
     </div>
@@ -591,6 +582,7 @@ export default function MeetingMinutesView({
             name,
             gender: values.gender || 'បព្វជិត',
             role: String(values.role || '').trim(),
+            phone: String(values.phone || '').trim(),
             status: values.status || 'វត្តមាន',
             note: String(values.note || '').trim()
           }
@@ -705,6 +697,9 @@ export default function MeetingMinutesView({
         fileName: `កំណត់ហេតុប្រជុំ_${currentMonthKey}.docx`,
         orientation: 'portrait',
         showLogo: true,
+        logoPath: '/logo-red.png',
+        logoWidthPx: 68,
+        logoHeightPx: 68,
         mobileWysiwyg: isMobile,
         leftHeaderLines: [m.leftLine1, m.leftLine2],
         titleLines: [m.titleLine1, m.titleLine2, m.subject, m.schoolSubtitle],
@@ -729,39 +724,39 @@ export default function MeetingMinutesView({
         }
       });
     } else {
-      const leaveCnt = data.attendees.filter((a) => a.status === 'សុំច្បាប់').length;
-      const absentCnt = data.attendees.filter((a) => a.status === 'អវត្តមាន').length;
+      const attLeft1 = m.attendanceLeftLine1 || 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម';
+      const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម';
+      const attSigner = m.attendanceSignerTitle || 'អ្នកយកវត្តមាន';
       await exportGenericAdminDocToWord({
-        fileName: `បញ្ជីវត្តមានប្រជុំ_${currentMonthKey}.docx`,
+        fileName: `បញ្ជីវត្តមានអង្គប្រជុំ_${currentMonthKey}.docx`,
         orientation: 'portrait',
+        headerLayout: 'kingdom_center_org_left',
         showLogo: false,
         mobileWysiwyg: isMobile,
-        leftHeaderLines: [m.leftLine1, m.leftLine2],
-        titleLines: ['បញ្ជីវត្តមានប្រជុំ', `ស្ដីពី ${m.subject}`],
+        leftHeaderLines: [attLeft1, attLeft2],
+        titleBlocks: [
+          { text: 'បញ្ជីវត្តមានអង្គប្រជុំ', sizePt: 12, moul: true },
+          { text: `ស្ដីពី៖ ${m.subject}`, sizePt: 11, moul: false, align: 'left' }
+        ],
         table: {
-          colPercents: [7, 28, 11, 21, 13, 20],
-          headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'តួនាទី', 'វត្តមាន', 'ហត្ថលេខា/ផ្សេងៗ'],
+          colPercents: [7, 25, 10, 23, 19, 16],
+          fontSizePt: 11,
+          headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'តួនាទី', 'លេខទូរសព្ទ', 'ហត្ថលេខា'],
           rows: data.attendees.map((a, i) => [
             { text: fmtNum(i + 1), align: 'center' },
             { text: a.name, align: 'left' },
             { text: a.gender, align: 'center' },
             { text: a.role, align: 'left' },
-            { text: a.status, align: 'center', bold: a.status === 'វត្តមាន' },
+            { text: a.phone || '', align: 'center' },
             { text: a.note || '', align: 'center' }
           ])
         },
-        afterTableParagraphs: [
-          `សរុបសមាសភាព៖ ${fmtNum(data.attendees.length)} អង្គ/នាក់ (វត្តមាន ${fmtNum(presentCount)} • សុំច្បាប់ ${fmtNum(leaveCnt)} • អវត្តមាន ${fmtNum(absentCnt)})`
-        ],
         signatures: {
-          leftLines: [
-            { text: m.chairSeenLine, moul: true },
-            { text: m.chairTitle, moul: true, spaceBefore: 60 }
-          ],
+          leftLines: [],
           rightLines: [
-            { text: m.lunarDate },
-            { text: m.solarDate },
-            { text: m.secretaryTitle, moul: true, spaceBefore: 50 }
+            { text: m.lunarDate, sizePt: 11 },
+            { text: m.solarDate, sizePt: 11 },
+            { text: attSigner, moul: true, sizePt: 11, spaceBefore: 50 }
           ]
         }
       });
@@ -770,22 +765,23 @@ export default function MeetingMinutesView({
 
   const handleDownloadExcel = async () => {
     const m = data.minutes;
+    const attLeft1 = m.attendanceLeftLine1 || 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម';
+    const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម';
+    const attSigner = m.attendanceSignerTitle || 'អ្នកយកវត្តមាន';
     await exportGenericAdminSheetToExcel({
-      fileName: `បញ្ជីវត្តមានប្រជុំ_${currentMonthKey}.xlsx`,
-      sheetName: 'វត្តមានប្រជុំ',
+      fileName: `បញ្ជីវត្តមានអង្គប្រជុំ_${currentMonthKey}.xlsx`,
+      sheetName: 'វត្តមានអង្គប្រជុំ',
       orientation: 'portrait',
-      leftHeaderLines: [m.leftLine1, m.leftLine2],
-      titleLines: ['បញ្ជីវត្តមានប្រជុំ', `ស្ដីពី ${m.subject}`],
-      colWidths: [7, 24, 11, 20, 13, 18],
-      headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'តួនាទី', 'វត្តមាន', 'ហត្ថលេខា/ផ្សេងៗ'],
-      rows: data.attendees.map((a, i) => [fmtNum(i + 1), a.name, a.gender, a.role, a.status, a.note || '']),
+      leftHeaderLines: [attLeft1, attLeft2],
+      titleLines: ['បញ្ជីវត្តមានអង្គប្រជុំ', `ស្ដីពី៖ ${m.subject}`],
+      colWidths: [7, 24, 10, 24, 20, 16],
+      headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'តួនាទី', 'លេខទូរសព្ទ', 'ហត្ថលេខា'],
+      rows: data.attendees.map((a, i) => [fmtNum(i + 1), a.name, a.gender, a.role, a.phone || '', a.note || '']),
       colAligns: ['center', 'left', 'center', 'left', 'center', 'center'],
       signatures: {
-        leftSeen: m.chairSeenLine,
-        leftTitle: m.chairTitle,
         rightLunar: m.lunarDate,
         rightSolar: m.solarDate,
-        rightTitle: m.secretaryTitle
+        rightTitle: attSigner
       }
     });
   };
@@ -975,7 +971,7 @@ export default function MeetingMinutesView({
             sections={MINUTES_EDIT_SECTIONS}
             activeSectionId={activeMinutesSection}
             onSelectSection={selectMinutesSection}
-            onCloseEditMode={() => closeMinutesEditMode(false)}
+            onCloseEditMode={(silent = false) => closeMinutesEditMode(silent)}
             isMobile={isMobile}
             savedToastText={toastMsg}
             theme="amber"
@@ -1164,7 +1160,11 @@ export default function MeetingMinutesView({
               <input type="text" value={attModal.form.role} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, role: e.target.value } }))} style={inputStyle} />
             </div>
             <div>
-              <label style={labelStyle}>ផ្សេងៗ</label>
+              <label style={labelStyle}>លេខទូរសព្ទ</label>
+              <input type="text" value={attModal.form.phone || ''} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, phone: e.target.value } }))} style={inputStyle} />
+            </div>
+            <div>
+              <label style={labelStyle}>ហត្ថលេខា / ផ្សេងៗ</label>
               <input type="text" value={attModal.form.note} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, note: e.target.value } }))} style={inputStyle} />
             </div>
           </div>

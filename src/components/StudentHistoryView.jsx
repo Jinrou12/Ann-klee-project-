@@ -21,6 +21,7 @@ import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
 import { HistorySectionEditorContent } from './ReportSectionEditors';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { INITIAL_STUDENT_PROFILES_2026 } from '../utils/studentHistoryData';
+import { normalizeStudentNameKey } from '../utils/studentMaster';
 import { buildSchoolHistoryModel, SCHOOL_HISTORY_STORAGE_KEY } from '../utils/schoolHistoryBuilder';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
 import { exportGenericAdminDocToWord, exportSchoolHistoryToWord } from '../utils/wordExporter';
@@ -135,8 +136,7 @@ const tdStyle = {
   lineHeight: 1.52,
   verticalAlign: 'middle',
   padding: '4.5px 4px',
-  color: '#000000',
-  background: '#ffffff'
+  color: '#000000'
 };
 
 function OfficialStudentProfilesDoc({
@@ -145,6 +145,8 @@ function OfficialStudentProfilesDoc({
   academicYearRange,
   rows,
   useKhmerNumerals,
+  activeMasterNameSet = null,
+  isExportingPdf = false,
   canEdit = false,
   onInlineSaveRow = null,
   onDeleteRow = null
@@ -184,7 +186,7 @@ function OfficialStudentProfilesDoc({
 
         <table
           className={`official-grid official-grid-compact${canInline ? ' has-inline-action-col' : ''}`}
-          style={{ width: '100%', tableLayout: 'fixed' }}
+          style={{ width: '100%', tableLayout: 'fixed', background: '#ffffff' }}
         >
           <colgroup>
             <col style={{ width: '3.5%' }} />
@@ -289,9 +291,16 @@ function OfficialStudentProfilesDoc({
                   )}
                 </td>
               );
+              const isRemoved = Boolean(
+                r.removedFromActive ||
+                  (activeMasterNameSet &&
+                    activeMasterNameSet.size > 0 &&
+                    !activeMasterNameSet.has(normalizeStudentNameKey(r.name)))
+              );
               return (
                 <tr
                   key={r.id}
+                  className={isRemoved && !isExportingPdf ? 'student-profile-removed-row' : undefined}
                   onDoubleClick={
                     canInline && !isEditing
                       ? (e) => {
@@ -303,7 +312,13 @@ function OfficialStudentProfilesDoc({
                         }
                       : undefined
                   }
-                  title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែប្រវត្តិរូបនេះ' : undefined}
+                  title={
+                    canInline && !isEditing
+                      ? isRemoved
+                        ? 'សមណសិស្សនេះត្រូវបានដក/លុបពីបញ្ជីសកម្ម (រក្សាទុកក្នុងប្រវត្តិរូប — ព្រីន/PDF ចេញស-ខ្មៅ) • ចុចពីរដងដើម្បីកែ'
+                        : 'ចុចពីរដងដើម្បីកែប្រវត្តិរូបនេះ'
+                      : undefined
+                  }
                   style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
                 >
                   <td style={{ ...tdStyle, textAlign: 'center' }}>{fmt(idx + 1)}</td>
@@ -738,11 +753,65 @@ export default function StudentHistoryView({
     [onUpdateAdminReport, adminReports, schoolHistoryModel.rows, showToast]
   );
 
+  const activeMasterNameSet = useMemo(() => {
+    const set = new Set();
+    (studentMaster || []).forEach((s) => {
+      const k = normalizeStudentNameKey(s?.name);
+      if (k) set.add(k);
+      if (Array.isArray(s?.aliases)) {
+        s.aliases.forEach((al) => {
+          const ak = normalizeStudentNameKey(al);
+          if (ak) set.add(ak);
+        });
+      }
+    });
+    return set;
+  }, [studentMaster]);
+
+  const isRowRemovedFromActive = useCallback(
+    (row) =>
+      Boolean(
+        row?.removedFromActive ||
+          (activeMasterNameSet.size > 0 && !activeMasterNameSet.has(normalizeStudentNameKey(row?.name)))
+      ),
+    [activeMasterNameSet]
+  );
+
+  const removedInActiveGradeCount = useMemo(
+    () => activeRows.filter((r) => isRowRemovedFromActive(r)).length,
+    [activeRows, isRowRemovedFromActive]
+  );
+
   const handleDeleteRow = (row) => {
-    if (!window.confirm(`លុបប្រវត្តិរូប «${row.name}»?`)) return;
+    const alreadyRemoved = isRowRemovedFromActive(row);
+    if (!alreadyRemoved) {
+      if (
+        !window.confirm(
+          `សម្គាល់ «${row.name}» ជាឈប់/ដកឈ្មោះ (ចេញពណ៌សម្គាល់លើអេក្រង់ ដោយមិនលុបបាត់ពីប្រវត្តិរូប)?`
+        )
+      ) {
+        return;
+      }
+      commitGrades(
+        {
+          ...gradesData,
+          [gradeTab]: activeRows.map((r) => (r.id === row.id ? { ...r, removedFromActive: true } : r))
+        },
+        `បានសម្គាល់ «${row.name}» ជាពណ៌សម្គាល់ (រក្សាទុកក្នុងប្រវត្តិរូបដដែល)`
+      );
+      if (rowModal?.form?.id === row.id) setRowModal(null);
+      return;
+    }
+    if (
+      !window.confirm(
+        `«${row.name}» ត្រូវបានសម្គាល់ឈប់/ដកឈ្មោះរួចហើយ (នៅរក្សាទុកក្នុងប្រវត្តិរូប)។\nតើបងពិតជាចង់លុបជួរនេះចេញជាអចិន្ត្រៃយ៍មែនទេ?`
+      )
+    ) {
+      return;
+    }
     commitGrades(
       { ...gradesData, [gradeTab]: activeRows.filter((r) => r.id !== row.id) },
-      `បានលុប «${row.name}»`
+      `បានលុប «${row.name}» ជាអចិន្ត្រៃយ៍`
     );
     if (rowModal?.form?.id === row.id) setRowModal(null);
   };
@@ -1172,8 +1241,28 @@ export default function StudentHistoryView({
                 </button>
               ))}
             </div>
-            <div style={{ fontSize: 12.2, fontWeight: 700, color: '#475569' }}>
-              {activeGradeLabel}៖ សរុប {fmtNum(activeRows.length)} អង្គ/នាក់
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {removedInActiveGradeCount > 0 && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: 11.4,
+                    fontWeight: 700,
+                    padding: '3px 9px',
+                    borderRadius: 999,
+                    background: '#ffe4e6',
+                    border: '1px solid #fda4af',
+                    color: '#9f1239'
+                  }}
+                >
+                  ● ផ្ទៃពណ៌ ({fmtNum(removedInActiveGradeCount)} អង្គ) = បានដក/ឈប់ • ព្រីន/PDF ចេញស-ខ្មៅធម្មតា
+                </span>
+              )}
+              <div style={{ fontSize: 12.2, fontWeight: 700, color: '#475569' }}>
+                {activeGradeLabel}៖ សរុប {fmtNum(activeRows.length)} អង្គ/នាក់
+              </div>
             </div>
           </div>
         )}
@@ -1204,7 +1293,7 @@ export default function StudentHistoryView({
                 sections={HISTORY_EDIT_SECTIONS}
                 activeSectionId={activeHistorySection}
                 onSelectSection={handleSelectHistorySection}
-                onCloseEditMode={() => handleCloseHistoryEditor(false)}
+                onCloseEditMode={(silent = false) => handleCloseHistoryEditor(silent)}
                 isMobile={isMobile}
                 savedToastText={toastMsg}
                 theme="sky"
@@ -1268,14 +1357,29 @@ export default function StudentHistoryView({
       ) : showMobileCards ? (
         <>
           <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 7, paddingBottom: isMobile && rowModal ? '52vh' : 0 }}>
-            {filteredRows.map((r, idx) => (
-              <div key={r.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '10px 11px' }}>
+            {filteredRows.map((r, idx) => {
+              const isRemoved = isRowRemovedFromActive(r);
+              return (
+              <div
+                key={r.id}
+                style={{
+                  background: isRemoved ? '#fff1f2' : '#ffffff',
+                  border: isRemoved ? '1px solid #fda4af' : '1px solid #e2e8f0',
+                  borderRadius: 12,
+                  padding: '10px 11px'
+                }}
+              >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 800, background: '#e2e8f0', color: '#1e293b', borderRadius: 6, padding: '1px 6px' }}>{fmtNum(idx + 1)}</span>
-                      <strong style={{ fontSize: 14, color: '#0f172a' }}>{r.name}</strong>
+                      <span style={{ fontSize: 11.5, fontWeight: 800, background: isRemoved ? '#fecdd3' : '#e2e8f0', color: isRemoved ? '#9f1239' : '#1e293b', borderRadius: 6, padding: '1px 6px' }}>{fmtNum(idx + 1)}</span>
+                      <strong style={{ fontSize: 14, color: isRemoved ? '#881337' : '#0f172a' }}>{r.name}</strong>
                       <span style={{ fontSize: 10.8, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: r.status === 'ថ្មី' ? '#ecfdf5' : '#eff6ff', color: r.status === 'ថ្មី' ? '#047857' : '#1d4ed8' }}>{r.status}</span>
+                      {isRemoved && (
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: '#ffe4e6', border: '1px solid #fda4af', color: '#9f1239' }}>
+                          ដកឈ្មោះ / ឈប់
+                        </span>
+                      )}
                     </div>
                     <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>
                       កើត៖ {fmtNum(r.dob)} (អាយុ {fmtNum(r.age)})
@@ -1305,10 +1409,11 @@ export default function StudentHistoryView({
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
           <div className="offscreen-print-container" aria-hidden="true">
-            <OfficialStudentProfilesDoc id={offId} gradeLabel={activeGradeLabel} academicYearRange={academicYearRange} rows={activeRows} useKhmerNumerals={useKhmerNumerals} />
+            <OfficialStudentProfilesDoc id={offId} gradeLabel={activeGradeLabel} academicYearRange={academicYearRange} rows={activeRows} useKhmerNumerals={useKhmerNumerals} isExportingPdf />
           </div>
         </>
       ) : (
@@ -1326,6 +1431,8 @@ export default function StudentHistoryView({
               academicYearRange={academicYearRange}
               rows={searchQuery || statusFilter !== 'all' ? filteredRows : activeRows}
               useKhmerNumerals={useKhmerNumerals}
+              activeMasterNameSet={activeMasterNameSet}
+              isExportingPdf={isExportingPdf}
               canEdit={canEdit && !isExportingPdf}
               onInlineSaveRow={handleInlineSaveRow}
               onDeleteRow={handleDeleteRow}

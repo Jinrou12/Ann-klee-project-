@@ -1740,7 +1740,7 @@ export default function AwardCeremonyView({
             sections={activeSectionsList}
             activeSectionId={activeEditSection}
             onSelectSection={handleSelectEditSectionStable}
-            onCloseEditMode={() => handleCloseEditMode(false)}
+            onCloseEditMode={(silent = false) => handleCloseEditMode(silent)}
             isMobile={isMobile}
             savedToastText={savedToastText}
             theme="amber"

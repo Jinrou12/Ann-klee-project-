@@ -3,6 +3,9 @@ import {
   Building2,
   Package,
   BarChart3,
+  BookOpen,
+  CalendarCheck2,
+  Stamp,
   Plus,
   Edit3,
   Trash2,
@@ -13,6 +16,8 @@ import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
 import JoinedExportBar from './JoinedExportBar';
 import ReportSectionDrawer from './ReportSectionDrawer';
+import InternalRulesDocument from './InternalRulesDocument';
+import AnnualActionPlanDocument from './AnnualActionPlanDocument';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import {
@@ -20,7 +25,12 @@ import {
   INITIAL_CLASS_INVENTORIES_2026,
   INITIAL_PRIMARY_STATS_2026
 } from '../utils/schoolAdminData';
+import {
+  INITIAL_INTERNAL_RULES_2026,
+  INITIAL_ACTION_PLAN_2026
+} from '../utils/schoolRulesAndPlanData';
 import { toKhmerDigits, parseKhmerNumber } from '../utils/khmerNumerals';
+import { cleanDocNoInput, formatOfficialDocNo } from '../utils/fillableFieldHelpers';
 import { getBuddhistEra, getKhmerZodiac, getKhmerSak } from '../utils/khmerCalendar';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportGenericAdminSheetToExcel, exportMultiSheetAdminExcel } from '../utils/excelExporter';
@@ -1112,11 +1122,12 @@ export default function SchoolClassroomAdminView({
   onUpdateAdminReport,
   onBackToMain
 }) {
-  const [mainTab, setMainTab] = useState('school_inv'); // 'school_inv' | 'class_inv' | 'stats'
+  const [mainTab, setMainTab] = useState('school_inv'); // 'school_inv' | 'class_inv' | 'stats' | 'internal_rules' | 'action_plan'
   const [classInvKey, setClassInvKey] = useState('k');
   const [statsSheet, setStatsSheet] = useState('summary');
   const [searchQuery, setSearchQuery] = useState('');
   const [roomFilter, setRoomFilter] = useState('all');
+  const [ownerFilter, setOwnerFilter] = useState('all');
   const [modal, setModal] = useState(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -1151,7 +1162,9 @@ export default function SchoolClassroomAdminView({
   const data = useMemo(() => ({
     schoolInventory: Array.isArray(rawSaved?.schoolInventory) ? rawSaved.schoolInventory : INITIAL_SCHOOL_INVENTORY_2026,
     classInventories: rawSaved?.classInventories || INITIAL_CLASS_INVENTORIES_2026,
-    stats: rawSaved?.stats || INITIAL_PRIMARY_STATS_2026
+    stats: rawSaved?.stats || INITIAL_PRIMARY_STATS_2026,
+    internalRules: rawSaved?.internalRules?.blocks ? rawSaved.internalRules : INITIAL_INTERNAL_RULES_2026,
+    actionPlan: rawSaved?.actionPlan?.activities ? rawSaved.actionPlan : INITIAL_ACTION_PLAN_2026
   }), [rawSaved]);
 
   const commit = useCallback(
@@ -1187,6 +1200,25 @@ export default function SchoolClassroomAdminView({
     [filteredSchoolInv]
   );
 
+  const uniquePlanOwners = useMemo(
+    () => Array.from(new Set((data.actionPlan?.activities || []).map((a) => String(a.owner || '').trim()).filter(Boolean))),
+    [data.actionPlan]
+  );
+
+  const filteredActionPlanActivities = useMemo(() => {
+    const q = String(searchQuery || '').trim().toLowerCase();
+    return (data.actionPlan?.activities || []).filter((item) => {
+      if (ownerFilter !== 'all' && String(item.owner || '').trim() !== ownerFilter) return false;
+      if (!q) return true;
+      return (
+        String(item.description || '').toLowerCase().includes(q) ||
+        String(item.owner || '').toLowerCase().includes(q) ||
+        String(item.note || '').toLowerCase().includes(q) ||
+        String(item.no || '').toLowerCase().includes(q)
+      );
+    });
+  }, [data.actionPlan, ownerFilter, searchQuery]);
+
   const activeClassInvItems = data.classInventories?.[classInvKey] || [];
   const activeClassLabel = CLASS_KEYS.find((c) => c.id === classInvKey)?.label || '';
 
@@ -1202,6 +1234,26 @@ export default function SchoolClassroomAdminView({
         type: 'class_inv',
         isNew: true,
         form: { id: `cinv-${classInvKey}-${Date.now()}`, name: '', quantity: '១', note: '' }
+      });
+    } else if (mainTab === 'internal_rules') {
+      setModal({
+        type: 'rules_block',
+        isNew: true,
+        form: { id: `rb-${Date.now()}`, kind: 'bullet', label: '', text: '' }
+      });
+    } else if (mainTab === 'action_plan') {
+      setModal({
+        type: 'action_plan_row',
+        isNew: true,
+        form: {
+          id: `ap-${Date.now()}`,
+          no: String((data.actionPlan?.activities?.length || 0) + 1),
+          description: '',
+          owner: 'រដ្ឋបាល',
+          budget: '',
+          months: Array(12).fill(false),
+          note: ''
+        }
       });
     } else if (statsSheet === 'mgmt') {
       setModal({
@@ -1249,8 +1301,94 @@ export default function SchoolClassroomAdminView({
       const cur = data.stats.students?.[gKey] || [];
       const next = modal.isNew ? [...cur, modal.form] : cur.map((x) => (x.id === modal.form.id ? modal.form : x));
       commit({ ...data, stats: { ...data.stats, students: { ...data.stats.students, [gKey]: next } } }, 'បានរក្សាទុកបញ្ជីសមណសិស្ស');
+    } else if (modal.type === 'rules_block') {
+      const cur = data.internalRules?.blocks || [];
+      const nextBlocks = modal.isNew ? [...cur, modal.form] : cur.map((x) => (x.id === modal.form.id ? modal.form : x));
+      commit({ ...data, internalRules: { ...data.internalRules, blocks: nextBlocks } }, 'បានរក្សាទុកបទបញ្ជាផ្ទៃសាលា');
+    } else if (modal.type === 'rules_meta') {
+      const nextPreamble = String(modal.form.preambleText || '')
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const nextCc = String(modal.form.ccText || '')
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      commit(
+        {
+          ...data,
+          internalRules: {
+            ...data.internalRules,
+            docNo: modal.form.docNo,
+            signatureLunar: modal.form.signatureLunar,
+            signatureSolar: modal.form.signatureSolar,
+            signatureRole: modal.form.signatureRole,
+            signatureName: modal.form.signatureName,
+            showOfficialStamp: Boolean(modal.form.showOfficialStamp),
+            preamble: nextPreamble,
+            ccItems: nextCc
+          }
+        },
+        'បានរក្សាទុកក្បាល និងហត្ថលេខាបទបញ្ជា'
+      );
+    } else if (modal.type === 'action_plan_row') {
+      const cur = data.actionPlan?.activities || [];
+      const nextActs = modal.isNew ? [...cur, modal.form] : cur.map((x) => (x.id === modal.form.id ? modal.form : x));
+      commit({ ...data, actionPlan: { ...data.actionPlan, activities: nextActs } }, 'បានរក្សាទុកសកម្មភាពផែនការ');
+    } else if (modal.type === 'action_plan_meta') {
+      commit(
+        {
+          ...data,
+          actionPlan: {
+            ...data.actionPlan,
+            title: modal.form.title,
+            leftRefLine: modal.form.leftRefLine,
+            leftApproveLine: modal.form.leftApproveLine,
+            leftRole: modal.form.leftRole,
+            rightLunar: modal.form.rightLunar,
+            rightSolar: modal.form.rightSolar,
+            rightRoleLine1: modal.form.rightRoleLine1,
+            rightRoleLine2: modal.form.rightRoleLine2,
+            showOfficialStamp: Boolean(modal.form.showOfficialStamp)
+          }
+        },
+        'បានរក្សាទុកក្បាល និងហត្ថលេខាផែនការ'
+      );
     }
     setModal(null);
+  };
+
+  const handleToggleRulesStamp = () => {
+    const nextVal = !data.internalRules?.showOfficialStamp;
+    commit(
+      { ...data, internalRules: { ...data.internalRules, showOfficialStamp: nextVal } },
+      nextVal ? 'បានបើកត្រា និងហត្ថលេខាផ្លូវការ' : 'បានបិទត្រា (ទុកទទេសម្រាប់ចុះហត្ថលេខាដៃ)'
+    );
+  };
+
+  const handleTogglePlanStamp = () => {
+    const nextVal = !data.actionPlan?.showOfficialStamp;
+    commit(
+      { ...data, actionPlan: { ...data.actionPlan, showOfficialStamp: nextVal } },
+      nextVal ? 'បានបើកត្រា និងហត្ថលេខាផ្លូវការ' : 'បានបិទត្រា (ទុកទទេសម្រាប់ចុះហត្ថលេខាដៃ)'
+    );
+  };
+
+  const handleToggleActionPlanMonth = (rowId, monthIdx) => {
+    const cur = data.actionPlan?.activities || [];
+    const nextActs = cur.map((row) => {
+      if (row.id !== rowId) return row;
+      const m = Array.isArray(row.months) && row.months.length === 12 ? [...row.months] : Array(12).fill(false);
+      m[monthIdx] = !m[monthIdx];
+      return { ...row, months: m };
+    });
+    commit({ ...data, actionPlan: { ...data.actionPlan, activities: nextActs } });
+  };
+
+  const handleInlineSaveActionPlanRow = (rowId, values) => {
+    const cur = data.actionPlan?.activities || [];
+    const nextActs = cur.map((row) => (row.id === rowId ? { ...row, ...values } : row));
+    commit({ ...data, actionPlan: { ...data.actionPlan, activities: nextActs } }, 'បានរក្សាទុកជួរផែនការ');
   };
 
   const handleInlineSaveSchoolInvRow = (rowId, values) => {
@@ -1307,11 +1445,17 @@ export default function SchoolClassroomAdminView({
     } else if (type === 'stats_student') {
       const cur = data.stats.students?.[statsSheet] || [];
       commit({ ...data, stats: { ...data.stats, students: { ...data.stats.students, [statsSheet]: cur.filter((x) => x.id !== item.id) } } }, 'បានលុប');
+    } else if (type === 'rules_block') {
+      const cur = data.internalRules?.blocks || [];
+      commit({ ...data, internalRules: { ...data.internalRules, blocks: cur.filter((x) => x.id !== item.id) } }, 'បានលុបចំណុចបទបញ្ជា');
+    } else if (type === 'action_plan_row') {
+      const cur = data.actionPlan?.activities || [];
+      commit({ ...data, actionPlan: { ...data.actionPlan, activities: cur.filter((x) => x.id !== item.id) } }, 'បានលុបសកម្មភាព');
     }
     setModal(null);
   };
 
-  const isLandscape = mainTab !== 'class_inv';
+  const isLandscape = mainTab !== 'class_inv' && mainTab !== 'internal_rules';
   const docId = `printable-school-admin-${mainTab}`;
   const offId = `offscreen-school-admin-${mainTab}`;
 
@@ -1323,7 +1467,9 @@ export default function SchoolClassroomAdminView({
       const nameMap = {
         school_inv: `បញ្ជីសារពើភ័ណ្ឌសាលា_${activeYear}.pdf`,
         class_inv: `បញ្ជីសារពើភ័ណ្ឌ_${activeClassLabel}_${activeYear}.pdf`,
-        stats: `ស្ថិតិបឋមសិក្សា_${statsSheet}_${activeYear}.pdf`
+        stats: `ស្ថិតិបឋមសិក្សា_${statsSheet}_${activeYear}.pdf`,
+        internal_rules: `បទបញ្ជាផ្ទៃក្នុងសាលា_${activeYear}.pdf`,
+        action_plan: `ផែនការសកម្មភាពប្រចាំឆ្នាំ_${activeYear}.pdf`
       };
       await exportElementToPdf(el, nameMap[mainTab], { isMobile });
     } finally {
@@ -1402,6 +1548,126 @@ export default function SchoolClassroomAdminView({
         signatures: {
           leftLines: [{ text: 'បានឃើញ និងឯកភាព', moul: true }, { text: 'នាយកសាលា', moul: true, spaceBefore: 50 }],
           rightLines: [{ text: 'គ្រូបន្ទុកថ្នាក់', moul: true, spaceBefore: 60 }]
+        }
+      });
+    } else if (mainTab === 'internal_rules') {
+      const r = data.internalRules;
+      const HEADING_ARTS = new Set(['ប្រការ៥', 'ប្រការ៨', 'ប្រការ១៨', 'ប្រការ១៩']);
+      const richParagraphs = [
+        { text: r.issuerHeading, moul: true, align: 'center', sizePt: 11.5, spaceBefore: 80, spaceAfter: 60 },
+        ...(r.preamble || []).map((p) => ({ text: `- ${p}`, align: 'both', sizePt: 11, leftIndentTwips: 220 })),
+        { text: r.decisionHeading || 'សម្រេច', moul: true, align: 'center', sizePt: 13, spaceBefore: 120, spaceAfter: 80 },
+        ...(r.blocks || []).map((b) => {
+          if (b.kind === 'chapter') {
+            return { text: b.text, moul: true, align: 'center', sizePt: 13, spaceBefore: 140, spaceAfter: 20 };
+          }
+          if (b.kind === 'chapter_title') {
+            return { text: b.text, moul: true, align: 'center', sizePt: 12, spaceBefore: 0, spaceAfter: 60 };
+          }
+          if (b.kind === 'part') {
+            return { text: b.text, moul: true, align: 'left', sizePt: 11.5, spaceBefore: 90, spaceAfter: 30 };
+          }
+          if (b.kind === 'article') {
+            if (HEADING_ARTS.has(String(b.label || '').trim())) {
+              return { text: `${b.label}  ${b.text || ''}`, moul: true, align: 'left', sizePt: 11.5, spaceBefore: 80, spaceAfter: 30 };
+            }
+            return {
+              labelMoul: `${b.label || ''}`,
+              text: b.text || '',
+              align: 'both',
+              sizePt: 11.2,
+              spaceBefore: 60,
+              spaceAfter: 30
+            };
+          }
+          if (b.kind === 'subhead') {
+            return { text: b.text, bold: true, align: 'left', sizePt: 11.2, leftIndentTwips: 260, spaceBefore: 50, spaceAfter: 20 };
+          }
+          if (b.kind === 'letter_item') {
+            return { text: b.text, align: 'both', sizePt: 11.2, leftIndentTwips: 380 };
+          }
+          if (b.kind === 'bullet') {
+            return { text: `- ${b.text}`, align: 'both', sizePt: 11.2, leftIndentTwips: 300 };
+          }
+          return { text: b.text, align: 'both', sizePt: 11.2 };
+        }),
+        { text: r.ccHeading || 'ចម្លងប្រគេន-ជូន', moul: true, align: 'left', sizePt: 10, spaceBefore: 160, spaceAfter: 20 },
+        ...(r.ccItems || []).map((cc) => ({ text: `-${cc}`, align: 'left', sizePt: 9.8, leftIndentTwips: 120 }))
+      ];
+      await exportGenericAdminDocToWord({
+        fileName: `បទបញ្ជាផ្ទៃក្នុងសាលា_${activeYear}.docx`,
+        orientation: 'portrait',
+        mobileWysiwyg: isMobile,
+        headerLayout: 'kingdom_center_org_left',
+        showLogo: true,
+        logoPath: '/logo-red.png',
+        logoWidthPx: 88,
+        logoHeightPx: 88,
+        watermarkLogoPath: '/rules-bg-pattern.jpg',
+        defaultColor: '#002060',
+        kingdomSizePt: 13.5,
+        mottoSizePt: 12,
+        bodyFont: 'Khmer OS Battambang',
+        bodySizePt: 11.2,
+        leftHeaderLines: [
+          ...(r.orgLines || []),
+          formatOfficialDocNo(r.docNo, { prefix: 'លេខ : ', suffix: ' ព.ប.ហ.ណ', fallbackDots: '............../...........' })
+        ].filter(Boolean),
+        titleBlocks: (r.titleLines || []).map((t, idx) => ({
+          text: t,
+          sizePt: idx === 0 ? 12.5 : 12,
+          color: '#002060',
+          moul: true,
+          align: 'center'
+        })),
+        richParagraphs,
+        signatures: {
+          leftLines: [],
+          rightLines: [
+            { text: r.signatureLunar || '', sizePt: 11 },
+            { text: r.signatureSolar || '', sizePt: 11 },
+            { text: r.signatureRole || 'ព្រះនាយក', moul: true, sizePt: 11.5, spaceBefore: 60 },
+            ...(r.signatureName ? [{ text: r.signatureName, moul: true, sizePt: 11.5, spaceBefore: 420 }] : [])
+          ]
+        }
+      });
+    } else if (mainTab === 'action_plan') {
+      const plan = data.actionPlan;
+      const monthHeaders = ['១', '២', '៣', '៤', '៥', '៦', '៧', '៨', '៩', '១០', '១១', '១២'];
+      await exportGenericAdminDocToWord({
+        fileName: `ផែនការសកម្មភាពប្រចាំឆ្នាំ_${activeYear}.docx`,
+        orientation: 'landscape',
+        mobileWysiwyg: isMobile,
+        centeredKingdomHeader: true,
+        titleLines: [plan.title],
+        table: {
+          fontSizePt: 9.5,
+          colPercents: [3.6, 27.4, 16.5, 6.5, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 7],
+          headers: ['ល.រ', 'បរិយាយ', 'អ្នកទទួលខុសត្រូវ', 'ថវិការ', ...monthHeaders, 'ផ្សេងៗ'],
+          rows: filteredActionPlanActivities.map((row, idx) => {
+            const months = Array.isArray(row.months) && row.months.length === 12 ? row.months : Array(12).fill(false);
+            return [
+              { text: fmtNum(idx + 1), align: 'center' },
+              { text: row.description || '', align: 'left' },
+              { text: row.owner || '', align: 'center' },
+              { text: fmtNum(row.budget || ''), align: 'center' },
+              ...months.map((m) => ({ text: m ? 'x' : '', align: 'center', bold: true })),
+              { text: row.note || '', align: 'center' }
+            ];
+          })
+        },
+        signatures: {
+          leftLines: [
+            { text: formatOfficialDocNo(plan.leftRefLine, { prefix: 'លេខ ', suffix: ' ប.ព.ហ.ណ', fallbackDots: '...........................' }), sizePt: 10 },
+            { text: plan.leftApproveLine || 'បានឃើញនិងឯកភាព អនុម័ត', sizePt: 10 },
+            { text: plan.leftRole || 'ព្រះនាយកសាលា', moul: true, sizePt: 10.5, spaceBefore: 40 }
+          ],
+          rightLines: [
+            { text: plan.rightLunar || '', sizePt: 10 },
+            { text: plan.rightSolar || '', sizePt: 10 },
+            { text: plan.rightRoleLine1 || 'អ្នកធ្វើផែនការប្រចាំឆ្នាំ', moul: true, sizePt: 10.5, spaceBefore: 40 },
+            { text: plan.rightRoleLine2 || 'រដ្ឋបាល និងហិរញ្ញវត្ថុ', moul: true, sizePt: 10.5 }
+          ]
         }
       });
     } else {
@@ -1512,7 +1778,37 @@ export default function SchoolClassroomAdminView({
         rows: (data.classInventories?.[cls.id] || []).map((r, i) => [fmtNum(i + 1), r.name, fmtNum(r.quantity), r.note || ''])
       }));
       await exportMultiSheetAdminExcel(sheets, `បញ្ជីសារពើភ័ណ្ឌ៤ថ្នាក់_${activeYear}.xlsx`);
-    } else {
+    } else if (mainTab === 'action_plan') {
+      const plan = data.actionPlan;
+      const monthHeaders = ['១', '២', '៣', '៤', '៥', '៦', '៧', '៨', '៩', '១០', '១១', '១២'];
+      await exportGenericAdminSheetToExcel({
+        fileName: `ផែនការសកម្មភាពប្រចាំឆ្នាំ_${activeYear}.xlsx`,
+        sheetName: 'ផែនការសកម្មភាព',
+        orientation: 'landscape',
+        titleLines: [plan.title],
+        colWidths: [6, 36, 22, 10, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 14],
+        headers: ['ល.រ', 'បរិយាយ', 'អ្នកទទួលខុសត្រូវ', 'ថវិការ', ...monthHeaders, 'ផ្សេងៗ'],
+        colAligns: ['center', 'left', 'center', 'center', ...Array(12).fill('center'), 'center'],
+        rows: filteredActionPlanActivities.map((row, idx) => {
+          const months = Array.isArray(row.months) && row.months.length === 12 ? row.months : Array(12).fill(false);
+          return [
+            fmtNum(idx + 1),
+            row.description || '',
+            row.owner || '',
+            fmtNum(row.budget || ''),
+            ...months.map((m) => (m ? 'x' : '')),
+            row.note || ''
+          ];
+        }),
+        signatures: {
+          leftSeen: plan.leftApproveLine || 'បានឃើញនិងឯកភាព អនុម័ត',
+          leftTitle: plan.leftRole || 'ព្រះនាយកសាលា',
+          rightLunar: plan.rightLunar || '',
+          rightSolar: plan.rightSolar || '',
+          rightTitle: `${plan.rightRoleLine1 || 'អ្នកធ្វើផែនការប្រចាំឆ្នាំ'} (${plan.rightRoleLine2 || 'រដ្ឋបាល និងហិរញ្ញវត្ថុ'})`
+        }
+      });
+    } else if (mainTab === 'stats') {
       const s = data.stats;
       const sheets = [
         {
@@ -1592,7 +1888,7 @@ export default function SchoolClassroomAdminView({
                   រដ្ឋបាលសាលា/ថ្នាក់រៀន
                 </h2>
                 <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
-                  សារពើភ័ណ្ឌសាលា ({fmtNum(data.schoolInventory.length)}) • ៤ ថ្នាក់ • ស្ថិតិ (៧ Sheets)
+                  សារពើភ័ណ្ឌ ({fmtNum(data.schoolInventory.length)}) • ៤ ថ្នាក់ • ស្ថិតិ • បទបញ្ជា • ផែនការ ({fmtNum(data.actionPlan?.activities?.length || 0)})
                 </div>
               </div>
             </div>
@@ -1607,22 +1903,34 @@ export default function SchoolClassroomAdminView({
           </div>
         )}
 
-        {/* Row 1: 3 Full-Width Segmented Mode Tabs */}
+        {/* Row 1: 5 Responsive Segmented Mode Tabs (PC 5-col grid, Mobile clean wrapping flex) */}
         <div
           role="tablist"
           aria-label="ផ្នែករដ្ឋបាលសាលា"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr 1fr',
-            gap: isMobile ? 6 : 10,
-            paddingBottom: 12,
-            borderBottom: '1px solid #e2e8f0'
-          }}
+          style={
+            isMobile
+              ? {
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 6,
+                  paddingBottom: 10,
+                  borderBottom: '1px solid #e2e8f0'
+                }
+              : {
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(5, 1fr)',
+                  gap: 8,
+                  paddingBottom: 12,
+                  borderBottom: '1px solid #e2e8f0'
+                }
+          }
         >
           {[
             { id: 'school_inv', label: isMobile ? 'សារពើភ័ណ្ឌសាលា' : `សារពើភ័ណ្ឌសាលា (${fmtNum(data.schoolInventory.length)})`, icon: Building2 },
             { id: 'class_inv', label: isMobile ? 'សារពើភ័ណ្ឌថ្នាក់' : 'សារពើភ័ណ្ឌ ៤ ថ្នាក់', icon: Package },
-            { id: 'stats', label: isMobile ? 'ស្ថិតិបឋម' : 'ស្ថិតិបឋមសិក្សា (៧ Sheets)', icon: BarChart3 }
+            { id: 'stats', label: isMobile ? 'ស្ថិតិបឋម' : 'ស្ថិតិបឋម (៧ Sheets)', icon: BarChart3 },
+            { id: 'internal_rules', label: isMobile ? 'បទបញ្ជាផ្ទៃសាលា' : 'បទបញ្ជាផ្ទៃសាលា', icon: BookOpen },
+            { id: 'action_plan', label: isMobile ? 'ផែនការសកម្មភាព' : `ផែនការប្រចាំឆ្នាំ (${fmtNum(data.actionPlan?.activities?.length || 0)})`, icon: CalendarCheck2 }
           ].map((tab) => {
             const Icon = tab.icon;
             const active = mainTab === tab.id;
@@ -1632,19 +1940,21 @@ export default function SchoolClassroomAdminView({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => { setMainTab(tab.id); setSearchQuery(''); setRoomFilter('all'); }}
+                onClick={() => { setMainTab(tab.id); setSearchQuery(''); setRoomFilter('all'); setOwnerFilter('all'); }}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: isMobile ? 4 : 7,
+                  gap: isMobile ? 4 : 6,
+                  flex: isMobile ? '1 1 30%' : undefined,
+                  minWidth: isMobile ? 102 : 0,
                   height: isMobile ? 36 : 40,
-                  padding: isMobile ? '0 5px' : '0 14px',
+                  padding: isMobile ? '0 7px' : '0 10px',
                   borderRadius: 11,
                   border: `1.5px solid ${active ? '#15803d' : '#cbd5e1'}`,
                   background: active ? 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)' : '#f8fafc',
                   color: active ? '#ffffff' : '#1e293b',
-                  fontSize: isMobile ? 11.4 : 13.5,
+                  fontSize: isMobile ? 11.4 : 12.6,
                   fontWeight: 800,
                   fontFamily: 'inherit',
                   whiteSpace: 'nowrap',
@@ -1652,7 +1962,7 @@ export default function SchoolClassroomAdminView({
                   boxShadow: active ? '0 3px 9px rgba(22, 163, 74, 0.25)' : 'none'
                 }}
               >
-                <Icon size={isMobile ? 13.5 : 15} style={{ flexShrink: 0 }} />
+                <Icon size={isMobile ? 13.5 : 14.5} style={{ flexShrink: 0 }} />
                 <span>{tab.label}</span>
               </button>
             );
@@ -1661,11 +1971,106 @@ export default function SchoolClassroomAdminView({
 
         {/* Row 2 (Centered): Actions + Joined Export Pill Strip */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: 11 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
             {canEdit && !(mainTab === 'stats' && statsSheet === 'summary') && (
               <button type="button" onClick={openAddItem} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#16a34a', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                <Plus size={14} /> បន្ថែមជួរថ្មី
+                <Plus size={14} /> {mainTab === 'internal_rules' ? 'បន្ថែមប្រការ/ចំណុច' : mainTab === 'action_plan' ? 'បន្ថែមសកម្មភាព' : 'បន្ថែមជួរថ្មី'}
               </button>
+            )}
+
+            {canEdit && mainTab === 'internal_rules' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setModal({
+                      type: 'rules_meta',
+                      isNew: false,
+                      form: {
+                        docNo: cleanDocNoInput(data.internalRules?.docNo),
+                        signatureLunar: data.internalRules?.signatureLunar || '',
+                        signatureSolar: data.internalRules?.signatureSolar || '',
+                        signatureRole: data.internalRules?.signatureRole || 'ព្រះនាយក',
+                        signatureName: data.internalRules?.signatureName || '',
+                        showOfficialStamp: Boolean(data.internalRules?.showOfficialStamp),
+                        preambleText: (data.internalRules?.preamble || []).join('\n'),
+                        ccText: (data.internalRules?.ccItems || []).join('\n')
+                      }
+                    })
+                  }
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#f8fafc', border: '1px solid #cbd5e1', color: '#1e293b', padding: isMobile ? '7px 10px' : '8px 12px', borderRadius: 8, fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                >
+                  <Edit3 size={13.5} /> កែក្បាល/ហត្ថលេខា
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleRulesStamp}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    background: data.internalRules?.showOfficialStamp ? '#fef2f2' : '#f8fafc',
+                    border: `1px solid ${data.internalRules?.showOfficialStamp ? '#ef4444' : '#cbd5e1'}`,
+                    color: data.internalRules?.showOfficialStamp ? '#b91c1c' : '#334155',
+                    padding: isMobile ? '7px 10px' : '8px 12px',
+                    borderRadius: 8,
+                    fontSize: 12.2,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Stamp size={13.5} /> ត្រា៖ {data.internalRules?.showOfficialStamp ? 'បើក' : 'បិទ'}
+                </button>
+              </>
+            )}
+
+            {canEdit && mainTab === 'action_plan' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setModal({
+                      type: 'action_plan_meta',
+                      isNew: false,
+                      form: {
+                        title: data.actionPlan?.title || '',
+                        leftRefLine: cleanDocNoInput(data.actionPlan?.leftRefLine),
+                        leftApproveLine: data.actionPlan?.leftApproveLine || '',
+                        leftRole: data.actionPlan?.leftRole || 'ព្រះនាយកសាលា',
+                        rightLunar: data.actionPlan?.rightLunar || '',
+                        rightSolar: data.actionPlan?.rightSolar || '',
+                        rightRoleLine1: data.actionPlan?.rightRoleLine1 || '',
+                        rightRoleLine2: data.actionPlan?.rightRoleLine2 || '',
+                        showOfficialStamp: Boolean(data.actionPlan?.showOfficialStamp)
+                      }
+                    })
+                  }
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#f8fafc', border: '1px solid #cbd5e1', color: '#1e293b', padding: isMobile ? '7px 10px' : '8px 12px', borderRadius: 8, fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                >
+                  <Edit3 size={13.5} /> កែក្បាល/ហត្ថលេខា
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTogglePlanStamp}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    background: data.actionPlan?.showOfficialStamp ? '#fef2f2' : '#f8fafc',
+                    border: `1px solid ${data.actionPlan?.showOfficialStamp ? '#ef4444' : '#cbd5e1'}`,
+                    color: data.actionPlan?.showOfficialStamp ? '#b91c1c' : '#334155',
+                    padding: isMobile ? '7px 10px' : '8px 12px',
+                    borderRadius: 8,
+                    fontSize: 12.2,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Stamp size={13.5} /> ត្រា៖ {data.actionPlan?.showOfficialStamp ? 'បើក' : 'បិទ'}
+                </button>
+              </>
             )}
           </div>
 
@@ -1673,13 +2078,19 @@ export default function SchoolClassroomAdminView({
             isMobile={isMobile}
             canExportOffice={canExportOffice}
             canDownloadPdf={canDownloadPdf}
-            onDownloadExcel={handleDownloadExcel}
+            onDownloadExcel={mainTab === 'internal_rules' ? null : handleDownloadExcel}
             onDownloadWord={handleDownloadWord}
             onDownloadPdf={handleDownloadPdf}
             onPrint={onPrint}
             isExportingPdf={isExportingPdf}
             excelLabel={mainTab === 'stats' ? 'Excel (7 Sheets)' : mainTab === 'class_inv' ? 'Excel (4 Sheets)' : 'Excel'}
-            reportTitle="រដ្ឋបាលសាលា និងសារពើភ័ណ្ឌ"
+            reportTitle={
+              mainTab === 'internal_rules'
+                ? 'បទបញ្ជាផ្ទៃក្នុងសាលា'
+                : mainTab === 'action_plan'
+                  ? 'ផែនការសកម្មភាពប្រចាំឆ្នាំ'
+                  : 'រដ្ឋបាលសាលា និងសារពើភ័ណ្ឌ'
+            }
           />
         </div>
 
@@ -1761,6 +2172,25 @@ export default function SchoolClassroomAdminView({
             </select>
             <div style={{ marginLeft: 'auto', fontSize: 12.5, fontWeight: 700, color: '#166534' }}>
               តម្លៃសរុប៖ ${totalSchoolUsd.toLocaleString('en-US')}
+            </div>
+          </div>
+        )}
+
+        {/* Row 4b: Search & Owner Filter for Annual Action Plan */}
+        {mainTab === 'action_plan' && (
+          <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: 320 }}>
+              <Search size={14} color="#64748b" style={{ position: 'absolute', left: 10, top: 10, pointerEvents: 'none' }} />
+              <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="ស្វែងរកសកម្មភាព ឬអ្នកទទួលខុសត្រូវ..." style={{ ...inputStyle, height: 34, paddingLeft: 30, fontSize: 12.5 }} />
+            </div>
+            <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)} style={{ ...inputStyle, width: isMobile ? '100%' : 'auto', maxWidth: '100%', height: 34, fontSize: 12.5 }}>
+              <option value="all">គ្រប់ផ្នែកទទួលខុសត្រូវ ({fmtNum(data.actionPlan?.activities?.length || 0)})</option>
+              {uniquePlanOwners.map((ow) => (
+                <option key={ow} value={ow}>{ow}</option>
+              ))}
+            </select>
+            <div style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 700, color: '#166534' }}>
+              បង្ហាញ {fmtNum(filteredActionPlanActivities.length)} / {fmtNum(data.actionPlan?.activities?.length || 0)} សកម្មភាព {canEdit && !isMobile ? '• ចុចលើប្រអប់ខែ ១-១២ ដើម្បីធីក x' : ''}
             </div>
           </div>
         )}
@@ -1865,6 +2295,131 @@ export default function SchoolClassroomAdminView({
                   )}
                 </div>
               ))}
+
+            {mainTab === 'internal_rules' &&
+              (data.internalRules?.blocks || []).map((b) => {
+                const isChapter = b.kind === 'chapter' || b.kind === 'chapter_title';
+                const isArticle = b.kind === 'article' || b.kind === 'part';
+                return (
+                  <div
+                    key={b.id}
+                    style={{
+                      background: isChapter ? '#eff6ff' : '#ffffff',
+                      border: `1px solid ${isChapter ? '#bfdbfe' : '#e2e8f0'}`,
+                      borderRadius: 12,
+                      padding: '9px 11px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: 8
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: isChapter ? 14 : 13,
+                          fontWeight: isChapter || isArticle ? 800 : 500,
+                          color: isChapter ? '#1e3a8a' : '#0f172a',
+                          lineHeight: 1.5
+                        }}
+                      >
+                        {b.kind === 'article' && b.label ? `${b.label} — ` : b.kind === 'bullet' ? '• ' : ''}
+                        {b.text}
+                      </div>
+                    </div>
+                    {canEdit && (
+                      <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          onClick={() => setModal({ type: 'rules_block', isNew: false, form: { ...b } })}
+                          style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                        >
+                          <Edit3 size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteItem('rules_block', b)}
+                          style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                        >
+                          <Trash2 size={13} color="#dc2626" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+            {mainTab === 'action_plan' &&
+              filteredActionPlanActivities.map((row, idx) => {
+                const months = Array.isArray(row.months) && row.months.length === 12 ? row.months : Array(12).fill(false);
+                return (
+                  <div
+                    key={row.id}
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 12,
+                      padding: '10px 11px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 7
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.45 }}>
+                          {fmtNum(idx + 1)}. {row.description}
+                        </div>
+                        <div style={{ fontSize: 11.8, color: '#475569', marginTop: 2 }}>
+                          {row.owner || '—'} {row.budget ? `• ថវិកា៖ ${fmtNum(row.budget)}` : ''} {row.note ? `• ${row.note}` : ''}
+                        </div>
+                      </div>
+                      {canEdit && (
+                        <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            onClick={() => setModal({ type: 'action_plan_row', isNew: false, form: { ...row, months: [...months] } })}
+                            style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                          >
+                            <Edit3 size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteItem('action_plan_row', row)}
+                            style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                          >
+                            <Trash2 size={13} color="#dc2626" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: 3 }}>
+                      {months.map((checked, mIdx) => (
+                        <button
+                          key={mIdx}
+                          type="button"
+                          disabled={!canEdit}
+                          onClick={() => handleToggleActionPlanMonth(row.id, mIdx)}
+                          style={{
+                            height: 24,
+                            borderRadius: 6,
+                            border: `1px solid ${checked ? '#16a34a' : '#cbd5e1'}`,
+                            background: checked ? '#dcfce7' : '#f8fafc',
+                            color: checked ? '#166534' : '#94a3b8',
+                            fontSize: 10.5,
+                            fontWeight: 800,
+                            fontFamily: 'inherit',
+                            cursor: canEdit ? 'pointer' : 'default',
+                            padding: 0
+                          }}
+                        >
+                          {fmtNum(mIdx + 1)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
           </div>
 
           <div className="offscreen-print-container" aria-hidden="true">
@@ -1872,6 +2427,10 @@ export default function SchoolClassroomAdminView({
               <OfficialSchoolInventoryDoc id={offId} items={filteredSchoolInv} activeYear={activeYear} academicYearRange={academicYearRange} totalUsd={totalSchoolUsd} useKhmerNumerals={useKhmerNumerals} />
             ) : mainTab === 'class_inv' ? (
               <OfficialClassInventoryDoc id={offId} gradeLabel={activeClassLabel} items={activeClassInvItems} activeYear={activeYear} academicYearRange={academicYearRange} useKhmerNumerals={useKhmerNumerals} />
+            ) : mainTab === 'internal_rules' ? (
+              <InternalRulesDocument id={offId} rules={data.internalRules} useKhmerNumerals={useKhmerNumerals} />
+            ) : mainTab === 'action_plan' ? (
+              <AnnualActionPlanDocument id={offId} plan={data.actionPlan} activities={filteredActionPlanActivities} useKhmerNumerals={useKhmerNumerals} />
             ) : (
               <OfficialPrimaryStatsDoc id={offId} stats={data.stats} activeSheet={statsSheet} activeYear={activeYear} academicYearRange={academicYearRange} useKhmerNumerals={useKhmerNumerals} />
             )}
@@ -1885,7 +2444,7 @@ export default function SchoolClassroomAdminView({
             ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
           }}
         >
-          <A4SheetScaler key={isLandscape ? 'a4-landscape' : 'a4-portrait'} orientation={isLandscape ? 'landscape' : 'portrait'}>
+          <A4SheetScaler key={`${mainTab}-${isLandscape ? 'landscape' : 'portrait'}`} orientation={isLandscape ? 'landscape' : 'portrait'}>
             {mainTab === 'school_inv' ? (
               <OfficialSchoolInventoryDoc
                 id={docId}
@@ -1909,6 +2468,25 @@ export default function SchoolClassroomAdminView({
                 canEdit={canEdit && !isExportingPdf}
                 onInlineSaveRow={handleInlineSaveClassInvRow}
                 onDeleteRow={(r) => handleDeleteItem('class_inv', r)}
+              />
+            ) : mainTab === 'internal_rules' ? (
+              <InternalRulesDocument
+                id={docId}
+                rules={data.internalRules}
+                useKhmerNumerals={useKhmerNumerals}
+                canEdit={canEdit && !isExportingPdf}
+                onEditBlock={(b) => setModal({ type: 'rules_block', isNew: false, form: { ...b } })}
+              />
+            ) : mainTab === 'action_plan' ? (
+              <AnnualActionPlanDocument
+                id={docId}
+                plan={data.actionPlan}
+                activities={filteredActionPlanActivities}
+                useKhmerNumerals={useKhmerNumerals}
+                canEdit={canEdit && !isExportingPdf}
+                onToggleMonth={handleToggleActionPlanMonth}
+                onInlineSaveRow={handleInlineSaveActionPlanRow}
+                onDeleteRow={(row) => handleDeleteItem('action_plan_row', row)}
               />
             ) : (
               <OfficialPrimaryStatsDoc
@@ -1937,7 +2515,7 @@ export default function SchoolClassroomAdminView({
           onSelectSection={() => {}}
           onSave={handleSaveModal}
           onCancel={() => setModal(null)}
-          onDelete={!modal.isNew ? () => handleDeleteItem(modal.type, modal.form) : null}
+          onDelete={!modal.isNew && modal.type !== 'rules_meta' && modal.type !== 'action_plan_meta' ? () => handleDeleteItem(modal.type, modal.form) : null}
           theme="sky"
           headerHeight={headerHeight}
           drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
@@ -2021,6 +2599,129 @@ export default function SchoolClassroomAdminView({
                     <div><label style={labelStyle}>ខេត្ត</label><input type="text" value={modal.form.province} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, province: e.target.value } }))} style={inputStyle} /></div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {modal.type === 'rules_block' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: modal.form.kind === 'article' ? '1fr 1fr' : '1fr', gap: 8 }}>
+                  <div>
+                    <label style={labelStyle}>ប្រភេទបន្ទាត់</label>
+                    <select value={modal.form.kind} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, kind: e.target.value } }))} style={inputStyle}>
+                      <option value="chapter">ជំពូក (កណ្ដាល អក្សរមូល)</option>
+                      <option value="chapter_title">ចំណងជើងជំពូក</option>
+                      <option value="part">ផ្នែកទី...</option>
+                      <option value="article">ប្រការទី...</option>
+                      <option value="subhead">ចំណងជើងរង</option>
+                      <option value="bullet">ចំណុចរាយ (-)</option>
+                      <option value="letter_item">ចំណុចអក្សរ (ក- ខ- គ-)</option>
+                    </select>
+                  </div>
+                  {modal.form.kind === 'article' && (
+                    <div>
+                      <label style={labelStyle}>លេខប្រការ (ឧ. ប្រការ២០)</label>
+                      <input type="text" value={modal.form.label || ''} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, label: e.target.value } }))} style={inputStyle} />
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label style={labelStyle}>ខ្លឹមសារ *</label>
+                  <textarea
+                    rows={5}
+                    value={modal.form.text || ''}
+                    onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, text: e.target.value } }))}
+                    style={{ ...inputStyle, height: 'auto', padding: '8px 10px', lineHeight: 1.6, resize: 'vertical' }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {modal.type === 'rules_meta' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                <div><label style={labelStyle}>លេខឯកសារ</label><input type="text" placeholder="ឧ. ០០៩/២៦ (ទុកទទេ = ចេញចំណុច....)" value={modal.form.docNo} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, docNo: e.target.value } }))} style={inputStyle} /></div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div><label style={labelStyle}>កាលបរិច្ឆេទចន្ទគតិ</label><input type="text" value={modal.form.signatureLunar} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, signatureLunar: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>កាលបរិច្ឆេទសុរិយគតិ</label><input type="text" value={modal.form.signatureSolar} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, signatureSolar: e.target.value } }))} style={inputStyle} /></div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div><label style={labelStyle}>តួនាទីចុះហត្ថលេខា</label><input type="text" value={modal.form.signatureRole} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, signatureRole: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ព្រះនាម/ឈ្មោះ</label><input type="text" value={modal.form.signatureName} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, signatureName: e.target.value } }))} style={inputStyle} /></div>
+                </div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.8, fontWeight: 700, color: '#0f172a', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={Boolean(modal.form.showOfficialStamp)} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, showOfficialStamp: e.target.checked } }))} />
+                  បង្ហាញត្រា និងហត្ថលេខាផ្លូវការ
+                </label>
+                <div>
+                  <label style={labelStyle}>យោង (១ បន្ទាត់ = ១ ចំណុច)</label>
+                  <textarea rows={4} value={modal.form.preambleText} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, preambleText: e.target.value } }))} style={{ ...inputStyle, height: 'auto', padding: '8px 10px', lineHeight: 1.55 }} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ចម្លងប្រគេន-ជូន (១ បន្ទាត់ = ១ ចំណុច)</label>
+                  <textarea rows={4} value={modal.form.ccText} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, ccText: e.target.value } }))} style={{ ...inputStyle, height: 'auto', padding: '8px 10px', lineHeight: 1.55 }} />
+                </div>
+              </div>
+            )}
+
+            {modal.type === 'action_plan_row' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                <div><label style={labelStyle}>បរិយាយសកម្មភាព *</label><input type="text" value={modal.form.description} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, description: e.target.value } }))} style={inputStyle} /></div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div><label style={labelStyle}>អ្នកទទួលខុសត្រូវ</label><input type="text" value={modal.form.owner} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, owner: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ថវិការ</label><input type="text" value={modal.form.budget} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, budget: e.target.value } }))} style={inputStyle} /></div>
+                </div>
+                <div>
+                  <label style={labelStyle}>ខែអនុវត្ត (ធីក x លើខែ ១-១២)</label>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 5 }}>
+                    {(modal.form.months || Array(12).fill(false)).map((checked, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          const next = [...(modal.form.months || Array(12).fill(false))];
+                          next[idx] = !next[idx];
+                          setModal((p) => ({ ...p, form: { ...p.form, months: next } }));
+                        }}
+                        style={{
+                          height: 30,
+                          borderRadius: 7,
+                          border: `1.5px solid ${checked ? '#16a34a' : '#cbd5e1'}`,
+                          background: checked ? '#dcfce7' : '#f8fafc',
+                          color: checked ? '#166534' : '#475569',
+                          fontSize: 12,
+                          fontWeight: 800,
+                          fontFamily: 'inherit',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        ខែ {fmtNum(idx + 1)} {checked ? '✓' : ''}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div><label style={labelStyle}>ផ្សេងៗ</label><input type="text" value={modal.form.note} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, note: e.target.value } }))} style={inputStyle} /></div>
+              </div>
+            )}
+
+            {modal.type === 'action_plan_meta' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                <div><label style={labelStyle}>ចំណងជើងផែនការ</label><input type="text" value={modal.form.title} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, title: e.target.value } }))} style={inputStyle} /></div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div><label style={labelStyle}>លេខយោង (ឆ្វេង)</label><input type="text" placeholder="ឧ. ០១២/២៦ (ទុកទទេ = ចេញចំណុច....)" value={modal.form.leftRefLine} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, leftRefLine: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>តួនាទីអនុម័ត (ឆ្វេង)</label><input type="text" value={modal.form.leftRole} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, leftRole: e.target.value } }))} style={inputStyle} /></div>
+                </div>
+                <div><label style={labelStyle}>ឃ្លាឯកភាព (ឆ្វេង)</label><input type="text" value={modal.form.leftApproveLine} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, leftApproveLine: e.target.value } }))} style={inputStyle} /></div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div><label style={labelStyle}>កាលបរិច្ឆេទចន្ទគតិ (ស្ដាំ)</label><input type="text" value={modal.form.rightLunar} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, rightLunar: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>កាលបរិច្ឆេទសុរិយគតិ (ស្ដាំ)</label><input type="text" value={modal.form.rightSolar} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, rightSolar: e.target.value } }))} style={inputStyle} /></div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div><label style={labelStyle}>តួនាទីអ្នកធ្វើ (ជួរ១)</label><input type="text" value={modal.form.rightRoleLine1} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, rightRoleLine1: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>តួនាទីអ្នកធ្វើ (ជួរ២)</label><input type="text" value={modal.form.rightRoleLine2} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, rightRoleLine2: e.target.value } }))} style={inputStyle} /></div>
+                </div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.8, fontWeight: 700, color: '#0f172a', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={Boolean(modal.form.showOfficialStamp)} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, showOfficialStamp: e.target.checked } }))} />
+                  បង្ហាញត្រា និងហត្ថលេខាផ្លូវការលើព្រះនាយកសាលា
+                </label>
               </div>
             )}
         </ReportSectionDrawer>

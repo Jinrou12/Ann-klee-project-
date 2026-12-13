@@ -1,4 +1,5 @@
 import React from 'react';
+import { cleanDocNoInput, cleanFillableInput } from '../utils/fillableFieldHelpers';
 import { Plus, Trash2, RefreshCw } from 'lucide-react';
 import CurrencyToggle from './CurrencyToggle';
 import { extractQtyNumeric } from '../utils/awardCeremonyBuilder';
@@ -102,7 +103,7 @@ export function AwardReportEditorContent({ sectionId, draft, setDraft, reportMod
         </div>
         <div>
           <label style={labelStyle}>លេខលិខិត</label>
-          <input type="text" value={h.docNo || ''} onChange={(e) => setH('docNo', e.target.value)} style={inputStyle} />
+          <input type="text" placeholder="ឧ. ០១៦/២៦ (ទុកទទេ = ចេញចំណុច....)" value={cleanDocNoInput(h.docNo)} onChange={(e) => setH('docNo', e.target.value)} style={inputStyle} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <div>
@@ -555,11 +556,11 @@ export function AwardReportEditorContent({ sectionId, draft, setDraft, reportMod
           </div>
           <div>
             <label style={labelStyle}>កាលបរិច្ឆេទចន្ទគតិ</label>
-            <input type="text" value={s.directorLunarDate || ''} onChange={(e) => setS('directorLunarDate', e.target.value)} style={inputStyle} />
+            <input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={cleanFillableInput(s.directorLunarDate)} onChange={(e) => setS('directorLunarDate', e.target.value)} style={inputStyle} />
           </div>
           <div>
             <label style={labelStyle}>កាលបរិច្ឆេទសុរិយគតិ</label>
-            <input type="text" value={s.directorSolarDate || ''} onChange={(e) => setS('directorSolarDate', e.target.value)} style={inputStyle} />
+            <input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={cleanFillableInput(s.directorSolarDate)} onChange={(e) => setS('directorSolarDate', e.target.value)} style={inputStyle} />
           </div>
           <div>
             <label style={labelStyle}>តួនាទីហត្ថលេខាខាងឆ្វេង</label>
@@ -1116,11 +1117,11 @@ export function AwardFinanceEditorContent({ sectionId, draft, setDraft, financeM
           </div>
           <div>
             <label style={labelStyle}>កាលបរិច្ឆេទចន្ទគតិ</label>
-            <input type="text" value={s.directorLunarDate || ''} onChange={(e) => setS('directorLunarDate', e.target.value)} style={inputStyle} />
+            <input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={cleanFillableInput(s.directorLunarDate)} onChange={(e) => setS('directorLunarDate', e.target.value)} style={inputStyle} />
           </div>
           <div>
             <label style={labelStyle}>កាលបរិច្ឆេទសុរិយគតិ</label>
-            <input type="text" value={s.directorSolarDate || ''} onChange={(e) => setS('directorSolarDate', e.target.value)} style={inputStyle} />
+            <input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={cleanFillableInput(s.directorSolarDate)} onChange={(e) => setS('directorSolarDate', e.target.value)} style={inputStyle} />
           </div>
           <div>
             <label style={labelStyle}>តួនាទីហត្ថលេខាខាងឆ្វេង</label>

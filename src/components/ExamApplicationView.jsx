@@ -12,16 +12,19 @@ import {
   Settings,
   Search,
   CheckCircle2,
-  Coins
+  Coins,
+  Camera
 } from 'lucide-react';
 import OfficialExamApplicationDocument from './OfficialExamApplicationDocument';
 import ExamApplicationMobileCards from './ExamApplicationMobileCards';
+import DhammaExamScanPanel from './DhammaExamScanPanel';
 import A4SheetScaler from './A4SheetScaler';
 import PaliExamListDocument from './PaliExamListDocument';
 import TelegramSendMenu from './TelegramSendMenu';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
+import { normalizeStudentNameKey } from '../utils/studentMaster';
 import {
   EXAM_CLASS_META,
   EXAM_GENDERS,
@@ -125,7 +128,8 @@ export default function ExamApplicationView({
   onUpdateAdminReport,
   onBackToMain
 }) {
-  const [examTrack, setExamTrack] = useState('dhamma'); // 'dhamma' | 'pali' (/mp: PC & Mobile)
+  const [examTrack, setExamTrack] = useState('dhamma'); // 'dhamma' | 'scan' | 'pali' (/mp: PC & Mobile)
+  const [dhammaScanQueue, setDhammaScanQueue] = useState([]);
   const [activeSubTab, setActiveSubTab] = useState('tri'); // 'all' | 'tri' | 'tho' | 'ek' | 'summary' | 'fee'
   const [searchQuery, setSearchQuery] = useState('');
   const [genderFilter, setGenderFilter] = useState('all');
@@ -156,27 +160,32 @@ export default function ExamApplicationView({
     toastTimerRef.current = setTimeout(() => setToastMsg(''), 2800);
   }, []);
 
-  const examModel = useMemo(
-    () =>
-      buildExamApplicationModel({
-        year: activeYear,
-        adminReports,
-        useKhmerNumerals
-      }),
-    [activeYear, adminReports, useKhmerNumerals]
-  );
-
   const paliModel = useMemo(
     () =>
       buildPaliExamModel({
         year: activeYear,
         adminReports,
+        studentMaster,
         useKhmerNumerals
       }),
-    [activeYear, adminReports, useKhmerNumerals]
+    [activeYear, adminReports, studentMaster, useKhmerNumerals]
+  );
+
+  const examModel = useMemo(
+    () =>
+      buildExamApplicationModel({
+        year: activeYear,
+        adminReports,
+        livePaliCount: paliModel.rows.length,
+        useKhmerNumerals
+      }),
+    [activeYear, adminReports, paliModel.rows.length, useKhmerNumerals]
   );
 
   const isPaliTrack = examTrack === 'pali';
+  const isScanTrack = examTrack === 'scan';
+  const isDhammaTrack = examTrack === 'dhamma';
+  const pendingScanCount = dhammaScanQueue.filter((it) => !it.saved).length;
   const effectiveSubTab = isMobile && activeSubTab === 'all' ? 'tri' : activeSubTab;
   const isAllTab = !isMobile && effectiveSubTab === 'all';
   const isBookmarkMode = !isMobile && (effectiveSubTab === 'summary' || effectiveSubTab === 'fee');
@@ -436,6 +445,7 @@ export default function ExamApplicationView({
           count: nextCount,
           unitPrice: nextUnitPrice,
           syncWithClassCount: nextSync,
+          ...(patch.countEdited && !r.linkedClassKey ? { manualCountOverride: true } : {}),
           note: String(patch.note ?? r.note ?? '').trim()
         };
       });
@@ -488,7 +498,21 @@ export default function ExamApplicationView({
       year: paliModel.year,
       header: { ...base.header, ...(saved.header || {}) },
       signatures: { ...base.signatures, ...(saved.signatures || {}) },
-      rows: Array.isArray(saved.rows) ? saved.rows.map((r) => ({ ...r })) : base.rows.map((r) => ({ ...r }))
+      excludedNameKeys: Array.isArray(saved.excludedNameKeys) ? [...saved.excludedNameKeys] : [],
+      rows: paliModel.rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        gender: r.gender,
+        day: r.day,
+        month: r.month,
+        year: r.year,
+        commune: r.commune,
+        district: r.district,
+        province: r.province,
+        school: r.school,
+        note: r.note || '',
+        ...(r.manualExtra ? { manualExtra: true } : {})
+      }))
     };
   }, [activeYear, paliModel]);
 
@@ -519,7 +543,8 @@ export default function ExamApplicationView({
         commune: '',
         district: '',
         province: 'កំពង់ចាម',
-        school: 'ព.ប.ក ហ៊ុន ណេង'
+        school: 'ព.ប.ក ហ៊ុន ណេង',
+        note: ''
       }
     });
   }, [closeAllDrawers]);
@@ -538,7 +563,8 @@ export default function ExamApplicationView({
         commune: row.commune || '',
         district: row.district || '',
         province: row.province || '',
-        school: row.school || 'ព.ប.ក ហ៊ុន ណេង'
+        school: row.school || 'ព.ប.ក ហ៊ុន ណេង',
+        note: row.note || ''
       }
     });
   }, [closeAllDrawers]);
@@ -551,9 +577,16 @@ export default function ExamApplicationView({
       return;
     }
     const snap = buildPaliSnapshot();
+    const trimmedName = String(form.name || '').trim();
+    const nameKey = normalizeStudentNameKey(trimmedName);
+    const existsInMaster = (studentMaster || []).some(
+      (s) =>
+        normalizeStudentNameKey(s?.name) === nameKey ||
+        (Array.isArray(s?.aliases) && s.aliases.some((al) => normalizeStudentNameKey(al) === nameKey))
+    );
     const cleaned = {
       id: form.id || `pali-${Date.now()}`,
-      name: String(form.name || '').trim(),
+      name: trimmedName,
       gender: form.gender || 'បព្វជិត',
       day: String(form.day || '').trim(),
       month: String(form.month || '').trim(),
@@ -561,8 +594,11 @@ export default function ExamApplicationView({
       commune: String(form.commune || '').trim(),
       district: String(form.district || '').trim(),
       province: String(form.province || '').trim(),
-      school: String(form.school || '').trim() || 'ព.ប.ក ហ៊ុន ណេង'
+      school: String(form.school || '').trim() || 'ព.ប.ក ហ៊ុន ណេង',
+      note: String(form.note || '').trim(),
+      ...(!existsInMaster ? { manualExtra: true } : {})
     };
+    snap.excludedNameKeys = (snap.excludedNameKeys || []).filter((k) => normalizeStudentNameKey(k) !== nameKey);
     if (isNew) {
       snap.rows.push(cleaned);
     } else {
@@ -570,7 +606,7 @@ export default function ExamApplicationView({
     }
     commitPaliPayload(snap, isNew ? 'បានបន្ថែមបេក្ខជនបាលីរងរួចរាល់' : 'បានរក្សាទុកព័ត៌មានបេក្ខជនបាលីរង');
     setPaliCandModal(null);
-  }, [paliCandModal, buildPaliSnapshot, commitPaliPayload]);
+  }, [paliCandModal, buildPaliSnapshot, commitPaliPayload, studentMaster]);
 
   const handleInlineEditPaliRow = useCallback(
     (rowId, values) => {
@@ -592,7 +628,8 @@ export default function ExamApplicationView({
               commune: String(values.commune || '').trim(),
               district: String(values.district || '').trim(),
               province: String(values.province || '').trim(),
-              school: String(values.school || '').trim() || 'ព.ប.ក ហ៊ុន ណេង'
+              school: String(values.school || '').trim() || 'ព.ប.ក ហ៊ុន ណេង',
+              note: String(values.note || '').trim()
             }
           : r
       );
@@ -603,13 +640,55 @@ export default function ExamApplicationView({
 
   const handleDeletePaliCandidate = useCallback(
     (row) => {
-      if (!window.confirm(`តើបងពិតជាចង់លុបបេក្ខជន "${row.name}" មែនទេ?`)) return;
+      if (!window.confirm(`តើបងពិតជាចង់លុបបេក្ខជន "${row.name}" ចេញពីក្រដាសប្រឡងបាលីរងមែនទេ?`)) return;
       const snap = buildPaliSnapshot();
+      const delKey = normalizeStudentNameKey(row.name);
       snap.rows = snap.rows.filter((r) => r.id !== row.id);
+      if (delKey && !row.manualExtra) {
+        snap.excludedNameKeys = Array.from(new Set([...(snap.excludedNameKeys || []), delKey]));
+      }
       commitPaliPayload(snap, 'បានលុបបេក្ខជនបាលីរងរួចរាល់');
       setPaliCandModal(null);
     },
     [buildPaliSnapshot, commitPaliPayload]
+  );
+
+  const handleCommitScannedDhammaCandidates = useCallback(
+    (entries = []) => {
+      if (!Array.isArray(entries) || entries.length === 0) return;
+      const snap = buildStorageSnapshot();
+      const ts = Date.now();
+      let added = 0;
+      entries.forEach((entry, idx) => {
+        const clsKey = ['tri', 'tho', 'ek'].includes(entry?.classKey) ? entry.classKey : 'tri';
+        const c = entry?.candidate || {};
+        const name = String(c.name || '').trim();
+        if (!name) return;
+        snap.classes[clsKey] = [
+          ...(snap.classes[clsKey] || []),
+          {
+            id: `${clsKey}-scan-${ts}-${idx}`,
+            name,
+            gender: c.gender || 'បព្វជិត',
+            birthDay: String(c.birthDay || '').trim(),
+            birthMonth: String(c.birthMonth || '').trim(),
+            birthYear: String(c.birthYear || '').trim(),
+            vassa: c.gender === 'បព្វជិត' ? String(c.vassa || '').trim() : '',
+            monkTitle: c.gender === 'បព្វជិត' ? String(c.monkTitle || '').trim() : '',
+            pagoda: String(c.pagoda || '').trim(),
+            commune: String(c.commune || '').trim(),
+            district: String(c.district || '').trim(),
+            province: String(c.province || '').trim(),
+            note: String(c.note || '').trim()
+          }
+        ];
+        added += 1;
+      });
+      if (added > 0) {
+        commitExamPayload(snap, `បានបញ្ចូលបេក្ខជនធម្មវិន័យពី Scan ចំនួន ${fmtNum(added)} អង្គ/នាក់`);
+      }
+    },
+    [buildStorageSnapshot, commitExamPayload, fmtNum]
   );
 
   const handleSortPaliCandidates = useCallback(() => {
@@ -701,10 +780,11 @@ export default function ExamApplicationView({
               'ឃុំ/សង្កាត់',
               'ស្រុក/ក្រុង',
               'ខេត្ត',
-              'គ្រឹស្ថានសិក្សា'
+              'គ្រឹស្ថានសិក្សា',
+              'ផ្សេងៗ'
             ],
-            colPercents: [5, 17, 9, 5, 8, 6.5, 11, 11, 9.5, 18],
-            colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+            colPercents: [4.5, 16, 8, 4.5, 7.5, 6, 10.5, 10.5, 9, 16.5, 7],
+            colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
             rows: paliModel.rows.map((r) => [
               r.noText,
               { text: r.name, align: 'left' },
@@ -715,12 +795,13 @@ export default function ExamApplicationView({
               r.commune,
               r.district,
               r.province,
-              r.school
+              r.school,
+              r.note || ''
             ])
           },
           signatures: {
             leftLines: [
-              { text: paliModel.signatures.approverSeenLine, moul: true },
+              { text: paliModel.signatures.approverSeenLine, moul: false },
               { text: paliModel.signatures.approverLunarDate },
               { text: paliModel.signatures.approverSolarDate },
               { text: paliModel.signatures.approverTitle, moul: true, spaceBefore: 60 }
@@ -767,10 +848,11 @@ export default function ExamApplicationView({
             'ឃុំ/សង្កាត់',
             'ស្រុក/ក្រុង',
             'ខេត្ត',
-            'គ្រឹស្ថានសិក្សា'
+            'គ្រឹស្ថានសិក្សា',
+            'ផ្សេងៗ'
           ],
-          colWidths: [6, 22, 10, 6, 10, 8, 14, 14, 12, 22],
-          colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+          colWidths: [6, 22, 10, 6, 10, 8, 14, 14, 12, 22, 12],
+          colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
           rows: paliModel.rows.map((r) => [
             r.noText,
             r.name,
@@ -781,7 +863,8 @@ export default function ExamApplicationView({
             r.commune,
             r.district,
             r.province,
-            r.school
+            r.school,
+            r.note || ''
           ]),
           signatures: {
             leftSeen: paliModel.signatures.approverSeenLine,
@@ -1152,51 +1235,87 @@ export default function ExamApplicationView({
           aria-label="ប្រភេទការប្រឡង"
           style={{
             display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: isMobile ? 8 : 10,
-            paddingBottom: 12,
-            borderBottom: '1px solid #e2e8f0'
+            gridTemplateColumns: isMobile ? '1fr 0.72fr 1fr' : '1.2fr 0.75fr 1.2fr',
+            gap: isMobile ? 6 : 10,
+            paddingBottom: isScanTrack ? 0 : 12,
+            borderBottom: isScanTrack ? 'none' : '1px solid #e2e8f0'
           }}
         >
           {[
-            { id: 'dhamma', label: isMobile ? 'ធម្មវិន័យ (ត្រី-ទោ-ឯក)' : 'ដាក់ពាក្យប្រឡងធម្មវិន័យ' },
-            { id: 'pali', label: isMobile ? 'សាលាបាលីរង' : 'ដាក់ពាក្យប្រឡងសាលាបាលីរង' }
+            {
+              id: 'dhamma',
+              label: isMobile ? 'ធម្មវិន័យ' : 'ដាក់ពាក្យប្រឡងធម្មវិន័យ',
+              badge: isMobile ? null : examModel.summary.totals.grandTotalText
+            },
+            {
+              id: 'scan',
+              label: 'Scan',
+              icon: Camera,
+              badge: pendingScanCount > 0 ? fmtNum(pendingScanCount) : null
+            },
+            {
+              id: 'pali',
+              label: isMobile ? 'សាលាបាលីរង' : 'ដាក់ពាក្យប្រឡងសាលាបាលីរង',
+              badge: fmtNum(livePaliModel.rows.length)
+            }
           ].map((track) => {
             const active = examTrack === track.id;
+            const TrackIcon = track.icon || null;
             return (
               <button
                 key={track.id}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setExamTrack(track.id)}
+                onClick={() => {
+                  closeAllDrawers();
+                  setExamTrack(track.id);
+                }}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
+                  gap: isMobile ? 4 : 7,
                   height: isMobile ? 36 : 40,
-                  padding: isMobile ? '0 10px' : '0 18px',
+                  padding: isMobile ? '0 6px' : '0 14px',
                   borderRadius: 11,
                   border: `1.5px solid ${active ? '#4338ca' : '#cbd5e1'}`,
                   background: active
                     ? 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)'
                     : '#f8fafc',
                   color: active ? '#ffffff' : '#1e293b',
-                  fontSize: isMobile ? 12.8 : 13.8,
+                  fontSize: isMobile ? 11.8 : 13.6,
                   fontWeight: 800,
                   fontFamily: 'inherit',
+                  whiteSpace: 'nowrap',
                   cursor: 'pointer',
                   boxShadow: active ? '0 3px 9px rgba(79, 70, 229, 0.28)' : 'none',
                   transition: 'all 0.16s ease'
                 }}
               >
-                {track.label}
+                {TrackIcon && <TrackIcon size={isMobile ? 13.5 : 15} style={{ flexShrink: 0 }} />}
+                <span>{track.label}</span>
+                {track.badge !== null && (
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 800,
+                      padding: '1px 7px',
+                      borderRadius: 999,
+                      background: active ? 'rgba(255,255,255,0.22)' : '#e2e8f0',
+                      color: active ? '#ffffff' : '#334155'
+                    }}
+                  >
+                    {track.badge}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
 
-        {/* Row 3: Action Toolbar (Edit, Export Excel/Word/PDF, Telegram, Print) — Active on BOTH Dhamma & Pali */}
+        {/* Row 3: Action Toolbar (Edit, Export Excel/Word/PDF, Telegram, Print) — Active on Dhamma & Pali (hidden on Scan) */}
+        {!isScanTrack && (
         <div
           style={{
             display: 'flex',
@@ -1485,8 +1604,27 @@ export default function ExamApplicationView({
             )}
           </div>
         </div>
+        )}
 
-        {!isPaliTrack && (
+        {isPaliTrack && (
+          <div
+            style={{
+              marginTop: 10,
+              padding: '6px 12px',
+              borderRadius: 9,
+              background: '#eef2ff',
+              border: '1px solid #c7d2fe',
+              color: '#3730a3',
+              fontSize: isMobile ? 11.4 : 12.2,
+              fontWeight: 700,
+              textAlign: 'center'
+            }}
+          >
+            🔗 ភ្ជាប់ស្វ័យប្រវត្តិពីទិន្នន័យសមណសិស្សបច្ចុប្បន្ន (សរុប {fmtNum(livePaliModel.rows.length)} អង្គ) — ពេលលុបសិស្សពី «បញ្ជីសិស្សមេ» នឹងបាត់ពីក្រដាសនេះស្វ័យប្រវត្តិ
+          </div>
+        )}
+
+        {isDhammaTrack && (
           <>
 
         {/* Row 2: PC shows 4 tabs (ទាំងអស់ | ថ្នាក់ត្រី | ថ្នាក់ទោ | ថ្នាក់ឯក) + summary/fee in right bookmarks; Mobile keeps 5 tabs */}
@@ -1714,7 +1852,23 @@ export default function ExamApplicationView({
           ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
         }}
       >
-      {isPaliTrack ? (
+      {isScanTrack ? (
+        <DhammaExamScanPanel
+          queue={dhammaScanQueue}
+          setQueue={setDhammaScanQueue}
+          defaultClassKey={isClassTab ? effectiveSubTab : 'tri'}
+          examClasses={examModel.classes}
+          activeYear={activeYear}
+          useKhmerNumerals={useKhmerNumerals}
+          isMobile={isMobile}
+          canEdit={canEdit}
+          onCommitCandidates={handleCommitScannedDhammaCandidates}
+          onJumpToClass={(clsKey) => {
+            if (['tri', 'tho', 'ek'].includes(clsKey)) setActiveSubTab(clsKey);
+            setExamTrack('dhamma');
+          }}
+        />
+      ) : isPaliTrack ? (
         showMobileCards ? (
           <>
             <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>

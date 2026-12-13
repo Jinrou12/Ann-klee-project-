@@ -1,4 +1,5 @@
 import React from 'react';
+import { cleanDocNoInput } from '../utils/fillableFieldHelpers';
 import { Plus, Trash2 } from 'lucide-react';
 import HangingBulletEditor from './HangingBulletEditor';
 import KhmerRichTextarea from './KhmerRichTextarea';
@@ -123,10 +124,11 @@ export function AdminSectionEditorContent({
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
-            <label style={fieldLabelStyle}>លេខលិខិត (ឧ. ......................ព.ប.ហ.ណ)</label>
+            <label style={fieldLabelStyle}>លេខលិខិត</label>
             <input
               type="text"
-              value={editDraft.docNumber ?? ''}
+              placeholder="ឧ. ០១៦/២៦ (ទុកទទេ = ចេញចំណុច....)"
+              value={cleanDocNoInput(editDraft.docNumber)}
               onChange={e => setEditDraft(prev => ({ ...prev, docNumber: e.target.value }))}
               style={inputBaseStyle}
             />

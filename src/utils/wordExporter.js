@@ -17,7 +17,7 @@ import {
   formatMinistryLunarDateLine,
   formatMinistrySolarDateLine
 } from './ministryReportBuilder.js';
-import { buildZipArchive, escapeXml, triggerBlobDownload, loadOfficialLogoBytes } from './openXmlZip.js';
+import { buildZipArchive, escapeXml, triggerBlobDownload, loadOfficialLogoBytes, loadRedOfficialLogoBytes } from './openXmlZip.js';
 import { splitStaffDisplayName } from './awardCeremonyBuilder.js';
 
 const FONT_MOUL = 'Khmer OS Muol Light';
@@ -604,7 +604,7 @@ function downloadDocxDocument(bodyContentXml, fileName = 'Report.docx', logoByte
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   ${hasAnyEmbeddedFonts ? '<Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/>' : ''}
-  ${hasLogo ? '<Default Extension="png" ContentType="image/png"/>' : ''}
+  ${hasLogo || (headerMedia && headerMedia.ext === 'png') ? '<Default Extension="png" ContentType="image/png"/>' : ''}
   ${headerMedia && headerMedia.ext !== 'png' ? `<Default Extension="${headerMedia.ext}" ContentType="${headerMedia.contentType}"/>` : ''}
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
   <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
@@ -3663,7 +3663,7 @@ function buildExamSubTabSection(examModel, tabKey) {
     { bordered: false }
   );
 
-  // 2. Signatures Block
+  // 2. Signatures Block (for Class Rosters: approverSeenLine uses SIEMREAP matching source Excel)
   const sigHalfW = Math.round(contentW / 2);
   const sigTableXml = wTable(
     [sigHalfW, contentW - sigHalfW],
@@ -3672,7 +3672,7 @@ function buildExamSubTabSection(examModel, tabKey) {
         ${wCell(
           [
             wParagraph('', { sizePt: 8, spaceAfter: 100 }),
-            wParagraph(signatures.approverSeenLine, { font: FONT_MOUL, sizePt: 10, align: 'center' }),
+            wParagraph(signatures.approverSeenLine, { font: FONT_SIEMREAP, sizePt: 10, align: 'center' }),
             wParagraph(signatures.approverLunarDate, { font: FONT_SIEMREAP, sizePt: 10, align: 'center' }),
             wParagraph(signatures.approverSolarDate, { font: FONT_SIEMREAP, sizePt: 10, align: 'center' }),
             wParagraph(signatures.approverTitle, { font: FONT_MOUL, sizePt: 10.5, align: 'center', spaceBefore: 40 })
@@ -3694,6 +3694,8 @@ function buildExamSubTabSection(examModel, tabKey) {
 
   let middleXml = '';
   let fileLabel = 'បញ្ជីប្រឡងធម្មវិន័យ';
+  let customHeaderXml = headerBandXml;
+  let customSigXml = sigTableXml;
 
   if (isClassTab) {
     const cls = classes[tabKey];
@@ -3714,14 +3716,14 @@ function buildExamSubTabSection(examModel, tabKey) {
     );
 
     const headerRow1 = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>
-      ${wCell(wParagraph('ល.រ', { font: FONT_MOUL, sizePt: 9, align: 'center' }), { widthDxa: colWidths[0], vMerge: 'restart' })}
-      ${wCell(wParagraph('គោត្តនាម-នាម', { font: FONT_MOUL, sizePt: 9, align: 'center' }), { widthDxa: colWidths[1], vMerge: 'restart' })}
-      ${wCell(wParagraph('ភេទ', { font: FONT_MOUL, sizePt: 9, align: 'center' }), { widthDxa: colWidths[2], vMerge: 'restart' })}
-      ${wCell(wParagraph('ថ្ងៃខែឆ្នាំកំណើត', { font: FONT_MOUL, sizePt: 9, align: 'center' }), { widthDxa: dobSpanW, gridSpan: 3 })}
-      ${wCell(wParagraph('វស្សា', { font: FONT_MOUL, sizePt: 9, align: 'center' }), { widthDxa: colWidths[6], vMerge: 'restart' })}
-      ${wCell(wParagraph('នាមបញ្ញត្តិ', { font: FONT_MOUL, sizePt: 9, align: 'center' }), { widthDxa: colWidths[7], vMerge: 'restart' })}
-      ${wCell(wParagraph('ទីតាំងសាលាស្ថិតនៅ', { font: FONT_MOUL, sizePt: 9, align: 'center' }), { widthDxa: locSpanW, gridSpan: 4 })}
-      ${wCell(wParagraph('ផ្សេងៗ', { font: FONT_MOUL, sizePt: 9, align: 'center' }), { widthDxa: colWidths[12], vMerge: 'restart' })}
+      ${wCell(wParagraph('ល.រ', { font: FONT_SIEMREAP, sizePt: 9.5, bold: true, align: 'center' }), { widthDxa: colWidths[0], vMerge: 'restart' })}
+      ${wCell(wParagraph('គោត្តនាម-នាម', { font: FONT_SIEMREAP, sizePt: 9.5, bold: true, align: 'center' }), { widthDxa: colWidths[1], vMerge: 'restart' })}
+      ${wCell(wParagraph('ភេទ', { font: FONT_SIEMREAP, sizePt: 9.5, bold: true, align: 'center' }), { widthDxa: colWidths[2], vMerge: 'restart' })}
+      ${wCell(wParagraph('ថ្ងៃខែឆ្នាំកំណើត', { font: FONT_SIEMREAP, sizePt: 9.5, bold: true, align: 'center' }), { widthDxa: dobSpanW, gridSpan: 3 })}
+      ${wCell(wParagraph('វស្សា', { font: FONT_SIEMREAP, sizePt: 9.5, bold: true, align: 'center' }), { widthDxa: colWidths[6], vMerge: 'restart' })}
+      ${wCell(wParagraph('នាមបញ្ញត្តិ', { font: FONT_SIEMREAP, sizePt: 9.5, bold: true, align: 'center' }), { widthDxa: colWidths[7], vMerge: 'restart' })}
+      ${wCell(wParagraph('ទីតាំងសាលាស្ថិតនៅ', { font: FONT_SIEMREAP, sizePt: 9.5, bold: true, align: 'center' }), { widthDxa: locSpanW, gridSpan: 4 })}
+      ${wCell(wParagraph('ផ្សេងៗ', { font: FONT_SIEMREAP, sizePt: 9.5, bold: true, align: 'center' }), { widthDxa: colWidths[12], vMerge: 'restart' })}
     </w:tr>`;
 
     const headerRow2 = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>
@@ -3768,7 +3770,10 @@ function buildExamSubTabSection(examModel, tabKey) {
       )
     ].join('');
   } else if (tabKey === 'summary') {
+    // Matches source Excel (តារាងសង្ខេប២០២៦): clean summary without extra letterhead or signatures
     fileLabel = `តារាងសង្ខេបបេក្ខជនប្រឡងធម្មវិន័យ_${examModel.year}`;
+    customHeaderXml = '';
+    customSigXml = '';
     const colWidths = fitColumns([7, 19, 12, 11, 11, 13, 13, 14], contentW);
     const genderSpanW = colWidths[2] + colWidths[3] + colWidths[4];
     const totalSpanW = colWidths[5] + colWidths[6];
@@ -3783,11 +3788,11 @@ function buildExamSubTabSection(examModel, tabKey) {
     const h2 = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>
       ${wCell(wParagraph('', { sizePt: 8 }), { widthDxa: colWidths[0], vMerge: 'continue' })}
       ${wCell(wParagraph('', { sizePt: 8 }), { widthDxa: colWidths[1], vMerge: 'continue' })}
-      ${wCell(wParagraph('បព្វជិត', { font: FONT_SIEMREAP, sizePt: 10, bold: true, align: 'center' }), { widthDxa: colWidths[2] })}
-      ${wCell(wParagraph('ប្រុស', { font: FONT_SIEMREAP, sizePt: 10, bold: true, align: 'center' }), { widthDxa: colWidths[3] })}
-      ${wCell(wParagraph('ស្រី', { font: FONT_SIEMREAP, sizePt: 10, bold: true, align: 'center' }), { widthDxa: colWidths[4] })}
-      ${wCell(wParagraph('តាមថ្នាក់', { font: FONT_SIEMREAP, sizePt: 10, bold: true, align: 'center' }), { widthDxa: colWidths[5] })}
-      ${wCell(wParagraph('ទាំងអស់', { font: FONT_SIEMREAP, sizePt: 10, bold: true, align: 'center' }), { widthDxa: colWidths[6] })}
+      ${wCell(wParagraph('បព្វជិត', { font: FONT_MOUL, sizePt: 9.8, align: 'center' }), { widthDxa: colWidths[2] })}
+      ${wCell(wParagraph('ប្រុស', { font: FONT_MOUL, sizePt: 9.8, align: 'center' }), { widthDxa: colWidths[3] })}
+      ${wCell(wParagraph('ស្រី', { font: FONT_MOUL, sizePt: 9.8, align: 'center' }), { widthDxa: colWidths[4] })}
+      ${wCell(wParagraph('តាមថ្នាក់', { font: FONT_MOUL, sizePt: 9.8, align: 'center' }), { widthDxa: colWidths[5] })}
+      ${wCell(wParagraph('ទាំងអស់', { font: FONT_MOUL, sizePt: 9.8, align: 'center' }), { widthDxa: colWidths[6] })}
       ${wCell(wParagraph('', { sizePt: 8 }), { widthDxa: colWidths[7], vMerge: 'continue' })}
     </w:tr>`;
 
@@ -3806,7 +3811,7 @@ function buildExamSubTabSection(examModel, tabKey) {
     </w:tr>`);
 
     const totalRow = `<w:tr>
-      ${wCell(wParagraph('សរុបរួម', { font: FONT_SIEMREAP, sizePt: 10.5, bold: true, align: 'center' }), { widthDxa: colWidths[0] + colWidths[1], gridSpan: 2 })}
+      ${wCell(wParagraph('សរុប', { font: FONT_SIEMREAP, sizePt: 10.5, bold: true, align: 'center' }), { widthDxa: colWidths[0] + colWidths[1], gridSpan: 2 })}
       ${wCell(wParagraph(summary.totals.monkText, { font: FONT_SIEMREAP, sizePt: 10.5, bold: true, align: 'center' }), { widthDxa: colWidths[2] })}
       ${wCell(wParagraph(summary.totals.maleText, { font: FONT_SIEMREAP, sizePt: 10.5, bold: true, align: 'center' }), { widthDxa: colWidths[3] })}
       ${wCell(wParagraph(summary.totals.femaleText, { font: FONT_SIEMREAP, sizePt: 10.5, bold: true, align: 'center' }), { widthDxa: colWidths[4] })}
@@ -3823,6 +3828,31 @@ function buildExamSubTabSection(examModel, tabKey) {
     ].join('');
   } else {
     fileLabel = `ចំណូលលក់ពាក្យប្រឡង_${examModel.year}`;
+    // Exact top-centered Kingdom + left-below org matching source Excel (ចំណូលលក់ពាក្យប្រឡង)
+    const feeLeftW = Math.round(contentW * 0.52);
+    customHeaderXml = [
+      wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 11.5, align: 'center' }),
+      wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 10.5, align: 'center' }),
+      wTacteingDividerParagraph({ sizePt: 26 }),
+      wTable(
+        [feeLeftW, contentW - feeLeftW],
+        [
+          `<w:tr>
+            ${wCell(
+              [
+                wParagraph('មន្ទីរធម្មការនិងសាសនា', { font: FONT_MOUL, sizePt: 10, align: 'center' }),
+                wParagraph('សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 10, align: 'center' }),
+                wParagraph('ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 10, align: 'center' })
+              ].join(''),
+              { widthDxa: feeLeftW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+            )}
+            ${wCell(wParagraph('', { sizePt: 8 }), { widthDxa: contentW - feeLeftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+          </w:tr>`
+        ],
+        { bordered: false }
+      )
+    ].join('');
+
     const colWidths = fitColumns([8, 32, 12, 16, 19, 13], contentW);
     const feeHeaders = ['ល.រ', 'បរិយាយ', 'ចំនួន', 'តម្លៃរាយ', 'តម្លៃសរុប', 'ផ្សេងៗ'];
     const hdrRow = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${feeHeaders
@@ -3855,17 +3885,44 @@ function buildExamSubTabSection(examModel, tabKey) {
     </w:tr>`;
 
     middleXml = [
-      wParagraph(feeIncome.title, { font: FONT_MOUL, sizePt: 11.2, align: 'center', spaceBefore: 60 }),
-      wParagraph(header.academicYearLine, { font: FONT_MOUL, sizePt: 10.5, align: 'center', spaceAfter: 80 }),
+      wParagraph('តារាងរបាយការណ៍សង្ខេបស្ដីពី', { font: FONT_MOUL, sizePt: 11.2, align: 'center', spaceBefore: 60 }),
+      wParagraph('ចំនួនសមណសិស្សដាក់ពាក្យប្រឡង (បាលីរង) និង (ធម្មវិន័យ ត្រី ទោ ឯក)', { font: FONT_MOUL, sizePt: 10.8, align: 'center' }),
+      wParagraph('ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 10.5, align: 'center', spaceAfter: 60 }),
+      wParagraph(feeIncome.title, { font: FONT_MOUL, sizePt: 10.5, align: 'center' }),
+      wParagraph(header.academicYearLine, { font: FONT_MOUL, sizePt: 10, align: 'center', spaceAfter: 60 }),
       wTable(colWidths, [hdrRow, ...bodyRows, subRow, grandRow], { bordered: true })
     ].join('');
+
+    customSigXml = wTable(
+      [sigHalfW, contentW - sigHalfW],
+      [
+        `<w:tr>
+          ${wCell(
+            [
+              wParagraph('', { sizePt: 8, spaceAfter: 160 }),
+              wParagraph('អ្នកទទួល', { font: FONT_MOUL, sizePt: 10.5, align: 'center', spaceBefore: 40 })
+            ].join(''),
+            { widthDxa: sigHalfW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+          )}
+          ${wCell(
+            [
+              wParagraph(signatures.preparerLunarDate || 'ថ្ងៃព្រហស្បតិ៍ ១១ កើត ខែអស្សុជ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០', { font: FONT_SIEMREAP, sizePt: 10, align: 'center' }),
+              wParagraph(signatures.preparerSolarDate || 'កំពង់ចាម ថ្ងៃទី ២២ ខែ តុលា ឆ្នាំ ២០២៦', { font: FONT_SIEMREAP, sizePt: 10, align: 'center' }),
+              wParagraph('អ្នកប្រគល់ជូន', { font: FONT_MOUL, sizePt: 10.5, align: 'center', spaceBefore: 40 })
+            ].join(''),
+            { widthDxa: contentW - sigHalfW, vAlign: 'top', marginsDxa: ZERO_MARGINS }
+          )}
+        </w:tr>`
+      ],
+      { bordered: false }
+    );
   }
 
   const bodyXml = [
-    headerBandXml,
+    customHeaderXml,
     middleXml,
-    wParagraph('', { sizePt: 6, spaceAfter: 80 }),
-    sigTableXml
+    customSigXml ? wParagraph('', { sizePt: 6, spaceAfter: 80 }) : '',
+    customSigXml
   ].join('');
 
   return { bodyXml, pageSize, pageMargins, fileLabel };
@@ -3907,6 +3964,45 @@ export async function exportExamApplicationToWord(examModel, activeSubTab = 'tri
   });
 }
 
+function normWordHexColor(c, fallback = '000000') {
+  const cleaned = String(c || '').replace(/^#/, '').trim().toUpperCase();
+  return /^[0-9A-F]{6}$/.test(cleaned) ? cleaned : fallback;
+}
+
+function buildGenericWatermarkHeaderXml(widthPt = 612, heightPt = 860) {
+  return `<w:p>
+  <w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>
+  <w:r>
+    <w:rPr><w:noProof/></w:rPr>
+    <w:pict>
+      <v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe" filled="f" stroked="f">
+        <v:stroke joinstyle="miter"/>
+        <v:formulas>
+          <v:f eqn="if lineDrawn pixelLineWidth 0"/>
+          <v:f eqn="sum @0 1 0"/>
+          <v:f eqn="sum 0 0 @1"/>
+          <v:f eqn="prod @2 1 2"/>
+          <v:f eqn="prod @3 21600 pixelWidth"/>
+          <v:f eqn="prod @3 21600 pixelHeight"/>
+          <v:f eqn="sum @0 0 1"/>
+          <v:f eqn="prod @6 1 2"/>
+          <v:f eqn="prod @7 21600 pixelWidth"/>
+          <v:f eqn="sum @8 21600 0"/>
+          <v:f eqn="prod @7 21600 pixelHeight"/>
+          <v:f eqn="sum @10 21600 0"/>
+        </v:formulas>
+        <v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/>
+        <o:lock v:ext="edit" aspectratio="t"/>
+      </v:shapetype>
+      <v:shape id="WordPictureWatermarkGeneric" o:spid="_x0000_s2050" type="#_x0000_t75" style="position:absolute;margin-left:0;margin-top:0;width:${widthPt}pt;height:${heightPt}pt;z-index:-251654144;mso-position-horizontal:center;mso-position-horizontal-relative:page;mso-position-vertical:center;mso-position-vertical-relative:page" o:allowincell="f">
+        <v:imagedata r:id="rIdBg" o:title="Watermark"/>
+        <w10:wrap anchorx="page" anchory="page"/>
+      </v:shape>
+    </w:pict>
+  </w:r>
+</w:p>`;
+}
+
 /**
  * Reusable Official Cambodian Administrative Word (.docx) Exporter
  * Powers Hourly Teacher Report, Notice, Invitation, Meeting Minutes/Attendance,
@@ -3916,12 +4012,26 @@ export async function exportGenericAdminDocToWord({
   fileName = 'Document.docx',
   orientation = 'portrait',
   showLogo = false,
+  logoPath = '/logo-red.png',
+  logoWidthPx = 76,
+  logoHeightPx = 76,
+  watermarkLogoPath = '',
+  headerLayout = '', // '' (default 2-col) | 'kingdom_center_org_left'
   centeredKingdomHeader = false,
   hideRoyalHeader = false,
+  defaultColor = '000000',
+  headerColor = '',
+  bodyColor = '000000',
+  kingdomSizePt = 0,
+  mottoSizePt = 0,
+  bodyFont = FONT_SIEMREAP,
+  bodySizePt = 11,
   mobileWysiwyg = false,
   leftHeaderLines = [],
   titleLines = [],
+  titleBlocks = [],
   paragraphs = [],
+  richParagraphs = [],
   tableTitleLines = [],
   table = null,
   afterTableParagraphs = [],
@@ -3929,12 +4039,32 @@ export async function exportGenericAdminDocToWord({
   footerLines = []
 } = {}) {
   const isLandscape = orientation === 'landscape';
-  const [logoBytes, tacteingOdttf, embeddedFonts] = await Promise.all([
-    showLogo ? loadOfficialLogoBytes() : Promise.resolve(null),
+  const hdrHex = normWordHexColor(headerColor || defaultColor, '000000');
+  const bodyHex = normWordHexColor(bodyColor, '000000');
+  const resolvedBodyFont = bodyFont || FONT_SIEMREAP;
+  const fontKeysNeeded = ['tacteing', 'moul', 'siemreap'];
+  if (resolvedBodyFont.toLowerCase().includes('battambang')) fontKeysNeeded.push('battambang');
+
+  const loadSelectedLogo = async () => {
+    if (!showLogo) return null;
+    if (logoPath && logoPath !== '/logo.png') {
+      const custom = await loadPublicAssetBytes(logoPath);
+      if (custom && custom.length > 0) return custom;
+      return loadRedOfficialLogoBytes();
+    }
+    return loadOfficialLogoBytes();
+  };
+
+  const [logoBytes, watermarkBytes, tacteingOdttf, embeddedFonts] = await Promise.all([
+    loadSelectedLogo(),
+    watermarkLogoPath ? loadPublicAssetBytes(watermarkLogoPath) : Promise.resolve(null),
     mobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
-    mobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
+    mobileWysiwyg ? loadMobileEmbeddedFonts(fontKeysNeeded) : Promise.resolve(null)
   ]);
   const hasLogo = Boolean(logoBytes && logoBytes.length > 0);
+  const logoCxEmu = Math.round((Number(logoWidthPx) || 76) * 9525);
+  const logoCyEmu = Math.round((Number(logoHeightPx) || Number(logoWidthPx) || 76) * 9525);
+
   const pageSize = isLandscape
     ? { w: 16838, h: 11906, orient: 'landscape' }
     : { w: 11906, h: 16838 };
@@ -3943,22 +4073,79 @@ export async function exportGenericAdminDocToWord({
     : { top: 680, right: 680, bottom: 640, left: 680, header: 360, footer: 360 };
   const contentW = pageSize.w - pageMargins.left - pageMargins.right;
 
+  // Optional behind-text header watermark (for Notice Logo BG or Internal Rules diagonal BG)
+  let headerXml = '';
+  let headerMedia = null;
+  if (watermarkBytes && watermarkBytes.length > 0) {
+    const isJpeg = /\.jpe?g(\?|$)/i.test(watermarkLogoPath);
+    headerMedia = {
+      path: isJpeg ? 'media/bg.jpeg' : 'media/bg.png',
+      bytes: watermarkBytes,
+      ext: isJpeg ? 'jpeg' : 'png',
+      contentType: isJpeg ? 'image/jpeg' : 'image/png'
+    };
+    const isCenteredSquareLogo = watermarkLogoPath.includes('logo-red-watermark');
+    headerXml = isCenteredSquareLogo
+      ? buildGenericWatermarkHeaderXml(450, 450)
+      : buildGenericWatermarkHeaderXml(612, 860);
+  }
+
   const parts = [];
 
   // 1. Header
   if (!hideRoyalHeader) {
-    if (centeredKingdomHeader) {
+    const kPt = kingdomSizePt || (centeredKingdomHeader ? 12 : isLandscape ? 11.5 : 11);
+    const mPt = mottoSizePt || (centeredKingdomHeader ? 11 : isLandscape ? 10.5 : 10);
+
+    if (headerLayout === 'kingdom_center_org_left') {
       parts.push(
-        wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 12, align: 'center' }),
-        wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
-        wTacteingDividerParagraph({ sizePt: 26 })
+        wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: kPt, align: 'center', color: hdrHex }),
+        wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: mPt, align: 'center', color: hdrHex }),
+        wTacteingDividerParagraph({ sizePt: 26, color: hdrHex })
+      );
+      if (hasLogo || (leftHeaderLines || []).length > 0) {
+        const leftW = Math.round(contentW * 0.54);
+        const rightW = contentW - leftW;
+        const leftBlocks = [];
+        if (hasLogo) {
+          leftBlocks.push(wLogoParagraph(logoCxEmu, { align: 'center', heightEmu: logoCyEmu }));
+        }
+        (leftHeaderLines || []).forEach((line) => {
+          const isNumLine = String(line || '').trim().startsWith('លេខ');
+          leftBlocks.push(
+            wParagraph(line, {
+              font: isNumLine ? FONT_SIEMREAP : FONT_MOUL,
+              sizePt: isNumLine ? 10.5 : 10.2,
+              align: 'center',
+              color: isNumLine && hdrHex === '000000' ? '0070C0' : hdrHex
+            })
+          );
+        });
+        parts.push(
+          wTable(
+            [leftW, rightW],
+            [
+              `<w:tr>
+                ${wCell(leftBlocks.join(''), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+                ${wCell(wParagraph('', { sizePt: 8 }), { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+              </w:tr>`
+            ],
+            { bordered: false }
+          )
+        );
+      }
+    } else if (centeredKingdomHeader) {
+      parts.push(
+        wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: kPt, align: 'center', color: hdrHex }),
+        wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: mPt, align: 'center', color: hdrHex }),
+        wTacteingDividerParagraph({ sizePt: 26, color: hdrHex })
       );
     } else {
       const leftW = Math.round(contentW * (isLandscape ? 0.44 : 0.5));
       const rightW = contentW - leftW;
       const leftBlocks = [];
       if (hasLogo) {
-        leftBlocks.push(wLogoParagraph(500000, { align: 'center', heightEmu: 500000 }));
+        leftBlocks.push(wLogoParagraph(logoCxEmu, { align: 'center', heightEmu: logoCyEmu }));
       } else {
         leftBlocks.push(wParagraph('', { sizePt: 8, spaceAfter: 60 }));
       }
@@ -3968,14 +4155,15 @@ export async function exportGenericAdminDocToWord({
           wParagraph(line, {
             font: isNumLine ? FONT_SIEMREAP : FONT_MOUL,
             sizePt: isNumLine ? 10 : isLandscape ? 10 : 9.8,
-            align: 'center'
+            align: 'center',
+            color: hdrHex
           })
         );
       });
       const rightBlocks = [
-        wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: isLandscape ? 11.5 : 11, align: 'center' }),
-        wParagraph('ជាតិ  សាសនា  ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: isLandscape ? 10.5 : 10, align: 'center' }),
-        wTacteingDividerParagraph({ sizePt: 26 })
+        wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: kPt, align: 'center', color: hdrHex }),
+        wParagraph('ជាតិ  សាសនា  ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: mPt, align: 'center', color: hdrHex }),
+        wTacteingDividerParagraph({ sizePt: 26, color: hdrHex })
       ];
       parts.push(
         wTable(
@@ -3992,20 +4180,105 @@ export async function exportGenericAdminDocToWord({
     }
   }
 
-  // 2. Title Lines
-  (titleLines || []).forEach((line, idx) => {
-    parts.push(
-      wParagraph(line, {
-        font: FONT_MOUL,
-        sizePt: idx === 0 ? 12 : 10.8,
-        align: 'center',
-        spaceBefore: idx === 0 ? 60 : 0,
-        spaceAfter: idx === titleLines.length - 1 ? 80 : 0
-      })
-    );
-  });
+  // 2. Rich Title Blocks (takes precedence when provided) or legacy titleLines
+  if (Array.isArray(titleBlocks) && titleBlocks.length > 0) {
+    titleBlocks.forEach((tb, idx) => {
+      const obj = typeof tb === 'object' && tb !== null ? tb : { text: String(tb ?? '') };
+      if (!String(obj.text || '').trim()) return;
+      parts.push(
+        wParagraph(obj.text, {
+          font: obj.moul === false ? resolvedBodyFont : FONT_MOUL,
+          sizePt: obj.sizePt || (idx === 0 ? 13 : 11.5),
+          bold: Boolean(obj.bold),
+          underline: obj.underline || false,
+          align: obj.align || 'center',
+          color: normWordHexColor(obj.color, hdrHex),
+          spaceBefore: obj.spaceBefore ?? (idx === 0 ? 80 : 0),
+          spaceAfter: obj.spaceAfter ?? (idx === titleBlocks.length - 1 ? 100 : 20)
+        })
+      );
+    });
+  } else {
+    (titleLines || []).forEach((line, idx) => {
+      parts.push(
+        wParagraph(line, {
+          font: FONT_MOUL,
+          sizePt: idx === 0 ? 12 : 10.8,
+          align: 'center',
+          color: hdrHex,
+          spaceBefore: idx === 0 ? 60 : 0,
+          spaceAfter: idx === titleLines.length - 1 ? 80 : 0
+        })
+      );
+    });
+  }
 
-  // 3. Body Paragraphs (preserve explicit \n line breaks as separate paragraphs so Word never collapses them to spaces)
+  // 3a. Rich Paragraphs (supports labelMoul, labelUnderline, inline **bold**/==moul==, color, indent, sizePt)
+  if (Array.isArray(richParagraphs) && richParagraphs.length > 0) {
+    richParagraphs.forEach((rp) => {
+      if (!rp) return;
+      const obj = typeof rp === 'string' ? { text: rp } : rp;
+      const pSize = obj.sizePt || bodySizePt || 11;
+      const pColor = normWordHexColor(obj.color, bodyHex);
+      const pAlign = obj.align || 'both';
+      const pIndentLeft = Number(obj.leftIndentTwips) || 0;
+      const pFirstLine = obj.indent ? 560 : 0;
+      const pSpaceBefore = obj.spaceBefore ?? 0;
+      const pSpaceAfter = obj.spaceAfter ?? 60;
+      const rawText = String(obj.text ?? '');
+      const subLines = rawText.split(/\r?\n/);
+
+      subLines.forEach((seg, segIdx) => {
+        const isFirstSeg = segIdx === 0;
+        if (!seg.trim() && !(isFirstSeg && obj.labelMoul)) return;
+        const runs = [];
+        if (isFirstSeg && obj.labelMoul) {
+          runs.push({
+            text: obj.labelMoul,
+            font: FONT_MOUL,
+            sizePt: pSize,
+            bold: false,
+            underline: Boolean(obj.labelUnderline),
+            color: normWordHexColor(obj.labelColor, pColor)
+          });
+        }
+        if (seg) {
+          if (obj.moul) {
+            runs.push({
+              text: seg,
+              font: FONT_MOUL,
+              sizePt: pSize,
+              bold: false,
+              italic: Boolean(obj.italic),
+              underline: Boolean(obj.underline),
+              color: pColor
+            });
+          } else {
+            const parsedRuns = buildHighlightedRuns(seg, [], pSize, resolvedBodyFont, false).map((r) => ({
+              ...r,
+              bold: Boolean(r.bold || obj.bold),
+              italic: Boolean(obj.italic),
+              underline: Boolean(obj.underline),
+              color: pColor
+            }));
+            runs.push(...parsedRuns);
+          }
+        }
+        parts.push(
+          wMultiRunParagraph(runs, {
+            align: pAlign,
+            indentLeft: pIndentLeft,
+            firstLine: isFirstSeg ? pFirstLine : 0,
+            spaceBefore: isFirstSeg ? pSpaceBefore : 0,
+            spaceAfter: pSpaceAfter,
+            lineSpacing: 276
+          })
+        );
+      });
+    });
+  }
+
+  // 3b. Legacy Body Paragraphs (preserve explicit \n line breaks as separate paragraphs)
   (paragraphs || []).forEach((p) => {
     const rawStr = String(p ?? '');
     if (!rawStr.trim()) return;
@@ -4013,12 +4286,18 @@ export async function exportGenericAdminDocToWord({
     subLines.forEach((lineText) => {
       if (!lineText.trim()) return;
       parts.push(
-        wMultiRunParagraph(buildHighlightedRuns(lineText, [], 10.8, FONT_SIEMREAP, false), {
-          align: 'left',
-          firstLine: 480,
-          spaceAfter: 60,
-          lineSpacing: 276
-        })
+        wMultiRunParagraph(
+          buildHighlightedRuns(lineText, [], bodySizePt || 10.8, resolvedBodyFont, false).map((r) => ({
+            ...r,
+            color: bodyHex
+          })),
+          {
+            align: 'left',
+            firstLine: 480,
+            spaceAfter: 60,
+            lineSpacing: 276
+          }
+        )
       );
     });
   });
@@ -4048,8 +4327,8 @@ export async function exportGenericAdminDocToWord({
         : table.headers.map(() => 10);
     const colAligns = Array.isArray(table.colAligns) ? table.colAligns : [];
     const colWidths = fitColumns(weights, contentW);
-    const cellPt = isLandscape ? 9.2 : 10.2;
-    const hdrPt = isLandscape ? 9 : 10;
+    const cellPt = Number(table.fontSizePt) || (isLandscape ? 9.2 : 10.2);
+    const hdrPt = Number(table.headerFontSizePt) || (isLandscape ? 9 : Math.min(cellPt, 10.5));
 
     const rowsXml = [];
     rowsXml.push(
@@ -4067,9 +4346,10 @@ export async function exportGenericAdminDocToWord({
             .map((line) =>
               wParagraph(line, {
                 font: obj.moul ? FONT_MOUL : FONT_SIEMREAP,
-                sizePt: cellPt,
+                sizePt: obj.sizePt || cellPt,
                 bold: Boolean(obj.bold),
                 underline: obj.underline || false,
+                color: normWordHexColor(obj.color, '000000'),
                 align: obj.align || colAligns[i] || 'center'
               })
             )
@@ -4091,10 +4371,11 @@ export async function exportGenericAdminDocToWord({
           colCursor += span;
           return wCell(
             wParagraph(obj.text ?? '', {
-              font: FONT_SIEMREAP,
-              sizePt: cellPt,
+              font: obj.moul ? FONT_MOUL : FONT_SIEMREAP,
+              sizePt: obj.sizePt || cellPt,
               bold: obj.bold !== false,
               underline: obj.underline || false,
+              color: normWordHexColor(obj.color, '000000'),
               align: obj.align || 'center'
             }),
             { widthDxa: spanW || 1200, gridSpan: span }
@@ -4107,7 +4388,7 @@ export async function exportGenericAdminDocToWord({
     parts.push(wTable(colWidths, rowsXml, { bordered: true }));
   }
 
-  // 4b. Optional After-Table Paragraphs (e.g. attendance summary line)
+  // 4b. Optional After-Table Paragraphs
   (afterTableParagraphs || []).forEach((p) => {
     const obj = typeof p === 'string' ? { text: p } : p || {};
     const splitLines = String(obj.text || '').split(/\r?\n/);
@@ -4120,6 +4401,7 @@ export async function exportGenericAdminDocToWord({
               bold: false,
               italic: Boolean(obj.italic),
               underline: obj.underline || false,
+              color: normWordHexColor(obj.color, bodyHex),
               align: obj.align || 'left',
               firstLine: segIdx === 0 ? obj.indentFirstLine || 0 : 0,
               spaceBefore: segIdx === 0 ? (obj.spaceBefore ?? 80) : 0,
@@ -4127,7 +4409,10 @@ export async function exportGenericAdminDocToWord({
               lineSpacing: 276
             })
           : wMultiRunParagraph(
-              buildHighlightedRuns(seg, [], obj.sizePt || 10.5, FONT_SIEMREAP, Boolean(obj.bold)),
+              buildHighlightedRuns(seg, [], obj.sizePt || 10.5, resolvedBodyFont, Boolean(obj.bold)).map((r) => ({
+                ...r,
+                color: normWordHexColor(obj.color, bodyHex)
+              })),
               {
                 align: obj.align || 'left',
                 firstLine: segIdx === 0 ? obj.indentFirstLine || 0 : 0,
@@ -4143,16 +4428,22 @@ export async function exportGenericAdminDocToWord({
   // 5. Dual Signatures
   if (signatures && ((signatures.leftLines || []).length > 0 || (signatures.rightLines || []).length > 0)) {
     parts.push(wParagraph('', { sizePt: 8, spaceAfter: 100 }));
-    const halfW = Math.round(contentW / 2);
+    const hasLeft = (signatures.leftLines || []).length > 0;
+    const leftW = hasLeft ? Math.round(contentW / 2) : Math.round(contentW * 0.42);
+    const rightW = contentW - leftW;
     const renderSigCol = (lines = [], padTop = false) => {
       const list = padTop && lines.length > 0 ? [wParagraph('', { sizePt: 8, spaceAfter: 80 })] : [];
       lines.forEach((item) => {
         const obj = typeof item === 'object' ? item : { text: String(item || '') };
         list.push(
           wParagraph(obj.text || '', {
-            font: obj.moul ? FONT_MOUL : FONT_SIEMREAP,
-            sizePt: obj.moul ? 10.5 : 10,
-            align: 'center',
+            font: obj.moul ? FONT_MOUL : resolvedBodyFont,
+            sizePt: obj.sizePt || (obj.moul ? 10.5 : 10),
+            bold: Boolean(obj.bold),
+            italic: Boolean(obj.italic),
+            underline: obj.underline || false,
+            color: normWordHexColor(obj.color, bodyHex),
+            align: obj.align || 'center',
             spaceBefore: obj.spaceBefore || 0
           })
         );
@@ -4161,11 +4452,11 @@ export async function exportGenericAdminDocToWord({
     };
     parts.push(
       wTable(
-        [halfW, contentW - halfW],
+        [leftW, rightW],
         [
           `<w:tr>
-            ${wCell(renderSigCol(signatures.leftLines, true), { widthDxa: halfW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
-            ${wCell(renderSigCol(signatures.rightLines, false), { widthDxa: contentW - halfW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+            ${wCell(renderSigCol(signatures.leftLines, hasLeft), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+            ${wCell(renderSigCol(signatures.rightLines, false), { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
           </w:tr>`
         ],
         { bordered: false }
@@ -4174,16 +4465,28 @@ export async function exportGenericAdminDocToWord({
   }
 
   // 6. Optional Footer Lines (e.g. School Address & Facebook Page)
+  let footerXml = '';
   if ((footerLines || []).length > 0) {
-    parts.push(wParagraph('', { sizePt: 10, spaceAfter: 180 }));
-    footerLines.forEach((line) => {
-      parts.push(wParagraph(line, { font: FONT_SIEMREAP, sizePt: 9.5, align: 'center', color: '334155' }));
-    });
+    footerXml = footerLines
+      .map((line) => {
+        const obj = typeof line === 'object' && line !== null ? line : { text: String(line || '') };
+        return wParagraph(obj.text || '', {
+          font: FONT_SIEMREAP,
+          sizePt: obj.sizePt || 9.5,
+          italic: Boolean(obj.italic),
+          underline: obj.underline || false,
+          align: 'center',
+          color: normWordHexColor(obj.color, '0070C0')
+        });
+      })
+      .join('');
   }
 
   downloadDocxDocument(parts.join(''), fileName, logoBytes, {
     ...(mobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
     pageSize,
-    pageMargins
+    pageMargins,
+    ...(headerXml ? { headerXml, headerMedia } : {}),
+    ...(footerXml ? { footerXml } : {})
   });
 }

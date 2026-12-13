@@ -1206,17 +1206,23 @@ export default function App() {
               g3: [...(INITIAL_STUDENT_PROFILES_2026.g3 || [])]
             };
 
-        const pullProfileByName = (targetName) => {
+        const findProfileByName = (targetName) => {
           const key = normalizeStudentNameKey(targetName);
           if (!key) return null;
           for (const bKey of ['k', 'g1', 'g2', 'g3']) {
             const idx = buckets[bKey].findIndex(r => normalizeStudentNameKey(r.name) === key);
             if (idx >= 0) {
-              const [found] = buckets[bKey].splice(idx, 1);
-              return { bucketKey: bKey, row: found };
+              return { bucketKey: bKey, idx, row: buckets[bKey][idx] };
             }
           }
           return null;
+        };
+
+        const pullProfileByName = (targetName) => {
+          const hit = findProfileByName(targetName);
+          if (!hit) return null;
+          const [found] = buckets[hit.bucketKey].splice(hit.idx, 1);
+          return { bucketKey: hit.bucketKey, row: found };
         };
 
         const makeProfileRow = (student, targetBKey, baseRow = null, markAsOld = false) => ({
@@ -1232,24 +1238,32 @@ export default function App() {
           province: baseRow?.province || '',
           fatherName: student.fatherName !== undefined ? student.fatherName : (baseRow?.fatherName || ''),
           motherName: student.motherName !== undefined ? student.motherName : (baseRow?.motherName || ''),
-          guardianPhone: student.guardianPhone !== undefined ? student.guardianPhone : (baseRow?.guardianPhone || '')
+          guardianPhone: student.guardianPhone !== undefined ? student.guardianPhone : (baseRow?.guardianPhone || ''),
+          removedFromActive: false
         });
 
         syncOptions.syncChanges.forEach(change => {
           const stu = change?.student;
           if (!stu || !stu.name) return;
-          if (change.type === 'graduate') {
-            const pulled = pullProfileByName(change.previousName || stu.name);
-            if (pulled && nextGraduated) {
-              const gIdx = nextGraduated.findIndex(g => g.id === stu.id);
-              if (gIdx >= 0) {
-                nextGraduated[gIdx] = { ...nextGraduated[gIdx], archivedProfile: pulled.row };
+          if (change.type === 'graduate' || change.type === 'remove') {
+            // Rule: NEVER erase student from ប្រវត្តិរូបសមណសិស្ស — keep record & flag for screen-only highlight!
+            const hit = findProfileByName(change.previousName || stu.name);
+            if (hit) {
+              buckets[hit.bucketKey][hit.idx] = {
+                ...hit.row,
+                removedFromActive: true
+              };
+              if (change.type === 'graduate' && nextGraduated) {
+                const gIdx = nextGraduated.findIndex(g => g.id === stu.id);
+                if (gIdx >= 0) {
+                  nextGraduated[gIdx] = { ...nextGraduated[gIdx], archivedProfile: { ...hit.row } };
+                }
               }
             }
           } else if (change.type === 'restore') {
             const targetBKey = masterGradeToProfileKey(stu.grade);
-            const already = pullProfileByName(stu.name);
-            const restoredRow = makeProfileRow(stu, targetBKey, change.archivedProfile || already?.row || null, false);
+            const existing = pullProfileByName(stu.name);
+            const restoredRow = makeProfileRow(stu, targetBKey, existing?.row || change.archivedProfile || null, false);
             buckets[targetBKey].push(restoredRow);
           } else if (change.type === 'move') {
             const targetBKey = masterGradeToProfileKey(change.newGrade || stu.grade);

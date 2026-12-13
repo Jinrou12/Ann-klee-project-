@@ -3,14 +3,13 @@ import {
   Briefcase,
   Award,
   CalendarOff,
-  Plus,
   Edit3,
-  Trash2,
   ArrowLeft
 } from 'lucide-react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
 import JoinedExportBar from './JoinedExportBar';
+import RightPaperBookmarkRail from './RightPaperBookmarkRail';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
 import ReportEditableZone from './ReportEditableZone';
 import KhmerRichTextarea from './KhmerRichTextarea';
@@ -18,6 +17,13 @@ import KhmerInlineFormatted from './KhmerInlineFormatted';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import { toKhmerDigits } from '../utils/khmerNumerals';
+import {
+  cleanFillableInput,
+  cleanDocNoInput,
+  displayFillable,
+  formatOfficialDocNo,
+  getBookmarkItemLabel
+} from '../utils/fillableFieldHelpers';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
 
@@ -50,6 +56,65 @@ function getTeacherHrStorageKey(year = '2026') {
   return `teacher-hr-leave-${y}`;
 }
 
+function sanitizeTeacherRecordForEdit(type, rec) {
+  if (!rec || typeof rec !== 'object') return rec;
+  if (type === 'application') {
+    return {
+      ...rec,
+      nameKh: cleanFillableInput(rec.nameKh),
+      nameLatin: cleanFillableInput(rec.nameLatin),
+      gender: cleanFillableInput(rec.gender),
+      age: cleanFillableInput(rec.age),
+      dob: cleanFillableInput(rec.dob),
+      birthVillage: cleanFillableInput(rec.birthVillage),
+      birthCommune: cleanFillableInput(rec.birthCommune),
+      birthDistrict: cleanFillableInput(rec.birthDistrict),
+      birthProvince: cleanFillableInput(rec.birthProvince),
+      currentAddress: cleanFillableInput(rec.currentAddress),
+      education: cleanFillableInput(rec.education),
+      idCardNo: cleanFillableInput(rec.idCardNo),
+      phone: cleanFillableInput(rec.phone),
+      email: cleanFillableInput(rec.email),
+      lunarDate: cleanFillableInput(rec.lunarDate),
+      solarDate: cleanFillableInput(rec.solarDate),
+      directorLunarDate: cleanFillableInput(rec.directorLunarDate),
+      directorSolarDate: cleanFillableInput(rec.directorSolarDate)
+    };
+  }
+  if (type === 'certificate') {
+    return {
+      ...rec,
+      docNoLine: cleanDocNoInput(rec.docNoLine),
+      nameKh: cleanFillableInput(rec.nameKh),
+      nameLatin: cleanFillableInput(rec.nameLatin),
+      gender: cleanFillableInput(rec.gender),
+      dob: cleanFillableInput(rec.dob),
+      birthPlace: cleanFillableInput(rec.birthPlace),
+      currentAddress: cleanFillableInput(rec.currentAddress),
+      position: cleanFillableInput(rec.position),
+      confirmParagraph: cleanFillableInput(rec.confirmParagraph),
+      usageParagraph: cleanFillableInput(rec.usageParagraph),
+      lunarDate: cleanFillableInput(rec.lunarDate),
+      solarDate: cleanFillableInput(rec.solarDate)
+    };
+  }
+  return {
+    ...rec,
+    teacherName: cleanFillableInput(rec.teacherName),
+    gender: cleanFillableInput(rec.gender),
+    position: cleanFillableInput(rec.position),
+    subjectOrClass: cleanFillableInput(rec.subjectOrClass),
+    phone: cleanFillableInput(rec.phone),
+    daysCount: cleanFillableInput(rec.daysCount),
+    fromDate: cleanFillableInput(rec.fromDate),
+    toDate: cleanFillableInput(rec.toDate),
+    reason: cleanFillableInput(rec.reason),
+    approvedDaysText: cleanFillableInput(rec.approvedDaysText),
+    lunarDate: cleanFillableInput(rec.lunarDate),
+    solarDate: cleanFillableInput(rec.solarDate)
+  };
+}
+
 function buildDefaultTeacherHrState(year = '2026') {
   const yKh = toKhmerDigits(year || '2026');
   return {
@@ -60,27 +125,27 @@ function buildDefaultTeacherHrState(year = '2026') {
       {
         id: 'app-1',
         yearText: yKh,
-        nameKh: '........................................',
-        nameLatin: '........................................',
-        gender: '............',
-        age: '........',
+        nameKh: '',
+        nameLatin: '',
+        gender: '',
+        age: '',
         nationality: 'ខ្មែរ',
-        dob: '......... / ......... / .................',
-        birthVillage: '..................',
-        birthCommune: '..................',
-        birthDistrict: '..................',
-        birthProvince: '..................',
-        currentAddress: 'ភូមិ.................. ឃុំ/សង្កាត់.................. ស្រុក/ក្រុង.................. ខេត្តកំពង់ចាម',
-        education: '........................................',
-        idCardNo: '........................................',
-        phone: '........................................',
-        email: '........................................',
+        dob: '',
+        birthVillage: '',
+        birthCommune: '',
+        birthDistrict: '',
+        birthProvince: '',
+        currentAddress: '',
+        education: '',
+        idCardNo: '',
+        phone: '',
+        email: '',
         staffStatus: 'ថ្មី',
         workUnit: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង នៃមន្ទីរធម្មការនិងសាសនា ខេត្តកំពង់ចាម',
-        lunarDate: 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-        solarDate: `ធ្វើនៅថ្ងៃទី.......... ខែ......... ឆ្នាំ${yKh}`,
-        directorLunarDate: 'ថ្ងៃ.................... ខែ........... ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-        directorSolarDate: `កំពង់ចាម ថ្ងៃទី.......... ខែ............ ឆ្នាំ${yKh}`
+        lunarDate: '',
+        solarDate: '',
+        directorLunarDate: '',
+        directorSolarDate: ''
       }
     ],
     certificates: [
@@ -89,7 +154,7 @@ function buildDefaultTeacherHrState(year = '2026') {
         ministryLine: 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម',
         schoolLine: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
         districtLine: 'ក្រុងកំពង់ចាម',
-        docNoLine: 'លេខ៖ .....................ព.ប.ហ.ណ',
+        docNoLine: '',
         certifierLine: 'នាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
         nameKh: 'យូ ផានិត',
         nameLatin: 'YOU PHANIT',
@@ -111,17 +176,21 @@ function buildDefaultTeacherHrState(year = '2026') {
     teacherLeaves: [
       {
         id: 'tleave-1',
-        teacherName: '........................................',
-        gender: 'ប្រុស',
-        position: 'គ្រូបង្រៀន',
-        subjectOrClass: '........................................',
-        daysCount: '០១ ថ្ងៃ',
-        fromDate: 'ថ្ងៃទី......... ខែ......... ឆ្នាំ២០២៦',
-        toDate: 'ថ្ងៃទី......... ខែ......... ឆ្នាំ២០២៦',
-        reason: 'មានធុរៈផ្ទាល់ខ្លួន / មិនស្រួលខ្លួន',
-        phone: '........................................',
-        lunarDate: 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-        solarDate: `កំពង់ចាម ថ្ងៃទី.......... ខែ......... ឆ្នាំ${yKh}`
+        ministryLine: 'មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម',
+        schoolLine: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+        districtLine: 'ក្រុងកំពង់ចាម',
+        teacherName: '',
+        gender: '',
+        position: '',
+        subjectOrClass: '',
+        phone: '',
+        daysCount: '',
+        fromDate: '',
+        toDate: '',
+        reason: '',
+        approvedDaysText: '',
+        lunarDate: '',
+        solarDate: ''
       }
     ]
   };
@@ -138,6 +207,27 @@ function OfficialTeacherAppDoc({
   isMobile = false
 }) {
   if (!app) return null;
+  const yKh = app.yearText || '២០២៦';
+  const fNameKh = displayFillable(app.nameKh, '........................................');
+  const fNameLatin = displayFillable(app.nameLatin, '........................................');
+  const fGender = displayFillable(app.gender, '............');
+  const fAge = displayFillable(app.age, '........');
+  const fNat = displayFillable(app.nationality, 'ខ្មែរ');
+  const fDob = displayFillable(app.dob, '......... / ......... / .................');
+  const fBirthV = displayFillable(app.birthVillage, '..................');
+  const fBirthC = displayFillable(app.birthCommune, '..................');
+  const fBirthD = displayFillable(app.birthDistrict, '..................');
+  const fBirthP = displayFillable(app.birthProvince, '..................');
+  const fAddr = displayFillable(app.currentAddress, 'ភូមិ.................. ឃុំ/សង្កាត់.................. ស្រុក/ក្រុង.................. ខេត្តកំពង់ចាម');
+  const fEdu = displayFillable(app.education, '........................................');
+  const fIdCard = displayFillable(app.idCardNo, '........................................');
+  const fPhone = displayFillable(app.phone, '........................................');
+  const fEmail = displayFillable(app.email, '........................................');
+  const fLunar = displayFillable(app.lunarDate, 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
+  const fSolar = displayFillable(app.solarDate, `ធ្វើនៅថ្ងៃទី.......... ខែ......... ឆ្នាំ${yKh}`);
+  const fDirLunar = displayFillable(app.directorLunarDate, 'ថ្ងៃ.................... ខែ........... ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
+  const fDirSolar = displayFillable(app.directorSolarDate, `កំពង់ចាម ថ្ងៃទី.......... ខែ............ ឆ្នាំ${yKh}`);
+
   const zoneProps = {
     editMode,
     canEdit,
@@ -166,12 +256,12 @@ function OfficialTeacherAppDoc({
               <div style={{ textAlign: 'center', marginBottom: 14, lineHeight: 1.65 }}>
                 <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>ពាក្យសុំបម្រើការងារ</div>
                 <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>
-                  ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ{app.yearText}
+                  ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ{yKh}
                 </div>
               </div>
 
               <p style={{ textIndent: '36px', margin: '0 0 12px' }}>
-                ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ <strong>{app.nameKh}</strong> ភេទ {app.gender} សញ្ជាតិ{app.nationality} ថ្ងៃខែឆ្នាំកំណើត៖ {app.dob} បច្ចុប្បន្នស្នាក់នៅ {app.currentAddress}។
+                ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ <strong>{fNameKh}</strong> ភេទ {fGender} សញ្ជាតិ{fNat} ថ្ងៃខែឆ្នាំកំណើត៖ {fDob} បច្ចុប្បន្នស្នាក់នៅ {fAddr}។
               </p>
             </ReportEditableZone>
 
@@ -184,7 +274,7 @@ function OfficialTeacherAppDoc({
 
             <p style={{ margin: '0 0 10px' }}>
               <strong style={{ fontFamily: MOUL_FONT, fontWeight: 400 }}>កម្មវត្ថុ៖ </strong>
-              សំណើសុំចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្តប្រចាំឆ្នាំ{app.yearText} ក្នុងក្រុមគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម។
+              សំណើសុំចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្តប្រចាំឆ្នាំ{yKh} ក្នុងក្រុមគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម។
             </p>
 
             <div style={{ margin: '10px 0 6px', fontWeight: 700 }}>សូមជូនភ្ជាប់មកជាមួយនូវ ៖</div>
@@ -202,13 +292,13 @@ function OfficialTeacherAppDoc({
                 <div style={{ width: '48%', textAlign: 'center', paddingTop: 24 }}>
                   <div style={{ fontSize: 12 }}>លេខ............................</div>
                   <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>បានឃើញ និងឯកភាព</div>
-                  <div style={{ fontSize: 11.8 }}>{app.directorLunarDate}</div>
-                  <div style={{ fontSize: 11.8 }}>{app.directorSolarDate}</div>
+                  <div style={{ fontSize: 11.8 }}>{fDirLunar}</div>
+                  <div style={{ fontSize: 11.8 }}>{fDirSolar}</div>
                   <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.6, marginTop: 4 }}>ព្រះនាយកសាលា</div>
                 </div>
                 <div style={{ width: '48%', textAlign: 'center' }}>
-                  <div style={{ fontSize: 11.8 }}>{app.lunarDate}</div>
-                  <div style={{ fontSize: 11.8 }}>{app.solarDate}</div>
+                  <div style={{ fontSize: 11.8 }}>{fLunar}</div>
+                  <div style={{ fontSize: 11.8 }}>{fSolar}</div>
                   <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.6, marginTop: 4 }}>ហត្ថលេខាសាមីខ្លួន</div>
                 </div>
               </div>
@@ -247,25 +337,25 @@ function OfficialTeacherAppDoc({
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13, marginBottom: 4 }}>ក. ព័ត៌មានផ្ទាល់ខ្លួន</div>
             <div style={{ paddingLeft: 14, marginBottom: 12 }}>
               <ReportEditableZone {...zoneProps} sectionId="personal" label="ព័ត៌មានផ្ទាល់ខ្លួន">
-                <div>- គោត្តនាម និងនាម៖ <strong>{app.nameKh}</strong> {'\u00A0\u00A0'} ភេទ៖ {app.gender} {'\u00A0\u00A0'} សញ្ជាតិ៖ {app.nationality}</div>
-                <div>- អក្សរពុម្ពឡាតាំង៖ {app.nameLatin}</div>
-                <div>- ថ្ងៃខែឆ្នាំកំណើត៖ {app.dob}</div>
+                <div>- គោត្តនាម និងនាម៖ <strong>{fNameKh}</strong> {'\u00A0\u00A0'} ភេទ៖ {fGender} {'\u00A0\u00A0'} សញ្ជាតិ៖ {fNat}</div>
+                <div>- អក្សរពុម្ពឡាតាំង៖ {fNameLatin}</div>
+                <div>- ថ្ងៃខែឆ្នាំកំណើត៖ {fDob}</div>
               </ReportEditableZone>
               <ReportEditableZone {...zoneProps} sectionId="birth_edu" label="កំណើត & វប្បធម៌">
-                <div>- ទីកន្លែងកំណើត៖ ភូមិ{app.birthVillage} ឃុំ/សង្កាត់{app.birthCommune} ស្រុក/ក្រុង{app.birthDistrict} ខេត្ត{app.birthProvince}</div>
-                <div>- កម្រិតវប្បធម៌៖ {app.education}</div>
-                <div>- លេខអត្តសញ្ញាណប័ណ្ណសញ្ជាតិខ្មែរ ឬលិខិតឆ្លងដែន/ឆាយា៖ {app.idCardNo}</div>
+                <div>- ទីកន្លែងកំណើត៖ ភូមិ{fBirthV} ឃុំ/សង្កាត់{fBirthC} ស្រុក/ក្រុង{fBirthD} ខេត្ត{fBirthP}</div>
+                <div>- កម្រិតវប្បធម៌៖ {fEdu}</div>
+                <div>- លេខអត្តសញ្ញាណប័ណ្ណសញ្ជាតិខ្មែរ ឬលិខិតឆ្លងដែន/ឆាយា៖ {fIdCard}</div>
                 <div>- អង្គភាពបំពេញការងារ៖ {app.workUnit}</div>
-                <div>- ស្ថានភាពគ្រូស្ម័គ្រចិត្ត៖ {app.staffStatus} {'\u00A0\u00A0'} ឆ្នាំ {app.yearText}</div>
+                <div>- ស្ថានភាពគ្រូស្ម័គ្រចិត្ត៖ {app.staffStatus} {'\u00A0\u00A0'} ឆ្នាំ {yKh}</div>
               </ReportEditableZone>
             </div>
 
             <ReportEditableZone {...zoneProps} sectionId="contact" label="ទំនាក់ទំនង">
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13, marginBottom: 4 }}>ខ. ព័ត៌មានទំនាក់ទំនង</div>
               <div style={{ paddingLeft: 14, marginBottom: 16 }}>
-                <div>- អាសយដ្ឋានបច្ចុប្បន្ន៖ {app.currentAddress}</div>
-                <div>- លេខទូរស័ព្ទ៖ {app.phone}</div>
-                <div>- អ៊ីម៉ែល (ប្រសិនបើមាន)៖ {app.email}</div>
+                <div>- អាសយដ្ឋានបច្ចុប្បន្ន៖ {fAddr}</div>
+                <div>- លេខទូរស័ព្ទ៖ {fPhone}</div>
+                <div>- អ៊ីម៉ែល (ប្រសិនបើមាន)៖ {fEmail}</div>
               </div>
             </ReportEditableZone>
 
@@ -276,8 +366,8 @@ function OfficialTeacherAppDoc({
             <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <div style={{ width: '50%', textAlign: 'center', lineHeight: 1.65 }}>
-                  <div style={{ fontSize: 12 }}>{app.lunarDate}</div>
-                  <div style={{ fontSize: 12 }}>{app.solarDate}</div>
+                  <div style={{ fontSize: 12 }}>{fLunar}</div>
+                  <div style={{ fontSize: 12 }}>{fSolar}</div>
                   <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>ហត្ថលេខាសាមីខ្លួន</div>
                 </div>
               </div>
@@ -291,7 +381,7 @@ function OfficialTeacherAppDoc({
             <div style={{ textAlign: 'center', marginBottom: 14, lineHeight: 1.65 }}>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>កិច្ចសន្យាបម្រើការងារ</div>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>
-                ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ{app.yearText}
+                ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ{yKh}
               </div>
             </div>
 
@@ -300,13 +390,13 @@ function OfficialTeacherAppDoc({
             </p>
             <ReportEditableZone {...zoneProps} sectionId="personal" label="ព័ត៌មានផ្ទាល់ខ្លួន">
               <p style={{ textIndent: '36px', margin: '0 0 12px' }}>
-                ឈ្មោះ <strong>{app.nameKh}</strong> ភេទ {app.gender} អាយុ {app.age} ឆ្នាំ សញ្ជាតិ{app.nationality} មានអាសយដ្ឋានបច្ចុប្បន្ននៅ {app.currentAddress} ត្រូវបានទទួលស្គាល់ថាជា <strong>ភាគី «ខ»</strong> ។
+                ឈ្មោះ <strong>{fNameKh}</strong> ភេទ {fGender} អាយុ {fAge} ឆ្នាំ សញ្ជាតិ{fNat} មានអាសយដ្ឋានបច្ចុប្បន្ននៅ {fAddr} ត្រូវបានទទួលស្គាល់ថាជា <strong>ភាគី «ខ»</strong> ។
               </p>
             </ReportEditableZone>
             <div style={{ fontWeight: 700, marginBottom: 8 }}>ភាគីទាំងពីរបានព្រមព្រៀងគ្នាធ្វើកិច្ចសន្យា ដូចខាងក្រោម ៖</div>
 
             <p style={{ textIndent: '30px', margin: '0 0 8px' }}>
-              <strong>ប្រការ ១៖ </strong>ភាគី «ក» បានយល់ព្រមឱ្យភាគី «ខ» ចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្ត សម្រាប់ឆ្នាំសិក្សា {app.yearText} ។
+              <strong>ប្រការ ១៖ </strong>ភាគី «ក» បានយល់ព្រមឱ្យភាគី «ខ» ចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្ត សម្រាប់ឆ្នាំសិក្សា {yKh} ។
             </p>
             <p style={{ textIndent: '30px', margin: '0 0 8px' }}>
               <strong>ប្រការ ២៖ </strong>ភាគី «ខ» ត្រូវអនុវត្តភារកិច្ចរបស់ខ្លួន ក្នុងមុខងារជាគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដោយគោរពតាមបទបញ្ជាផ្ទៃក្នុង វិន័យ និងកាលវិភាគបង្រៀនរបស់សាលាឱ្យបានខ្ជាប់ខ្ជួន។
@@ -317,8 +407,8 @@ function OfficialTeacherAppDoc({
 
             <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
               <div style={{ textAlign: 'center', fontSize: 12.2, lineHeight: 1.65, marginBottom: 14 }}>
-                <div>{app.lunarDate}</div>
-                <div>{app.solarDate}</div>
+                <div>{fLunar}</div>
+                <div>{fSolar}</div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', marginTop: 10 }}>
@@ -348,6 +438,18 @@ function OfficialAdminCertificateDoc({
   isMobile = false
 }) {
   if (!cert) return null;
+  const fCertDocNo = formatOfficialDocNo(cert.docNoLine, { prefix: 'លេខ៖ ', suffix: ' ព.ប.ហ.ណ', fallbackDots: '.....................' });
+  const fCertNameKh = displayFillable(cert.nameKh, '..............................');
+  const fCertNameLatin = displayFillable(cert.nameLatin, '..............................');
+  const fCertGender = displayFillable(cert.gender, '..........');
+  const fCertDob = displayFillable(cert.dob, '.........-.........-.............');
+  const fCertBirthPlace = displayFillable(cert.birthPlace, '............................................................');
+  const fCertAddr = displayFillable(cert.currentAddress, '............................................................');
+  const fCertPosition = displayFillable(cert.position, '........................................');
+  const fCertConfirm = displayFillable(cert.confirmParagraph, '...............................................................................................................................។');
+  const fCertUsage = displayFillable(cert.usageParagraph, '...............................................................................................................................។');
+  const fCertLunar = displayFillable(cert.lunarDate, 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
+  const fCertSolar = displayFillable(cert.solarDate, 'កំពង់ចាម ថ្ងៃទី.......... ខែ.......... ឆ្នាំ២០២៦');
   const rowStyle = { display: 'flex', gap: 8, fontFamily: SIEMREAP_FONT, fontSize: 13.2, lineHeight: 1.9, marginBottom: 4 };
   const lblStyle = { width: 162, flexShrink: 0, fontWeight: 700 };
   const zoneProps = {
@@ -366,7 +468,7 @@ function OfficialAdminCertificateDoc({
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{cert.ministryLine}</div>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{cert.schoolLine}</div>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>{cert.districtLine}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12, marginTop: 2 }}>{cert.docNoLine}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12, marginTop: 2 }}>{fCertDocNo}</div>
             </div>
             <div style={{ width: '46%', textAlign: 'center', lineHeight: 1.5 }}>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
@@ -386,25 +488,25 @@ function OfficialAdminCertificateDoc({
           <ReportEditableZone {...zoneProps} sectionId="teacher" label="ព័ត៌មានគ្រូ">
             <div style={rowStyle}>
               <span style={lblStyle}>នាមត្រកូលនិងនាមខ្លួន</span>
-              <span>៖ <strong style={{ fontFamily: MOUL_FONT, fontWeight: 400 }}>{cert.nameKh}</strong> ជាអក្សរឡាតាំង <strong>{cert.nameLatin}</strong> ភេទ <strong>{cert.gender}</strong></span>
+              <span>៖ <strong style={{ fontFamily: MOUL_FONT, fontWeight: 400 }}>{fCertNameKh}</strong> ជាអក្សរឡាតាំង <strong>{fCertNameLatin}</strong> ភេទ <strong>{fCertGender}</strong></span>
             </div>
             <div style={rowStyle}>
               <span style={lblStyle}>ថ្ងៃខែឆ្នាំកំណើត</span>
-              <span>៖ {cert.dob}</span>
+              <span>៖ {fCertDob}</span>
             </div>
             <div style={rowStyle}>
               <span style={lblStyle}>ទីកន្លែងកំណើត</span>
-              <span>៖ {cert.birthPlace}</span>
+              <span>៖ {fCertBirthPlace}</span>
             </div>
             <div style={rowStyle}>
               <span style={lblStyle}>អាសយដ្ឋានបច្ចុប្បន្ន</span>
-              <span>៖ {cert.currentAddress}</span>
+              <span>៖ {fCertAddr}</span>
             </div>
           </ReportEditableZone>
           <ReportEditableZone {...zoneProps} sectionId="work" label="តំណែង & អង្គភាព">
             <div style={rowStyle}>
               <span style={lblStyle}>មុខតំណែង</span>
-              <span>៖ {cert.position}</span>
+              <span>៖ {fCertPosition}</span>
             </div>
             <div style={rowStyle}>
               <span style={lblStyle}>អង្គភាពបម្រើការងារ</span>
@@ -418,8 +520,8 @@ function OfficialAdminCertificateDoc({
 
         <ReportEditableZone {...zoneProps} sectionId="confirm" label="ឃ្លាបញ្ជាក់">
           <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.2, lineHeight: 1.9, marginTop: 12 }}>
-            <p style={{ textIndent: '38px', margin: '0 0 8px' }}><KhmerInlineFormatted text={cert.confirmParagraph || ''} /></p>
-            <p style={{ textIndent: '38px', margin: '0 0 8px' }}><KhmerInlineFormatted text={cert.usageParagraph || ''} /></p>
+            <p style={{ textIndent: '38px', margin: '0 0 8px' }}><KhmerInlineFormatted text={fCertConfirm} /></p>
+            <p style={{ textIndent: '38px', margin: '0 0 8px' }}><KhmerInlineFormatted text={fCertUsage} /></p>
             <p style={{ textIndent: '38px', margin: '0 0 18px' }}><KhmerInlineFormatted text={cert.validityParagraph || ''} /></p>
           </div>
         </ReportEditableZone>
@@ -427,8 +529,8 @@ function OfficialAdminCertificateDoc({
         <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
           <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 18 }}>
             <div style={{ width: '54%', textAlign: 'center', lineHeight: 1.7 }}>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.5 }}>{cert.lunarDate}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.5 }}>{cert.solarDate}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.5 }}>{fCertLunar}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.5 }}>{fCertSolar}</div>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5, marginTop: 6 }}>{cert.signerTitle}</div>
             </div>
           </div>
@@ -455,52 +557,90 @@ function OfficialTeacherLeaveDoc({
     isMobile
   };
 
+  const ministryLine = leave.ministryLine || 'មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម';
+  const schoolLine = leave.schoolLine || 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+  const districtLine = leave.districtLine || 'ក្រុងកំពង់ចាម';
+  const fTeacherName = displayFillable(leave.teacherName, '.....................');
+  const fGender = displayFillable(leave.gender, '...........');
+  const fPosition = displayFillable(leave.position, '..................');
+  const fSubject = displayFillable(leave.subjectOrClass, '...........................');
+  const rawDaysClean = cleanFillableInput(leave.daysCount).replace(/\s*ថ្ងៃ\s*$/, '').trim();
+  const cleanDays = rawDaysClean || '..........................';
+  const fFromDate = displayFillable(leave.fromDate, 'ថ្ងៃទី................. ខែ.............. ឆ្នាំ២០..........');
+  const fToDate = displayFillable(leave.toDate, 'ថ្ងៃទី......... ខែ............. ឆ្នាំ២០..............');
+  const fReason = displayFillable(leave.reason, '.....................................................................................................................។');
+  const fApprovedDays = displayFillable(leave.approvedDaysText, '.........');
+  const fLunar = displayFillable(leave.lunarDate, 'ថ្ងៃ.......................... ខែ............... ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
+  const fSolar = displayFillable(leave.solarDate, 'កំពង់ចាម ថ្ងៃទី.......... ខែ.......... ឆ្នាំ២០២៦');
+
   return (
     <div id={id} className="printable-document" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000' }}>
-        <div style={{ textAlign: 'center', lineHeight: 1.5, marginBottom: 14 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>ជាតិ{'\u00A0\u00A0\u00A0'}សាសនា{'\u00A0\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
-          <div style={{ marginTop: 2 }}><KhmerRoyalDivider width={114} height={8} color="#000000" /></div>
+        {/* Authentic 2-Column Letterhead matching source 08. ពាក្យសុំច្បាប់ គ្រូ.docx */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
+          <div style={{ width: '54%', textAlign: 'center', paddingTop: 20, lineHeight: 1.55 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>{ministryLine}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>{schoolLine}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>{districtLine}</div>
+          </div>
+          <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 18.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
+            <div style={{ marginTop: 2 }}><KhmerRoyalDivider width={118} height={9} color="#000000" /></div>
+          </div>
         </div>
 
-        <div style={{ textAlign: 'center', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5, marginBottom: 16 }}>
+        <div style={{ textAlign: 'center', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16.5, marginBottom: 14 }}>
           ពាក្យសុំច្បាប់ឈប់សម្រាក
         </div>
 
-        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.2, lineHeight: 1.95 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 16, lineHeight: 1.9 }}>
           <ReportEditableZone {...zoneProps} sectionId="teacher" label="ព័ត៌មានគ្រូ">
-            <p style={{ textIndent: '36px', margin: '0 0 10px' }}>
-              ខ្ញុំបាទ/នាងខ្ញុំ/អាត្មាភាពឈ្មោះ <strong>{leave.teacherName}</strong> ភេទ {leave.gender} មុខតំណែង {leave.position} បង្រៀនមុខវិជ្ជា/ថ្នាក់ {leave.subjectOrClass} លេខទូរស័ព្ទ {leave.phone} ។
+            <p style={{ textIndent: '44px', margin: '0 0 12px' }}>
+              ខ្ញុំព្រះករុណា/ខ្ញុំបាទ/ឈ្មោះ <strong style={{ fontWeight: 700, fontSynthesis: 'weight' }}>{fTeacherName}</strong> ភេទ {fGender} ជា {fPosition} ពុទ្ធិកបឋមសិក្សាដែល {fSubject} នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម។
             </p>
           </ReportEditableZone>
-          <div style={{ textAlign: 'center', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2, margin: '10px 0 12px' }}>
-            សូមក្រាបថ្វាយបង្គំទូលថ្វាយ ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
+
+          <div style={{ textAlign: 'center', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16, lineHeight: 1.72, margin: '10px 0 14px' }}>
+            <div>សូមក្រាបថ្វាយបង្គំ</div>
+            <div>ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង កំពង់ចាម</div>
           </div>
+
           <ReportEditableZone {...zoneProps} sectionId="leave_detail" label="រយៈពេល & មូលហេតុ">
-            <p style={{ margin: '0 0 8px' }}>
-              <strong style={{ fontFamily: MOUL_FONT, fontWeight: 400 }}>កម្មវត្ថុ៖ </strong>
-              ស្នើសុំច្បាប់ឈប់សម្រាកចំនួន <strong>{leave.daysCount}</strong> ចាប់ពី {leave.fromDate} ដល់ {leave.toDate} ។
-            </p>
-            <p style={{ margin: '0 0 12px' }}>
-              <strong style={{ fontFamily: MOUL_FONT, fontWeight: 400 }}>មូលហេតុ៖ </strong>
-              <KhmerInlineFormatted text={leave.reason || ''} />
-            </p>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
+              <span style={{ fontFamily: MOUL_FONT, fontWeight: 400, width: 92, flexShrink: 0 }}>កម្មវត្ថុ</span>
+              <span style={{ flex: 1 }}>
+                ៖ សំណើសុំច្បាប់ឈប់សម្រាកពីការងារចំនួន <strong>{cleanDays}</strong> ថ្ងៃ គិតចាប់ពី {fFromDate} ដល់ {fToDate} ។
+              </span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 14 }}>
+              <span style={{ fontFamily: MOUL_FONT, fontWeight: 400, width: 92, flexShrink: 0 }}>មូលហេតុ</span>
+              <span style={{ flex: 1 }}>
+                ៖ <KhmerInlineFormatted text={fReason} />
+              </span>
+            </div>
           </ReportEditableZone>
-          <p style={{ textIndent: '36px', margin: '0 0 22px' }}>
-            អាស្រ័យហេតុនេះ សូមព្រះនាយកសាលា មេត្តាអនុញ្ញាតច្បាប់ដោយក្ដីអនុគ្រោះ។
+
+          <p style={{ textIndent: '44px', margin: '0 0 10px' }}>
+            អាស្រ័យហេតុដូចបានប្រគេនជូនតាមកម្មវត្ថុខាងលើ សូម <strong style={{ fontWeight: 700, fontSynthesis: 'weight' }}>ព្រះនាយក</strong> មេត្តាអនុញ្ញាតច្បាប់ឱ្យខ្ញុំព្រះករុណា ខ្ញុំបាទ/នាងខ្ញុំ ដោយក្ដីអនុគ្រោះ។
+          </p>
+          <p style={{ textIndent: '44px', margin: '0 0 22px' }}>
+            សូមព្រះនាយក ព្រះមេត្តា ទទួលនូវការគោរពដ៏ខ្ពង់ខ្ពស់បំផុតអំពីខ្ញុំព្រះករុណា ខ្ញុំបាទ/នាងខ្ញុំ។
           </p>
         </div>
 
         <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
-          <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 22, lineHeight: 1.7 }}>
-            <div style={{ width: '48%', textAlign: 'center', paddingTop: 22 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5 }}>បានឃើញ និងអនុញ្ញាត</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13, marginTop: 8 }}>ព្រះនាយកសាលា</div>
+          <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18, lineHeight: 1.72 }}>
+            <div style={{ width: '48%', textAlign: 'center', paddingTop: 24 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>បានឃើញនិង................</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15.5, marginTop: 2 }}>
+                អនុញ្ញាតច្បាប់ចំនួន{fApprovedDays}ថ្ងៃ
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5, marginTop: 6 }}>នាយកសាលា</div>
             </div>
-            <div style={{ width: '48%', textAlign: 'center' }}>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.2 }}>{leave.lunarDate}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.2 }}>{leave.solarDate}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13, marginTop: 6 }}>ហត្ថលេខាសាមីខ្លួន</div>
+            <div style={{ width: '50%', textAlign: 'center' }}>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15 }}>{fLunar}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15 }}>{fSolar}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5, marginTop: 6 }}>ហត្ថលេខាសាមីខ្លួន</div>
             </div>
           </div>
         </ReportEditableZone>
@@ -585,19 +725,40 @@ export default function TeacherHrLeaveView({
   const openEditor = useCallback(
     (isNew = false, initialSection = null) => {
       if (subTab === 'application') {
-        const base = isNew ? { ...defaults.applications[0], id: `app-${Date.now()}`, nameKh: '' } : { ...activeApp };
+        const base = isNew
+          ? { ...defaults.applications[0], id: `app-${Date.now()}` }
+          : sanitizeTeacherRecordForEdit('application', activeApp);
         setEditor({ type: 'application', isNew, form: base });
         setDraftBaselineJson(isNew ? '' : JSON.stringify(base));
         setIsEditing(true);
         setActiveEditSection(initialSection || (isNew ? 'personal' : null));
       } else if (subTab === 'certificate') {
-        const base = isNew ? { ...defaults.certificates[0], id: `cert-${Date.now()}`, nameKh: '', nameLatin: '' } : { ...activeCert };
+        const base = isNew
+          ? {
+              ...defaults.certificates[0],
+              id: `cert-${Date.now()}`,
+              docNoLine: '',
+              nameKh: '',
+              nameLatin: '',
+              gender: '',
+              dob: '',
+              birthPlace: '',
+              currentAddress: '',
+              position: '',
+              confirmParagraph: '',
+              usageParagraph: '',
+              lunarDate: '',
+              solarDate: ''
+            }
+          : sanitizeTeacherRecordForEdit('certificate', activeCert);
         setEditor({ type: 'certificate', isNew, form: base });
         setDraftBaselineJson(isNew ? '' : JSON.stringify(base));
         setIsEditing(true);
         setActiveEditSection(initialSection || (isNew ? 'teacher' : null));
       } else {
-        const base = isNew ? { ...defaults.teacherLeaves[0], id: `tleave-${Date.now()}`, teacherName: '' } : { ...activeLeave };
+        const base = isNew
+          ? { ...defaults.teacherLeaves[0], id: `tleave-${Date.now()}` }
+          : sanitizeTeacherRecordForEdit('leave', activeLeave);
         setEditor({ type: 'leave', isNew, form: base });
         setDraftBaselineJson(isNew ? '' : JSON.stringify(base));
         setIsEditing(true);
@@ -606,6 +767,52 @@ export default function TeacherHrLeaveView({
     },
     [subTab, defaults, activeApp, activeCert, activeLeave]
   );
+
+  const handleCreateNewSheetFromBookmark = useCallback(() => {
+    if (subTab === 'application') {
+      const fresh = { ...defaults.applications[0], id: `app-${Date.now()}` };
+      const nextList = [fresh, ...state.applications];
+      commit({ ...state, applications: nextList }, 'បានបង្កើតក្រដាសពាក្យសុំបម្រើការងារថ្មី');
+      setSelectedIds((p) => ({ ...p, application: fresh.id }));
+      setEditor({ type: 'application', isNew: false, form: fresh });
+      setDraftBaselineJson(JSON.stringify(fresh));
+      setIsEditing(true);
+      setActiveEditSection(null);
+    } else if (subTab === 'certificate') {
+      const fresh = {
+        ...defaults.certificates[0],
+        id: `cert-${Date.now()}`,
+        docNoLine: '',
+        nameKh: '',
+        nameLatin: '',
+        gender: '',
+        dob: '',
+        birthPlace: '',
+        currentAddress: '',
+        position: '',
+        confirmParagraph: '',
+        usageParagraph: '',
+        lunarDate: '',
+        solarDate: ''
+      };
+      const nextList = [fresh, ...state.certificates];
+      commit({ ...state, certificates: nextList }, 'បានបង្កើតក្រដាសលិខិតបញ្ជាក់ថ្មី');
+      setSelectedIds((p) => ({ ...p, certificate: fresh.id }));
+      setEditor({ type: 'certificate', isNew: false, form: fresh });
+      setDraftBaselineJson(JSON.stringify(fresh));
+      setIsEditing(true);
+      setActiveEditSection(null);
+    } else {
+      const fresh = { ...defaults.teacherLeaves[0], id: `tleave-${Date.now()}` };
+      const nextList = [fresh, ...state.teacherLeaves];
+      commit({ ...state, teacherLeaves: nextList }, 'បានបង្កើតក្រដាសពាក្យសុំច្បាប់ថ្មី');
+      setSelectedIds((p) => ({ ...p, leave: fresh.id }));
+      setEditor({ type: 'leave', isNew: false, form: fresh });
+      setDraftBaselineJson(JSON.stringify(fresh));
+      setIsEditing(true);
+      setActiveEditSection(null);
+    }
+  }, [subTab, defaults, state, commit]);
 
   const selectEditSection = useCallback(
     (sectionId) => {
@@ -638,19 +845,19 @@ export default function TeacherHrLeaveView({
     if (!editor) return;
     if (editor.type === 'application') {
       const next = editor.isNew
-        ? [...state.applications, editor.form]
+        ? [editor.form, ...state.applications]
         : state.applications.map((x) => (x.id === editor.form.id ? editor.form : x));
       commit({ ...state, applications: next }, 'បានរក្សាទុកសំណុំឯកសារសុំបម្រើការងារ');
       setSelectedIds((p) => ({ ...p, application: editor.form.id }));
     } else if (editor.type === 'certificate') {
       const next = editor.isNew
-        ? [...state.certificates, editor.form]
+        ? [editor.form, ...state.certificates]
         : state.certificates.map((x) => (x.id === editor.form.id ? editor.form : x));
       commit({ ...state, certificates: next }, 'បានរក្សាទុកវិញ្ញាបនបត្ររដ្ឋបាល');
       setSelectedIds((p) => ({ ...p, certificate: editor.form.id }));
     } else {
       const next = editor.isNew
-        ? [...state.teacherLeaves, editor.form]
+        ? [editor.form, ...state.teacherLeaves]
         : state.teacherLeaves.map((x) => (x.id === editor.form.id ? editor.form : x));
       commit({ ...state, teacherLeaves: next }, 'បានរក្សាទុកពាក្យសុំច្បាប់គ្រូ');
       setSelectedIds((p) => ({ ...p, leave: editor.form.id }));
@@ -672,9 +879,9 @@ export default function TeacherHrLeaveView({
     [isMobile, isDrawerOpen, viewportWidth]
   );
 
-  const handleDeleteCurrent = () => {
+  const handleDeleteArchiveItem = (targetItem = null) => {
     const mapKey = subTab === 'application' ? 'applications' : subTab === 'certificate' ? 'certificates' : 'teacherLeaves';
-    const curItem = subTab === 'application' ? activeApp : subTab === 'certificate' ? activeCert : activeLeave;
+    const curItem = targetItem || (subTab === 'application' ? activeApp : subTab === 'certificate' ? activeCert : activeLeave);
     if (state[mapKey].length <= 1) {
       alert('ត្រូវរក្សាទុកយ៉ាងហោចណាស់ ១ ឯកសារ!');
       return;
@@ -682,7 +889,12 @@ export default function TeacherHrLeaveView({
     if (!window.confirm('តើបងពិតជាចង់លុបឯកសារនេះមែនទេ?')) return;
     const nextList = state[mapKey].filter((x) => x.id !== curItem.id);
     commit({ ...state, [mapKey]: nextList }, 'បានលុបឯកសាររួចរាល់');
-    setSelectedIds((p) => ({ ...p, [subTab]: nextList[0].id }));
+    if (selectedIds[subTab] === curItem.id || !nextList.some((x) => x.id === selectedIds[subTab])) {
+      setSelectedIds((p) => ({ ...p, [subTab]: nextList[0].id }));
+    }
+    if (editor?.form?.id === curItem.id) {
+      closeEditMode(true);
+    }
   };
 
   const docId = `printable-teacher-hr-${subTab}`;
@@ -707,63 +919,74 @@ export default function TeacherHrLeaveView({
 
   const handleDownloadWord = async () => {
     if (subTab === 'certificate') {
+      const fDocNo = formatOfficialDocNo(activeCert.docNoLine, { prefix: 'លេខ៖ ', suffix: ' ព.ប.ហ.ណ', fallbackDots: '.....................' });
       await exportGenericAdminDocToWord({
         fileName: `${fileBase}.docx`,
         orientation: 'portrait',
         mobileWysiwyg: isMobile,
-        leftHeaderLines: [activeCert.ministryLine, activeCert.schoolLine, activeCert.districtLine, activeCert.docNoLine],
+        leftHeaderLines: [activeCert.ministryLine, activeCert.schoolLine, activeCert.districtLine, fDocNo],
         titleLines: ['វិញ្ញាបនបត្ររដ្ឋបាល', activeCert.certifierLine, 'សូមបញ្ជាក់ថា៖'],
         paragraphs: [
-          `នាមត្រកូលនិងនាមខ្លួន ៖ ${activeCert.nameKh} ជាអក្សរឡាតាំង ${activeCert.nameLatin} ភេទ ${activeCert.gender}`,
-          `ថ្ងៃខែឆ្នាំកំណើត ៖ ${activeCert.dob}`,
-          `ទីកន្លែងកំណើត ៖ ${activeCert.birthPlace}`,
-          `អាសយដ្ឋានបច្ចុប្បន្ន ៖ ${activeCert.currentAddress}`,
-          `មុខតំណែង ៖ ${activeCert.position}`,
+          `នាមត្រកូលនិងនាមខ្លួន ៖ ${displayFillable(activeCert.nameKh, '..............................')} ជាអក្សរឡាតាំង ${displayFillable(activeCert.nameLatin, '..............................')} ភេទ ${displayFillable(activeCert.gender, '..........')}`,
+          `ថ្ងៃខែឆ្នាំកំណើត ៖ ${displayFillable(activeCert.dob, '.........-.........-.............')}`,
+          `ទីកន្លែងកំណើត ៖ ${displayFillable(activeCert.birthPlace, '............................................................')}`,
+          `អាសយដ្ឋានបច្ចុប្បន្ន ៖ ${displayFillable(activeCert.currentAddress, '............................................................')}`,
+          `មុខតំណែង ៖ ${displayFillable(activeCert.position, '........................................')}`,
           `អង្គភាពបម្រើការងារ ៖ ${activeCert.workUnitLine1} ${activeCert.workUnitLine2}`,
-          activeCert.confirmParagraph,
-          activeCert.usageParagraph,
+          displayFillable(activeCert.confirmParagraph, '...............................................................................................................................។'),
+          displayFillable(activeCert.usageParagraph, '...............................................................................................................................។'),
           activeCert.validityParagraph
         ],
         signatures: {
           leftLines: [],
           rightLines: [
-            { text: activeCert.lunarDate },
-            { text: activeCert.solarDate },
+            { text: displayFillable(activeCert.lunarDate, 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០') },
+            { text: displayFillable(activeCert.solarDate, `កំពង់ចាម ថ្ងៃទី.......... ខែ.......... ឆ្នាំ${toKhmerDigits(activeYear || '2026')}`) },
             { text: activeCert.signerTitle, moul: true, spaceBefore: 60 }
           ]
         }
       });
     } else if (subTab === 'application') {
+      const yKh = activeApp.yearText || toKhmerDigits(activeYear || '2026');
+      const fNameKh = displayFillable(activeApp.nameKh, '........................................');
+      const fNameLatin = displayFillable(activeApp.nameLatin, '........................................');
+      const fGender = displayFillable(activeApp.gender, '............');
+      const fAge = displayFillable(activeApp.age, '........');
+      const fNat = displayFillable(activeApp.nationality, 'ខ្មែរ');
+      const fDob = displayFillable(activeApp.dob, '......... / ......... / .................');
+      const fAddr = displayFillable(activeApp.currentAddress, 'ភូមិ.................. ឃុំ/សង្កាត់.................. ស្រុក/ក្រុង.................. ខេត្តកំពង់ចាម');
+      const fLunar = displayFillable(activeApp.lunarDate, 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
+      const fSolar = displayFillable(activeApp.solarDate, `ធ្វើនៅថ្ងៃទី.......... ខែ......... ឆ្នាំ${yKh}`);
       const titleMap = {
-        request: ['ពាក្យសុំបម្រើការងារ', `ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${activeApp.yearText}`],
+        request: ['ពាក្យសុំបម្រើការងារ', `ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${yKh}`],
         cv: ['ប្រវត្តិរូបសង្ខេប'],
-        contract: ['កិច្ចសន្យាបម្រើការងារ', `ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${activeApp.yearText}`]
+        contract: ['កិច្ចសន្យាបម្រើការងារ', `ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${yKh}`]
       };
       const paraMap = {
         request: [
-          `ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ ${activeApp.nameKh} ភេទ ${activeApp.gender} សញ្ជាតិ${activeApp.nationality} ថ្ងៃខែឆ្នាំកំណើត៖ ${activeApp.dob} បច្ចុប្បន្នស្នាក់នៅ ${activeApp.currentAddress}។`,
+          `ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ ${fNameKh} ភេទ ${fGender} សញ្ជាតិ${fNat} ថ្ងៃខែឆ្នាំកំណើត៖ ${fDob} បច្ចុប្បន្នស្នាក់នៅ ${fAddr}។`,
           'សូមក្រាបថ្វាយបង្គំចូលមក ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
-          `កម្មវត្ថុ៖ សំណើសុំចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្តប្រចាំឆ្នាំ${activeApp.yearText} ក្នុងក្រុមគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម។`,
+          `កម្មវត្ថុ៖ សំណើសុំចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្តប្រចាំឆ្នាំ${yKh} ក្នុងក្រុមគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម។`,
           'សូមជូនភ្ជាប់មកជាមួយនូវ៖ ប្រវត្តិរូបសង្ខេប ០២ ច្បាប់, កិច្ចសន្យា ០២ ច្បាប់, អត្តសញ្ញាណប័ណ្ណ ០២ ច្បាប់, រូបថត ៤×៦ ០២ សន្លឹក, រូបថត Digital ០១ file។'
         ],
         cv: [
           'ក. ព័ត៌មានផ្ទាល់ខ្លួន',
-          `- គោត្តនាម និងនាម៖ ${activeApp.nameKh} ភេទ៖ ${activeApp.gender} សញ្ជាតិ៖ ${activeApp.nationality}`,
-          `- អក្សរពុម្ពឡាតាំង៖ ${activeApp.nameLatin}`,
-          `- ថ្ងៃខែឆ្នាំកំណើត៖ ${activeApp.dob}`,
-          `- ទីកន្លែងកំណើត៖ ភូមិ${activeApp.birthVillage} ឃុំ/សង្កាត់${activeApp.birthCommune} ស្រុក/ក្រុង${activeApp.birthDistrict} ខេត្ត${activeApp.birthProvince}`,
-          `- កម្រិតវប្បធម៌៖ ${activeApp.education}`,
-          `- លេខអត្តសញ្ញាណប័ណ្ណ/ឆាយា៖ ${activeApp.idCardNo}`,
+          `- គោត្តនាម និងនាម៖ ${fNameKh} ភេទ៖ ${fGender} សញ្ជាតិ៖ ${fNat}`,
+          `- អក្សរពុម្ពឡាតាំង៖ ${fNameLatin}`,
+          `- ថ្ងៃខែឆ្នាំកំណើត៖ ${fDob}`,
+          `- ទីកន្លែងកំណើត៖ ភូមិ${displayFillable(activeApp.birthVillage, '..................')} ឃុំ/សង្កាត់${displayFillable(activeApp.birthCommune, '..................')} ស្រុក/ក្រុង${displayFillable(activeApp.birthDistrict, '..................')} ខេត្ត${displayFillable(activeApp.birthProvince, '..................')}`,
+          `- កម្រិតវប្បធម៌៖ ${displayFillable(activeApp.education, '........................................')}`,
+          `- លេខអត្តសញ្ញាណប័ណ្ណ/ឆាយា៖ ${displayFillable(activeApp.idCardNo, '........................................')}`,
           `- អង្គភាពបំពេញការងារ៖ ${activeApp.workUnit}`,
           'ខ. ព័ត៌មានទំនាក់ទំនង',
-          `- អាសយដ្ឋានបច្ចុប្បន្ន៖ ${activeApp.currentAddress}`,
-          `- លេខទូរស័ព្ទ៖ ${activeApp.phone} | អ៊ីម៉ែល៖ ${activeApp.email}`,
+          `- អាសយដ្ឋានបច្ចុប្បន្ន៖ ${fAddr}`,
+          `- លេខទូរស័ព្ទ៖ ${displayFillable(activeApp.phone, '........................................')} | អ៊ីម៉ែល៖ ${displayFillable(activeApp.email, '........................................')}`,
           'ខ្ញុំបាទ/នាងខ្ញុំសូមអះអាងថា ព័ត៌មានខាងលើនេះពិតជាត្រឹមត្រូវប្រាកដមែន បើខុសការពិតខ្ញុំបាទ/នាងខ្ញុំសូមទទួលខុសត្រូវចំពោះមុខច្បាប់។'
         ],
         contract: [
           'ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ត្រូវបានទទួលស្គាល់ថាជា ភាគី «ក» ។',
-          `ឈ្មោះ ${activeApp.nameKh} ភេទ ${activeApp.gender} អាយុ ${activeApp.age} ឆ្នាំ សញ្ជាតិ${activeApp.nationality} មានអាសយដ្ឋានបច្ចុប្បន្ននៅ ${activeApp.currentAddress} ត្រូវបានទទួលស្គាល់ថាជា ភាគី «ខ» ។`,
-          `ប្រការ ១៖ ភាគី «ក» បានយល់ព្រមឱ្យភាគី «ខ» ចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្ត សម្រាប់ឆ្នាំសិក្សា ${activeApp.yearText} ។`,
+          `ឈ្មោះ ${fNameKh} ភេទ ${fGender} អាយុ ${fAge} ឆ្នាំ សញ្ជាតិ${fNat} មានអាសយដ្ឋានបច្ចុប្បន្ននៅ ${fAddr} ត្រូវបានទទួលស្គាល់ថាជា ភាគី «ខ» ។`,
+          `ប្រការ ១៖ ភាគី «ក» បានយល់ព្រមឱ្យភាគី «ខ» ចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្ត សម្រាប់ឆ្នាំសិក្សា ${yKh} ។`,
           'ប្រការ ២៖ ភាគី «ខ» ត្រូវអនុវត្តភារកិច្ចរបស់ខ្លួន ក្នុងមុខងារជាគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដោយគោរពវិន័យ បទបញ្ជាផ្ទៃក្នុង និងកម្មវិធីសិក្សារបស់សាលាឱ្យបានខ្ជាប់ខ្ជួន។',
           'ប្រការ ៣៖ កិច្ចសន្យានេះធ្វើឡើងជា ០២ ច្បាប់មានតម្លៃស្មើគ្នា ដោយភាគី «ក» រក្សាទុក ០១ ច្បាប់ និងភាគី «ខ» រក្សាទុក ០១ ច្បាប់ ហើយមានប្រសិទ្ធភាពចាប់ពីថ្ងៃចុះហត្ថលេខានេះតទៅ។'
         ]
@@ -777,25 +1000,68 @@ export default function TeacherHrLeaveView({
         paragraphs: paraMap[appPart],
         signatures: {
           leftLines: appPart === 'cv' ? [] : [{ text: appPart === 'contract' ? 'ភាគី «ក»' : 'បានឃើញ និងឯកភាព', moul: true }, { text: 'ព្រះនាយកសាលា', moul: true, spaceBefore: 50 }],
-          rightLines: [{ text: activeApp.lunarDate }, { text: activeApp.solarDate }, { text: appPart === 'contract' ? 'ភាគី «ខ» សាមីខ្លួន' : 'ហត្ថលេខាសាមីខ្លួន', moul: true, spaceBefore: 50 }]
+          rightLines: [{ text: fLunar }, { text: fSolar }, { text: appPart === 'contract' ? 'ភាគី «ខ» សាមីខ្លួន' : 'ហត្ថលេខាសាមីខ្លួន', moul: true, spaceBefore: 50 }]
         }
       });
     } else {
+      const cleanDays = cleanFillableInput(activeLeave.daysCount).replace(/\s*ថ្ងៃ\s*$/, '').trim() || '..........................';
+      const fTeacher = displayFillable(activeLeave.teacherName, '.....................');
+      const fGender = displayFillable(activeLeave.gender, '...........');
+      const fPos = displayFillable(activeLeave.position, '..................');
+      const fSubj = displayFillable(activeLeave.subjectOrClass, '...........................');
+      const fFrom = displayFillable(activeLeave.fromDate, 'ថ្ងៃទី................. ខែ.............. ឆ្នាំ២០..........');
+      const fTo = displayFillable(activeLeave.toDate, 'ថ្ងៃទី......... ខែ............. ឆ្នាំ២០..............');
+      const fReason = displayFillable(activeLeave.reason, '.....................................................................................................................។');
+      const fApprDays = displayFillable(activeLeave.approvedDaysText, '.........');
+      const fLunar = displayFillable(activeLeave.lunarDate, 'ថ្ងៃ.......................... ខែ............... ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
+      const fSolar = displayFillable(activeLeave.solarDate, `កំពង់ចាម ថ្ងៃទី.......... ខែ.......... ឆ្នាំ${toKhmerDigits(activeYear || '2026')}`);
       await exportGenericAdminDocToWord({
         fileName: `${fileBase}.docx`,
         orientation: 'portrait',
-        centeredKingdomHeader: true,
+        centeredKingdomHeader: false,
+        kingdomSizePt: 14,
+        mottoSizePt: 12,
+        bodySizePt: 12,
         mobileWysiwyg: isMobile,
+        leftHeaderLines: [
+          activeLeave.ministryLine || 'មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម',
+          activeLeave.schoolLine || 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+          activeLeave.districtLine || 'ក្រុងកំពង់ចាម'
+        ],
         titleLines: ['ពាក្យសុំច្បាប់ឈប់សម្រាក'],
-        paragraphs: [
-          `ខ្ញុំបាទ/នាងខ្ញុំ/អាត្មាភាពឈ្មោះ ${activeLeave.teacherName} ភេទ ${activeLeave.gender} មុខតំណែង ${activeLeave.position} បង្រៀន ${activeLeave.subjectOrClass} ទូរស័ព្ទ ${activeLeave.phone}។`,
-          `កម្មវត្ថុ៖ ស្នើសុំច្បាប់ឈប់សម្រាកចំនួន ${activeLeave.daysCount} ចាប់ពី ${activeLeave.fromDate} ដល់ ${activeLeave.toDate}។`,
-          `មូលហេតុ៖ ${activeLeave.reason}`,
-          'អាស្រ័យហេតុនេះ សូមព្រះនាយកសាលា មេត្តាអនុញ្ញាតច្បាប់ដោយក្ដីអនុគ្រោះ។'
+        richParagraphs: [
+          {
+            text: `ខ្ញុំព្រះករុណា/ខ្ញុំបាទ/ឈ្មោះ **${fTeacher}** ភេទ ${fGender} ជា ${fPos} ពុទ្ធិកបឋមសិក្សាដែល ${fSubj} នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម។`,
+            indent: true
+          },
+          { text: 'សូមក្រាបថ្វាយបង្គំ', moul: true, align: 'center', indent: false },
+          { text: 'ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង កំពង់ចាម', moul: true, align: 'center', indent: false },
+          {
+            labelMoul: 'កម្មវត្ថុ ៖ ',
+            text: `សំណើសុំច្បាប់ឈប់សម្រាកពីការងារចំនួន ${cleanDays} ថ្ងៃ គិតចាប់ពី ${fFrom} ដល់ ${fTo} ។`,
+            indent: false
+          },
+          { labelMoul: 'មូលហេតុ ៖ ', text: fReason, indent: false },
+          {
+            text: 'អាស្រ័យហេតុដូចបានប្រគេនជូនតាមកម្មវត្ថុខាងលើ សូម **ព្រះនាយក** មេត្តាអនុញ្ញាតច្បាប់ឱ្យខ្ញុំព្រះករុណា ខ្ញុំបាទ/នាងខ្ញុំ ដោយក្ដីអនុគ្រោះ។',
+            indent: true
+          },
+          {
+            text: 'សូមព្រះនាយក ព្រះមេត្តា ទទួលនូវការគោរពដ៏ខ្ពង់ខ្ពស់បំផុតអំពីខ្ញុំព្រះករុណា ខ្ញុំបាទ/នាងខ្ញុំ។',
+            indent: true
+          }
         ],
         signatures: {
-          leftLines: [{ text: 'បានឃើញ និងអនុញ្ញាត', moul: true }, { text: 'ព្រះនាយកសាលា', moul: true, spaceBefore: 50 }],
-          rightLines: [{ text: activeLeave.lunarDate }, { text: activeLeave.solarDate }, { text: 'ហត្ថលេខាសាមីខ្លួន', moul: true, spaceBefore: 50 }]
+          leftLines: [
+            { text: 'បានឃើញនិង................', moul: true, sizePt: 12 },
+            { text: `អនុញ្ញាតច្បាប់ចំនួន${fApprDays}ថ្ងៃ`, sizePt: 12 },
+            { text: 'នាយកសាលា', moul: true, sizePt: 12, spaceBefore: 60 }
+          ],
+          rightLines: [
+            { text: fLunar, sizePt: 12 },
+            { text: fSolar, sizePt: 12 },
+            { text: 'ហត្ថលេខាសាមីខ្លួន', moul: true, sizePt: 12, spaceBefore: 60 }
+          ]
         }
       });
     }
@@ -901,44 +1167,17 @@ export default function TeacherHrLeaveView({
           })}
         </div>
 
-        {/* Row 2 (Centered): Archive Picker + Actions + Joined Export Pill Strip */}
+        {/* Row 2 (Centered): Clean Actions + Joined Export Pill Strip (Archive list moved to Right Bookmark Ribbon) */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: 11 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <select
-              value={(subTab === 'application' ? activeApp : subTab === 'certificate' ? activeCert : activeLeave)?.id || ''}
-              onChange={(e) => {
-                closeEditMode(true);
-                setSelectedIds((p) => ({ ...p, [subTab]: e.target.value }));
-              }}
-              style={{ ...inputStyle, width: 'auto', minWidth: isMobile ? 150 : 185, height: 34 }}
+          {canEdit && isMobile && (
+            <button
+              type="button"
+              onClick={() => (isEditing ? closeEditMode(false) : openEditor(false))}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: isEditing ? '#0f172a' : '#e11d48', border: 'none', color: '#ffffff', padding: '7px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
             >
-              {currentArchiveList.map((item, idx) => (
-                <option key={item.id} value={item.id}>
-                  {fmtNum(idx + 1)}. {(item.nameKh || item.teacherName || 'គំរូទទេ').slice(0, 32)}
-                </option>
-              ))}
-            </select>
-
-            {canEdit && (
-              <>
-                {isMobile && (
-                  <button
-                    type="button"
-                    onClick={() => (isEditing ? closeEditMode(false) : openEditor(false))}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: isEditing ? '#0f172a' : '#e11d48', border: 'none', color: '#ffffff', padding: '7px 10px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                  >
-                    <Edit3 size={14} /> {isEditing ? 'បិទ Edit Mode' : 'បំពេញ/កែព័ត៌មាន'}
-                  </button>
-                )}
-                <button type="button" onClick={() => openEditor(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#fff1f2', border: '1px solid #fecdd3', color: '#be123c', padding: isMobile ? '7px 10px' : '8px 11px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                  <Plus size={14} /> បង្កើតថ្មី
-                </button>
-                <button type="button" onClick={handleDeleteCurrent} style={{ display: 'inline-flex', alignItems: 'center', padding: '8px 10px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#dc2626', cursor: 'pointer' }}>
-                  <Trash2 size={14} />
-                </button>
-              </>
-            )}
-          </div>
+              <Edit3 size={14} /> {isEditing ? 'បិទ Edit Mode' : 'បំពេញ/កែព័ត៌មាន'}
+            </button>
+          )}
 
           <JoinedExportBar
             isMobile={isMobile}
@@ -993,7 +1232,7 @@ export default function TeacherHrLeaveView({
             sections={activeSections}
             activeSectionId={activeEditSection}
             onSelectSection={selectEditSection}
-            onCloseEditMode={() => closeEditMode(false)}
+            onCloseEditMode={(silent = false) => closeEditMode(silent)}
             isMobile={isMobile}
             savedToastText={toastMsg}
             theme="amber"
@@ -1029,44 +1268,44 @@ export default function TeacherHrLeaveView({
             {/* Application (3-in-1) Sections */}
             {editor?.type === 'application' && activeEditSection === 'personal' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>ឆ្នាំសិក្សា</label><input type="text" value={editor.form.yearText || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, yearText: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>គោត្តនាម-នាម (ខ្មែរ)</label><input type="text" value={editor.form.nameKh || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameKh: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>អក្សរពុម្ពឡាតាំង</label><input type="text" value={editor.form.nameLatin || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameLatin: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ឆ្នាំសិក្សា</label><input type="text" placeholder="ឧ. ២០២៦" value={editor.form.yearText || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, yearText: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>គោត្តនាម-នាម (ខ្មែរ)</label><input type="text" placeholder="វាយឈ្មោះគ្រូ (ទុកទទេ = ចេញចំណុច....)" value={editor.form.nameKh || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameKh: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>អក្សរពុម្ពឡាតាំង</label><input type="text" placeholder="ឧ. SOK DARA" value={editor.form.nameLatin || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameLatin: e.target.value } }))} style={inputStyle} /></div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-                  <div><label style={labelStyle}>ភេទ</label><input type="text" value={editor.form.gender || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>អាយុ</label><input type="text" value={editor.form.age || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, age: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>សញ្ជាតិ</label><input type="text" value={editor.form.nationality || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nationality: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ភេទ</label><input type="text" placeholder="បព្វជិត / ប្រុស / ស្រី" value={editor.form.gender || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>អាយុ</label><input type="text" placeholder="ឧ. ២៥" value={editor.form.age || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, age: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>សញ្ជាតិ</label><input type="text" placeholder="ខ្មែរ" value={editor.form.nationality || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nationality: e.target.value } }))} style={inputStyle} /></div>
                 </div>
-                <div><label style={labelStyle}>ថ្ងៃខែឆ្នាំកំណើត</label><input type="text" value={editor.form.dob || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, dob: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃខែឆ្នាំកំណើត</label><input type="text" placeholder="ឧ. ០១ / កុម្ភៈ / ២០០០" value={editor.form.dob || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, dob: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}
             {editor?.type === 'application' && activeEditSection === 'birth_edu' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <div><label style={labelStyle}>ភូមិកំណើត</label><input type="text" value={editor.form.birthVillage || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, birthVillage: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>ឃុំ/សង្កាត់កំណើត</label><input type="text" value={editor.form.birthCommune || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, birthCommune: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>ស្រុក/ក្រុងកំណើត</label><input type="text" value={editor.form.birthDistrict || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, birthDistrict: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>ខេត្តកំណើត</label><input type="text" value={editor.form.birthProvince || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, birthProvince: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ភូមិកំណើត</label><input type="text" placeholder="ឈ្មោះភូមិ" value={editor.form.birthVillage || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, birthVillage: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ឃុំ/សង្កាត់កំណើត</label><input type="text" placeholder="ឈ្មោះឃុំ/សង្កាត់" value={editor.form.birthCommune || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, birthCommune: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ស្រុក/ក្រុងកំណើត</label><input type="text" placeholder="ឈ្មោះស្រុក/ក្រុង" value={editor.form.birthDistrict || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, birthDistrict: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ខេត្តកំណើត</label><input type="text" placeholder="ឧ. កំពង់ចាម" value={editor.form.birthProvince || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, birthProvince: e.target.value } }))} style={inputStyle} /></div>
                 </div>
-                <div><label style={labelStyle}>កម្រិតវប្បធម៌</label><input type="text" value={editor.form.education || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, education: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>លេខអត្តសញ្ញាណប័ណ្ណ/ឆាយា</label><input type="text" value={editor.form.idCardNo || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, idCardNo: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ស្ថានភាពគ្រូ</label><input type="text" value={editor.form.staffStatus || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, staffStatus: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>អង្គភាពបំពេញការងារ</label><input type="text" value={editor.form.workUnit || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, workUnit: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>កម្រិតវប្បធម៌</label><input type="text" placeholder="ឧ. បរិញ្ញាបត្រ / ពុទ្ធិកមធ្យមសិក្សា" value={editor.form.education || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, education: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>លេខអត្តសញ្ញាណប័ណ្ណ/ឆាយា</label><input type="text" placeholder="វាយលេខអត្តសញ្ញាណប័ណ្ណ ឬឆាយា" value={editor.form.idCardNo || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, idCardNo: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ស្ថានភាពគ្រូ</label><input type="text" placeholder="ថ្មី / ចាស់" value={editor.form.staffStatus || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, staffStatus: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>អង្គភាពបំពេញការងារ</label><input type="text" placeholder="អង្គភាពបំពេញការងារ" value={editor.form.workUnit || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, workUnit: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}
             {editor?.type === 'application' && activeEditSection === 'contact' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>អាសយដ្ឋានបច្ចុប្បន្ន</label><input type="text" value={editor.form.currentAddress || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, currentAddress: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>លេខទូរស័ព្ទ</label><input type="text" value={editor.form.phone || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, phone: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>អ៊ីម៉ែល</label><input type="text" value={editor.form.email || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, email: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>អាសយដ្ឋានបច្ចុប្បន្ន</label><input type="text" placeholder="ឧ. ភូមិបឹងបាសាក់ សង្កាត់សំបួរមាស ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម" value={editor.form.currentAddress || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, currentAddress: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>លេខទូរស័ព្ទ</label><input type="text" placeholder="ឧ. 012 345 678" value={editor.form.phone || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, phone: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>អ៊ីម៉ែល</label><input type="text" placeholder="ឧ. teacher@gmail.com" value={editor.form.email || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, email: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}
             {editor?.type === 'application' && activeEditSection === 'signatures' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ (សាមីខ្លួន)</label><input type="text" value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ (សាមីខ្លួន)</label><input type="text" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ (នាយកសាលា)</label><input type="text" value={editor.form.directorLunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, directorLunarDate: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ (នាយកសាលា)</label><input type="text" value={editor.form.directorSolarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, directorSolarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ (សាមីខ្លួន)</label><input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ (សាមីខ្លួន)</label><input type="text" placeholder="ឧ. ធ្វើនៅថ្ងៃទី១៥ ខែមេសា ឆ្នាំ២០២៦" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ (នាយកសាលា)</label><input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={editor.form.directorLunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, directorLunarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ (នាយកសាលា)</label><input type="text" placeholder="ឧ. កំពង់ចាម ថ្ងៃទី១៦ ខែមេសា ឆ្នាំ២០២៦" value={editor.form.directorSolarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, directorSolarDate: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}
 
@@ -1076,25 +1315,25 @@ export default function TeacherHrLeaveView({
                 <div><label style={labelStyle}>មន្ទីរ / ស្ថាប័ន</label><input type="text" value={editor.form.ministryLine || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, ministryLine: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>ឈ្មោះសាលា</label><input type="text" value={editor.form.schoolLine || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, schoolLine: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>ក្រុង / ខេត្ត</label><input type="text" value={editor.form.districtLine || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, districtLine: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>លេខលិខិត</label><input type="text" value={editor.form.docNoLine || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, docNoLine: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>លេខលិខិត (វាយតែលេខ ឧ. ០១២/២៦)</label><input type="text" placeholder="ទុកទទេ = លេខ៖ .....................ព.ប.ហ.ណ" value={editor.form.docNoLine || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, docNoLine: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>អ្នកបញ្ជាក់ (ខាងក្រោមចំណងជើង)</label><input type="text" value={editor.form.certifierLine || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, certifierLine: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}
             {editor?.type === 'certificate' && activeEditSection === 'teacher' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>គោត្តនាម-នាម (ខ្មែរ)</label><input type="text" value={editor.form.nameKh || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameKh: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>គោត្តនាម-នាម (ខ្មែរ)</label><input type="text" placeholder="វាយឈ្មោះគ្រូ" value={editor.form.nameKh || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameKh: e.target.value } }))} style={inputStyle} /></div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.8fr', gap: 8 }}>
-                  <div><label style={labelStyle}>អក្សរឡាតាំង</label><input type="text" value={editor.form.nameLatin || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameLatin: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>ភេទ</label><input type="text" value={editor.form.gender || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>អក្សរឡាតាំង</label><input type="text" placeholder="ឧ. YOU PHANIT" value={editor.form.nameLatin || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameLatin: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ភេទ</label><input type="text" placeholder="ប្រុស / ស្រី / បព្វជិត" value={editor.form.gender || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle} /></div>
                 </div>
-                <div><label style={labelStyle}>ថ្ងៃខែឆ្នាំកំណើត</label><input type="text" value={editor.form.dob || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, dob: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ទីកន្លែងកំណើត</label><input type="text" value={editor.form.birthPlace || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, birthPlace: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>អាសយដ្ឋានបច្ចុប្បន្ន</label><input type="text" value={editor.form.currentAddress || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, currentAddress: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃខែឆ្នាំកំណើត</label><input type="text" placeholder="ឧ. ០១-កុម្ភៈ-២០០០" value={editor.form.dob || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, dob: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ទីកន្លែងកំណើត</label><input type="text" placeholder="ភូមិ ឃុំ ស្រុក ខេត្ត" value={editor.form.birthPlace || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, birthPlace: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>អាសយដ្ឋានបច្ចុប្បន្ន</label><input type="text" placeholder="ភូមិ ឃុំ/សង្កាត់ ក្រុង ខេត្ត" value={editor.form.currentAddress || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, currentAddress: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}
             {editor?.type === 'certificate' && activeEditSection === 'work' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>មុខតំណែង</label><input type="text" value={editor.form.position || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, position: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>មុខតំណែង</label><input type="text" placeholder="ឧ. គ្រូជាប់កិច្ចសន្យា (ទុកទទេ = ចេញចំណុច....)" value={editor.form.position || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, position: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>អង្គភាព (បន្ទាត់ទី ១)</label><input type="text" value={editor.form.workUnitLine1 || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, workUnitLine1: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>អង្គភាព (បន្ទាត់ទី ២)</label><input type="text" value={editor.form.workUnitLine2 || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, workUnitLine2: e.target.value } }))} style={inputStyle} /></div>
               </div>
@@ -1103,11 +1342,11 @@ export default function TeacherHrLeaveView({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
                   <label style={labelStyle}>ឃ្លាបញ្ជាក់</label>
-                  <KhmerRichTextarea rows={3} value={editor.form.confirmParagraph || ''} onChange={(val) => setEditor((p) => ({ ...p, form: { ...p.form, confirmParagraph: val } }))} />
+                  <KhmerRichTextarea rows={3} placeholder="ឧ. ពិតជាគ្រូជាប់កិច្ចសន្យារបស់មន្ទីរធម្មការ... (ទុកទទេ = ចេញចំណុច....)" value={editor.form.confirmParagraph || ''} onChange={(val) => setEditor((p) => ({ ...p, form: { ...p.form, confirmParagraph: val } }))} />
                 </div>
                 <div>
                   <label style={labelStyle}>គោលបំណងប្រើប្រាស់</label>
-                  <KhmerRichTextarea rows={3} value={editor.form.usageParagraph || ''} onChange={(val) => setEditor((p) => ({ ...p, form: { ...p.form, usageParagraph: val } }))} />
+                  <KhmerRichTextarea rows={3} placeholder="ឧ. វិញ្ញាបនបត្ររដ្ឋបាលនេះត្រូវបានចេញជូនសាមីខ្លួន... (ទុកទទេ = ចេញចំណុច....)" value={editor.form.usageParagraph || ''} onChange={(val) => setEditor((p) => ({ ...p, form: { ...p.form, usageParagraph: val } }))} />
                 </div>
                 <div>
                   <label style={labelStyle}>សុពលភាពលិខិត</label>
@@ -1117,8 +1356,8 @@ export default function TeacherHrLeaveView({
             )}
             {editor?.type === 'certificate' && activeEditSection === 'signatures' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ</label><input type="text" value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ</label><input type="text" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ</label><input type="text" placeholder="ឧ. ថ្ងៃពុធ ៩កើត ខែកត្តិក..." value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ</label><input type="text" placeholder="ឧ. កំពង់ចាម ថ្ងៃទី១៨ ខែវិច្ឆិកា ឆ្នាំ២០២៦" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>តួនាទីអ្នកចុះហត្ថលេខា</label><input type="text" value={editor.form.signerTitle || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, signerTitle: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}
@@ -1127,33 +1366,54 @@ export default function TeacherHrLeaveView({
             {editor?.type === 'leave' && activeEditSection === 'teacher' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8 }}>
-                  <div><label style={labelStyle}>ឈ្មោះគ្រូសុំច្បាប់</label><input type="text" value={editor.form.teacherName || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, teacherName: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>ភេទ</label><input type="text" value={editor.form.gender || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ឈ្មោះគ្រូសុំច្បាប់</label><input type="text" placeholder="វាយឈ្មោះគ្រូ" value={editor.form.teacherName || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, teacherName: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ភេទ</label><input type="text" placeholder="បព្វជិត / ប្រុស / ស្រី" value={editor.form.gender || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle} /></div>
                 </div>
-                <div><label style={labelStyle}>មុខតំណែង</label><input type="text" value={editor.form.position || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, position: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>មុខវិជ្ជា / ថ្នាក់បង្រៀន</label><input type="text" value={editor.form.subjectOrClass || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, subjectOrClass: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>លេខទូរស័ព្ទ</label><input type="text" value={editor.form.phone || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, phone: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>មុខតំណែង</label><input type="text" placeholder="ឧ. គ្រូបង្រៀន" value={editor.form.position || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, position: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>មុខវិជ្ជា / ថ្នាក់បង្រៀន</label><input type="text" placeholder="ឧ. បង្រៀនថ្នាក់ទី១" value={editor.form.subjectOrClass || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, subjectOrClass: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>លេខទូរស័ព្ទ</label><input type="text" placeholder="ឧ. 012 345 678" value={editor.form.phone || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, phone: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}
             {editor?.type === 'leave' && activeEditSection === 'leave_detail' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>ចំនួនថ្ងៃ</label><input type="text" value={editor.form.daysCount || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, daysCount: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ចាប់ពីថ្ងៃ</label><input type="text" value={editor.form.fromDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, fromDate: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ដល់ថ្ងៃ</label><input type="text" value={editor.form.toDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, toDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ចំនួនថ្ងៃ</label><input type="text" placeholder="ឧ. ២" value={editor.form.daysCount || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, daysCount: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ចាប់ពីថ្ងៃ</label><input type="text" placeholder="ឧ. ថ្ងៃទី១៥ ខែសីហា ឆ្នាំ២០២៦" value={editor.form.fromDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, fromDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ដល់ថ្ងៃ</label><input type="text" placeholder="ឧ. ថ្ងៃទី១៦ ខែសីហា ឆ្នាំ២០២៦" value={editor.form.toDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, toDate: e.target.value } }))} style={inputStyle} /></div>
                 <div>
                   <label style={labelStyle}>មូលហេតុសុំច្បាប់</label>
-                  <KhmerRichTextarea rows={4} value={editor.form.reason || ''} onChange={(val) => setEditor((p) => ({ ...p, form: { ...p.form, reason: val } }))} />
+                  <KhmerRichTextarea rows={4} placeholder="វាយមូលហេតុសុំច្បាប់ (ទុកទទេ = ចេញបន្ទាត់ចំណុច....)" value={editor.form.reason || ''} onChange={(val) => setEditor((p) => ({ ...p, form: { ...p.form, reason: val } }))} />
                 </div>
               </div>
             )}
             {editor?.type === 'leave' && activeEditSection === 'signatures' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ</label><input type="text" value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ</label><input type="text" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ</label><input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ</label><input type="text" placeholder="ឧ. កំពង់ចាម ថ្ងៃទី១៤ ខែសីហា ឆ្នាំ២០២៦" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>អនុញ្ញាតច្បាប់ចំនួន (...ថ្ងៃ)</label><input type="text" placeholder="ឧ. ២ (ទុកទទេ = .........)" value={editor.form.approvedDaysText || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, approvedDaysText: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}
           </ReportSectionDrawer>
         </>
+      )}
+
+      {/* Mobile Bookmark Strip (Horizontal ribbon tabs above Cards / A4 Preview) */}
+      {isMobile && (
+        <RightPaperBookmarkRail
+          isMobile
+          items={currentArchiveList}
+          activeId={(subTab === 'application' ? activeApp : subTab === 'certificate' ? activeCert : activeLeave)?.id || ''}
+          onSelect={(id) => {
+            closeEditMode(true);
+            setSelectedIds((p) => ({ ...p, [subTab]: id }));
+          }}
+          onAddNew={canEdit ? handleCreateNewSheetFromBookmark : null}
+          onDelete={canEdit ? handleDeleteArchiveItem : null}
+          canEdit={canEdit}
+          useKhmerNumerals={useKhmerNumerals}
+          accent="rose"
+          addLabel="+ ក្រដាសថ្មី"
+          getLabel={(item) => getBookmarkItemLabel([item.nameKh, item.teacherName], 'ក្រដាសទទេ')}
+        />
       )}
 
       {/* Main Content */}
@@ -1167,19 +1427,19 @@ export default function TeacherHrLeaveView({
                 </div>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="personal" label="ព័ត៌មានផ្ទាល់ខ្លួន" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
-                    <div><strong>ឈ្មោះ៖</strong> {liveApp.nameKh} ({liveApp.nameLatin})</div>
-                    <div><strong>ភេទ៖</strong> {liveApp.gender} • <strong>ថ្ងៃកំណើត៖</strong> {liveApp.dob}</div>
+                    <div><strong>ឈ្មោះ៖</strong> {displayFillable(liveApp.nameKh, '— មិនទាន់បំពេញ —')} {liveApp.nameLatin ? `(${liveApp.nameLatin})` : ''}</div>
+                    <div><strong>ភេទ៖</strong> {displayFillable(liveApp.gender, '—')} • <strong>ថ្ងៃកំណើត៖</strong> {displayFillable(liveApp.dob, '—')}</div>
                   </div>
                 </ReportEditableZone>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="birth_edu" label="កំណើត & វប្បធម៌" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
-                    <div><strong>កម្រិតវប្បធម៌៖</strong> {liveApp.education}</div>
+                    <div><strong>កម្រិតវប្បធម៌៖</strong> {displayFillable(liveApp.education, '—')}</div>
                   </div>
                 </ReportEditableZone>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="contact" label="ទំនាក់ទំនង" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
-                    <div><strong>អាសយដ្ឋាន៖</strong> {liveApp.currentAddress}</div>
-                    <div><strong>ទូរស័ព្ទ៖</strong> {liveApp.phone}</div>
+                    <div><strong>អាសយដ្ឋាន៖</strong> {displayFillable(liveApp.currentAddress, '—')}</div>
+                    <div><strong>ទូរស័ព្ទ៖</strong> {displayFillable(liveApp.phone, '—')}</div>
                   </div>
                 </ReportEditableZone>
               </>
@@ -1189,15 +1449,15 @@ export default function TeacherHrLeaveView({
                 <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, color: '#be123c', textAlign: 'center' }}>វិញ្ញាបនបត្ររដ្ឋបាល</div>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="teacher" label="ព័ត៌មានគ្រូ" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
-                    <div><strong>ឈ្មោះ៖</strong> {liveCert.nameKh} ({liveCert.nameLatin}) • {liveCert.gender}</div>
-                    <div><strong>ថ្ងៃកំណើត៖</strong> {liveCert.dob}</div>
-                    <div><strong>ទីកន្លែងកំណើត៖</strong> {liveCert.birthPlace}</div>
-                    <div><strong>អាសយដ្ឋាន៖</strong> {liveCert.currentAddress}</div>
+                    <div><strong>ឈ្មោះ៖</strong> {displayFillable(liveCert.nameKh, '— មិនទាន់បំពេញ —')} {liveCert.nameLatin ? `(${liveCert.nameLatin})` : ''} • {displayFillable(liveCert.gender, '—')}</div>
+                    <div><strong>ថ្ងៃកំណើត៖</strong> {displayFillable(liveCert.dob, '—')}</div>
+                    <div><strong>ទីកន្លែងកំណើត៖</strong> {displayFillable(liveCert.birthPlace, '—')}</div>
+                    <div><strong>អាសយដ្ឋាន៖</strong> {displayFillable(liveCert.currentAddress, '—')}</div>
                   </div>
                 </ReportEditableZone>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="work" label="តំណែង & អង្គភាព" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
-                    <div><strong>មុខតំណែង៖</strong> {liveCert.position}</div>
+                    <div><strong>មុខតំណែង៖</strong> {displayFillable(liveCert.position, '—')}</div>
                   </div>
                 </ReportEditableZone>
               </>
@@ -1207,13 +1467,13 @@ export default function TeacherHrLeaveView({
                 <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, color: '#be123c', textAlign: 'center' }}>ពាក្យសុំច្បាប់ឈប់សម្រាក</div>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="teacher" label="ព័ត៌មានគ្រូ" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
-                    <div><strong>គ្រូ៖</strong> {liveLeave.teacherName} ({liveLeave.position})</div>
+                    <div><strong>គ្រូ៖</strong> {displayFillable(liveLeave.teacherName, '— មិនទាន់បំពេញ —')} ({displayFillable(liveLeave.position, '—')})</div>
                   </div>
                 </ReportEditableZone>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="leave_detail" label="រយៈពេល & មូលហេតុ" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
-                    <div><strong>រយៈពេល៖</strong> {liveLeave.daysCount} ({liveLeave.fromDate} → {liveLeave.toDate})</div>
-                    <div><strong>មូលហេតុ៖</strong> <KhmerInlineFormatted text={liveLeave.reason || ''} /></div>
+                    <div><strong>រយៈពេល៖</strong> {displayFillable(liveLeave.daysCount, '—')} ({displayFillable(liveLeave.fromDate, '—')} → {displayFillable(liveLeave.toDate, '—')})</div>
+                    <div><strong>មូលហេតុ៖</strong> <KhmerInlineFormatted text={displayFillable(liveLeave.reason, '—')} /></div>
                   </div>
                 </ReportEditableZone>
               </>
@@ -1237,7 +1497,29 @@ export default function TeacherHrLeaveView({
             ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
           }}
         >
-          <A4SheetScaler orientation="portrait">
+          <A4SheetScaler
+            orientation="portrait"
+            rightOverlay={
+              !isMobile && !isExportingPdf ? (
+                <RightPaperBookmarkRail
+                  items={currentArchiveList}
+                  activeId={(subTab === 'application' ? activeApp : subTab === 'certificate' ? activeCert : activeLeave)?.id || ''}
+                  onSelect={(id) => {
+                    closeEditMode(true);
+                    setSelectedIds((p) => ({ ...p, [subTab]: id }));
+                  }}
+                  onAddNew={canEdit ? handleCreateNewSheetFromBookmark : null}
+                  onDelete={canEdit ? handleDeleteArchiveItem : null}
+                  canEdit={canEdit}
+                  isDrawerOpen={isDrawerOpen}
+                  useKhmerNumerals={useKhmerNumerals}
+                  accent="rose"
+                  addLabel="+ ក្រដាសថ្មី"
+                  getLabel={(item) => getBookmarkItemLabel([item.nameKh, item.teacherName], 'ក្រដាសទទេ')}
+                />
+              ) : null
+            }
+          >
             {subTab === 'application' ? (
               <OfficialTeacherAppDoc
                 id={docId}

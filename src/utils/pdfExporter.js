@@ -54,6 +54,18 @@ function enforceWysiwygTableHairlines(rootEl) {
  */
 function stripFinanceScreenColorsForExport(rootEl) {
   if (!rootEl) return;
+
+  // Always strip screen-only removed-student highlight in ប្រវត្តិរូបសមណសិស្ស so PDF/Print stays 100% pure B&W
+  if (typeof rootEl.querySelectorAll === 'function') {
+    rootEl
+      .querySelectorAll('tr.student-profile-removed-row, tr.student-profile-removed-row > td')
+      .forEach(node => {
+        node.style.setProperty('background', '#ffffff', 'important');
+        node.style.setProperty('background-color', '#ffffff', 'important');
+        node.style.setProperty('color', '#000000', 'important');
+      });
+  }
+
   const sheets = [];
   if (rootEl.classList && rootEl.classList.contains('finance-color-sheet')) {
     sheets.push(rootEl);

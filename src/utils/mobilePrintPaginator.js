@@ -641,6 +641,8 @@ export function findActiveMobilePdfTarget() {
     if (rawId.includes('meeting-attendance')) return 'បញ្ជីវត្តមានប្រជុំ_Print.pdf';
     if (rawId.includes('teacher-hr')) return 'ឯកសារគ្រូបង្រៀន_Print.pdf';
     if (rawId.includes('student-profiles')) return 'ប្រវត្តិរូបសមណសិស្ស_Print.pdf';
+    if (rawId.includes('internal_rules')) return 'បទបញ្ជាផ្ទៃក្នុងសាលា_Print.pdf';
+    if (rawId.includes('action_plan')) return 'ផែនការសកម្មភាពប្រចាំឆ្នាំ_Print.pdf';
     if (rawId.includes('school-admin')) return 'រដ្ឋបាលសាលា_សារពើភ័ណ្ឌ_Print.pdf';
     if (rawId.includes('award-report')) return 'របាយការណ៍បែងចែកទេយ្យទាន_Print.pdf';
     if (rawId.includes('award-finance')) return 'ចំណូលចំណាយចែកបណ្ណសរសើរ_Print.pdf';
@@ -663,7 +665,10 @@ export function findActiveMobilePdfTarget() {
   for (const container of offscreenContainers) {
     const discreteSheets = container.querySelectorAll('.admin-a4-page-sheet');
     if (discreteSheets.length > 0) {
-      const target = container.querySelector('[id^="printable-"]') || container;
+      const target =
+        container.querySelector('[id^="printable-"]') ||
+        container.querySelector('.admin-multi-page-wrapper') ||
+        container;
       return { element: target, filename: deriveFilename(target) };
     }
     const doc = container.querySelector('.printable-document');

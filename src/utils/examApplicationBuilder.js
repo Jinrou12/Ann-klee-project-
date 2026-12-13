@@ -138,6 +138,7 @@ export function sortCandidatesKhmer(list = []) {
 export function buildExamApplicationModel({
   year = '2026',
   adminReports = {},
+  livePaliCount = null,
   useKhmerNumerals = true
 } = {}) {
   const yNum = parseInt(String(year || '2026'), 10) || 2026;
@@ -258,11 +259,19 @@ export function buildExamApplicationModel({
 
   const feeRows = rawFeeRows.map((row, idx) => {
     const linkedKey = row.linkedClassKey || null;
+    const isBaliRow = row.id === 'fee-bali' || (!linkedKey && (row.group === 'bali' || String(row.label || '').includes('បាលី')));
     const syncWithClassCount = Boolean(linkedKey && row.syncWithClassCount !== false);
-    const liveClassCount = linkedKey && classes[linkedKey] ? classes[linkedKey].counts.total : 0;
+    const liveClassCount = linkedKey && classes[linkedKey]
+      ? classes[linkedKey].counts.total
+      : isBaliRow && typeof livePaliCount === 'number'
+        ? livePaliCount
+        : 0;
+    const useLiveBali = isBaliRow && typeof livePaliCount === 'number' && !row.manualCountOverride;
     const count = syncWithClassCount
       ? liveClassCount
-      : Math.max(0, Math.round(parseKhmerNumber(row.count)));
+      : useLiveBali
+        ? livePaliCount
+        : Math.max(0, Math.round(parseKhmerNumber(row.count)));
     const unitPrice = Math.max(0, Math.round(parseKhmerNumber(row.unitPrice)));
     const totalAmount = count * unitPrice;
     const group = row.group || (linkedKey ? 'dhamma' : 'bali');

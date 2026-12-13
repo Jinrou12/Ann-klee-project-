@@ -2010,7 +2010,7 @@ export default function AdminReportView({
           sections={activeEditSections}
           activeSectionId={activeEditSection}
           onSelectSection={handleSelectEditSectionStable}
-          onCloseEditMode={() => handleCloseEditMode(false)}
+          onCloseEditMode={(silent = false) => handleCloseEditMode(silent)}
           isMobile={isMobile}
           savedToastText={savedToastText}
           theme={isHistoryOnly || isSem1Combined ? 'sky' : 'amber'}
@@ -3703,6 +3703,28 @@ export default function AdminReportView({
               canEdit={false}
             />
           )}
+        </div>
+      )}
+
+      {savedToastText && (
+        <div
+          className="no-print"
+          style={{
+            position: 'fixed',
+            left: '50%',
+            bottom: isMobile ? 92 : 28,
+            transform: 'translateX(-50%)',
+            background: 'rgba(15, 23, 42, 0.94)',
+            color: '#ffffff',
+            padding: '9px 16px',
+            borderRadius: 10,
+            fontSize: 13,
+            fontWeight: 700,
+            zIndex: 1500,
+            pointerEvents: 'none'
+          }}
+        >
+          ✓ {savedToastText}
         </div>
       )}
     </div>

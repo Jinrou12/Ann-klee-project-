@@ -1,6 +1,22 @@
 // Source: បញ្ជីឈ្មោះបាលីរង_ក្រុងកំពង់ចាម_ឆ្នាំ២០២៦_២០២៧_.xlsx
 import { toKhmerDigits, toArabicDigits } from './khmerNumerals';
-import { getBuddhistEra, getKhmerZodiac, getKhmerSak } from './khmerCalendar';
+import { getBuddhistEra, getKhmerZodiac, getKhmerSak, KHMER_SOLAR_MONTHS } from './khmerCalendar';
+import { INITIAL_STUDENT_PROFILES_2026 } from './studentHistoryData';
+import { normalizeStudentGrade, normalizeStudentNameKey } from './studentMaster';
+
+function parseProfileDobParts(dobStr = '') {
+  const s = toArabicDigits(String(dobStr || '')).trim();
+  if (!s) return { day: '', month: '', year: '' };
+  const dmy = s.match(/(\d{1,2})\s*[/\-.]\s*(\d{1,2})\s*[/\-.]\s*(\d{4})/);
+  if (dmy) {
+    const day = String(parseInt(dmy[1], 10));
+    const mIdx = parseInt(dmy[2], 10) - 1;
+    const month = mIdx >= 0 && mIdx < KHMER_SOLAR_MONTHS.length ? KHMER_SOLAR_MONTHS[mIdx] : '';
+    return { day, month, year: dmy[3] };
+  }
+  const yMatch = s.match(/\b(19\d{2}|20\d{2})\b/);
+  return { day: '', month: '', year: yMatch ? yMatch[1] : '' };
+}
 
 export const PALI_EXAM_LIST = [
   {
@@ -343,7 +359,12 @@ export function buildDefaultPaliExamState(year = '2026') {
   };
 }
 
-export function buildPaliExamModel({ year = '2026', adminReports = {}, useKhmerNumerals = true } = {}) {
+export function buildPaliExamModel({
+  year = '2026',
+  adminReports = {},
+  studentMaster = [],
+  useKhmerNumerals = true
+} = {}) {
   const storageKey = getPaliExamStorageKey(year);
   const base = buildDefaultPaliExamState(year);
   const saved = adminReports && adminReports[storageKey] ? adminReports[storageKey] : null;
@@ -358,7 +379,135 @@ export function buildPaliExamModel({ year = '2026', adminReports = {}, useKhmerN
 
   const header = { ...base.header, ...(saved?.header || {}) };
   const signatures = { ...base.signatures, ...(saved?.signatures || {}) };
-  const rawRows = Array.isArray(saved?.rows) ? saved.rows : base.rows;
+
+  let rawRows = [];
+  const hasLiveMaster = Array.isArray(studentMaster) && studentMaster.length > 0;
+
+  if (hasLiveMaster) {
+    // 1. Build live lookup maps from active Student Master, Year Student Profiles, Pali 2026 seed, & saved inline edits
+    const activeNameToStudent = new Map();
+    const activeGrade3Students = [];
+    studentMaster.forEach((stu) => {
+      const normGrade = normalizeStudentGrade(stu?.grade);
+      const primaryKey = normalizeStudentNameKey(stu?.name);
+      if (primaryKey) activeNameToStudent.set(primaryKey, { stu, normGrade });
+      if (Array.isArray(stu?.aliases)) {
+        stu.aliases.forEach((al) => {
+          const alKey = normalizeStudentNameKey(al);
+          if (alKey && !activeNameToStudent.has(alKey)) {
+            activeNameToStudent.set(alKey, { stu, normGrade });
+          }
+        });
+      }
+      if (normGrade === '៣' && primaryKey) {
+        activeGrade3Students.push(stu);
+      }
+    });
+
+    const yearDigits = String(year || '2026').replace(/[^0-9]/g, '') || '2026';
+    const profileRec = adminReports?.[`student-history-profiles-${yearDigits}`];
+    const profileBuckets =
+      profileRec && profileRec.studentProfilesV1
+        ? [profileRec.g3 || [], profileRec.g2 || [], profileRec.g1 || [], profileRec.k || []]
+        : yearDigits === '2026'
+          ? [
+              INITIAL_STUDENT_PROFILES_2026.g3 || [],
+              INITIAL_STUDENT_PROFILES_2026.g2 || [],
+              INITIAL_STUDENT_PROFILES_2026.g1 || [],
+              INITIAL_STUDENT_PROFILES_2026.k || []
+            ]
+          : [];
+
+    const profileByKey = new Map();
+    profileBuckets.forEach((bucket) => {
+      bucket.forEach((p) => {
+        const k = normalizeStudentNameKey(p?.name);
+        if (k && !profileByKey.has(k)) profileByKey.set(k, p);
+      });
+    });
+
+    const seedByKey = new Map();
+    PALI_EXAM_LIST.forEach((r) => {
+      const k = normalizeStudentNameKey(r?.name);
+      if (k && !seedByKey.has(k)) seedByKey.set(k, r);
+    });
+
+    const savedByKey = new Map();
+    if (Array.isArray(saved?.rows)) {
+      saved.rows.forEach((r) => {
+        const k = normalizeStudentNameKey(r?.name);
+        if (k && !savedByKey.has(k)) savedByKey.set(k, r);
+      });
+    }
+
+    const excludedSet = new Set(
+      (Array.isArray(saved?.excludedNameKeys) ? saved.excludedNameKeys : []).map((k) =>
+        normalizeStudentNameKey(k)
+      )
+    );
+
+    const resolveMetaForName = (name, aliases = [], fallbackRow = null) => {
+      const keys = [normalizeStudentNameKey(name), ...aliases.map(normalizeStudentNameKey)].filter(Boolean);
+      const findIn = (map) => {
+        for (const k of keys) {
+          if (map.has(k)) return map.get(k);
+        }
+        return null;
+      };
+      const savedHit = fallbackRow || findIn(savedByKey);
+      const profileHit = findIn(profileByKey);
+      const seedHit = findIn(seedByKey);
+      const dobParts = profileHit ? parseProfileDobParts(profileHit.dob) : { day: '', month: '', year: '' };
+      return {
+        id: savedHit?.id || `pali-live-${keys[0] || Date.now()}`,
+        name: savedHit?.name || name,
+        gender: savedHit?.gender || profileHit?.gender || seedHit?.gender || 'បព្វជិត',
+        day: String(savedHit?.day || dobParts.day || seedHit?.day || ''),
+        month: savedHit?.month || dobParts.month || seedHit?.month || '',
+        year: String(savedHit?.year || dobParts.year || seedHit?.year || ''),
+        commune: savedHit?.commune || profileHit?.commune || seedHit?.commune || '',
+        district: savedHit?.district || profileHit?.district || seedHit?.district || '',
+        province: savedHit?.province || profileHit?.province || seedHit?.province || 'កំពង់ចាម',
+        school: savedHit?.school || seedHit?.school || 'ព.ប.ក ហ៊ុន ណេង',
+        note: savedHit?.note || seedHit?.note || '',
+        ...(savedHit?.manualExtra ? { manualExtra: true } : {})
+      };
+    };
+
+    const includedKeys = new Set();
+    const collected = [];
+
+    // A) All currently active Grade 3 students from Student Master (automatically added/removed in real time!)
+    activeGrade3Students.forEach((stu) => {
+      const k = normalizeStudentNameKey(stu.name);
+      if (!k || excludedSet.has(k) || includedKeys.has(k)) return;
+      includedKeys.add(k);
+      collected.push(resolveMetaForName(stu.name, stu.aliases || []));
+    });
+
+    // B) Additional active students who sit Pali exam (e.g., Grade 2 monks in saved/2026 list) + explicit manualExtra
+    //    Any school student deleted from Student Master is AUTOMATICALLY dropped!
+    const extraCandidates = Array.isArray(saved?.rows) ? saved.rows : base.rows;
+    extraCandidates.forEach((r) => {
+      const k = normalizeStudentNameKey(r?.name);
+      if (!k || excludedSet.has(k) || includedKeys.has(k)) return;
+      const masterHit = activeNameToStudent.get(k);
+      if (masterHit) {
+        const canonicalKey = normalizeStudentNameKey(masterHit.stu.name);
+        if (includedKeys.has(canonicalKey) || excludedSet.has(canonicalKey)) return;
+        includedKeys.add(canonicalKey);
+        includedKeys.add(k);
+        collected.push(resolveMetaForName(masterHit.stu.name, masterHit.stu.aliases || [], r));
+      } else if (r.manualExtra) {
+        includedKeys.add(k);
+        collected.push({ ...r });
+      }
+    });
+
+    rawRows = collected.sort((a, b) => String(a?.name || '').localeCompare(String(b?.name || ''), 'km'));
+  } else {
+    rawRows = Array.isArray(saved?.rows) ? saved.rows : base.rows;
+  }
 
   const rows = rawRows.map((r, idx) => ({
     ...r,
@@ -366,7 +515,8 @@ export function buildPaliExamModel({ year = '2026', adminReports = {}, useKhmerN
     no: idx + 1,
     noText: fmt(idx + 1),
     dayText: fmt(r.day),
-    yearText: fmt(r.year)
+    yearText: fmt(r.year),
+    note: String(r.note || '')
   }));
 
   const monkCount = rows.filter((r) => String(r.gender || '').includes('បព្វ')).length;

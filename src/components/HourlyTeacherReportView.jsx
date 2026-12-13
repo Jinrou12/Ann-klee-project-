@@ -36,6 +36,7 @@ import {
 } from './InlineTableEditKit';
 
 const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
+const BATTAMBANG_FONT = "'Khmer OS Battambang', 'Khmer OS Siemreap', 'Battambang', sans-serif";
 const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
 
 const HOURLY_META_SECTIONS = [
@@ -55,6 +56,33 @@ const INITIAL_HOURLY_TEACHERS_2026_06 = [
   { id: 'ht-6', name: 'សេង សាវឿន', hours: 42, rate: 4000, note: '' }
 ];
 
+// Authentic monthly records from the 4 source .docx files (July–October 2026) + June 2026
+const SEEDED_HOURLY_MONTHS_2026 = {
+  '2026-06': {
+    hours: [7, 13, 12, 19, 20, 42]
+  },
+  '2026-07': {
+    hours: [12, 13, 9, 15, 16, 29],
+    lunarDate: 'ថ្ងៃសុក្រ ២រោច ខែទុតិយាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
+    solarDate: 'ត្រូវនឹងថ្ងៃទី ៣១ ខែកក្កដា ឆ្នាំ២០២៦'
+  },
+  '2026-08': {
+    hours: [8, 13, 9, 16, 19, 39],
+    lunarDate: 'ថ្ងៃសុក្រ ១៥កើត ខែស្រាពណ៍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
+    solarDate: 'ត្រូវនឹងថ្ងៃទី ២៨ ខែសីហា ឆ្នាំ២០២៦'
+  },
+  '2026-09': {
+    hours: [9, 13, 9, 12, 15, 38],
+    lunarDate: 'ថ្ងៃពុធ ៤រោច ខែភទ្របទ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
+    solarDate: 'ត្រូវនឹងថ្ងៃទី ៣០ ខែកញ្ញា ឆ្នាំ២០២៦'
+  },
+  '2026-10': {
+    hours: [9, 13, 4, 3, 4, 0],
+    lunarDate: 'ថ្ងៃសុក្រ ៥រោច ខែអស្សុជ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
+    solarDate: 'ត្រូវនឹងថ្ងៃទី ៣០ ខែតុលា ឆ្នាំ២០២៦'
+  }
+};
+
 function getHourlyTeacherStorageKey(monthKey = '2026-06') {
   return `hourly-teacher-${monthKey || '2026-06'}`;
 }
@@ -70,12 +98,15 @@ function getMonthMeta(monthKey = '2026-06') {
 
 function buildDefaultHourlyTeacherState(monthKey = '2026-06') {
   const { y, monthName, dates } = getMonthMeta(monthKey);
-  const isJune2026 = monthKey === '2026-06';
+  const seeded = SEEDED_HOURLY_MONTHS_2026[monthKey] || null;
   const rows = INITIAL_HOURLY_TEACHERS_2026_06.map((t, idx) => ({
     ...t,
     id: `ht-${monthKey}-${idx + 1}`,
-    hours: isJune2026 ? t.hours : 0
+    hours: seeded ? (seeded.hours[idx] ?? 0) : 0
   }));
+
+  const defaultLunar = seeded?.lunarDate || dates.lunarDateText || 'ថ្ងៃអង្គារ ១រោច ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០';
+  const defaultSolar = seeded?.solarDate || dates.solarDateTextLeave || `ត្រូវនឹងថ្ងៃទី៣០ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`;
 
   return {
     id: `admin-${getHourlyTeacherStorageKey(monthKey)}`,
@@ -87,17 +118,17 @@ function buildDefaultHourlyTeacherState(monthKey = '2026-06') {
       school: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
       titleLine1: 'របាយការណ៍',
       titleLine2: 'ស្ដីពី',
-      titleLine3: `ការចំណាយលើប្រាក់ម៉ោងប្រចាំខែ${monthName}`,
-      introText: `សូមប្រគេនរបាយការណ៍ស្ដីពីការបង្រៀនប្រាក់ម៉ោង របស់គ្រូស្ម័គ្រចិត្ត ដែលបង្រៀនទាំងបួនថ្នាក់របស់សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្នុងខែ${monthName} ឆ្នាំ${toKhmerDigits(y)} មានដូចខាងក្រោម ៖`
+      titleLine3: `ការចំណាយលើប្រាក់ម៉ោងប្រចាំ ខែ${monthName}`,
+      introText: `សូមប្រគេនរបាយការណ៍ស្ដីពីការបង្រៀនប្រាក់ម៉ោង របស់គ្រូស្ម័គ្រចិត្ត ដែលបង្រៀនទាំងបួនថ្នាក់របស់សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្នុង**ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}** មានដូចខាងក្រោម ៖`
     },
     rows,
     signatures: {
       approverSeenLine: 'បានឃើញ និងឯកភាព',
-      approverLunarDate: dates.lunarDateText || 'ថ្ងៃអង្គារ ១រោច ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-      approverSolarDate: dates.solarDateTextLeave || `ត្រូវនឹងថ្ងៃទី៣០ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`,
+      approverLunarDate: defaultLunar,
+      approverSolarDate: defaultSolar,
       approverTitle: 'ព្រះនាយក',
-      reporterLunarDate: dates.lunarDateText || 'ថ្ងៃអង្គារ ១រោច ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-      reporterSolarDate: dates.solarDateTextLeave || `ត្រូវនឹងថ្ងៃទី៣០ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`,
+      reporterLunarDate: defaultLunar,
+      reporterSolarDate: defaultSolar,
       reporterTitle: 'អ្នកធ្វើរបាយការណ៍'
     }
   };
@@ -179,11 +210,11 @@ function buildHourlyTeacherModel({ monthKey = '2026-06', adminReports = {}, useK
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 12.2,
-  lineHeight: 1.5,
+  fontSize: 15.5,
+  lineHeight: 1.48,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '7px 5px',
+  padding: '8px 5px',
   color: '#000000',
   background: '#ffffff'
 };
@@ -191,10 +222,10 @@ const thStyle = {
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 13,
+  fontSize: 15.5,
   lineHeight: 1.5,
   verticalAlign: 'middle',
-  padding: '6px 7px',
+  padding: '7px 8px',
   color: '#000000',
   background: '#ffffff'
 };
@@ -249,43 +280,43 @@ function OfficialHourlyTeacherDocument({
     >
         {/* Top Letterhead & Title */}
         <ReportEditableZone {...zoneProps} sectionId="header" label="អត្រា & ចំណងជើង">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-            <div style={{ width: '50%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+            <div style={{ width: '54%', textAlign: 'center', paddingTop: 14, lineHeight: 1.5 }}>
               <img
-                src="/logo.png"
-                alt="Logo"
-                style={{ width: 54, height: 54, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }}
+                src="/logo-red.png"
+                alt="Logo សាលា"
+                style={{ width: 92, height: 92, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }}
               />
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{header.ministry}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>{header.school}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>{header.ministry}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>{header.school}</div>
             </div>
 
-            <div style={{ width: '46%', textAlign: 'center', lineHeight: 1.5 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2 }}>
+            <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>
                 ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
               </div>
               <div style={{ marginTop: 2 }}>
-                <KhmerRoyalDivider width={108} height={8} color="#000000" />
+                <KhmerRoyalDivider width={120} height={10} color="#000000" />
               </div>
             </div>
           </div>
 
-          <div style={{ textAlign: 'center', marginBottom: 12, lineHeight: 1.6 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>{header.titleLine1}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{header.titleLine2}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{header.titleLine3}</div>
+          <div style={{ textAlign: 'center', marginBottom: 14, lineHeight: 1.6 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 18.7 }}>{header.titleLine1}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>{header.titleLine2}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>{header.titleLine3}</div>
           </div>
         </ReportEditableZone>
 
-        {/* Intro Paragraph */}
+        {/* Intro Paragraph (Battambang 12pt=16px with Bold month/year matching source .docx) */}
         <ReportEditableZone {...zoneProps} sectionId="intro" label="កថាខណ្ឌនាំមុខ">
           <p
             style={{
-              fontFamily: SIEMREAP_FONT,
-              fontSize: 13,
+              fontFamily: BATTAMBANG_FONT,
+              fontSize: 16,
               lineHeight: 1.8,
-              textIndent: '36px',
+              textIndent: '48px',
               margin: '0 0 12px',
               textAlign: 'left'
             }}
@@ -295,9 +326,9 @@ function OfficialHourlyTeacherDocument({
         </ReportEditableZone>
 
         {/* Table Heading */}
-        <div style={{ textAlign: 'center', marginBottom: 8, lineHeight: 1.55 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2 }}>តារាង</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2 }}>របាយការណ៍</div>
+        <div style={{ textAlign: 'center', marginBottom: 8, lineHeight: 1.5 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>តារាង</div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>របាយការណ៍</div>
         </div>
 
         {/* 5-Column Official Table */}
@@ -306,11 +337,11 @@ function OfficialHourlyTeacherDocument({
           style={{ width: '100%', tableLayout: 'fixed' }}
         >
           <colgroup>
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '34%' }} />
-            <col style={{ width: '19%' }} />
-            <col style={{ width: '23%' }} />
-            <col style={{ width: '15%' }} />
+            <col style={{ width: '8.6%' }} />
+            <col style={{ width: '25.8%' }} />
+            <col style={{ width: '25.8%' }} />
+            <col style={{ width: '25.8%' }} />
+            <col style={{ width: '14%' }} />
             <InlineActionCol show={canInline} width={30} />
           </colgroup>
           <thead>
@@ -396,7 +427,7 @@ function OfficialHourlyTeacherDocument({
                       r.hoursText
                     )}
                   </td>
-                  <td style={{ ...tdStyle, textAlign: 'right' }}>{liveAmountText}</td>
+                  <td style={{ ...tdStyle, textAlign: 'center' }}>{liveAmountText}</td>
                   <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
                     {isEditing && activeDraft ? (
                       <InlineCellInput
@@ -421,12 +452,12 @@ function OfficialHourlyTeacherDocument({
               );
             })}
             <tr>
-              <td colSpan={2} className="official-subtotal-bold" style={{ ...tdStyle, fontWeight: 700, textAlign: 'center' }}>
+              <td colSpan={2} className="official-subtotal-bold" style={{ ...tdStyle, fontWeight: 700, textAlign: 'center', fontSynthesis: 'weight' }}>
                 សរុប
               </td>
-              <td className="official-subtotal-bold" style={{ ...tdStyle, fontWeight: 700, textAlign: 'center' }}>{model.totalHoursText}</td>
-              <td className="official-subtotal-bold" style={{ ...tdStyle, fontWeight: 700, textAlign: 'right' }}>
-                <span style={{ borderBottom: '3px double #000000', paddingBottom: 1 }}>{model.totalAmountText}</span>
+              <td className="official-subtotal-bold" style={{ ...tdStyle, fontWeight: 700, textAlign: 'center', fontSynthesis: 'weight' }}>{model.totalHoursText}</td>
+              <td className="official-subtotal-bold" style={{ ...tdStyle, fontWeight: 700, textAlign: 'center', fontSynthesis: 'weight' }}>
+                {model.totalAmountText}
               </td>
               <td style={{ ...tdStyle, textAlign: 'center' }} />
               <InlineActionBlankTd show={canInline} />
@@ -434,7 +465,7 @@ function OfficialHourlyTeacherDocument({
           </tbody>
         </table>
 
-        {/* Dual Signatures */}
+        {/* Dual Signatures (Exact 12pt=16px, Siemreap Bold on បានឃើញ និងឯកភាព) */}
         <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
           <div
             className="signature-block avoid-break"
@@ -442,23 +473,23 @@ function OfficialHourlyTeacherDocument({
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'flex-start',
-              marginTop: 26,
-              lineHeight: 1.65
+              marginTop: 22,
+              lineHeight: 1.62
             }}
           >
-            <div style={{ width: '48%', textAlign: 'center', paddingTop: 18 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5 }}>{signatures.approverSeenLine}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.approverLunarDate}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.approverSolarDate}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>
+            <div style={{ width: '49%', textAlign: 'center', paddingTop: 22 }}>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 700, fontSize: 15.5, fontSynthesis: 'weight' }}>{signatures.approverSeenLine}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8 }}>{signatures.approverLunarDate}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8 }}>{signatures.approverSolarDate}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5, marginTop: 4 }}>
                 {signatures.approverTitle}
               </div>
             </div>
 
-            <div style={{ width: '48%', textAlign: 'center' }}>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.reporterLunarDate}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.reporterSolarDate}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>
+            <div style={{ width: '49%', textAlign: 'center' }}>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8 }}>{signatures.reporterLunarDate}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8 }}>{signatures.reporterSolarDate}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5, marginTop: 4 }}>
                 {signatures.reporterTitle}
               </div>
             </div>
@@ -753,39 +784,51 @@ export default function HourlyTeacherReportView({
       fileName: `របាយការណ៍គ្រូប្រាក់ម៉ោង_${currentMonthKey}.docx`,
       orientation: 'portrait',
       showLogo: true,
+      logoPath: '/logo-red.png',
+      logoWidthPx: 92,
+      logoHeightPx: 92,
+      kingdomSizePt: 12,
+      mottoSizePt: 12,
+      bodyFont: 'Khmer OS Battambang',
+      bodySizePt: 12,
       mobileWysiwyg: isMobile,
       leftHeaderLines: [model.header.ministry, model.header.school],
-      titleLines: [model.header.titleLine1, model.header.titleLine2, model.header.titleLine3],
-      paragraphs: [model.header.introText],
+      titleBlocks: [
+        { text: model.header.titleLine1, sizePt: 14, moul: true },
+        { text: model.header.titleLine2, sizePt: 12, moul: true },
+        { text: model.header.titleLine3, sizePt: 12, moul: true }
+      ],
+      richParagraphs: [{ text: model.header.introText, indent: true, align: 'both' }],
       tableTitleLines: ['តារាង', 'របាយការណ៍'],
       table: {
-        colPercents: [9, 34, 19, 23, 15],
+        colPercents: [9, 26, 26, 25, 14],
+        fontSizePt: 12,
         headers: ['ល.រ', 'គោត្តនាម-នាម', 'ម៉ោងបង្រៀន', 'ទឹកប្រាក់សរុប', 'ផ្សេងៗ'],
         rows: model.rows.map((r) => [
           { text: r.noText, align: 'center' },
           { text: r.name, align: 'left' },
           { text: r.hoursText, align: 'center' },
-          { text: r.amountText, align: 'right' },
+          { text: r.amountText, align: 'center' },
           { text: r.note, align: 'center' }
         ]),
         footerRow: [
           { text: 'សរុប', colSpan: 2, align: 'center', bold: true },
           { text: model.totalHoursText, align: 'center', bold: true },
-          { text: model.totalAmountText, align: 'right', bold: true, underline: 'double' },
+          { text: model.totalAmountText, align: 'center', bold: true },
           { text: '', align: 'center' }
         ]
       },
       signatures: {
         leftLines: [
-          { text: model.signatures.approverSeenLine, moul: true },
-          { text: model.signatures.approverLunarDate },
-          { text: model.signatures.approverSolarDate },
-          { text: model.signatures.approverTitle, moul: true, spaceBefore: 40 }
+          { text: model.signatures.approverSeenLine, bold: true, sizePt: 12 },
+          { text: model.signatures.approverLunarDate, sizePt: 12 },
+          { text: model.signatures.approverSolarDate, sizePt: 12 },
+          { text: model.signatures.approverTitle, moul: true, sizePt: 12, spaceBefore: 40 }
         ],
         rightLines: [
-          { text: model.signatures.reporterLunarDate },
-          { text: model.signatures.reporterSolarDate },
-          { text: model.signatures.reporterTitle, moul: true, spaceBefore: 40 }
+          { text: model.signatures.reporterLunarDate, sizePt: 12 },
+          { text: model.signatures.reporterSolarDate, sizePt: 12 },
+          { text: model.signatures.reporterTitle, moul: true, sizePt: 12, spaceBefore: 40 }
         ]
       }
     });
@@ -997,7 +1040,7 @@ export default function HourlyTeacherReportView({
             sections={HOURLY_META_SECTIONS}
             activeSectionId={activeMetaSection}
             onSelectSection={selectMetaSection}
-            onCloseEditMode={() => closeMetaEditMode(false)}
+            onCloseEditMode={(silent = false) => closeMetaEditMode(silent)}
             isMobile={isMobile}
             savedToastText={toastMsg}
             theme="amber"

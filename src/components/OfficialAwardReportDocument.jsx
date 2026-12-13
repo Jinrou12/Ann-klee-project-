@@ -6,6 +6,7 @@ import {
   splitStaffDisplayName
 } from '../utils/awardCeremonyBuilder';
 import { getAdaptiveMoneyFontSize, parseKhmerNumber } from '../utils/khmerNumerals';
+import { formatOfficialDocNo } from '../utils/fillableFieldHelpers';
 import { subscribeKhmerFontReady, getKhmerFontVersion } from '../utils/khmerJustifyEngine';
 import {
   InlineActionCol,
@@ -201,7 +202,7 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
               {header.school}
             </div>
             <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13, marginTop: 1 }}>
-              {header.docNo}
+              {formatOfficialDocNo(header.docNo, { prefix: 'លេខ ', suffix: ' ព.ប.ហ.ណ', fallbackDots: '....................' })}
             </div>
           </div>
 
