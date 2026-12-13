@@ -513,8 +513,20 @@ export async function processUploadedImage(
     let cleanDate = String(gt.date || '').trim()
       .replace(/2024/g, fallbackOcrYr)
       .replace(/២០២៤/g, fallbackOcrYrKh);
-    if (cleanDate.includes('ដល់') || cleanDate.includes('-') || cleanDate.toLowerCase().includes('to')) {
-      const parts = cleanDate.split(/ដល់|-|\/to\//i);
+    const isoArabic = cleanDate.replace(/[០-៩]/g, (c) => String('០១២៣៤៥៦៧៨៩'.indexOf(c)));
+    const isoMatch = isoArabic.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:\b|\s|T|ដល់|$)/);
+    if (isoMatch) {
+      const m = parseInt(isoMatch[2], 10);
+      const d = parseInt(isoMatch[3], 10);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        const y = parseInt(isoMatch[1], 10) >= 2026 ? isoMatch[1] : fallbackOcrYr;
+        cleanDate = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`.replace(
+          /[0-9]/g,
+          (dig) => '០១២៣៤៥៦៧៨៩'[Number(dig)]
+        );
+      }
+    } else if (cleanDate.includes('ដល់') || cleanDate.includes('-') || cleanDate.toLowerCase().includes('to')) {
+      const parts = cleanDate.split(/ដល់|\s+-\s+|-(?!\d{1,2}-)|\/to\/|\s+to\s+/i);
       if (parts[0] && parts[0].trim().length >= 6) {
         cleanDate = parts[0].trim();
       }
@@ -716,6 +728,7 @@ export async function processUploadedImage(
     if (!skipOrientRetry && processingMode === 'gemini_cloud' && [90, 180, 270].includes(finRotate)) {
       const fixed = await rotateImageDataUrl(effectiveCompressedDataUrl, finRotate);
       if (fixed?.dataUrl && fixed.rotatedDegrees) {
+        onOrientedPreview?.(fixed.dataUrl);
         return processUploadedImage(file, {
           docTypeHint: 'finance',
           resolvedDocType: 'finance',
@@ -725,6 +738,7 @@ export async function processUploadedImage(
           skipOrientRetry: true,
           isMobileCapture,
           prefetchedTrainingDataset: trainingDataset,
+          onOrientedPreview,
           onStageChange
         });
       }
@@ -758,6 +772,7 @@ export async function processUploadedImage(
       }
       const fixed = await rotateImageDataUrl(effectiveCompressedDataUrl, leaveRotate);
       if (fixed?.dataUrl && fixed.rotatedDegrees) {
+        onOrientedPreview?.(fixed.dataUrl);
         return processUploadedImage(file, {
           docTypeHint: 'leave',
           resolvedDocType: 'leave',
@@ -765,8 +780,9 @@ export async function processUploadedImage(
           studentMaster,
           preOrientedDataUrl: fixed.dataUrl,
           skipOrientRetry: true,
-          isMobileCapture: false,
+          isMobileCapture,
           prefetchedTrainingDataset: trainingDataset,
+          onOrientedPreview,
           onStageChange
         });
       }

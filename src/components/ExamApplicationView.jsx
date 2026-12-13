@@ -7,12 +7,9 @@ import {
   FileText,
   FileSpreadsheet,
   Printer,
-  RotateCcw,
   ArrowLeft,
   ArrowUpDown,
   Settings,
-  X,
-  Save,
   Search,
   CheckCircle2,
   Coins
@@ -22,18 +19,30 @@ import ExamApplicationMobileCards from './ExamApplicationMobileCards';
 import A4SheetScaler from './A4SheetScaler';
 import PaliExamListDocument from './PaliExamListDocument';
 import TelegramSendMenu from './TelegramSendMenu';
+import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
+import { computePcDockedLayout } from '../utils/pcDockedLayout';
+import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import {
   EXAM_CLASS_META,
   EXAM_GENDERS,
   EXAM_MONTH_OPTIONS,
   buildExamApplicationModel,
   buildDefaultExamApplicationState,
-  sortCandidatesKhmer,
-  importExamWorkbookFile
+  sortCandidatesKhmer
 } from '../utils/examApplicationBuilder';
+import {
+  buildPaliExamModel,
+  buildDefaultPaliExamState
+} from '../utils/paliExamData';
 import { exportElementToPdf } from '../utils/pdfExporter';
-import { exportExamApplicationToWord } from '../utils/wordExporter';
-import { exportExamApplicationToExcel } from '../utils/excelExporter';
+import {
+  exportExamApplicationToWord,
+  exportGenericAdminDocToWord
+} from '../utils/wordExporter';
+import {
+  exportExamApplicationToExcel,
+  exportGenericAdminSheetToExcel
+} from '../utils/excelExporter';
 import { toKhmerDigits, parseKhmerNumber } from '../utils/khmerNumerals';
 
 const SUB_TABS = [
@@ -53,42 +62,15 @@ const PC_SUB_TABS = [
 
 const ALL_EXAM_DOC_TABS = ['tri', 'tho', 'ek', 'summary', 'fee'];
 
-const modalOverlayStyle = {
-  position: 'fixed',
-  inset: 0,
-  background: 'rgba(15, 23, 42, 0.56)',
-  backdropFilter: 'blur(3px)',
-  zIndex: 1400,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  padding: 14
-};
+const EXAM_META_SECTIONS = [
+  { id: 'header', shortLabel: 'ក្បាល & ចំណងជើង', label: 'ក្បាលឯកសារ និងចំណងជើងបញ្ជី' },
+  { id: 'signatures', shortLabel: 'ហត្ថលេខា', label: 'កាលបរិច្ឆេទ និងហត្ថលេខា (ឆ្វេង-ស្ដាំ)' }
+];
 
-const drawerOverlayStyle = {
-  position: 'fixed',
-  top: 78,
-  right: 0,
-  bottom: 0,
-  width: 380,
-  zIndex: 1400,
-  display: 'flex',
-  alignItems: 'stretch',
-  justifyContent: 'flex-end',
-  padding: 0,
-  pointerEvents: 'none'
-};
-
-const drawerCardStyle = {
-  maxWidth: 380,
-  maxHeight: 'none',
-  height: '100%',
-  borderRadius: '14px 0 0 0',
-  borderLeft: '1px solid #cbd5e1',
-  boxShadow: '-8px 0 24px rgba(15, 23, 42, 0.18)',
-  boxSizing: 'border-box',
-  pointerEvents: 'auto'
-};
+const PALI_META_SECTIONS = [
+  { id: 'header', shortLabel: 'ក្បាល & ចំណងជើង', label: 'ក្បាលឯកសារ និងចំណងជើងបញ្ជី (បាលីរង)' },
+  { id: 'signatures', shortLabel: 'ហត្ថលេខា', label: 'កាលបរិច្ឆេទ និងហត្ថលេខា (បាលីរង)' }
+];
 
 const fieldLabelStyle = {
   display: 'block',
@@ -141,26 +123,30 @@ export default function ExamApplicationView({
   canExportOffice = true,
   onPrint,
   onUpdateAdminReport,
-  onResetSynthesizedReport,
   onBackToMain
 }) {
-  const [examTrack, setExamTrack] = useState('dhamma'); // 'dhamma' | 'pali' (PC track toggle)
-  const [activeSubTab, setActiveSubTab] = useState('tri'); // 'tri' | 'tho' | 'ek' | 'summary' | 'fee'
-  const [editMode] = useState(false); // click-to-edit-table mode is permanently off (inline double-click edit instead)
+  const [examTrack, setExamTrack] = useState('dhamma'); // 'dhamma' | 'pali' (/mp: PC & Mobile)
+  const [activeSubTab, setActiveSubTab] = useState('tri'); // 'all' | 'tri' | 'tho' | 'ek' | 'summary' | 'fee'
   const [searchQuery, setSearchQuery] = useState('');
   const [genderFilter, setGenderFilter] = useState('all');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
-  const [, setIsImporting] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
 
-  // Modals
+  // Docked Edit Drawers (Dhamma)
   const [candModal, setCandModal] = useState(null); // { classKey, isNew, form }
   const [feeModalOpen, setFeeModalOpen] = useState(false);
   const [feeDraft, setFeeDraft] = useState([]);
   const [metaModalOpen, setMetaModalOpen] = useState(false);
+  const [activeMetaSection, setActiveMetaSection] = useState('header');
   const [metaDraft, setMetaDraft] = useState(null);
 
-  const fileInputRef = useRef(null);
+  // Docked Edit Drawers (Pali)
+  const [paliCandModal, setPaliCandModal] = useState(null); // { isNew, form }
+  const [paliMetaOpen, setPaliMetaOpen] = useState(false);
+  const [activePaliMetaSection, setActivePaliMetaSection] = useState('header');
+  const [paliMetaDraft, setPaliMetaDraft] = useState(null);
+  const { viewportWidth, headerHeight } = useDockedEditViewport(isMobile);
+
   const toastTimerRef = useRef(null);
   const prevNonBookmarkTabRef = useRef('tri');
 
@@ -180,12 +166,23 @@ export default function ExamApplicationView({
     [activeYear, adminReports, useKhmerNumerals]
   );
 
-  const isPaliTrack = !isMobile && examTrack === 'pali';
-  const isAllTab = !isMobile && activeSubTab === 'all';
-  const isBookmarkMode = !isMobile && (activeSubTab === 'summary' || activeSubTab === 'fee');
-  const isClassTab = activeSubTab === 'tri' || activeSubTab === 'tho' || activeSubTab === 'ek';
-  const isLandscape = isClassTab;
-  const activeClass = isClassTab ? examModel.classes[activeSubTab] : null;
+  const paliModel = useMemo(
+    () =>
+      buildPaliExamModel({
+        year: activeYear,
+        adminReports,
+        useKhmerNumerals
+      }),
+    [activeYear, adminReports, useKhmerNumerals]
+  );
+
+  const isPaliTrack = examTrack === 'pali';
+  const effectiveSubTab = isMobile && activeSubTab === 'all' ? 'tri' : activeSubTab;
+  const isAllTab = !isMobile && effectiveSubTab === 'all';
+  const isBookmarkMode = !isMobile && (effectiveSubTab === 'summary' || effectiveSubTab === 'fee');
+  const isClassTab = effectiveSubTab === 'tri' || effectiveSubTab === 'tho' || effectiveSubTab === 'ek';
+  const isLandscape = !isPaliTrack && isClassTab;
+  const activeClass = isClassTab ? examModel.classes[effectiveSubTab] : null;
 
   const handleSelectTab = useCallback((nextTabId) => {
     if (nextTabId === 'all' || nextTabId === 'tri' || nextTabId === 'tho' || nextTabId === 'ek') {
@@ -302,16 +299,26 @@ export default function ExamApplicationView({
   );
 
   // Candidate CRUD
+  const closeAllDrawers = useCallback(() => {
+    setCandModal(null);
+    setFeeModalOpen(false);
+    setMetaModalOpen(false);
+    setPaliCandModal(null);
+    setPaliMetaOpen(false);
+  }, []);
+
   const openAddCandidate = useCallback((classKey = activeSubTab) => {
+    closeAllDrawers();
     const validKey = classKey === 'tri' || classKey === 'tho' || classKey === 'ek' ? classKey : 'tri';
     setCandModal({
       classKey: validKey,
       isNew: true,
       form: makeEmptyCandidate(validKey)
     });
-  }, [activeSubTab]);
+  }, [activeSubTab, closeAllDrawers]);
 
   const openEditCandidate = useCallback((classKey, row) => {
+    closeAllDrawers();
     setCandModal({
       classKey,
       isNew: false,
@@ -331,7 +338,7 @@ export default function ExamApplicationView({
         note: row.note || ''
       }
     });
-  }, []);
+  }, [closeAllDrawers]);
 
   const handleSaveCandidate = useCallback(() => {
     if (!candModal) return;
@@ -392,10 +399,11 @@ export default function ExamApplicationView({
 
   // Fee Income Table Editor
   const openFeeModal = useCallback(() => {
+    closeAllDrawers();
     const snap = buildStorageSnapshot();
     setFeeDraft(snap.feeRows.map((r) => ({ ...r })));
     setFeeModalOpen(true);
-  }, [buildStorageSnapshot]);
+  }, [buildStorageSnapshot, closeAllDrawers]);
 
   const handleSaveFeeDraft = useCallback(() => {
     const snap = buildStorageSnapshot();
@@ -413,15 +421,51 @@ export default function ExamApplicationView({
     setFeeModalOpen(false);
   }, [feeDraft, buildStorageSnapshot, commitExamPayload]);
 
+  const handleInlineEditFeeRow = useCallback(
+    (rowId, patch) => {
+      const snap = buildStorageSnapshot();
+      snap.feeRows = (snap.feeRows || []).map((r) => {
+        if (r.id !== rowId) return r;
+        const nextLabel = String(patch.label ?? r.label ?? '').trim() || r.label;
+        const nextCount = Math.max(0, Math.round(parseKhmerNumber(patch.count ?? r.count)));
+        const nextUnitPrice = Math.max(0, Math.round(parseKhmerNumber(patch.unitPrice ?? r.unitPrice)));
+        const nextSync = patch.countEdited ? false : Boolean(r.linkedClassKey && r.syncWithClassCount);
+        return {
+          ...r,
+          label: nextLabel,
+          count: nextCount,
+          unitPrice: nextUnitPrice,
+          syncWithClassCount: nextSync,
+          note: String(patch.note ?? r.note ?? '').trim()
+        };
+      });
+      commitExamPayload(snap, 'បានរក្សាទុកជួរចំណូលលក់ពាក្យប្រឡង');
+    },
+    [buildStorageSnapshot, commitExamPayload]
+  );
+
+  const handleDeleteFeeRow = useCallback(
+    (row) => {
+      if (!row || row.linkedClassKey) return;
+      if (!window.confirm(`តើបងពិតជាចង់លុបជួរ «${row.label}» មែនទេ?`)) return;
+      const snap = buildStorageSnapshot();
+      snap.feeRows = (snap.feeRows || []).filter((r) => r.id !== row.id);
+      commitExamPayload(snap, 'បានលុបជួរចំណូលលក់ពាក្យប្រឡង');
+    },
+    [buildStorageSnapshot, commitExamPayload]
+  );
+
   // Header & Signatures Editor
   const openMetaModal = useCallback(() => {
+    closeAllDrawers();
     const snap = buildStorageSnapshot();
     setMetaDraft({
       header: { ...snap.header },
       signatures: { ...snap.signatures }
     });
+    setActiveMetaSection('header');
     setMetaModalOpen(true);
-  }, [buildStorageSnapshot]);
+  }, [buildStorageSnapshot, closeAllDrawers]);
 
   const handleSaveMetaDraft = useCallback(() => {
     if (!metaDraft) return;
@@ -432,70 +476,330 @@ export default function ExamApplicationView({
     setMetaModalOpen(false);
   }, [metaDraft, buildStorageSnapshot, commitExamPayload]);
 
-  // Import .xlsx / .xlsm
-  const handleImportFileChange = useCallback(
-    async (e) => {
-      const file = e.target.files?.[0];
-      e.target.value = '';
-      if (!file) return;
-      setIsImporting(true);
-      try {
-        const snap = buildStorageSnapshot();
-        const imported = await importExamWorkbookFile(file, snap);
-        const { importedSummary, ...payloadToSave } = imported;
-        commitExamPayload(
-          payloadToSave,
-          `បានបញ្ចូលពី Excel រួចរាល់ (ត្រី ${fmtNum(importedSummary.tri)} • ទោ ${fmtNum(importedSummary.tho)} • ឯក ${fmtNum(importedSummary.ek)})`
-        );
-      } catch (err) {
-        alert(err?.message || 'មិនអាចអានឯកសារ Excel នេះបានទេ!');
-      } finally {
-        setIsImporting(false);
+  // Pali storage snapshot & mutators
+  const buildPaliSnapshot = useCallback(() => {
+    const base = buildDefaultPaliExamState(activeYear);
+    const saved = paliModel.rawSaved || {};
+    return {
+      ...base,
+      ...saved,
+      id: `admin-${paliModel.storageKey}`,
+      paliExamV1: true,
+      year: paliModel.year,
+      header: { ...base.header, ...(saved.header || {}) },
+      signatures: { ...base.signatures, ...(saved.signatures || {}) },
+      rows: Array.isArray(saved.rows) ? saved.rows.map((r) => ({ ...r })) : base.rows.map((r) => ({ ...r }))
+    };
+  }, [activeYear, paliModel]);
+
+  const commitPaliPayload = useCallback(
+    (nextPayload, toastMessage) => {
+      if (typeof onUpdateAdminReport === 'function') {
+        onUpdateAdminReport(paliModel.storageKey, {
+          ...nextPayload,
+          updatedAt: new Date().toISOString()
+        });
+        if (toastMessage) showToast(toastMessage);
       }
     },
-    [buildStorageSnapshot, commitExamPayload, fmtNum]
+    [onUpdateAdminReport, paliModel.storageKey, showToast]
   );
 
-  // Reset year data to default
-  const handleResetToDefault = useCallback(() => {
-    if (!window.confirm('តើបងចង់ស្ដារទិន្នន័យបញ្ជីប្រឡងឆ្នាំសិក្សានេះ ទៅជាទិន្នន័យដើមវិញមែនទេ?')) return;
-    if (typeof onResetSynthesizedReport === 'function') {
-      onResetSynthesizedReport(examModel.storageKey);
-      showToast('បានស្ដារទិន្នន័យដើមរួចរាល់');
+  const openAddPaliCandidate = useCallback(() => {
+    closeAllDrawers();
+    setPaliCandModal({
+      isNew: true,
+      form: {
+        id: `pali-${Date.now()}`,
+        name: '',
+        gender: 'បព្វជិត',
+        day: '',
+        month: '',
+        year: '',
+        commune: '',
+        district: '',
+        province: 'កំពង់ចាម',
+        school: 'ព.ប.ក ហ៊ុន ណេង'
+      }
+    });
+  }, [closeAllDrawers]);
+
+  const openEditPaliCandidate = useCallback((row) => {
+    closeAllDrawers();
+    setPaliCandModal({
+      isNew: false,
+      form: {
+        id: row.id,
+        name: row.name || '',
+        gender: row.gender || 'បព្វជិត',
+        day: row.day || '',
+        month: row.month || '',
+        year: row.year || '',
+        commune: row.commune || '',
+        district: row.district || '',
+        province: row.province || '',
+        school: row.school || 'ព.ប.ក ហ៊ុន ណេង'
+      }
+    });
+  }, [closeAllDrawers]);
+
+  const handleSavePaliCandidate = useCallback(() => {
+    if (!paliCandModal) return;
+    const { isNew, form } = paliCandModal;
+    if (!String(form.name || '').trim()) {
+      alert('សូមបញ្ចូល គោត្តនាម-នាម បេក្ខជន!');
+      return;
     }
-  }, [onResetSynthesizedReport, examModel.storageKey, showToast]);
+    const snap = buildPaliSnapshot();
+    const cleaned = {
+      id: form.id || `pali-${Date.now()}`,
+      name: String(form.name || '').trim(),
+      gender: form.gender || 'បព្វជិត',
+      day: String(form.day || '').trim(),
+      month: String(form.month || '').trim(),
+      year: String(form.year || '').trim(),
+      commune: String(form.commune || '').trim(),
+      district: String(form.district || '').trim(),
+      province: String(form.province || '').trim(),
+      school: String(form.school || '').trim() || 'ព.ប.ក ហ៊ុន ណេង'
+    };
+    if (isNew) {
+      snap.rows.push(cleaned);
+    } else {
+      snap.rows = snap.rows.map((r) => (r.id === cleaned.id ? cleaned : r));
+    }
+    commitPaliPayload(snap, isNew ? 'បានបន្ថែមបេក្ខជនបាលីរងរួចរាល់' : 'បានរក្សាទុកព័ត៌មានបេក្ខជនបាលីរង');
+    setPaliCandModal(null);
+  }, [paliCandModal, buildPaliSnapshot, commitPaliPayload]);
+
+  const handleInlineEditPaliRow = useCallback(
+    (rowId, values) => {
+      const trimmedName = String(values?.name || '').trim();
+      if (!trimmedName) {
+        showToast('ឈ្មោះមិនអាចទទេបានទេ');
+        return;
+      }
+      const snap = buildPaliSnapshot();
+      snap.rows = snap.rows.map((r) =>
+        r.id === rowId
+          ? {
+              ...r,
+              name: trimmedName,
+              gender: values.gender || 'បព្វជិត',
+              day: String(values.day || '').replace(/[០-៩]/g, (d) => String('០១២៣៤៥៦៧៨៩'.indexOf(d))).trim(),
+              month: String(values.month || '').trim(),
+              year: String(values.year || '').replace(/[០-៩]/g, (d) => String('០១២៣៤៥៦៧៨៩'.indexOf(d))).trim(),
+              commune: String(values.commune || '').trim(),
+              district: String(values.district || '').trim(),
+              province: String(values.province || '').trim(),
+              school: String(values.school || '').trim() || 'ព.ប.ក ហ៊ុន ណេង'
+            }
+          : r
+      );
+      commitPaliPayload(snap, 'បានរក្សាទុកព័ត៌មានបេក្ខជនបាលីរង');
+    },
+    [buildPaliSnapshot, commitPaliPayload, showToast]
+  );
+
+  const handleDeletePaliCandidate = useCallback(
+    (row) => {
+      if (!window.confirm(`តើបងពិតជាចង់លុបបេក្ខជន "${row.name}" មែនទេ?`)) return;
+      const snap = buildPaliSnapshot();
+      snap.rows = snap.rows.filter((r) => r.id !== row.id);
+      commitPaliPayload(snap, 'បានលុបបេក្ខជនបាលីរងរួចរាល់');
+      setPaliCandModal(null);
+    },
+    [buildPaliSnapshot, commitPaliPayload]
+  );
+
+  const handleSortPaliCandidates = useCallback(() => {
+    const snap = buildPaliSnapshot();
+    snap.rows = sortCandidatesKhmer(snap.rows);
+    commitPaliPayload(snap, 'បានតម្រៀបបញ្ជីបាលីរងតាមអក្ខរក្រម ក→អ');
+  }, [buildPaliSnapshot, commitPaliPayload]);
+
+  const openPaliMetaModal = useCallback(() => {
+    closeAllDrawers();
+    const snap = buildPaliSnapshot();
+    setPaliMetaDraft({
+      header: { ...snap.header },
+      signatures: { ...snap.signatures }
+    });
+    setActivePaliMetaSection('header');
+    setPaliMetaOpen(true);
+  }, [buildPaliSnapshot, closeAllDrawers]);
+
+  const handleSavePaliMeta = useCallback(() => {
+    if (!paliMetaDraft) return;
+    const snap = buildPaliSnapshot();
+    snap.header = { ...snap.header, ...paliMetaDraft.header };
+    snap.signatures = { ...snap.signatures, ...paliMetaDraft.signatures };
+    commitPaliPayload(snap, 'បានរក្សាទុកក្បាលឯកសារ និងហត្ថលេខាបាលីរង');
+    setPaliMetaOpen(false);
+  }, [paliMetaDraft, buildPaliSnapshot, commitPaliPayload]);
 
   // Exports (PDF / Word / Excel / Telegram)
-  const activeTabLabel =
-    [...PC_SUB_TABS, ...SUB_TABS].find((t) => t.id === activeSubTab)?.shortLabel ||
-    SUB_TABS.find((t) => t.id === activeSubTab)?.label ||
-    'បញ្ជីប្រឡង';
-  const activePdfFileName = `ដាក់ពាក្យប្រឡង_${activeTabLabel}_${examModel.year}.pdf`;
-  const activeTelegramTitle = `ដាក់ពាក្យប្រឡង (${activeTabLabel}) ឆ្នាំសិក្សា ${examModel.academicYearRange}`;
+  const activeTabLabel = isPaliTrack
+    ? 'សាលាបាលីរង'
+    : [...PC_SUB_TABS, ...SUB_TABS].find((t) => t.id === effectiveSubTab)?.shortLabel ||
+      SUB_TABS.find((t) => t.id === effectiveSubTab)?.label ||
+      'បញ្ជីប្រឡង';
+  const activePdfFileName = isPaliTrack
+    ? `បញ្ជីប្រឡងសាលាបាលីរង_${paliModel.year}.pdf`
+    : `ដាក់ពាក្យប្រឡង_${activeTabLabel}_${examModel.year}.pdf`;
+  const activeTelegramTitle = isPaliTrack
+    ? `បញ្ជីប្រឡងសាលាបាលីរង ${paliModel.header.academicYearLine}`
+    : `ដាក់ពាក្យប្រឡង (${activeTabLabel}) ឆ្នាំសិក្សា ${examModel.academicYearRange}`;
 
   const handleDownloadPdf = useCallback(async () => {
-    const target =
-      document.getElementById('printable-exam-application-document') ||
-      document.getElementById('offscreen-exam-application-document');
+    const target = isPaliTrack
+      ? document.getElementById('printable-pali-exam-list') ||
+        document.getElementById('offscreen-pali-exam-list')
+      : document.getElementById('printable-exam-application-document') ||
+        document.getElementById('offscreen-exam-application-document');
     if (!target) {
       alert('រកមិនឃើញផ្ទាំងក្រដាស A4 សម្រាប់ផលិត PDF ទេ!');
       return;
     }
     setIsExportingPdf(true);
     try {
+      // Wait 2 animation frames so any active inline editor cleanly closes before html2canvas captures
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await exportElementToPdf(target, activePdfFileName, { isMobile });
+    } catch (err) {
+      alert(err?.message || 'មិនអាចបង្កើតឯកសារ PDF បានទេ!');
     } finally {
       setIsExportingPdf(false);
     }
-  }, [activePdfFileName, isMobile]);
+  }, [isPaliTrack, activePdfFileName, isMobile]);
 
   const handleDownloadWord = useCallback(async () => {
-    await exportExamApplicationToWord(examModel, activeSubTab, { mobileWysiwyg: isMobile });
-  }, [examModel, activeSubTab, isMobile]);
+    try {
+      if (isPaliTrack) {
+        await exportGenericAdminDocToWord({
+          fileName: `បញ្ជីប្រឡងសាលាបាលីរង_${paliModel.year}.docx`,
+          orientation: 'portrait',
+          mobileWysiwyg: isMobile,
+          leftHeaderLines: [
+            paliModel.header.ministry,
+            paliModel.header.department,
+            paliModel.header.provinceLine
+          ],
+          titleLines: [
+            paliModel.header.docTitle,
+            paliModel.header.academicYearLine,
+            paliModel.header.districtLabel
+          ],
+          table: {
+            headers: [
+              'ល.រ',
+              'គោត្តនាម-នាម',
+              'ភេទ',
+              'ថ្ងៃ',
+              'ខែ',
+              'ឆ្នាំ',
+              'ឃុំ/សង្កាត់',
+              'ស្រុក/ក្រុង',
+              'ខេត្ត',
+              'គ្រឹស្ថានសិក្សា'
+            ],
+            colPercents: [5, 17, 9, 5, 8, 6.5, 11, 11, 9.5, 18],
+            colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+            rows: paliModel.rows.map((r) => [
+              r.noText,
+              { text: r.name, align: 'left' },
+              r.gender,
+              r.dayText,
+              r.month,
+              r.yearText,
+              r.commune,
+              r.district,
+              r.province,
+              r.school
+            ])
+          },
+          signatures: {
+            leftLines: [
+              { text: paliModel.signatures.approverSeenLine, moul: true },
+              { text: paliModel.signatures.approverLunarDate },
+              { text: paliModel.signatures.approverSolarDate },
+              { text: paliModel.signatures.approverTitle, moul: true, spaceBefore: 60 }
+            ].filter((l) => String(l.text || '').trim()),
+            rightLines: [
+              { text: paliModel.signatures.preparerLunarDate },
+              { text: paliModel.signatures.preparerSolarDate },
+              { text: paliModel.signatures.preparerTitle, moul: true, spaceBefore: 60 }
+            ].filter((l) => String(l.text || '').trim())
+          }
+        });
+        return;
+      }
+      await exportExamApplicationToWord(examModel, effectiveSubTab, { mobileWysiwyg: isMobile });
+    } catch (err) {
+      alert(err?.message || 'មិនអាចបង្កើតឯកសារ Word បានទេ!');
+    }
+  }, [isPaliTrack, paliModel, examModel, effectiveSubTab, isMobile]);
 
   const handleDownloadExcel = useCallback(async () => {
-    await exportExamApplicationToExcel(examModel);
-  }, [examModel]);
+    try {
+      if (isPaliTrack) {
+        await exportGenericAdminSheetToExcel({
+          fileName: `បញ្ជីប្រឡងសាលាបាលីរង_${paliModel.year}.xlsx`,
+          sheetName: `បាលីរង_${paliModel.year}`,
+          orientation: 'portrait',
+          leftHeaderLines: [
+            paliModel.header.ministry,
+            paliModel.header.department,
+            paliModel.header.provinceLine
+          ],
+          titleLines: [
+            paliModel.header.docTitle,
+            paliModel.header.academicYearLine,
+            paliModel.header.districtLabel
+          ],
+          headers: [
+            'ល.រ',
+            'គោត្តនាម-នាម',
+            'ភេទ',
+            'ថ្ងៃ',
+            'ខែ',
+            'ឆ្នាំ',
+            'ឃុំ/សង្កាត់',
+            'ស្រុក/ក្រុង',
+            'ខេត្ត',
+            'គ្រឹស្ថានសិក្សា'
+          ],
+          colWidths: [6, 22, 10, 6, 10, 8, 14, 14, 12, 22],
+          colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+          rows: paliModel.rows.map((r) => [
+            r.noText,
+            r.name,
+            r.gender,
+            r.dayText,
+            r.month,
+            r.yearText,
+            r.commune,
+            r.district,
+            r.province,
+            r.school
+          ]),
+          signatures: {
+            leftSeen: paliModel.signatures.approverSeenLine,
+            leftLunar: paliModel.signatures.approverLunarDate,
+            leftSolar: paliModel.signatures.approverSolarDate,
+            leftTitle: paliModel.signatures.approverTitle,
+            rightLunar: paliModel.signatures.preparerLunarDate,
+            rightSolar: paliModel.signatures.preparerSolarDate,
+            rightTitle: paliModel.signatures.preparerTitle
+          }
+        });
+        return;
+      }
+      await exportExamApplicationToExcel(examModel);
+    } catch (err) {
+      alert(err?.message || 'មិនអាចបង្កើតឯកសារ Excel បានទេ!');
+    }
+  }, [isPaliTrack, paliModel, examModel]);
 
   // PC filtered search matches (quick lookup above A4 sheet)
   const pcQuickMatches = useMemo(() => {
@@ -715,32 +1019,64 @@ export default function ExamApplicationView({
     );
   };
 
+  const liveExamModel = useMemo(() => {
+    if (!metaModalOpen || !metaDraft) return examModel;
+    const snap = buildStorageSnapshot();
+    snap.header = { ...snap.header, ...metaDraft.header };
+    snap.signatures = { ...snap.signatures, ...metaDraft.signatures };
+    return buildExamApplicationModel({
+      year: activeYear,
+      adminReports: { ...(adminReports || {}), [examModel.storageKey]: snap },
+      useKhmerNumerals
+    });
+  }, [metaModalOpen, metaDraft, examModel, buildStorageSnapshot, activeYear, adminReports, useKhmerNumerals]);
+
+  const livePaliModel = useMemo(() => {
+    if (!paliMetaOpen || !paliMetaDraft) return paliModel;
+    const snap = buildPaliSnapshot();
+    snap.header = { ...snap.header, ...paliMetaDraft.header };
+    snap.signatures = { ...snap.signatures, ...paliMetaDraft.signatures };
+    return buildPaliExamModel({
+      year: activeYear,
+      adminReports: { ...(adminReports || {}), [paliModel.storageKey]: snap },
+      useKhmerNumerals
+    });
+  }, [paliMetaOpen, paliMetaDraft, paliModel, buildPaliSnapshot, activeYear, adminReports, useKhmerNumerals]);
+
+  const isAnyDrawerOpen = Boolean(
+    canEdit &&
+      !isExportingPdf &&
+      (candModal || feeModalOpen || (metaModalOpen && metaDraft) || paliCandModal || (paliMetaOpen && paliMetaDraft))
+  );
+  const pcDockedLayout = useMemo(
+    () =>
+      computePcDockedLayout({
+        isMobile,
+        enabled: isAnyDrawerOpen,
+        isWide: false,
+        viewportWidth
+      }),
+    [isMobile, isAnyDrawerOpen, viewportWidth]
+  );
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
-      {/* Hidden File Input for .xlsx/.xlsm Import */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".xlsx,.xlsm,.xls"
-        onChange={handleImportFileChange}
-        style={{ display: 'none' }}
-      />
-
       {/* ================================================================== */}
       {/* TOP MODULE HEADER & CONTROLS CARD                                  */}
       {/* ================================================================== */}
       <div
-        className="no-print"
+        className="no-print admin-report-paper-shift"
         style={{
           background: '#ffffff',
           border: '1px solid #e2e8f0',
           borderRadius: 16,
           padding: isMobile ? '12px 12px' : '16px 20px',
-          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)'
+          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)',
+          ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
         }}
       >
-        {/* Row 1: PC keeps ONLY 2 buttons (ដាក់ពាក្យប្រឡងធម្មវិន័យ | ដាក់ពាក្យប្រឡងសាលាបាលីរង); Mobile stays unchanged */}
-        {isMobile ? (
+        {/* Row 1: Track Switcher (ដាក់ពាក្យប្រឡងធម្មវិន័យ | ដាក់ពាក្យប្រឡងសាលាបាលីរង) on BOTH PC & Mobile (/mp) */}
+        {isMobile && (
           <div
             style={{
               display: 'flex',
@@ -748,7 +1084,8 @@ export default function ExamApplicationView({
               justifyContent: 'space-between',
               flexWrap: 'wrap',
               gap: 10,
-              paddingBottom: 12,
+              paddingBottom: 10,
+              marginBottom: 10,
               borderBottom: '1px solid #e2e8f0'
             }}
           >
@@ -771,41 +1108,17 @@ export default function ExamApplicationView({
               </div>
               <div style={{ minWidth: 0 }}>
                 <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
-                  ដាក់ពាក្យប្រឡងធម្មវិន័យ (ត្រី-ទោ-ឯក)
+                  {isPaliTrack ? 'ដាក់ពាក្យប្រឡងសាលាបាលីរង' : 'ដាក់ពាក្យប្រឡងធម្មវិន័យ (ត្រី-ទោ-ឯក)'}
                 </h2>
                 <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
-                  ឆ្នាំសិក្សា {examModel.academicYearRange} • សរុប {examModel.summary.totals.grandTotalText} អង្គ/នាក់ • ចំណូល {examModel.feeIncome.grandTotal.totalAmountText}
+                  {isPaliTrack
+                    ? `${paliModel.header.academicYearLine} • សរុប ${paliModel.counts.totalText} អង្គ/នាក់`
+                    : `ឆ្នាំសិក្សា ${examModel.academicYearRange} • សរុប ${examModel.summary.totals.grandTotalText} អង្គ/នាក់ • ចំណូល ${examModel.feeIncome.grandTotal.totalAmountText}`}
                 </div>
               </div>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-              {canEdit && examModel.hasCustomOverride && (
-                <button
-                  type="button"
-                  onClick={handleResetToDefault}
-                  title="ស្ដារទិន្នន័យដើមវិញ"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    height: 32,
-                    padding: '0 10px',
-                    borderRadius: 999,
-                    border: '1px solid #fed7aa',
-                    background: '#fff7ed',
-                    color: '#c2410c',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <RotateCcw size={13} />
-                  <span>ស្ដារដើម</span>
-                </button>
-              )}
-
               {onBackToMain && (
                 <button
                   type="button"
@@ -820,7 +1133,7 @@ export default function ExamApplicationView({
                     border: '1px solid #cbd5e1',
                     background: '#f8fafc',
                     color: '#334155',
-                    fontSize: 15.5,
+                    fontSize: 13.5,
                     fontWeight: 700,
                     fontFamily: 'inherit',
                     cursor: 'pointer'
@@ -832,77 +1145,123 @@ export default function ExamApplicationView({
               )}
             </div>
           </div>
-        ) : (
-          <div
-            role="tablist"
-            aria-label="ប្រភេទការប្រឡង"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 10,
-              paddingBottom: isPaliTrack ? 0 : 12,
-              borderBottom: isPaliTrack ? 'none' : '1px solid #e2e8f0'
-            }}
-          >
-            {[
-              { id: 'dhamma', label: 'ដាក់ពាក្យប្រឡងធម្មវិន័យ' },
-              { id: 'pali', label: 'ដាក់ពាក្យប្រឡងសាលាបាលីរង' }
-            ].map((track) => {
-              const active = examTrack === track.id;
-              return (
-                <button
-                  key={track.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setExamTrack(track.id)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    height: 40,
-                    padding: '0 18px',
-                    borderRadius: 11,
-                    border: `1.5px solid ${active ? '#4338ca' : '#cbd5e1'}`,
-                    background: active
-                      ? 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)'
-                      : '#f8fafc',
-                    color: active ? '#ffffff' : '#1e293b',
-                    fontSize: 13.8,
-                    fontWeight: 800,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer',
-                    boxShadow: active ? '0 3px 9px rgba(79, 70, 229, 0.28)' : 'none',
-                    transition: 'all 0.16s ease'
-                  }}
-                >
-                  {track.label}
-                </button>
-              );
-            })}
-          </div>
         )}
 
-        {!isPaliTrack && (
-          <>
-        {/* Row 3: Action Toolbar (Edit, Import, Export Excel/Word/PDF, Telegram, Print) */}
+        <div
+          role="tablist"
+          aria-label="ប្រភេទការប្រឡង"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: isMobile ? 8 : 10,
+            paddingBottom: 12,
+            borderBottom: '1px solid #e2e8f0'
+          }}
+        >
+          {[
+            { id: 'dhamma', label: isMobile ? 'ធម្មវិន័យ (ត្រី-ទោ-ឯក)' : 'ដាក់ពាក្យប្រឡងធម្មវិន័យ' },
+            { id: 'pali', label: isMobile ? 'សាលាបាលីរង' : 'ដាក់ពាក្យប្រឡងសាលាបាលីរង' }
+          ].map((track) => {
+            const active = examTrack === track.id;
+            return (
+              <button
+                key={track.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setExamTrack(track.id)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  height: isMobile ? 36 : 40,
+                  padding: isMobile ? '0 10px' : '0 18px',
+                  borderRadius: 11,
+                  border: `1.5px solid ${active ? '#4338ca' : '#cbd5e1'}`,
+                  background: active
+                    ? 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)'
+                    : '#f8fafc',
+                  color: active ? '#ffffff' : '#1e293b',
+                  fontSize: isMobile ? 12.8 : 13.8,
+                  fontWeight: 800,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                  boxShadow: active ? '0 3px 9px rgba(79, 70, 229, 0.28)' : 'none',
+                  transition: 'all 0.16s ease'
+                }}
+              >
+                {track.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Row 3: Action Toolbar (Edit, Export Excel/Word/PDF, Telegram, Print) — Active on BOTH Dhamma & Pali */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            flexWrap: isMobile ? 'wrap' : 'nowrap',
-            gap: 14,
+            flexWrap: 'wrap',
+            gap: isMobile ? 8 : 14,
             marginTop: 11
           }}
         >
           {/* Left Editing Actions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
-            {canEdit && isClassTab && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {canEdit && isPaliTrack && (
               <>
                 <button
                   type="button"
-                  onClick={() => openAddCandidate(activeSubTab)}
+                  onClick={openAddPaliCandidate}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    background: '#4f46e5',
+                    border: 'none',
+                    color: '#ffffff',
+                    padding: isMobile ? '7px 11px' : '8px 13px',
+                    borderRadius: 8,
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Plus size={15} />
+                  <span>បន្ថែមបេក្ខជន</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSortPaliCandidates}
+                  title="តម្រៀបតាមអក្ខរក្រមខ្មែរ (ក→អ)"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    background: '#f8fafc',
+                    border: '1px solid #cbd5e1',
+                    color: '#334155',
+                    padding: isMobile ? '7px 10px' : '8px 12px',
+                    borderRadius: 8,
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <ArrowUpDown size={14} />
+                  <span>តម្រៀប ក→អ</span>
+                </button>
+              </>
+            )}
+
+            {canEdit && !isPaliTrack && isClassTab && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openAddCandidate(effectiveSubTab)}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -947,7 +1306,7 @@ export default function ExamApplicationView({
               </>
             )}
 
-            {canEdit && activeSubTab === 'fee' && (
+            {canEdit && !isPaliTrack && effectiveSubTab === 'fee' && (
               <button
                 type="button"
                 onClick={openFeeModal}
@@ -972,34 +1331,42 @@ export default function ExamApplicationView({
             )}
 
             {canEdit && isMobile && (
-              <>
-                <button
-                  type="button"
-                  onClick={openMetaModal}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    background: '#f8fafc',
-                    border: '1px solid #cbd5e1',
-                    color: '#334155',
-                    padding: isMobile ? '7px 10px' : '8px 12px',
-                    borderRadius: 8,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Settings size={14} />
-                  <span>{isMobile ? 'ក្បាល/ហត្ថលេខា' : 'កែក្បាល/ហត្ថលេខា'}</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={isPaliTrack ? openPaliMetaModal : openMetaModal}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  background: '#f8fafc',
+                  border: '1px solid #cbd5e1',
+                  color: '#334155',
+                  padding: '7px 10px',
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer'
+                }}
+              >
+                <Settings size={14} />
+                <span>ក្បាល/ហត្ថលេខា</span>
+              </button>
             )}
           </div>
 
           {/* Right Export / Print Actions */}
-          <div style={{ display: 'flex', alignItems: 'stretch', gap: 0, flexWrap: 'nowrap', borderRadius: 10, boxShadow: '0 2px 6px rgba(15, 23, 42, 0.18)' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'stretch',
+              justifyContent: 'center',
+              gap: isMobile ? 5 : 0,
+              flexWrap: isMobile ? 'wrap' : 'nowrap',
+              borderRadius: isMobile ? 0 : 10,
+              boxShadow: isMobile ? 'none' : '0 2px 6px rgba(15, 23, 42, 0.18)'
+            }}
+          >
             {canExportOffice && (
               <>
                 <button
@@ -1013,7 +1380,8 @@ export default function ExamApplicationView({
                     border: 'none',
                     color: '#ffffff',
                     padding: isMobile ? '7px 10px' : '8px 13px',
-                    borderRadius: '10px 0 0 10px', whiteSpace: 'nowrap',
+                    borderRadius: isMobile ? 8 : '10px 0 0 10px',
+                    whiteSpace: 'nowrap',
                     fontSize: 12.5,
                     fontWeight: 700,
                     fontFamily: 'inherit',
@@ -1021,7 +1389,7 @@ export default function ExamApplicationView({
                   }}
                 >
                   <FileSpreadsheet size={15} />
-                  <span>{isMobile ? 'Excel' : 'Excel (5 Sheets)'}</span>
+                  <span>{isMobile ? 'Excel' : isPaliTrack ? 'Excel' : 'Excel (5 Sheets)'}</span>
                 </button>
 
                 <button
@@ -1035,7 +1403,9 @@ export default function ExamApplicationView({
                     border: 'none',
                     color: '#ffffff',
                     padding: isMobile ? '7px 10px' : '8px 13px',
-                    borderRadius: '0', whiteSpace: 'nowrap', borderLeft: '1px solid rgba(255,255,255,0.45)',
+                    borderRadius: isMobile ? 8 : '0',
+                    whiteSpace: 'nowrap',
+                    borderLeft: isMobile ? 'none' : '1px solid rgba(255,255,255,0.45)',
                     fontSize: 12.5,
                     fontWeight: 700,
                     fontFamily: 'inherit',
@@ -1043,7 +1413,7 @@ export default function ExamApplicationView({
                   }}
                 >
                   <FileText size={15} />
-                  <span>{isMobile ? 'Word' : 'Word'}</span>
+                  <span>Word</span>
                 </button>
               </>
             )}
@@ -1062,7 +1432,9 @@ export default function ExamApplicationView({
                     border: 'none',
                     color: '#ffffff',
                     padding: isMobile ? '7px 10px' : '8px 13px',
-                    borderRadius: '0', whiteSpace: 'nowrap', borderLeft: '1px solid rgba(255,255,255,0.45)',
+                    borderRadius: isMobile ? 8 : canExportOffice ? '0' : '10px 0 0 10px',
+                    whiteSpace: 'nowrap',
+                    borderLeft: isMobile || !canExportOffice ? 'none' : '1px solid rgba(255,255,255,0.45)',
                     fontSize: 12.5,
                     fontWeight: 700,
                     fontFamily: 'inherit',
@@ -1070,7 +1442,7 @@ export default function ExamApplicationView({
                   }}
                 >
                   <FileText size={15} />
-                  <span>{isExportingPdf ? 'កំពុងផលិត...' : isMobile ? 'PDF' : 'PDF'}</span>
+                  <span>{isExportingPdf ? 'កំពុងផលិត...' : 'PDF'}</span>
                 </button>
 
                 <TelegramSendMenu
@@ -1078,7 +1450,12 @@ export default function ExamApplicationView({
                   onExportWord={handleDownloadWord}
                   onExportExcel={handleDownloadExcel}
                   reportTitle={activeTelegramTitle}
-                  buttonStyle={{ padding: isMobile ? '7px 10px' : '8px 12px', borderRadius: 0, whiteSpace: 'nowrap', borderLeft: '1px solid rgba(255,255,255,0.45)' }}
+                  buttonStyle={{
+                    padding: isMobile ? '7px 10px' : '8px 12px',
+                    borderRadius: isMobile ? 8 : 0,
+                    whiteSpace: 'nowrap',
+                    borderLeft: isMobile ? 'none' : '1px solid rgba(255,255,255,0.45)'
+                  }}
                 />
 
                 <button
@@ -1092,7 +1469,9 @@ export default function ExamApplicationView({
                     border: 'none',
                     color: '#ffffff',
                     padding: isMobile ? '7px 10px' : '8px 13px',
-                    borderRadius: '0 10px 10px 0', whiteSpace: 'nowrap', borderLeft: '1px solid rgba(255,255,255,0.45)',
+                    borderRadius: isMobile ? 8 : '0 10px 10px 0',
+                    whiteSpace: 'nowrap',
+                    borderLeft: isMobile ? 'none' : '1px solid rgba(255,255,255,0.45)',
                     fontSize: 12.5,
                     fontWeight: 700,
                     fontFamily: 'inherit',
@@ -1106,6 +1485,9 @@ export default function ExamApplicationView({
             )}
           </div>
         </div>
+
+        {!isPaliTrack && (
+          <>
 
         {/* Row 2: PC shows 4 tabs (ទាំងអស់ | ថ្នាក់ត្រី | ថ្នាក់ទោ | ថ្នាក់ឯក) + summary/fee in right bookmarks; Mobile keeps 5 tabs */}
         <div
@@ -1178,8 +1560,8 @@ export default function ExamApplicationView({
               marginTop: 11,
               padding: '8px 11px',
               borderRadius: 10,
-              background: editMode ? '#fffbeb' : '#f8fafc',
-              border: `1px solid ${editMode ? '#fcd34d' : '#e2e8f0'}`,
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -1224,10 +1606,8 @@ export default function ExamApplicationView({
               })}
             </div>
 
-            <div style={{ fontSize: 12, color: editMode ? '#92400e' : '#475569', fontWeight: 600 }}>
-              {editMode
-                ? '💡 កំពុងបើករបៀបកែប្រែ៖ ចុចលើជួរឈ្មោះណាមួយលើក្រដាស A4 ដើម្បីកែ ឬលុបភ្លាមៗ'
-                : `${activeClass?.label}៖ សរុប ${activeClass?.counts.totalText} (បព្វជិត ${activeClass?.counts.monkText} • ប្រុស ${activeClass?.counts.maleText} • ស្រី ${activeClass?.counts.femaleText})`}
+            <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>
+              {`${activeClass?.label}៖ សរុប ${activeClass?.counts.totalText} (បព្វជិត ${activeClass?.counts.monkText} • ប្រុស ${activeClass?.counts.maleText} • ស្រី ${activeClass?.counts.femaleText})`}
             </div>
 
             {pcQuickMatches.length > 0 && (
@@ -1292,18 +1672,127 @@ export default function ExamApplicationView({
         )}
       </div>
 
+      {/* Edit Mode Bar for Meta Header & Signatures (Dhamma / Pali) */}
+      {canEdit && !isExportingPdf && metaModalOpen && metaDraft && (
+        <ReportEditModeBar
+          sections={EXAM_META_SECTIONS}
+          activeSectionId={activeMetaSection}
+          onSelectSection={setActiveMetaSection}
+          onCloseEditMode={() => setMetaModalOpen(false)}
+          isMobile={isMobile}
+          savedToastText={toastMsg}
+          theme="amber"
+          supportsReorder={false}
+          headerHeight={headerHeight}
+          pcLayoutStyle={pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : null}
+          compact={pcDockedLayout.isDocked}
+        />
+      )}
+      {canEdit && !isExportingPdf && paliMetaOpen && paliMetaDraft && (
+        <ReportEditModeBar
+          sections={PALI_META_SECTIONS}
+          activeSectionId={activePaliMetaSection}
+          onSelectSection={setActivePaliMetaSection}
+          onCloseEditMode={() => setPaliMetaOpen(false)}
+          isMobile={isMobile}
+          savedToastText={toastMsg}
+          theme="amber"
+          supportsReorder={false}
+          headerHeight={headerHeight}
+          pcLayoutStyle={pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : null}
+          compact={pcDockedLayout.isDocked}
+        />
+      )}
+
       {/* ================================================================== */}
-      {/* MAIN CONTENT: PALI PLACEHOLDER vs MOBILE CARDS vs OFFICIAL A4      */}
+      {/* MAIN CONTENT: PALI TRACK vs MOBILE CARDS vs OFFICIAL A4            */}
       {/* ================================================================== */}
+      <div
+        className="admin-report-paper-shift"
+        style={{
+          paddingBottom: isMobile && isAnyDrawerOpen ? '52vh' : 0,
+          ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
+        }}
+      >
       {isPaliTrack ? (
-        <A4SheetScaler orientation="portrait" desktopScale={1}>
-          <PaliExamListDocument />
-        </A4SheetScaler>
+        showMobileCards ? (
+          <>
+            <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {livePaliModel.rows.length === 0 ? (
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 24, textAlign: 'center', color: '#64748b', fontSize: 13 }}>
+                  មិនទាន់មានបេក្ខជនប្រឡងសាលាបាលីរងសម្រាប់ឆ្នាំនេះនៅឡើយទេ
+                </div>
+              ) : (
+                livePaliModel.rows.map((row) => (
+                  <div
+                    key={row.id}
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 13,
+                      padding: '10px 12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>
+                        {row.noText}. {row.name}{' '}
+                        <span style={{ fontSize: 11.5, fontWeight: 700, color: '#4338ca' }}>({row.gender})</span>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                        កំណើត៖ {row.dayText} {row.month} {row.yearText} • {row.commune}, {row.district}, {row.province}
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#475569', marginTop: 1 }}>{row.school}</div>
+                    </div>
+                    {canEdit && (
+                      <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          onClick={() => openEditPaliCandidate(row)}
+                          style={{ border: '1px solid #c7d2fe', background: '#eef2ff', color: '#4338ca', borderRadius: 8, width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                          title="កែប្រែ"
+                        >
+                          <Edit3 size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePaliCandidate(row)}
+                          style={{ border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', borderRadius: 8, width: 32, height: 32, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                          title="លុប"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="offscreen-print-container" aria-hidden="true">
+              <PaliExamListDocument id="offscreen-pali-exam-list" paliModel={livePaliModel} canEdit={false} />
+            </div>
+          </>
+        ) : (
+          <A4SheetScaler orientation="portrait" desktopScale={1}>
+            <PaliExamListDocument
+              id="printable-pali-exam-list"
+              paliModel={livePaliModel}
+              canEdit={canEdit && !isExportingPdf}
+              onEditRow={openEditPaliCandidate}
+              onEditPaliRowField={handleInlineEditPaliRow}
+              onDeleteRow={handleDeletePaliCandidate}
+              onEditMeta={openPaliMetaModal}
+            />
+          </A4SheetScaler>
+        )
       ) : showMobileCards ? (
         <>
           <ExamApplicationMobileCards
-            examModel={examModel}
-            activeSubTab={activeSubTab}
+            examModel={liveExamModel}
+            activeSubTab={effectiveSubTab}
             searchQuery={searchQuery}
             onChangeSearch={setSearchQuery}
             genderFilter={genderFilter}
@@ -1319,8 +1808,8 @@ export default function ExamApplicationView({
           <div className="offscreen-print-container" aria-hidden="true">
             <OfficialExamApplicationDocument
               id="offscreen-exam-application-document"
-              examModel={examModel}
-              activeSubTab={activeSubTab}
+              examModel={liveExamModel}
+              activeSubTab={effectiveSubTab}
               canEdit={false}
               editMode={false}
             />
@@ -1343,14 +1832,17 @@ export default function ExamApplicationView({
               >
                 <OfficialExamApplicationDocument
                   id={`printable-exam-application-sheet-${tabId}`}
-                  examModel={examModel}
+                  examModel={liveExamModel}
                   activeSubTab={tabId}
                   canEdit={canEdit && !isExportingPdf}
-                  editMode={editMode && !isExportingPdf}
+                  editMode={false}
                   onClickCandidateRow={openEditCandidate}
-                  onEditCandidateField={isMobile ? null : handleInlineEditField}
+                  onDeleteCandidateRow={handleDeleteCandidate}
+                  onEditCandidateField={handleInlineEditField}
                   onClickFeeRow={() => openFeeModal()}
-                  onEditMeta={isMobile ? null : openMetaModal}
+                  onEditFeeRow={handleInlineEditFeeRow}
+                  onDeleteFeeRow={handleDeleteFeeRow}
+                  onEditMeta={openMetaModal}
                 />
               </A4SheetScaler>
             );
@@ -1364,51 +1856,45 @@ export default function ExamApplicationView({
         >
           <OfficialExamApplicationDocument
             id="printable-exam-application-document"
-            examModel={examModel}
-            activeSubTab={activeSubTab}
+            examModel={liveExamModel}
+            activeSubTab={effectiveSubTab}
             canEdit={canEdit && !isExportingPdf}
-            editMode={editMode && !isExportingPdf}
+            editMode={false}
             onClickCandidateRow={openEditCandidate}
-                  onEditCandidateField={isMobile ? null : handleInlineEditField}
+            onDeleteCandidateRow={handleDeleteCandidate}
+            onEditCandidateField={handleInlineEditField}
             onClickFeeRow={() => openFeeModal()}
-                  onEditMeta={isMobile ? null : openMetaModal}
+            onEditFeeRow={handleInlineEditFeeRow}
+            onDeleteFeeRow={handleDeleteFeeRow}
+            onEditMeta={openMetaModal}
           />
         </A4SheetScaler>
       )}
+      </div>
 
       {/* ================================================================== */}
-      {/* MODAL 1: ADD / EDIT CANDIDATE                                      */}
+      {/* DOCKED DRAWER 1: ADD / EDIT CANDIDATE                              */}
       {/* ================================================================== */}
       {candModal && (
-        <div style={isMobile ? modalOverlayStyle : drawerOverlayStyle} onClick={() => setCandModal(null)}>
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 560,
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              background: '#ffffff',
-              borderRadius: 16,
-              padding: isMobile ? '16px 14px' : '20px 22px',
-              boxShadow: '0 18px 40px rgba(15, 23, 42, 0.25)',
-              ...(isMobile ? {} : drawerCardStyle)
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-                {candModal.isNew ? 'បន្ថែមបេក្ខជនថ្មី' : 'កែប្រែព័ត៌មានបេក្ខជន'} (
-                {EXAM_CLASS_META.find((c) => c.key === candModal.classKey)?.label})
-              </h3>
-              <button
-                type="button"
-                onClick={() => setCandModal(null)}
-                style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
+        <ReportSectionDrawer
+          isOpen
+          isMobile={isMobile}
+          sections={[
+            {
+              id: 'cand',
+              label: `${candModal.isNew ? 'បន្ថែមបេក្ខជនថ្មី' : 'កែប្រែព័ត៌មានបេក្ខជន'} (${EXAM_CLASS_META.find((c) => c.key === candModal.classKey)?.label || ''})`
+            }
+          ]}
+          activeSectionId="cand"
+          onSelectSection={() => {}}
+          onSave={handleSaveCandidate}
+          onCancel={() => setCandModal(null)}
+          onDelete={!candModal.isNew ? () => handleDeleteCandidate(candModal.classKey, candModal.form) : null}
+          deleteLabel="លុបឈ្មោះ"
+          theme="sky"
+          headerHeight={headerHeight}
+          drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+        >
             {/* Optional quick pick from School Student Master */}
             {candModal.isNew && Array.isArray(studentMaster) && studentMaster.length > 0 && (
               <div style={{ marginBottom: 12, padding: '8px 10px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
@@ -1598,111 +2084,25 @@ export default function ExamApplicationView({
                 style={fieldInputStyle}
               />
             </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, gap: 8 }}>
-              {!candModal.isNew ? (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteCandidate(candModal.classKey, candModal.form)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '8px 13px',
-                    borderRadius: 9,
-                    border: '1px solid #fecaca',
-                    background: '#fef2f2',
-                    color: '#dc2626',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Trash2 size={14} />
-                  <span>លុបឈ្មោះ</span>
-                </button>
-              ) : (
-                <div />
-              )}
-
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => setCandModal(null)}
-                  style={{
-                    padding: '8px 14px',
-                    borderRadius: 9,
-                    border: '1px solid #cbd5e1',
-                    background: '#f8fafc',
-                    color: '#334155',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  បោះបង់
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveCandidate}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '8px 16px',
-                    borderRadius: 9,
-                    border: 'none',
-                    background: '#4f46e5',
-                    color: '#ffffff',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Save size={14} />
-                  <span>រក្សាទុក</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        </ReportSectionDrawer>
       )}
 
       {/* ================================================================== */}
-      {/* MODAL 2: EDIT FEE INCOME TABLE                                     */}
+      {/* DOCKED DRAWER 2: EDIT FEE INCOME TABLE                             */}
       {/* ================================================================== */}
       {feeModalOpen && (
-        <div style={isMobile ? modalOverlayStyle : drawerOverlayStyle} onClick={() => setFeeModalOpen(false)}>
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 640,
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              background: '#ffffff',
-              borderRadius: 16,
-              padding: isMobile ? '16px 14px' : '20px 22px',
-              boxShadow: '0 18px 40px rgba(15, 23, 42, 0.25)',
-              ...(isMobile ? {} : drawerCardStyle)
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-                កែតារាងចំណូលពីការលក់ពាក្យប្រឡង
-              </h3>
-              <button
-                type="button"
-                onClick={() => setFeeModalOpen(false)}
-                style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
+        <ReportSectionDrawer
+          isOpen
+          isMobile={isMobile}
+          sections={[{ id: 'fee', label: 'កែតារាងចំណូលពីការលក់ពាក្យប្រឡង' }]}
+          activeSectionId="fee"
+          onSelectSection={() => {}}
+          onSave={handleSaveFeeDraft}
+          onCancel={() => setFeeModalOpen(false)}
+          theme="amber"
+          headerHeight={headerHeight}
+          drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+        >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {feeDraft.map((row, idx) => {
                 const liveCount = row.linkedClassKey ? (examModel.classes[row.linkedClassKey]?.counts.total || 0) : null;
@@ -1716,7 +2116,7 @@ export default function ExamApplicationView({
                       background: '#f8fafc'
                     }}
                   >
-                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1.4fr 0.9fr 1fr 1fr', gap: 8 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                       <div>
                         <label style={fieldLabelStyle}>បរិយាយ</label>
                         <input
@@ -1812,294 +2212,253 @@ export default function ExamApplicationView({
                 );
               })}
             </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
-              <button
-                type="button"
-                onClick={() => setFeeModalOpen(false)}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: 9,
-                  border: '1px solid #cbd5e1',
-                  background: '#f8fafc',
-                  color: '#334155',
-                  fontSize: 13,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                បោះបង់
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveFeeDraft}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '8px 16px',
-                  borderRadius: 9,
-                  border: 'none',
-                  background: '#059669',
-                  color: '#ffffff',
-                  fontSize: 13,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                <Save size={14} />
-                <span>រក្សាទុក</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        </ReportSectionDrawer>
       )}
 
       {/* ================================================================== */}
-      {/* MODAL 3: EDIT HEADER & SIGNATURES                                  */}
+      {/* DOCKED DRAWER 3: EDIT HEADER & SIGNATURES (LIVE A4 PREVIEW)        */}
       {/* ================================================================== */}
       {metaModalOpen && metaDraft && (
-        <div style={isMobile ? modalOverlayStyle : drawerOverlayStyle} onClick={() => setMetaModalOpen(false)}>
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 600,
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              background: '#ffffff',
-              borderRadius: 16,
-              padding: isMobile ? '16px 14px' : '20px 22px',
-              boxShadow: '0 18px 40px rgba(15, 23, 42, 0.25)',
-              ...(isMobile ? {} : drawerCardStyle)
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-                កែក្បាលឯកសារ និងហត្ថលេខា
-              </h3>
-              <button
-                type="button"
-                onClick={() => setMetaModalOpen(false)}
-                style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
+        <ReportSectionDrawer
+          isOpen
+          isMobile={isMobile}
+          sections={EXAM_META_SECTIONS}
+          activeSectionId={activeMetaSection}
+          onSelectSection={setActiveMetaSection}
+          onSave={handleSaveMetaDraft}
+          onCancel={() => setMetaModalOpen(false)}
+          theme="amber"
+          headerHeight={headerHeight}
+          drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+        >
+            {activeMetaSection === 'header' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                 <div>
                   <label style={fieldLabelStyle}>ក្រសួង</label>
-                  <input
-                    type="text"
-                    value={metaDraft.header.ministry || ''}
-                    onChange={(e) =>
-                      setMetaDraft((p) => ({ ...p, header: { ...p.header, ministry: e.target.value } }))
-                    }
-                    style={fieldInputStyle}
-                  />
+                  <input type="text" value={metaDraft.header.ministry || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, ministry: e.target.value } }))} style={fieldInputStyle} />
                 </div>
                 <div>
                   <label style={fieldLabelStyle}>មន្ទីរ</label>
-                  <input
-                    type="text"
-                    value={metaDraft.header.department || ''}
-                    onChange={(e) =>
-                      setMetaDraft((p) => ({ ...p, header: { ...p.header, department: e.target.value } }))
-                    }
-                    style={fieldInputStyle}
-                  />
+                  <input type="text" value={metaDraft.header.department || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, department: e.target.value } }))} style={fieldInputStyle} />
                 </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
                 <div>
                   <label style={fieldLabelStyle}>ខេត្ត/រាជធានី (ក្បាលខាងឆ្វេង)</label>
-                  <input
-                    type="text"
-                    value={metaDraft.header.provinceLine || ''}
-                    onChange={(e) =>
-                      setMetaDraft((p) => ({ ...p, header: { ...p.header, provinceLine: e.target.value } }))
-                    }
-                    style={fieldInputStyle}
-                  />
+                  <input type="text" value={metaDraft.header.provinceLine || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, provinceLine: e.target.value } }))} style={fieldInputStyle} />
                 </div>
                 <div>
                   <label style={fieldLabelStyle}>ក្រុង/ស្រុក (លើតារាង)</label>
+                  <input type="text" value={metaDraft.header.districtLabel || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, districtLabel: e.target.value } }))} style={fieldInputStyle} />
+                </div>
+                <div>
+                  <label style={fieldLabelStyle}>ចំណងជើងបញ្ជីបេក្ខជន</label>
+                  <input type="text" value={metaDraft.header.docTitle || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, docTitle: e.target.value } }))} style={fieldInputStyle} />
+                </div>
+                <div>
+                  <label style={fieldLabelStyle}>បន្ទាត់ឆ្នាំសិក្សា</label>
+                  <input type="text" value={metaDraft.header.academicYearLine || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, academicYearLine: e.target.value } }))} style={fieldInputStyle} />
+                </div>
+              </div>
+            )}
+            {activeMetaSection === 'signatures' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontSize: 13, fontWeight: 800, color: '#3730a3' }}>ហត្ថលេខាខាងឆ្វេង (អ្នកឯកភាព)</div>
+                <div>
+                  <label style={fieldLabelStyle}>ឃ្លាឯកភាព</label>
+                  <input type="text" value={metaDraft.signatures.approverSeenLine || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverSeenLine: e.target.value } }))} style={fieldInputStyle} />
+                </div>
+                <div>
+                  <label style={fieldLabelStyle}>ថ្ងៃចន្ទគតិ (ឆ្វេង)</label>
+                  <input type="text" value={metaDraft.signatures.approverLunarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverLunarDate: e.target.value } }))} style={fieldInputStyle} />
+                </div>
+                <div>
+                  <label style={fieldLabelStyle}>ថ្ងៃសុរិយគតិ (ឆ្វេង)</label>
+                  <input type="text" value={metaDraft.signatures.approverSolarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverSolarDate: e.target.value } }))} style={fieldInputStyle} />
+                </div>
+                <div>
+                  <label style={fieldLabelStyle}>តួនាទី (ឆ្វេង)</label>
+                  <input type="text" value={metaDraft.signatures.approverTitle || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverTitle: e.target.value } }))} style={fieldInputStyle} />
+                </div>
+                <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 10, fontSize: 13, fontWeight: 800, color: '#3730a3' }}>ហត្ថលេខាខាងស្ដាំ (អ្នកធ្វើតារាង)</div>
+                <div>
+                  <label style={fieldLabelStyle}>ថ្ងៃចន្ទគតិ (ស្ដាំ)</label>
+                  <input type="text" value={metaDraft.signatures.preparerLunarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, preparerLunarDate: e.target.value } }))} style={fieldInputStyle} />
+                </div>
+                <div>
+                  <label style={fieldLabelStyle}>ថ្ងៃសុរិយគតិ (ស្ដាំ)</label>
+                  <input type="text" value={metaDraft.signatures.preparerSolarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, preparerSolarDate: e.target.value } }))} style={fieldInputStyle} />
+                </div>
+                <div>
+                  <label style={fieldLabelStyle}>តួនាទី (ស្ដាំ)</label>
+                  <input type="text" value={metaDraft.signatures.preparerTitle || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, preparerTitle: e.target.value } }))} style={fieldInputStyle} />
+                </div>
+              </div>
+            )}
+        </ReportSectionDrawer>
+      )}
+
+      {/* ================================================================== */}
+      {/* DOCKED DRAWER 4: PALI CANDIDATE ADD / EDIT                         */}
+      {/* ================================================================== */}
+      {paliCandModal && (
+        <ReportSectionDrawer
+          isOpen
+          isMobile={isMobile}
+          sections={[{ id: 'pali_cand', label: paliCandModal.isNew ? 'បន្ថែមបេក្ខជនបាលីរង' : 'កែប្រែបេក្ខជនបាលីរង' }]}
+          activeSectionId="pali_cand"
+          onSelectSection={() => {}}
+          onSave={handleSavePaliCandidate}
+          onCancel={() => setPaliCandModal(null)}
+          onDelete={!paliCandModal.isNew ? () => handleDeletePaliCandidate(paliCandModal.form) : null}
+          theme="sky"
+          headerHeight={headerHeight}
+          drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+        >
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={fieldLabelStyle}>គោត្តនាម-នាម *</label>
+                <input
+                  type="text"
+                  value={paliCandModal.form.name}
+                  onChange={(e) => setPaliCandModal((p) => ({ ...p, form: { ...p.form, name: e.target.value } }))}
+                  style={fieldInputStyle}
+                />
+              </div>
+              <div>
+                <label style={fieldLabelStyle}>ភេទ</label>
+                <select
+                  value={paliCandModal.form.gender}
+                  onChange={(e) => setPaliCandModal((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))}
+                  style={fieldInputStyle}
+                >
+                  {EXAM_GENDERS.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label style={fieldLabelStyle}>ថ្ងៃកំណើត</label>
+                <input
+                  type="text"
+                  value={paliCandModal.form.day}
+                  onChange={(e) => setPaliCandModal((p) => ({ ...p, form: { ...p.form, day: e.target.value } }))}
+                  style={fieldInputStyle}
+                />
+              </div>
+              <div>
+                <label style={fieldLabelStyle}>ខែកំណើត</label>
+                <select
+                  value={paliCandModal.form.month}
+                  onChange={(e) => setPaliCandModal((p) => ({ ...p, form: { ...p.form, month: e.target.value } }))}
+                  style={fieldInputStyle}
+                >
+                  <option value="">—</option>
+                  {EXAM_MONTH_OPTIONS.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label style={fieldLabelStyle}>ឆ្នាំកំណើត</label>
+                <input
+                  type="text"
+                  value={paliCandModal.form.year}
+                  onChange={(e) => setPaliCandModal((p) => ({ ...p, form: { ...p.form, year: e.target.value } }))}
+                  style={fieldInputStyle}
+                />
+              </div>
+              <div>
+                <label style={fieldLabelStyle}>ឃុំ/សង្កាត់</label>
+                <input
+                  type="text"
+                  value={paliCandModal.form.commune}
+                  onChange={(e) => setPaliCandModal((p) => ({ ...p, form: { ...p.form, commune: e.target.value } }))}
+                  style={fieldInputStyle}
+                />
+              </div>
+              <div>
+                <label style={fieldLabelStyle}>ស្រុក/ក្រុង</label>
+                <input
+                  type="text"
+                  value={paliCandModal.form.district}
+                  onChange={(e) => setPaliCandModal((p) => ({ ...p, form: { ...p.form, district: e.target.value } }))}
+                  style={fieldInputStyle}
+                />
+              </div>
+              <div>
+                <label style={fieldLabelStyle}>ខេត្ត</label>
+                <input
+                  type="text"
+                  value={paliCandModal.form.province}
+                  onChange={(e) => setPaliCandModal((p) => ({ ...p, form: { ...p.form, province: e.target.value } }))}
+                  style={fieldInputStyle}
+                />
+              </div>
+              <div>
+                <label style={fieldLabelStyle}>គ្រឹស្ថានសិក្សា</label>
+                <input
+                  type="text"
+                  value={paliCandModal.form.school}
+                  onChange={(e) => setPaliCandModal((p) => ({ ...p, form: { ...p.form, school: e.target.value } }))}
+                  style={fieldInputStyle}
+                />
+              </div>
+            </div>
+        </ReportSectionDrawer>
+      )}
+
+      {/* ================================================================== */}
+      {/* DOCKED DRAWER 5: PALI HEADER & SIGNATURES (LIVE A4 PREVIEW)        */}
+      {/* ================================================================== */}
+      {paliMetaOpen && paliMetaDraft && (
+        <ReportSectionDrawer
+          isOpen
+          isMobile={isMobile}
+          sections={PALI_META_SECTIONS}
+          activeSectionId={activePaliMetaSection}
+          onSelectSection={setActivePaliMetaSection}
+          onSave={handleSavePaliMeta}
+          onCancel={() => setPaliMetaOpen(false)}
+          theme="amber"
+          headerHeight={headerHeight}
+          drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+        >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {(activePaliMetaSection === 'header'
+                ? [
+                    ['header', 'ministry', 'ក្រសួង'],
+                    ['header', 'department', 'មន្ទីរ'],
+                    ['header', 'provinceLine', 'ខេត្ត'],
+                    ['header', 'docTitle', 'ចំណងជើងបញ្ជី'],
+                    ['header', 'academicYearLine', 'ឆ្នាំសិក្សា'],
+                    ['header', 'districtLabel', 'ក្រុង/ស្រុក']
+                  ]
+                : [
+                    ['signatures', 'approverSeenLine', 'ពាក្យឯកភាព (ឆ្វេង)'],
+                    ['signatures', 'approverLunarDate', 'ថ្ងៃចន្ទគតិ (ឆ្វេង)'],
+                    ['signatures', 'approverSolarDate', 'ថ្ងៃសុរិយគតិ (ឆ្វេង)'],
+                    ['signatures', 'approverTitle', 'តួនាទីអ្នកឯកភាព (ឆ្វេង)'],
+                    ['signatures', 'preparerLunarDate', 'ថ្ងៃចន្ទគតិ (ស្ដាំ)'],
+                    ['signatures', 'preparerSolarDate', 'ថ្ងៃសុរិយគតិ (ស្ដាំ)'],
+                    ['signatures', 'preparerTitle', 'តួនាទីអ្នកធ្វើតារាង (ស្ដាំ)']
+                  ]
+              ).map(([section, key, label]) => (
+                <div key={`${section}-${key}`}>
+                  <label style={fieldLabelStyle}>{label}</label>
                   <input
                     type="text"
-                    value={metaDraft.header.districtLabel || ''}
+                    value={paliMetaDraft[section][key] || ''}
                     onChange={(e) =>
-                      setMetaDraft((p) => ({ ...p, header: { ...p.header, districtLabel: e.target.value } }))
+                      setPaliMetaDraft((prev) => ({
+                        ...prev,
+                        [section]: { ...prev[section], [key]: e.target.value }
+                      }))
                     }
                     style={fieldInputStyle}
                   />
                 </div>
-              </div>
-
-              <div>
-                <label style={fieldLabelStyle}>ចំណងជើងបញ្ជីបេក្ខជន</label>
-                <input
-                  type="text"
-                  value={metaDraft.header.docTitle || ''}
-                  onChange={(e) =>
-                    setMetaDraft((p) => ({ ...p, header: { ...p.header, docTitle: e.target.value } }))
-                  }
-                  style={fieldInputStyle}
-                />
-              </div>
-
-              <div>
-                <label style={fieldLabelStyle}>បន្ទាត់ឆ្នាំសិក្សា</label>
-                <input
-                  type="text"
-                  value={metaDraft.header.academicYearLine || ''}
-                  onChange={(e) =>
-                    setMetaDraft((p) => ({ ...p, header: { ...p.header, academicYearLine: e.target.value } }))
-                  }
-                  style={fieldInputStyle}
-                />
-              </div>
-
-              <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 10, marginTop: 4 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: '#3730a3', marginBottom: 6 }}>
-                  ហត្ថលេខាខាងឆ្វេង (អ្នកឯកភាព)
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
-                  <div>
-                    <label style={fieldLabelStyle}>ឃ្លាឯកភាព</label>
-                    <input
-                      type="text"
-                      value={metaDraft.signatures.approverSeenLine || ''}
-                      onChange={(e) =>
-                        setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverSeenLine: e.target.value } }))
-                      }
-                      style={fieldInputStyle}
-                    />
-                  </div>
-                  <div>
-                    <label style={fieldLabelStyle}>តួនាទី</label>
-                    <input
-                      type="text"
-                      value={metaDraft.signatures.approverTitle || ''}
-                      onChange={(e) =>
-                        setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverTitle: e.target.value } }))
-                      }
-                      style={fieldInputStyle}
-                    />
-                  </div>
-                  <div>
-                    <label style={fieldLabelStyle}>ថ្ងៃចន្ទគតិ</label>
-                    <input
-                      type="text"
-                      value={metaDraft.signatures.approverLunarDate || ''}
-                      onChange={(e) =>
-                        setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverLunarDate: e.target.value } }))
-                      }
-                      style={fieldInputStyle}
-                    />
-                  </div>
-                  <div>
-                    <label style={fieldLabelStyle}>ថ្ងៃសុរិយគតិ</label>
-                    <input
-                      type="text"
-                      value={metaDraft.signatures.approverSolarDate || ''}
-                      onChange={(e) =>
-                        setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverSolarDate: e.target.value } }))
-                      }
-                      style={fieldInputStyle}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 10, marginTop: 4 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: '#3730a3', marginBottom: 6 }}>
-                  ហត្ថលេខាខាងស្ដាំ (អ្នកធ្វើតារាង)
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
-                  <div>
-                    <label style={fieldLabelStyle}>ថ្ងៃចន្ទគតិ</label>
-                    <input
-                      type="text"
-                      value={metaDraft.signatures.preparerLunarDate || ''}
-                      onChange={(e) =>
-                        setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, preparerLunarDate: e.target.value } }))
-                      }
-                      style={fieldInputStyle}
-                    />
-                  </div>
-                  <div>
-                    <label style={fieldLabelStyle}>ថ្ងៃសុរិយគតិ</label>
-                    <input
-                      type="text"
-                      value={metaDraft.signatures.preparerSolarDate || ''}
-                      onChange={(e) =>
-                        setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, preparerSolarDate: e.target.value } }))
-                      }
-                      style={fieldInputStyle}
-                    />
-                  </div>
-                  <div>
-                    <label style={fieldLabelStyle}>តួនាទី</label>
-                    <input
-                      type="text"
-                      value={metaDraft.signatures.preparerTitle || ''}
-                      onChange={(e) =>
-                        setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, preparerTitle: e.target.value } }))
-                      }
-                      style={fieldInputStyle}
-                    />
-                  </div>
-                </div>
-              </div>
+              ))}
             </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
-              <button
-                type="button"
-                onClick={() => setMetaModalOpen(false)}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: 9,
-                  border: '1px solid #cbd5e1',
-                  background: '#f8fafc',
-                  color: '#334155',
-                  fontSize: 13,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                បោះបង់
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveMetaDraft}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '8px 16px',
-                  borderRadius: 9,
-                  border: 'none',
-                  background: '#4f46e5',
-                  color: '#ffffff',
-                  fontSize: 13,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                <Save size={14} />
-                <span>រក្សាទុក</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        </ReportSectionDrawer>
       )}
 
       {/* Floating Toast */}

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hun-neng-app-v19';
+const CACHE_NAME = 'hun-neng-app-v20';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -7,8 +7,6 @@ const STATIC_ASSETS = [
   '/logo.png',
   '/icon-pc-v5-192.png',
   '/icon-pc-v5-512.png',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
   '/pwa-maskable-192x192.png',
   '/pwa-maskable-512x512.png',
   '/apple-touch-icon.png'
@@ -42,12 +40,13 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Always bypass cache for serverless APIs (/api/*), external APIs (Supabase, Gemini, etc.) or Vite HMR
+  // Always bypass cache for serverless APIs (/api/*), external APIs, Vite HMR, or PWA version polls
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/@') ||
-    url.pathname.startsWith('/src/')
+    url.pathname.startsWith('/src/') ||
+    url.searchParams.has('_pwa_v')
   ) {
     return;
   }
@@ -58,7 +57,9 @@ self.addEventListener('fetch', (event) => {
     req.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html';
   const fetchReq = isNavigation ? new Request(req, { cache: 'no-cache' }) : req;
 
-  // Network-first strategy with cache fallback for offline support
+  // Network-first strategy with cache fallback for offline support.
+  // Never fall back to /index.html for non-navigation assets (e.g., /logo.png or /fonts/*.ttf),
+  // otherwise HTML gets embedded into exported .docx/.xlsx files!
   event.respondWith(
     fetch(fetchReq)
       .then((res) => {
@@ -68,7 +69,12 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('/index.html')))
+      .catch(() =>
+        caches.match(req, { ignoreSearch: true }).then((cached) => {
+          if (cached) return cached;
+          return isNavigation ? caches.match('/index.html') : Response.error();
+        })
+      )
   );
 });
 

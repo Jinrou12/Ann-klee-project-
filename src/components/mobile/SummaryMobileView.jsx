@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   Search,
   Download,
@@ -91,13 +91,15 @@ export default function SummaryMobileView({
   const [financeSearchTerm, setFinanceSearchTerm] = useState('');
 
   // Clear search terms automatically when returning to single-month view (search is only for Semester 1, Semester 2 & Full Year)
-  useEffect(() => {
+  const [prevMultiMonth, setPrevMultiMonth] = useState(isMultiMonthPeriod);
+  if (prevMultiMonth !== isMultiMonthPeriod) {
+    setPrevMultiMonth(isMultiMonthPeriod);
     if (!isMultiMonthPeriod) {
       setSearchTerm('');
       setIdCardSearchTerm('');
       setFinanceSearchTerm('');
     }
-  }, [isMultiMonthPeriod]);
+  }
 
   const fmtNum = useCallback(
     (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n)),

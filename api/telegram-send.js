@@ -25,13 +25,14 @@ const sessionByTokenCache = new Map([
 let activeClient = null;
 let activeClientToken = null;
 let pendingConnectPromise = null;
+let pendingConnectToken = null;
 
 async function getConnectedMtprotoClient(botToken, { forceReauth = false } = {}) {
   if (!forceReauth && activeClient && activeClientToken === botToken && activeClient.connected) {
     return activeClient;
   }
 
-  if (!forceReauth && pendingConnectPromise && activeClientToken === botToken) {
+  if (!forceReauth && pendingConnectPromise && pendingConnectToken === botToken) {
     return pendingConnectPromise;
   }
 
@@ -73,13 +74,14 @@ async function getConnectedMtprotoClient(botToken, { forceReauth = false } = {})
     return client;
   })();
 
-  activeClientToken = botToken;
+  pendingConnectToken = botToken;
   pendingConnectPromise = connectJob;
   try {
     return await connectJob;
   } finally {
     if (pendingConnectPromise === connectJob) {
       pendingConnectPromise = null;
+      pendingConnectToken = null;
     }
   }
 }
@@ -192,20 +194,23 @@ async function resolveInputPeer(client, botToken, recipient) {
   const msgId = probeData?.result?.message_id;
 
   if (msgId) {
-    // Delete the probe message immediately in background
-    fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatIdStr, message_id: msgId })
-    }).catch(() => {});
+    let msgLookup = null;
+    try {
+      msgLookup = await client.invoke(
+        new Api.messages.GetMessages({
+          id: [new Api.InputMessageID({ id: Number(msgId) })]
+        })
+      );
+    } finally {
+      // Delete the temporary probe message AFTER GetMessages completes so it is never deleted mid-lookup
+      await fetch(`https://api.telegram.org/bot${botToken}/deleteMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatIdStr, message_id: msgId })
+      }).catch(() => {});
+    }
 
-    const msgLookup = await client.invoke(
-      new Api.messages.GetMessages({
-        id: [new Api.InputMessageID({ id: Number(msgId) })]
-      })
-    );
-
-    const user = (msgLookup.users || []).find(u => String(u.id) === chatIdStr);
+    const user = (msgLookup?.users || []).find(u => String(u.id) === chatIdStr);
     if (user && user.accessHash !== undefined) {
       const hashStr = String(user.accessHash);
       peerAccessHashCache.set(chatIdStr, hashStr);
@@ -217,7 +222,7 @@ async function resolveInputPeer(client, botToken, recipient) {
 
     if (chatIdStr.startsWith('-100')) {
       const chanId = chatIdStr.slice(4);
-      const chat = (msgLookup.chats || []).find(c => String(c.id) === chanId);
+      const chat = (msgLookup?.chats || []).find(c => String(c.id) === chanId);
       if (chat && chat.accessHash !== undefined) {
         return new Api.InputPeerChannel({
           channelId: bigInt(chanId),
@@ -378,7 +383,7 @@ export async function handleTelegramMtprotoSend(payload) {
     const mtFileId = bigInt(String(fileId));
     const totalPartsInt = Number(totalParts);
     const normalizedFilename = String(filename).normalize('NFC').trim();
-    const uploadedFile = Boolean(isBigFile)
+    const uploadedFile = isBigFile
       ? new Api.InputFileBig({
           id: mtFileId,
           parts: totalPartsInt,
@@ -441,8 +446,12 @@ export async function handleTelegramMtprotoSend(payload) {
  * Default Vercel Serverless Function Handler (POST /api/telegram-send)
  */
 export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
   if (req.method === 'OPTIONS') {
-    res.statusCode = 200;
+    res.statusCode = 204;
     res.end();
     return;
   }

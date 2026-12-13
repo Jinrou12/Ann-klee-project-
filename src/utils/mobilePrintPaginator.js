@@ -221,7 +221,7 @@ function findActivePrintableDocument() {
     }
   }
 
-  // 3. Check visible PC .printable-document inside .monastic-app
+  // 3. Check visible multi-doc container ([data-multi-printable-docs="true"]) or single .printable-document inside .monastic-app
   const pcDocs = Array.from(document.querySelectorAll('.monastic-app .printable-document')).filter(el => {
     if (!el || el.classList.contains('no-print')) return false;
     if (el.closest('.no-print') || el.closest('.admin-a4-measure-probe') || el.closest(`#${STAGE_ID}`)) {
@@ -230,7 +230,15 @@ function findActivePrintableDocument() {
     return el.offsetParent !== null || el.getClientRects().length > 0;
   });
 
-  return { doc: pcDocs[0] || null, isMobileSource: false };
+  const multiContainer = pcDocs[0]?.closest('[data-multi-printable-docs="true"]');
+  if (multiContainer) {
+    const multiDocs = pcDocs.filter(el => multiContainer.contains(el));
+    if (multiDocs.length > 1) {
+      return { doc: multiDocs[0], docs: multiDocs, isMobileSource: false };
+    }
+  }
+
+  return { doc: pcDocs[0] || null, docs: pcDocs[0] ? [pcDocs[0]] : [], isMobileSource: false };
 }
 
 export function clearMobilePaginatedPrintStage() {
@@ -298,307 +306,321 @@ export function syncMobilePaginatedPrintStage() {
     return true;
   }
 
-  const { doc: liveSourceDoc, isMobileSource } = findActivePrintableDocument();
-  if (!liveSourceDoc) {
+  const { doc: liveSourceDoc, docs: liveSourceDocs, isMobileSource } = findActivePrintableDocument();
+  const docsToPaginate =
+    Array.isArray(liveSourceDocs) && liveSourceDocs.length > 0
+      ? liveSourceDocs
+      : liveSourceDoc
+        ? [liveSourceDoc]
+        : [];
+  if (docsToPaginate.length === 0) {
     clearMobilePaginatedPrintStage();
     return false;
   }
 
-  const isLandscape =
-    liveSourceDoc.classList.contains('printable-document-landscape') ||
-    liveSourceDoc.dataset?.orientation === 'landscape';
-  const targetCapturePx = isLandscape ? 1009 : 703;
+  const buildSheetsForDoc = (sourceDoc) => {
+    const isLandscape =
+      sourceDoc.classList.contains('printable-document-landscape') ||
+      sourceDoc.dataset?.orientation === 'landscape';
+    const targetCapturePx = isLandscape ? 1009 : 703;
 
-  // Create a synchronous offscreen measurement clone at the EXACT pdfExporter.js width (703px / 1009px)
-  // with .no-print elements removed so PC & Mobile measure 100% identically to Download PDF.
-  const measureHost = document.createElement('div');
-  measureHost.style.cssText =
-    `position:fixed;left:-99999px;top:0;width:${targetCapturePx}px;padding:0;margin:0;` +
-    'visibility:hidden;pointer-events:none;z-index:-1;';
-  const measureDoc = liveSourceDoc.cloneNode(true);
-  stripDuplicateIds(measureDoc);
-  removeNoPrintNodes(measureDoc);
-  measureDoc.classList.add('pdf-rendering-active');
-  measureDoc.style.padding = '0px';
-  measureDoc.style.width = `${targetCapturePx}px`;
-  measureDoc.style.minWidth = `${targetCapturePx}px`;
-  measureDoc.style.maxWidth = `${targetCapturePx}px`;
-  measureDoc.style.minHeight = '0px';
-  measureDoc.style.boxSizing = 'border-box';
-  measureHost.appendChild(measureDoc);
-  document.body.appendChild(measureHost);
+    // Create a synchronous offscreen measurement clone at the EXACT pdfExporter.js width (703px / 1009px)
+    // with .no-print elements removed so PC & Mobile measure 100% identically to Download PDF.
+    const measureHost = document.createElement('div');
+    measureHost.style.cssText =
+      `position:fixed;left:-99999px;top:0;width:${targetCapturePx}px;padding:0;margin:0;` +
+      'visibility:hidden;pointer-events:none;z-index:-1;';
+    const measureDoc = sourceDoc.cloneNode(true);
+    stripDuplicateIds(measureDoc);
+    removeNoPrintNodes(measureDoc);
+    measureDoc.classList.add('pdf-rendering-active');
+    measureDoc.style.padding = '0px';
+    measureDoc.style.width = `${targetCapturePx}px`;
+    measureDoc.style.minWidth = `${targetCapturePx}px`;
+    measureDoc.style.maxWidth = `${targetCapturePx}px`;
+    measureDoc.style.minHeight = '0px';
+    measureDoc.style.boxSizing = 'border-box';
+    measureHost.appendChild(measureDoc);
+    document.body.appendChild(measureHost);
 
-  try {
-    // Match pdfExporter.js dynamic single-page-fit check 1:1 on BOTH PC & Mobile (/mp)
-    // Rely on real measured fitHeight <= maxSinglePagePx so 17-23 row reports (e.g. Semester 2 with 21 rows)
-    // keep their signature cleanly on Page 1 instead of stranding it alone on Page 2.
-    const isSpaciousSinglePage = liveSourceDoc.dataset?.spaciousSinglePage === 'true';
-    if (!isSpaciousSinglePage) {
-      measureDoc.classList.add('pdf-single-page-fit');
-      measureDoc.classList.add('mobile-single-page-fit');
-    }
-    const fitHeight = measureDoc.scrollHeight || measureDoc.offsetHeight || 0;
-    const maxSinglePagePx = isLandscape
-      ? Math.floor(targetCapturePx * (180 / 267)) - 8
-      : Math.floor(targetCapturePx * (273 / 186)) - 12;
+    try {
+      const isSpaciousSinglePage = sourceDoc.dataset?.spaciousSinglePage === 'true';
+      if (!isSpaciousSinglePage) {
+        measureDoc.classList.add('pdf-single-page-fit');
+        measureDoc.classList.add('mobile-single-page-fit');
+      }
+      const fitHeight = measureDoc.scrollHeight || measureDoc.offsetHeight || 0;
+      const maxSinglePagePx = isLandscape
+        ? Math.floor(targetCapturePx * (180 / 267)) - 8
+        : Math.floor(targetCapturePx * (273 / 186)) - 12;
 
-    const isSinglePageCandidate = !isSpaciousSinglePage && fitHeight <= maxSinglePagePx;
-    if (!isSinglePageCandidate) {
-      measureDoc.classList.remove('pdf-single-page-fit');
-      measureDoc.classList.remove('mobile-single-page-fit');
-    }
-
-    const pdfMargins = isLandscape
-      ? [15, 15, 15, 15]
-      : isSpaciousSinglePage
-        ? [14, 12, 14, 12]
-        : isSinglePageCandidate
-          ? [12, 12, 12, 12]
-          : [14, 12, 14, 12];
-
-    const [marginTopMm, marginLeftMm, marginBottomMm, marginRightMm] = pdfMargins;
-    const pageWidthMm = isLandscape ? 297 : 210;
-    const pageHeightMm = isLandscape ? 210 : 297;
-    const printableWidthMm = pageWidthMm - marginLeftMm - marginRightMm;
-    const printableHeightMm = pageHeightMm - marginTopMm - marginBottomMm;
-
-    // Exact same page slice height budget in CSS px as pdfExporter.js maxPageCanvasH
-    const maxContentH = Math.floor(targetCapturePx * (printableHeightMm / printableWidthMm));
-    // Real measured DOM height (includes true CSS margin collapse) — when verified to fit on 1 page,
-    // lock all blocks/tables onto Page 1 so per-block summation can never strand the signature on Page 2.
-    const measuredDocH = measureDoc.scrollHeight || measureDoc.offsetHeight || 0;
-    const fitsVerifiedSinglePage =
-      isSinglePageCandidate || (measuredDocH > 0 && measuredDocH <= maxContentH);
-
-    // 1. Flatten measureDoc's children into ordered blocks & official-grid tables
-    const items = [];
-    Array.from(measureDoc.children).forEach(child => {
-      if (!child || child.classList.contains('no-print')) return;
-      const tag = child.tagName;
-      if (tag === 'DATALIST' || tag === 'SCRIPT' || tag === 'STYLE') return;
-
-      if (tag === 'TABLE' && child.classList.contains('official-grid')) {
-        const cs = window.getComputedStyle(child);
-        items.push({
-          kind: 'table',
-          tableEl: child,
-          colPercentages: measureTableColumnPercentages(child),
-          marginTopPx: Math.max(0, Math.ceil(parseFloat(cs.marginTop) || 0)),
-          marginBottomPx: Math.max(0, Math.ceil(parseFloat(cs.marginBottom) || 0))
-        });
-        return;
+      const isSinglePageCandidate = !isSpaciousSinglePage && fitHeight <= maxSinglePagePx;
+      if (!isSinglePageCandidate) {
+        measureDoc.classList.remove('pdf-single-page-fit');
+        measureDoc.classList.remove('mobile-single-page-fit');
       }
 
-      const nestedTables = Array.from(child.querySelectorAll(':scope > table.official-grid'));
-      if (nestedTables.length > 0) {
-        const wrapperCs = window.getComputedStyle(child);
-        const wrapperMt = Math.max(0, Math.ceil(parseFloat(wrapperCs.marginTop) || 0));
-        const wrapperMb = Math.max(0, Math.ceil(parseFloat(wrapperCs.marginBottom) || 0));
-        nestedTables.forEach((tbl, idx) => {
-          const tblCs = window.getComputedStyle(tbl);
-          const tblMt = Math.max(0, Math.ceil(parseFloat(tblCs.marginTop) || 0));
-          const tblMb = Math.max(0, Math.ceil(parseFloat(tblCs.marginBottom) || 0));
+      const pdfMargins = isLandscape
+        ? [15, 15, 15, 15]
+        : isSpaciousSinglePage
+          ? [14, 12, 14, 12]
+          : isSinglePageCandidate
+            ? [12, 12, 12, 12]
+            : [14, 12, 14, 12];
+
+      const [marginTopMm, marginLeftMm, marginBottomMm, marginRightMm] = pdfMargins;
+      const pageWidthMm = isLandscape ? 297 : 210;
+      const pageHeightMm = isLandscape ? 210 : 297;
+      const printableWidthMm = pageWidthMm - marginLeftMm - marginRightMm;
+      const printableHeightMm = pageHeightMm - marginTopMm - marginBottomMm;
+
+      const maxContentH = Math.floor(targetCapturePx * (printableHeightMm / printableWidthMm));
+      const measuredDocH = measureDoc.scrollHeight || measureDoc.offsetHeight || 0;
+      const fitsVerifiedSinglePage =
+        isSinglePageCandidate || (measuredDocH > 0 && measuredDocH <= maxContentH);
+
+      // Defensively unwrap any inner .print-margin-frame so multi-page official-grid tables are always detected & paginated
+      const contentRoot =
+        measureDoc.querySelector(':scope > table.print-margin-frame > tbody > tr > td.print-margin-cell') ||
+        measureDoc;
+
+      // 1. Flatten contentRoot's children into ordered blocks & official-grid tables
+      const items = [];
+      Array.from(contentRoot.children).forEach(child => {
+        if (!child || child.classList.contains('no-print')) return;
+        const tag = child.tagName;
+        if (tag === 'DATALIST' || tag === 'SCRIPT' || tag === 'STYLE') return;
+
+        if (tag === 'TABLE' && child.classList.contains('official-grid')) {
+          const cs = window.getComputedStyle(child);
           items.push({
             kind: 'table',
-            tableEl: tbl,
-            colPercentages: measureTableColumnPercentages(tbl),
-            marginTopPx: idx === 0 ? Math.max(tblMt, wrapperMt) : tblMt,
-            marginBottomPx: idx === nestedTables.length - 1 ? tblMb + wrapperMb : tblMb
+            tableEl: child,
+            colPercentages: measureTableColumnPercentages(child),
+            marginTopPx: Math.max(0, Math.ceil(parseFloat(cs.marginTop) || 0)),
+            marginBottomPx: Math.max(0, Math.ceil(parseFloat(cs.marginBottom) || 0))
           });
-        });
-        return;
-      }
-
-      const metrics = getBlockMetrics(child);
-      if (metrics.height <= 0) return;
-      items.push({
-        kind: 'block',
-        el: child,
-        height: metrics.height,
-        mt: metrics.mt,
-        mb: metrics.mb
-      });
-    });
-
-    // 2. Slice into pages using the EXACT pdfExporter.js cut rule:
-    //    - Page 1 includes <thead> + rows fitting maxContentH (e.g. Rows 1..25)
-    //    - Page 2+ starts directly with Row 26 (NO repeated <thead>, locked <colgroup>, closed 0.55px top border)
-    const pages = [];
-    let currentPage = { nodes: [], usedH: 0, prevMb: 0, lastWasSeamlessTable: false };
-
-    const startNewPage = () => {
-      if (currentPage.nodes.length > 0) {
-        pages.push(currentPage);
-        currentPage = { nodes: [], usedH: 0, prevMb: 0, lastWasSeamlessTable: false };
-      }
-    };
-
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-
-      if (item.kind === 'block') {
-        const collapsedTopGap = currentPage.nodes.length > 0
-          ? Math.max(0, item.mt - currentPage.prevMb)
-          : item.mt;
-        const neededH = collapsedTopGap + item.height;
-        if (!fitsVerifiedSinglePage && currentPage.nodes.length > 0 && currentPage.usedH + neededH > maxContentH) {
-          startNewPage();
+          return;
         }
-        const effectiveTopGap = currentPage.nodes.length > 0
-          ? Math.max(0, item.mt - currentPage.prevMb)
-          : item.mt;
-        const clonedBlock = item.el.cloneNode(true);
-        currentPage.nodes.push(clonedBlock);
-        currentPage.usedH += effectiveTopGap + item.height + item.mb;
-        currentPage.prevMb = item.mb;
-        currentPage.lastWasSeamlessTable = false;
-        continue;
-      }
 
-      if (item.kind === 'table') {
-        const { tableEl, colPercentages, marginTopPx = 0, marginBottomPx } = item;
-        const thead = tableEl.querySelector(':scope > thead');
-        const fullTheadH = thead ? thead.getBoundingClientRect().height : 0;
-        const tbodyRows = Array.from(tableEl.querySelectorAll(':scope > tbody > tr'));
-        const rowHeights = tbodyRows.map(r => Math.max(18, r.getBoundingClientRect().height));
-        const wasOriginallyJoinedBelow = tableEl.classList.contains('official-grid-joined-below');
-
-        if (tbodyRows.length === 0) continue;
-
-        if (fitsVerifiedSinglePage) {
-          const isJoinedDirectlyBelow = wasOriginallyJoinedBelow && currentPage.lastWasSeamlessTable;
-          const chunkTable = buildTableChunk(tableEl, tbodyRows, {
-            includeThead: true,
-            colPercentages,
-            hasTopBorder: !isJoinedDirectlyBelow,
-            marginBottomPx,
-            isMobileSource,
-            isIOS
+        const nestedTables = Array.from(child.querySelectorAll(':scope > table.official-grid'));
+        if (nestedTables.length > 0) {
+          const wrapperCs = window.getComputedStyle(child);
+          const wrapperMt = Math.max(0, Math.ceil(parseFloat(wrapperCs.marginTop) || 0));
+          const wrapperMb = Math.max(0, Math.ceil(parseFloat(wrapperCs.marginBottom) || 0));
+          nestedTables.forEach((tbl, idx) => {
+            const tblCs = window.getComputedStyle(tbl);
+            const tblMt = Math.max(0, Math.ceil(parseFloat(tblCs.marginTop) || 0));
+            const tblMb = Math.max(0, Math.ceil(parseFloat(tblCs.marginBottom) || 0));
+            items.push({
+              kind: 'table',
+              tableEl: tbl,
+              colPercentages: measureTableColumnPercentages(tbl),
+              marginTopPx: idx === 0 ? Math.max(tblMt, wrapperMt) : tblMt,
+              marginBottomPx: idx === nestedTables.length - 1 ? tblMb + wrapperMb : tblMb
+            });
           });
-          const tableTopGap = currentPage.nodes.length > 0
-            ? Math.max(0, marginTopPx - currentPage.prevMb)
-            : marginTopPx;
-          const totalRowsH = rowHeights.reduce((acc, h) => acc + h, 0);
-          currentPage.nodes.push(chunkTable);
-          currentPage.usedH += tableTopGap + fullTheadH + totalRowsH + marginBottomPx;
-          currentPage.prevMb = marginBottomPx;
-          currentPage.lastWasSeamlessTable = marginBottomPx === 0;
+          return;
+        }
+
+        const metrics = getBlockMetrics(child);
+        if (metrics.height <= 0) return;
+        items.push({
+          kind: 'block',
+          el: child,
+          height: metrics.height,
+          mt: metrics.mt,
+          mb: metrics.mb
+        });
+      });
+
+      // 2. Slice into pages using the EXACT pdfExporter.js cut rule
+      const pages = [];
+      let currentPage = { nodes: [], usedH: 0, prevMb: 0, lastWasSeamlessTable: false };
+
+      const startNewPage = () => {
+        if (currentPage.nodes.length > 0) {
+          pages.push(currentPage);
+          currentPage = { nodes: [], usedH: 0, prevMb: 0, lastWasSeamlessTable: false };
+        }
+      };
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+
+        if (item.kind === 'block') {
+          const collapsedTopGap = currentPage.nodes.length > 0
+            ? Math.max(0, item.mt - currentPage.prevMb)
+            : item.mt;
+          const neededH = collapsedTopGap + item.height;
+          if (!fitsVerifiedSinglePage && currentPage.nodes.length > 0 && currentPage.usedH + neededH > maxContentH) {
+            startNewPage();
+          }
+          const effectiveTopGap = currentPage.nodes.length > 0
+            ? Math.max(0, item.mt - currentPage.prevMb)
+            : item.mt;
+          const clonedBlock = item.el.cloneNode(true);
+          currentPage.nodes.push(clonedBlock);
+          currentPage.usedH += effectiveTopGap + item.height + item.mb;
+          currentPage.prevMb = item.mb;
+          currentPage.lastWasSeamlessTable = false;
           continue;
         }
 
-        let rowIdx = 0;
-        while (rowIdx < tbodyRows.length) {
-          const isFirstSliceOfTable = rowIdx === 0;
-          const sliceTheadH = isFirstSliceOfTable ? fullTheadH : 0;
-          const tableTopGap = isFirstSliceOfTable && currentPage.nodes.length > 0
-            ? Math.max(0, marginTopPx - currentPage.prevMb)
-            : 0;
-          const minNeeded = tableTopGap + sliceTheadH + rowHeights[rowIdx];
+        if (item.kind === 'table') {
+          const { tableEl, colPercentages, marginTopPx = 0, marginBottomPx } = item;
+          const thead = tableEl.querySelector(':scope > thead');
+          const fullTheadH = thead ? thead.getBoundingClientRect().height : 0;
+          const tbodyRows = Array.from(tableEl.querySelectorAll(':scope > tbody > tr'));
+          const rowHeights = tbodyRows.map(r => Math.max(18, r.getBoundingClientRect().height));
+          const wasOriginallyJoinedBelow = tableEl.classList.contains('official-grid-joined-below');
 
-          if (currentPage.nodes.length > 0 && currentPage.usedH + minNeeded > maxContentH) {
-            startNewPage();
+          if (tbodyRows.length === 0) continue;
+
+          if (fitsVerifiedSinglePage) {
+            const isJoinedDirectlyBelow = wasOriginallyJoinedBelow && currentPage.lastWasSeamlessTable;
+            const chunkTable = buildTableChunk(tableEl, tbodyRows, {
+              includeThead: true,
+              colPercentages,
+              hasTopBorder: !isJoinedDirectlyBelow,
+              marginBottomPx,
+              isMobileSource,
+              isIOS
+            });
+            const tableTopGap = currentPage.nodes.length > 0
+              ? Math.max(0, marginTopPx - currentPage.prevMb)
+              : marginTopPx;
+            const totalRowsH = rowHeights.reduce((acc, h) => acc + h, 0);
+            currentPage.nodes.push(chunkTable);
+            currentPage.usedH += tableTopGap + fullTheadH + totalRowsH + marginBottomPx;
+            currentPage.prevMb = marginBottomPx;
+            currentPage.lastWasSeamlessTable = marginBottomPx === 0;
+            continue;
           }
 
-          const isJoinedDirectlyBelow =
-            isFirstSliceOfTable && wasOriginallyJoinedBelow && currentPage.lastWasSeamlessTable;
-          const effectiveTopGap = isFirstSliceOfTable && currentPage.nodes.length > 0
-            ? Math.max(0, marginTopPx - currentPage.prevMb)
-            : 0;
+          let rowIdx = 0;
+          while (rowIdx < tbodyRows.length) {
+            const isFirstSliceOfTable = rowIdx === 0;
+            const sliceTheadH = isFirstSliceOfTable ? fullTheadH : 0;
+            const tableTopGap = isFirstSliceOfTable && currentPage.nodes.length > 0
+              ? Math.max(0, marginTopPx - currentPage.prevMb)
+              : 0;
+            const minNeeded = tableTopGap + sliceTheadH + rowHeights[rowIdx];
 
-          const availForRows = Math.max(
-            rowHeights[rowIdx],
-            maxContentH - currentPage.usedH - effectiveTopGap - sliceTheadH
-          );
-          let rowsSumH = 0;
-          let endIdx = rowIdx;
-
-          while (endIdx < tbodyRows.length) {
-            const rh = rowHeights[endIdx];
-            if (endIdx > rowIdx && rowsSumH + rh > availForRows) {
-              break;
+            if (currentPage.nodes.length > 0 && currentPage.usedH + minNeeded > maxContentH) {
+              startNewPage();
             }
-            rowsSumH += rh;
-            endIdx++;
-          }
 
-          const isLastSliceOfTable = endIdx >= tbodyRows.length;
-          const sliceMb = isLastSliceOfTable ? marginBottomPx : 0;
-          const chunkTable = buildTableChunk(tableEl, tbodyRows.slice(rowIdx, endIdx), {
-            includeThead: isFirstSliceOfTable,
-            colPercentages,
-            hasTopBorder: !isJoinedDirectlyBelow,
-            marginBottomPx: sliceMb,
-            isMobileSource,
-            isIOS
-          });
+            const isJoinedDirectlyBelow =
+              isFirstSliceOfTable && wasOriginallyJoinedBelow && currentPage.lastWasSeamlessTable;
+            const effectiveTopGap = isFirstSliceOfTable && currentPage.nodes.length > 0
+              ? Math.max(0, marginTopPx - currentPage.prevMb)
+              : 0;
 
-          currentPage.nodes.push(chunkTable);
-          currentPage.usedH += effectiveTopGap + sliceTheadH + rowsSumH + sliceMb;
-          currentPage.prevMb = sliceMb;
-          currentPage.lastWasSeamlessTable = isLastSliceOfTable && sliceMb === 0;
+            const availForRows = Math.max(
+              rowHeights[rowIdx],
+              maxContentH - currentPage.usedH - effectiveTopGap - sliceTheadH
+            );
+            let rowsSumH = 0;
+            let endIdx = rowIdx;
 
-          rowIdx = endIdx;
-          if (rowIdx < tbodyRows.length) {
-            startNewPage();
+            while (endIdx < tbodyRows.length) {
+              const rh = rowHeights[endIdx];
+              if (endIdx > rowIdx && rowsSumH + rh > availForRows) {
+                break;
+              }
+              rowsSumH += rh;
+              endIdx++;
+            }
+
+            const isLastSliceOfTable = endIdx >= tbodyRows.length;
+            const sliceMb = isLastSliceOfTable ? marginBottomPx : 0;
+            const chunkTable = buildTableChunk(tableEl, tbodyRows.slice(rowIdx, endIdx), {
+              includeThead: isFirstSliceOfTable,
+              colPercentages,
+              hasTopBorder: !isJoinedDirectlyBelow,
+              marginBottomPx: sliceMb,
+              isMobileSource,
+              isIOS
+            });
+
+            currentPage.nodes.push(chunkTable);
+            currentPage.usedH += effectiveTopGap + sliceTheadH + rowsSumH + sliceMb;
+            currentPage.prevMb = sliceMb;
+            currentPage.lastWasSeamlessTable = isLastSliceOfTable && sliceMb === 0;
+
+            rowIdx = endIdx;
+            if (rowIdx < tbodyRows.length) {
+              startNewPage();
+            }
           }
         }
       }
-    }
 
-    if (currentPage.nodes.length > 0) {
-      pages.push(currentPage);
-    }
-
-    if (pages.length === 0) {
-      clearMobilePaginatedPrintStage();
-      return false;
-    }
-
-    // 3. Mount discrete A4 sheets into #agy-unified-print-stage
-    clearMobilePaginatedPrintStage();
-    const stage = document.createElement('div');
-    stage.id = STAGE_ID;
-    stage.setAttribute('aria-hidden', 'true');
-    stage.className = [
-      'agy-unified-print-stage',
-      isLandscape ? 'is-landscape-stage' : 'is-portrait-stage',
-      isIOS ? 'is-ios-stage' : 'is-standard-stage',
-      isMobileSource ? 'is-mobile-source' : 'is-pc-source'
-    ].join(' ');
-
-    const isFinanceColorSource = liveSourceDoc.classList.contains('finance-color-sheet');
-
-    pages.forEach(page => {
-      const sheet = document.createElement('div');
-      sheet.className = [
-        'printable-document',
-        'agy-print-page-sheet',
-        isFinanceColorSource ? 'finance-color-sheet finance-export-bw' : '',
-        isLandscape ? 'printable-document-landscape' : '',
-        isSinglePageCandidate ? 'pdf-single-page-fit' : '',
-        isSinglePageCandidate ? 'mobile-single-page-fit' : ''
-      ]
-        .filter(Boolean)
-        .join(' ');
-
-      if (!isIOS) {
-        sheet.style.setProperty(
-          'padding',
-          `${marginTopMm}mm ${marginRightMm}mm ${marginBottomMm}mm ${marginLeftMm}mm`,
-          'important'
-        );
+      if (currentPage.nodes.length > 0) {
+        pages.push(currentPage);
       }
 
-      page.nodes.forEach(node => sheet.appendChild(node));
-      stage.appendChild(sheet);
-    });
+      const isFinanceColorSource = sourceDoc.classList.contains('finance-color-sheet');
+      return pages.map(page => {
+        const sheet = document.createElement('div');
+        sheet.className = [
+          'printable-document',
+          'agy-print-page-sheet',
+          isFinanceColorSource ? 'finance-color-sheet finance-export-bw' : '',
+          isLandscape ? 'printable-document-landscape agy-sheet-landscape' : 'agy-sheet-portrait',
+          isSinglePageCandidate ? 'pdf-single-page-fit' : '',
+          isSinglePageCandidate ? 'mobile-single-page-fit' : ''
+        ]
+          .filter(Boolean)
+          .join(' ');
 
-    document.body.appendChild(stage);
-    document.body.classList.add(BODY_STAGE_CLASS);
-    return true;
-  } finally {
-    measureHost.remove();
+        if (!isIOS) {
+          sheet.style.setProperty(
+            'padding',
+            `${marginTopMm}mm ${marginRightMm}mm ${marginBottomMm}mm ${marginLeftMm}mm`,
+            'important'
+          );
+        }
+
+        page.nodes.forEach(node => sheet.appendChild(node));
+        return { sheet, isLandscape };
+      });
+    } finally {
+      measureHost.remove();
+    }
+  };
+
+  const allBuiltSheets = [];
+  docsToPaginate.forEach(srcDoc => {
+    allBuiltSheets.push(...buildSheetsForDoc(srcDoc));
+  });
+
+  if (allBuiltSheets.length === 0) {
+    clearMobilePaginatedPrintStage();
+    return false;
   }
+
+  const hasLandscapeSheet = allBuiltSheets.some(s => s.isLandscape);
+  const hasPortraitSheet = allBuiltSheets.some(s => !s.isLandscape);
+  const isMixedStage = hasLandscapeSheet && hasPortraitSheet;
+
+  // 3. Mount discrete A4 sheets into #agy-unified-print-stage
+  clearMobilePaginatedPrintStage();
+  const stage = document.createElement('div');
+  stage.id = STAGE_ID;
+  stage.setAttribute('aria-hidden', 'true');
+  stage.className = [
+    'agy-unified-print-stage',
+    isMixedStage ? 'is-mixed-stage' : hasLandscapeSheet ? 'is-landscape-stage' : 'is-portrait-stage',
+    isIOS ? 'is-ios-stage' : 'is-standard-stage',
+    isMobileSource ? 'is-mobile-source' : 'is-pc-source'
+  ].join(' ');
+
+  allBuiltSheets.forEach(({ sheet }) => stage.appendChild(sheet));
+  document.body.appendChild(stage);
+  document.body.classList.add(BODY_STAGE_CLASS);
+  return true;
 }
 
 /**
@@ -610,6 +632,7 @@ export function findActiveMobilePdfTarget() {
 
   const deriveFilename = (el) => {
     const rawId = String(el?.id || '').toLowerCase();
+    if (rawId.includes('pali-exam')) return 'បញ្ជីប្រឡងសាលាបាលីរង_Print.pdf';
     if (rawId.includes('exam-application')) return 'ដាក់ពាក្យប្រឡងធម្មវិន័យ_Print.pdf';
     if (rawId.includes('hourly-teacher')) return 'របាយការណ៍គ្រូប្រាក់ម៉ោង_Print.pdf';
     if (rawId.includes('notice')) return 'សេចក្ដីជូនដំណឹង_Print.pdf';
@@ -676,6 +699,10 @@ export function findActiveMobilePdfTarget() {
     return el.offsetParent !== null || el.getClientRects().length > 0;
   });
   if (visibleDocs.length > 0) {
+    const multiWrap = visibleDocs[0].closest('[data-multi-printable-docs="true"]');
+    if (multiWrap) {
+      return { element: multiWrap, filename: deriveFilename(multiWrap) };
+    }
     return { element: visibleDocs[0], filename: deriveFilename(visibleDocs[0]) };
   }
 

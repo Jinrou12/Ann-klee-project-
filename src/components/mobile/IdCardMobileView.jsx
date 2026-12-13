@@ -50,6 +50,11 @@ export default function IdCardMobileView({
 
   const autoDateInfo = useMemo(() => getAutoSystemDateInfo(monthKey), [monthKey]);
 
+  const formatDisplayDate = (rawDate) => {
+    const normalized = normalizeRecordDateStr(rawDate || '');
+    return useKhmerNumerals ? toKhmerDigits(normalized) : normalized;
+  };
+
   // Smart Quick-Entry State for Mobile (hidden by default; toggled via top button)
   const [showQuickAddForm, setShowQuickAddForm] = useState(false);
   const [quickName, setQuickName] = useState('');
@@ -57,16 +62,19 @@ export default function IdCardMobileView({
   const [quickItem, setQuickItem] = useState('ខ្សែ');
   const [quickQty, setQuickQty] = useState(1);
   const [quickPrice, setQuickPrice] = useState(2000);
-  const [quickDate, setQuickDate] = useState(() => autoDateInfo.entryDateStr);
+  const quickDate = autoDateInfo.entryDateStr;
   const [showDropdown, setShowDropdown] = useState(false);
   const [justAddedToast, setJustAddedToast] = useState('');
   const lastTapTimeRef = useRef(0);
   const lastTappedLabelRef = useRef('');
   const prevItemBeforeTapRef = useRef('ខ្សែ');
+  const toastTimerRef = useRef(null);
 
   useEffect(() => {
-    setQuickDate(autoDateInfo.entryDateStr);
-  }, [autoDateInfo.entryDateStr]);
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const recommendations = useMemo(
     () => (quickName.trim() ? recommendStudentsByPhoneticQuery(quickName, studentMaster, 12) : []),
@@ -84,10 +92,11 @@ export default function IdCardMobileView({
     setShowDropdown(false);
   };
 
-  const handleSelectQuickItem = (itemLabel) => {
-    const now = Date.now();
+  const handleSelectQuickItem = (itemLabel, tapTime = 0) => {
+    const now = Number(tapTime) || 0;
     const isDoubleTap =
       lastTappedLabelRef.current === itemLabel &&
+      now > 0 &&
       now - lastTapTimeRef.current <= 450;
 
     if (isDoubleTap && itemLabel !== 'មួយឈុត') {
@@ -124,7 +133,7 @@ export default function IdCardMobileView({
       return;
     }
 
-    const finalDate = normalizeRecordDateStr((quickDate || '').trim() || autoDateInfo.entryDateStr, useKhmerNumerals);
+    const finalDate = normalizeRecordDateStr((quickDate || '').trim() || autoDateInfo.entryDateStr);
     const targetMonth = extractMonthKeyFromDate(finalDate, monthKey);
 
     const newRecord = {
@@ -138,18 +147,21 @@ export default function IdCardMobileView({
       note: ''
     };
 
+    let saved = true;
     if (onAddRecordToMonth && targetMonth !== monthKey) {
-      onAddRecordToMonth(targetMonth, newRecord);
+      saved = onAddRecordToMonth(targetMonth, newRecord) !== false;
     } else {
-      onUpdateRecords(sortRecordsByDateAsc([...records, newRecord]));
+      saved = onUpdateRecords(sortRecordsByDateAsc([...records, newRecord])) !== false;
     }
+    if (!saved) return;
 
     const [, targetM] = targetMonth.split('-');
     const targetMName = monthNames[parseInt(targetM, 10) - 1] || monthName;
     setJustAddedToast(
       `បានបញ្ចូល «${trimmedName}» (${newRecord.item} = ${formatKhmerCurrency(newRecord.price, useKhmerNumerals)}) ចូលខែ${targetMName}`
     );
-    setTimeout(() => setJustAddedToast(''), 3500);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setJustAddedToast(''), 3500);
     setQuickName('');
   };
 
@@ -163,7 +175,7 @@ export default function IdCardMobileView({
       alert('សូមបញ្ចូលព្រះនាម ឬឈ្មោះសមណសិស្ស');
       return;
     }
-    const normalizedDate = normalizeRecordDateStr(editForm.date || '', useKhmerNumerals);
+    const normalizedDate = normalizeRecordDateStr(editForm.date || '');
     const updated = sortRecordsByDateAsc(
       records.map(r => r.id === editingId ? { ...editForm, date: normalizedDate } : r)
     );
@@ -515,7 +527,7 @@ export default function IdCardMobileView({
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => handleSelectQuickItem(opt.label)}
+                  onClick={(e) => handleSelectQuickItem(opt.label, e.timeStamp)}
                   style={{
                     padding: '9px 4px',
                     borderRadius: 8,
@@ -819,7 +831,7 @@ export default function IdCardMobileView({
                           </span>
                         </div>
                         <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
-                          មុខទំនិញ៖ <strong style={{ color: '#0284c7' }}>{r.item}</strong> ({useKhmerNumerals ? toKhmerDigits(r.qty || 1) : (r.qty || 1)}) • ថ្ងៃទី៖ {normalizeRecordDateStr(r.date || '', useKhmerNumerals)}
+                          មុខទំនិញ៖ <strong style={{ color: '#0284c7' }}>{r.item}</strong> ({useKhmerNumerals ? toKhmerDigits(r.qty || 1) : (r.qty || 1)}) • ថ្ងៃទី៖ {formatDisplayDate(r.date)}
                         </div>
                       </div>
                     </div>

@@ -298,8 +298,28 @@ export function normalizeLeaveStartDate(rawDate, defaultYear = '') {
   let cleanDate = String(rawDate || '').trim();
   if (!cleanDate) return '';
 
+  const fallbackYr = String(
+    defaultYear ||
+      (typeof Date !== 'undefined' && new Date().getFullYear() >= 2026 ? new Date().getFullYear() : 2026)
+  );
+
+  // Detect ISO YYYY-MM-DD (or YYYY/MM/DD / YYYY.MM.DD) BEFORE splitting ranges on '-' so '2026-07-15' is never truncated to '2026'
+  const arabicRaw = toArabicDigits(cleanDate);
+  const isoStartMatch = arabicRaw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:\b|\s|T|ដល់|$)/);
+  if (isoStartMatch) {
+    const parsedYr = parseInt(isoStartMatch[1], 10);
+    const parsedMo = parseInt(isoStartMatch[2], 10);
+    const parsedDay = parseInt(isoStartMatch[3], 10);
+    if (parsedMo >= 1 && parsedMo <= 12 && parsedDay >= 1 && parsedDay <= 31) {
+      const resolvedYear = parsedYr >= 2026 && parsedYr <= 2099 ? String(parsedYr) : fallbackYr;
+      return toKhmerDigits(
+        `${String(parsedDay).padStart(2, '0')}/${String(parsedMo).padStart(2, '0')}/${resolvedYear}`
+      );
+    }
+  }
+
   if (cleanDate.includes('ដល់') || cleanDate.includes('-') || cleanDate.toLowerCase().includes('to')) {
-    const parts = cleanDate.split(/ដល់|-|\/to\//i);
+    const parts = cleanDate.split(/ដល់|\s+-\s+|-(?!\d{1,2}-)|\/to\/|\s+to\s+/i);
     if (parts[0] && parts[0].trim().length >= 4) {
       cleanDate = parts[0].trim();
     }
@@ -310,10 +330,6 @@ export function normalizeLeaveStartDate(rawDate, defaultYear = '') {
     'ឧសភា': '05', 'មិថុនា': '06', 'កក្កដា': '07', 'សីហា': '08',
     'កញ្ញា': '09', 'តុលា': '10', 'វិច្ឆិកា': '11', 'ធ្នូ': '12'
   };
-  const fallbackYr = String(
-    defaultYear ||
-      (typeof Date !== 'undefined' && new Date().getFullYear() >= 2026 ? new Date().getFullYear() : 2026)
-  );
   let arabicDate = toArabicDigits(cleanDate);
   for (const [mName, mNum] of Object.entries(khmerMonthMap)) {
     if (arabicDate.includes(mName)) {

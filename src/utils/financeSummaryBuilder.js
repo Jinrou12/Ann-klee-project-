@@ -21,7 +21,8 @@ export function isCarryoverIncomeItem(item) {
     desc.includes('ប្រាក់តម្កល់') ||
     desc.includes('ប្រាក់តម្ដល់') ||
     desc.includes('ប្រាក់តម្កាល') ||
-    item?.autoChannel === 'carryover'
+    item?.autoChannel === 'carryover' ||
+    item?.autoChannel === 'carryover_usd'
   );
 }
 

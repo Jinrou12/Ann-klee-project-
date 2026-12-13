@@ -68,6 +68,15 @@ const writeCookie = (key, val) => {
   }
 };
 
+const deleteCookie = (key) => {
+  if (typeof document === 'undefined') return;
+  try {
+    document.cookie = `${key}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`;
+  } catch {
+    // ignore cookie errors
+  }
+};
+
 /**
  * Get or generate a persistent unique Device ID (e.g. "dev_8f92k1a4") for this specific phone/PC
  */
@@ -463,6 +472,7 @@ export function clearTelegramConfig() {
   try {
     localStorage.removeItem(TELEGRAM_STORAGE_KEY);
     localStorage.removeItem(DEVICE_BINDING_STORAGE_KEY);
+    deleteCookie(DEVICE_BINDING_STORAGE_KEY);
     const fallback = getTelegramConfig();
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('telegram-config-updated', { detail: fallback }));

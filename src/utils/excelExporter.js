@@ -737,13 +737,15 @@ function downloadStyledXlsx({
     ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
     : '';
 
+  const colsBlockXml = colsXml ? `<cols>${colsXml}</cols>` : '';
+
   const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
   <sheetViews>
     <sheetView workbookViewId="0" showGridLines="1"/>
   </sheetViews>
-  <cols>${colsXml}</cols>
+  ${colsBlockXml}
   <sheetData>${rowsXml}</sheetData>
   ${mergesXml}
   <printOptions horizontalCentered="1"/>
@@ -768,10 +770,17 @@ function downloadStyledXlsx({
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`;
 
+  const safeSingleSheetName =
+    String(sheetName || 'Sheet1')
+      .replace(/[\\/?*[\]:]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 31) || 'Sheet1';
+
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
-    <sheet name="${escapeXml(sheetName.slice(0, 31))}" sheetId="1" r:id="rId1"/>
+    <sheet name="${escapeXml(safeSingleSheetName)}" sheetId="1" r:id="rId1"/>
   </sheets>
 </workbook>`;
 
@@ -3491,12 +3500,23 @@ function downloadMultiSheetStyledXlsx(sheets = [], fileName = 'Workbook.xlsx') {
   let hasAnyPng = false;
   let globalMediaIdx = 0;
 
+  const usedSheetNames = new Set();
   sheets.forEach((sheet, idx) => {
     const sNum = idx + 1;
-    const safeName = String(sheet.sheetName || `Sheet${sNum}`)
-      .replace(/[\\/?*[\]:]/g, ' ')
-      .trim()
-      .slice(0, 31) || `Sheet${sNum}`;
+    const baseName =
+      String(sheet.sheetName || `Sheet${sNum}`)
+        .replace(/[\\/?*[\]:]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 31) || `Sheet${sNum}`;
+    let safeName = baseName;
+    let suffixIdx = 2;
+    while (usedSheetNames.has(safeName.toLowerCase())) {
+      const suffix = ` (${suffixIdx})`;
+      safeName = `${baseName.slice(0, Math.max(1, 31 - suffix.length))}${suffix}`;
+      suffixIdx += 1;
+    }
+    usedSheetNames.add(safeName.toLowerCase());
     const colWidths = sheet.colWidths || [];
     const rows = sheet.rows || [];
     const merges = sheet.merges || [];
@@ -3508,6 +3528,7 @@ function downloadMultiSheetStyledXlsx(sheets = [], fileName = 'Workbook.xlsx') {
     const colsXml = colWidths
       .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`)
       .join('');
+    const colsBlockXml = colsXml ? `<cols>${colsXml}</cols>` : '';
 
     const rowsXml = rows
       .map((rowObj, rIdx) => {
@@ -3518,6 +3539,9 @@ function downloadMultiSheetStyledXlsx(sheets = [], fileName = 'Workbook.xlsx') {
             if (!cell) return '';
             const ref = cellRef(rNum, cIdx);
             const styleIdx = cell.s ?? 0;
+            if (Array.isArray(cell.richRuns) && cell.richRuns.length > 0) {
+              return `<c r="${ref}" s="${styleIdx}" t="inlineStr"><is>${renderExcelRichRunsXml(cell.richRuns)}</is></c>`;
+            }
             const valStr = String(cell.v ?? '');
             if (!valStr && styleIdx === 0) return '';
             return `<c r="${ref}" s="${styleIdx}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(valStr)}</t></is></c>`;
@@ -3536,7 +3560,7 @@ function downloadMultiSheetStyledXlsx(sheets = [], fileName = 'Workbook.xlsx') {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
   <sheetViews><sheetView workbookViewId="0" showGridLines="1"/></sheetViews>
-  <cols>${colsXml}</cols>
+  ${colsBlockXml}
   <sheetData>${rowsXml}</sheetData>
   ${mergesXml}
   <printOptions horizontalCentered="1"/>
@@ -3679,7 +3703,10 @@ ${workbookSheetsXml.join('\n')}
   const blob = new Blob([zipBytes], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
   });
-  triggerBlobDownload(blob, fileName);
+  const finalName = String(fileName || 'Workbook.xlsx').toLowerCase().endsWith('.xlsx')
+    ? fileName
+    : `${fileName}.xlsx`;
+  triggerBlobDownload(blob, finalName);
 }
 
 /**
@@ -4096,6 +4123,15 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
         cy: 55000
       });
     }
+    spec.leftHeaderLines.slice(2).forEach((extraLine) => {
+      if (!String(extraLine || '').trim()) return;
+      const rn = rows.length + 1;
+      rows.push({
+        height: 20,
+        cells: mkRow({ 0: { v: extraLine, s: 1 } })
+      });
+      if (leftEnd > 0) merges.push(`${cellRef(rn, 0)}:${cellRef(rn, leftEnd)}`);
+    });
   }
 
   (spec.titleLines || []).forEach((line, idx) => {

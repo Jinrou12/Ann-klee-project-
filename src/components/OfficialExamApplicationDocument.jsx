@@ -1,7 +1,14 @@
 import React from 'react';
-import { createPortal } from 'react-dom';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
-import { PrintMarginFrame } from './A4SheetScaler';
+import { EXAM_GENDERS, EXAM_MONTH_OPTIONS } from '../utils/examApplicationBuilder';
+import {
+  InlineActionCol,
+  InlineActionTh,
+  InlineActionTd,
+  InlineActionBlankTd,
+  InlineCellInput,
+  InlineCellSelect
+} from './InlineTableEditKit';
 
 const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
 const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
@@ -45,11 +52,11 @@ const FEE_COLS = [
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 11.5,
-  lineHeight: 1.45,
+  fontSize: 10.8,
+  lineHeight: 1.52,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '5px 3px',
+  padding: '5.5px 3px',
   color: '#000000',
   background: '#ffffff',
   boxSizing: 'border-box'
@@ -59,17 +66,18 @@ const thSubStyle = {
   ...thStyle,
   fontFamily: SIEMREAP_FONT,
   fontWeight: 700,
-  fontSize: 11.5,
-  padding: '4px 3px'
+  fontSize: 10.5,
+  lineHeight: 1.48,
+  padding: '4.5px 2.5px'
 };
 
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 11.8,
-  lineHeight: 1.42,
+  fontSize: 11.2,
+  lineHeight: 1.52,
   verticalAlign: 'middle',
-  padding: '3.5px 4px',
+  padding: '4.5px 4px',
   color: '#000000',
   background: '#ffffff',
   boxSizing: 'border-box'
@@ -77,8 +85,9 @@ const tdStyle = {
 
 const tdPortraitStyle = {
   ...tdStyle,
-  fontSize: 13,
-  padding: '6px 7px'
+  fontSize: 12.6,
+  lineHeight: 1.55,
+  padding: '6.5px 7px'
 };
 
 const tdBoldPortraitStyle = {
@@ -142,7 +151,7 @@ function OfficialExamLetterhead({ header, isLandscape }) {
 function OfficialExamSignatures({ signatures, isLandscape }) {
   return (
     <div
-      className="avoid-break"
+      className="signature-block avoid-break"
       style={{
         display: 'flex',
         justifyContent: 'space-between',
@@ -230,14 +239,23 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
   canEdit = false,
   editMode = false,
   onClickCandidateRow = null,
+  onDeleteCandidateRow = null,
   onClickFeeRow = null,
+  onEditFeeRow = null,
+  onDeleteFeeRow = null,
   onEditCandidateField = null,
   onEditMeta = null
 }) {
   const [editingRowId, setEditingRowId] = React.useState(null);
-  const inputRefs = React.useRef({});
   const [liveRow, setLiveRow] = React.useState(null);
-  const closeLive = () => { setEditingRowId(null); setLiveRow(null); inputRefs.current = {}; };
+  const [editingFeeId, setEditingFeeId] = React.useState(null);
+  const [feeRowDraft, setFeeRowDraft] = React.useState(null);
+
+  const closeLive = React.useCallback(() => {
+    setEditingRowId(null);
+    setLiveRow(null);
+  }, []);
+
   const commitLive = () => {
     if (!liveRow || !onEditCandidateField) return closeLive();
     const patch = {};
@@ -249,17 +267,52 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
     if (Object.keys(patch).length > 0) onEditCandidateField(liveRow.classKey, liveRow.rowId, patch);
     closeLive();
   };
-  const deleteLive = () => {
-    if (!liveRow || !onClickCandidateRow) return;
-    onClickCandidateRow(liveRow.classKey, liveRow.rowRef);
-    closeLive();
-  };
-  if (!examModel) return null;
-  const isClassTab = activeSubTab === 'tri' || activeSubTab === 'tho' || activeSubTab === 'ek';
-  const isLandscape = isClassTab;
-  const { header, classes, summary, feeIncome, signatures } = examModel;
 
-  const activeClass = isClassTab ? classes[activeSubTab] : null;
+  const closeFeeEdit = React.useCallback(() => {
+    setEditingFeeId(null);
+    setFeeRowDraft(null);
+  }, []);
+
+  const commitFeeEdit = () => {
+    if (!feeRowDraft || !onEditFeeRow) return closeFeeEdit();
+    onEditFeeRow(feeRowDraft.rowId, {
+      label: feeRowDraft.values.label,
+      count: feeRowDraft.values.count,
+      unitPrice: feeRowDraft.values.unitPrice,
+      note: feeRowDraft.values.note,
+      countEdited: String(feeRowDraft.values.count ?? '').trim() !== String(feeRowDraft.orig.count ?? '').trim()
+    });
+    closeFeeEdit();
+  };
+
+  const isClassTab = activeSubTab === 'tri' || activeSubTab === 'tho' || activeSubTab === 'ek';
+  const activeClass = isClassTab && examModel ? examModel.classes[activeSubTab] : null;
+
+  // Derive active inline editor directly during render so switching tabs, exporting PDF (canEdit=false),
+  // or deleting the row immediately closes inline editing without cascading effect renders.
+  const activeLiveRow =
+    canEdit &&
+    liveRow &&
+    liveRow.classKey === activeSubTab &&
+    activeClass?.rows?.some((r) => r.id === liveRow.rowId)
+      ? liveRow
+      : null;
+  const activeEditingRowId = activeLiveRow ? editingRowId : null;
+
+  const activeFeeDraft =
+    canEdit &&
+    activeSubTab === 'fee' &&
+    feeRowDraft &&
+    examModel?.feeIncome?.rows?.some((r) => r.id === feeRowDraft.rowId)
+      ? feeRowDraft
+      : null;
+  const activeEditingFeeId = activeFeeDraft ? editingFeeId : null;
+
+  if (!examModel) return null;
+  const isLandscape = isClassTab;
+  const { header, summary, feeIncome, signatures } = examModel;
+  const canInlineCandidate = Boolean(canEdit && onEditCandidateField);
+  const canInlineFee = Boolean(canEdit && onEditFeeRow);
 
   return (
     <div
@@ -268,7 +321,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
       data-orientation={isLandscape ? 'landscape' : 'portrait'}
       onDoubleClick={
         canEdit && onEditMeta
-          ? (e) => { if (!e.target.closest('table')) onEditMeta(); }
+          ? (e) => { if (!e.target.closest('table.official-grid')) onEditMeta(); }
           : undefined
       }
       style={{
@@ -277,8 +330,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
         boxSizing: 'border-box'
       }}
     >
-      <PrintMarginFrame isLandscape={isLandscape}>
-        <OfficialExamLetterhead header={header} isLandscape={isLandscape} />
+      <OfficialExamLetterhead header={header} isLandscape={isLandscape} />
 
         {/* ============================================================ */}
         {/* VIEW 1: CANDIDATE CLASS ROSTER (ថ្នាក់ត្រី / ថ្នាក់ទោ / ថ្នាក់ឯក)  */}
@@ -312,11 +364,15 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
               </div>
             </div>
 
-            <table className="official-grid" style={{ width: '100%', tableLayout: 'fixed' }}>
+            <table
+              className={`official-grid official-grid-compact${canInlineCandidate ? ' has-inline-action-col' : ''}`}
+              style={{ width: '100%', tableLayout: 'fixed' }}
+            >
               <colgroup>
                 {CANDIDATE_COLS.map((c) => (
                   <col key={c.key} style={{ width: c.width }} />
                 ))}
+                <InlineActionCol show={canInlineCandidate} width={30} />
               </colgroup>
               <thead>
                 <tr>
@@ -328,22 +384,23 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                   <th rowSpan={2} style={thStyle}>នាមបញ្ញត្តិ</th>
                   <th colSpan={4} style={thStyle}>ទីតាំងសាលាស្ថិតនៅ</th>
                   <th rowSpan={2} style={thStyle}>ផ្សេងៗ</th>
+                  <InlineActionTh show={canInlineCandidate} rowSpan={2} width={30} />
                 </tr>
                 <tr>
-                  <th style={thSubStyle}>ថ្ងៃ</th>
-                  <th style={thSubStyle}>ខែ</th>
-                  <th style={thSubStyle}>ឆ្នាំ</th>
-                  <th style={thSubStyle}>វត្ត</th>
-                  <th style={thSubStyle}>ឃុំ/សង្កាត់</th>
-                  <th style={thSubStyle}>ក្រុង/ស្រុក</th>
-                  <th style={thSubStyle}>រាជធានី/ខេត្ត</th>
+                  <th className="official-subth" style={thSubStyle}>ថ្ងៃ</th>
+                  <th className="official-subth" style={thSubStyle}>ខែ</th>
+                  <th className="official-subth" style={thSubStyle}>ឆ្នាំ</th>
+                  <th className="official-subth" style={thSubStyle}>វត្ត</th>
+                  <th className="official-subth" style={thSubStyle}>ឃុំ/សង្កាត់</th>
+                  <th className="official-subth" style={thSubStyle}>ក្រុង/ស្រុក</th>
+                  <th className="official-subth" style={thSubStyle}>រាជធានី/ខេត្ត</th>
                 </tr>
               </thead>
               <tbody>
                 {activeClass.rows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={13}
+                      colSpan={canInlineCandidate ? 14 : 13}
                       style={{
                         ...tdStyle,
                         textAlign: 'center',
@@ -356,26 +413,77 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                   </tr>
                 ) : (
                   activeClass.rows.map((row) => {
-                    const inline = Boolean(canEdit && onEditCandidateField);
-                    const isEditing = inline && editingRowId === row.id;
-                    const interactive = Boolean(canEdit && editMode && onClickCandidateRow && !inline);
-                    const focusField = (field) => {
-                      requestAnimationFrame(() => {
-                        const el = inputRefs.current[field];
-                        if (el) { el.focus(); el.select(); }
+                    const isEditing = canInlineCandidate && activeEditingRowId === row.id;
+                    const interactive = Boolean(canEdit && editMode && onClickCandidateRow && !canInlineCandidate);
+                    const startRowEdit = (focusField = 'name') => {
+                      if (!canInlineCandidate || isEditing) return;
+                      const values = {
+                        name: row.name,
+                        gender: row.gender,
+                        birthDay: row.birthDayText,
+                        birthMonth: row.birthMonth,
+                        birthYear: row.birthYearText,
+                        vassa: row.vassaText,
+                        monkTitle: row.monkTitle,
+                        pagoda: row.pagoda,
+                        commune: row.commune,
+                        district: row.district,
+                        province: row.province,
+                        note: row.note
+                      };
+                      setEditingRowId(row.id);
+                      setLiveRow({
+                        rowId: row.id,
+                        classKey: activeClass.key,
+                        no: row.noText,
+                        focus: focusField,
+                        orig: values,
+                        values: { ...values },
+                        rowRef: row
                       });
                     };
-                    const cell = (field, text, style) => (
-                      <td
-                        key={field}
-                        onClick={isEditing ? () => { setLiveRow((p) => (p ? { ...p, focus: field } : p)); focusField(field); } : undefined}
-                        style={
-                          isEditing
-                            ? { ...style, background: liveRow?.focus === field ? '#ffedd5' : '#fffbeb', outline: liveRow?.focus === field ? '2px solid #ea580c' : '1px solid #fdba74', outlineOffset: -1.5, cursor: 'text' }
-                            : style
-                        }
-                      >
-                        {isEditing && liveRow ? liveRow.values[field] : text}
+                    const setVal = (field, val) =>
+                      setLiveRow((p) => (p ? { ...p, values: { ...p.values, [field]: val } } : p));
+                    const renderEditableCell = (field, text, cellStyle, align = 'center', kind = 'text') => (
+                      <td key={field} style={{ ...cellStyle, padding: isEditing ? '2px 2px' : cellStyle.padding }}>
+                        {isEditing && activeLiveRow ? (
+                          kind === 'gender' ? (
+                            <InlineCellSelect
+                              compact
+                              align="center"
+                              value={activeLiveRow.values[field] ?? ''}
+                              options={EXAM_GENDERS}
+                              onChange={(v) => setVal(field, v)}
+                              onEnter={commitLive}
+                              onEscape={closeLive}
+                              autoFocus={activeLiveRow.focus === field}
+                            />
+                          ) : kind === 'month' ? (
+                            <InlineCellSelect
+                              compact
+                              align="center"
+                              value={activeLiveRow.values[field] ?? ''}
+                              options={EXAM_MONTH_OPTIONS}
+                              includeEmptyOption
+                              onChange={(v) => setVal(field, v)}
+                              onEnter={commitLive}
+                              onEscape={closeLive}
+                              autoFocus={activeLiveRow.focus === field}
+                            />
+                          ) : (
+                            <InlineCellInput
+                              compact
+                              align={align}
+                              value={activeLiveRow.values[field] ?? ''}
+                              onChange={(v) => setVal(field, v)}
+                              onEnter={commitLive}
+                              onEscape={closeLive}
+                              autoFocus={activeLiveRow.focus === field}
+                            />
+                          )
+                        ) : (
+                          text
+                        )}
                       </td>
                     );
                     return (
@@ -383,38 +491,38 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                         key={row.id}
                         onClick={interactive ? () => onClickCandidateRow(activeClass.key, row) : undefined}
                         onDoubleClick={
-                          inline && !isEditing
+                          canInlineCandidate && !isEditing
                             ? (e) => {
-                                if (editingRowId) return;
                                 const td = e.target.closest ? e.target.closest('td') : null;
                                 const idx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
                                 const fields = ['no', 'name', 'gender', 'birthDay', 'birthMonth', 'birthYear', 'vassa', 'monkTitle', 'pagoda', 'commune', 'district', 'province', 'note'];
                                 const focus = fields[idx] && fields[idx] !== 'no' ? fields[idx] : 'name';
-                                const values = { name: row.name, gender: row.gender, birthDay: row.birthDayText, birthMonth: row.birthMonth, birthYear: row.birthYearText, vassa: row.vassaText, monkTitle: row.monkTitle, pagoda: row.pagoda, commune: row.commune, district: row.district, province: row.province, note: row.note };
-                                setEditingRowId(row.id);
-                                setLiveRow({ rowId: row.id, classKey: activeClass.key, no: row.noText, focus, orig: values, values: { ...values }, rowRef: row });
-                                focusField(focus);
+                                startRowEdit(focus);
                               }
                             : undefined
                         }
-                        title={inline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
-                        style={interactive || (inline && !isEditing) ? { cursor: 'pointer' } : undefined}
+                        title={canInlineCandidate && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+                        style={interactive || (canInlineCandidate && !isEditing) ? { cursor: 'pointer' } : undefined}
                       >
-                        <td style={{ ...tdStyle, textAlign: 'center', ...(isEditing ? { background: '#fed7aa', outline: '2px solid #ea580c', outlineOffset: -1.5, fontWeight: 700 } : {}) }}>
-                          {row.noText}
-                        </td>
-                        {cell('name', row.name, { ...tdStyle, textAlign: 'left', fontWeight: 400 })}
-                        {cell('gender', row.gender, { ...tdStyle, textAlign: 'center' })}
-                        {cell('birthDay', row.birthDayText, { ...tdStyle, textAlign: 'center' })}
-                        {cell('birthMonth', row.birthMonth, { ...tdStyle, textAlign: 'center' })}
-                        {cell('birthYear', row.birthYearText, { ...tdStyle, textAlign: 'center' })}
-                        {cell('vassa', row.vassaText, { ...tdStyle, textAlign: 'center' })}
-                        {cell('monkTitle', row.monkTitle, { ...tdStyle, textAlign: 'left' })}
-                        {cell('pagoda', row.pagoda, { ...tdStyle, textAlign: 'center' })}
-                        {cell('commune', row.commune, { ...tdStyle, textAlign: 'center' })}
-                        {cell('district', row.district, { ...tdStyle, textAlign: 'center' })}
-                        {cell('province', row.province, { ...tdStyle, textAlign: 'center' })}
-                        {cell('note', row.note, { ...tdStyle, textAlign: 'center' })}
+                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.noText}</td>
+                        {renderEditableCell('name', row.name, { ...tdStyle, textAlign: 'left', fontWeight: 400 }, 'left')}
+                        {renderEditableCell('gender', row.gender, { ...tdStyle, textAlign: 'center' }, 'center', 'gender')}
+                        {renderEditableCell('birthDay', row.birthDayText, { ...tdStyle, textAlign: 'center' }, 'center')}
+                        {renderEditableCell('birthMonth', row.birthMonth, { ...tdStyle, textAlign: 'center' }, 'center', 'month')}
+                        {renderEditableCell('birthYear', row.birthYearText, { ...tdStyle, textAlign: 'center' }, 'center')}
+                        {renderEditableCell('vassa', row.vassaText, { ...tdStyle, textAlign: 'center' }, 'center')}
+                        {renderEditableCell('monkTitle', row.monkTitle, { ...tdStyle, textAlign: 'left' }, 'left')}
+                        {renderEditableCell('pagoda', row.pagoda, { ...tdStyle, textAlign: 'center' }, 'center')}
+                        {renderEditableCell('commune', row.commune, { ...tdStyle, textAlign: 'center' }, 'center')}
+                        {renderEditableCell('district', row.district, { ...tdStyle, textAlign: 'center' }, 'center')}
+                        {renderEditableCell('province', row.province, { ...tdStyle, textAlign: 'center' }, 'center')}
+                        {renderEditableCell('note', row.note, { ...tdStyle, textAlign: 'center' }, 'center')}
+                        <InlineActionTd
+                          show={canInlineCandidate}
+                          isEditing={isEditing}
+                          onDone={commitLive}
+                          onDelete={onDeleteCandidateRow ? () => onDeleteCandidateRow(activeClass.key, row) : null}
+                        />
                       </tr>
                     );
                   })
@@ -474,7 +582,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
               {header.districtLabel}
             </div>
 
-            <table className="official-grid" style={{ width: '100%', tableLayout: 'fixed' }}>
+            <table className="official-grid official-grid-compact" style={{ width: '100%', tableLayout: 'fixed' }}>
               <colgroup>
                 {SUMMARY_COLS.map((c) => (
                   <col key={c.key} style={{ width: c.width }} />
@@ -489,25 +597,26 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                   <th rowSpan={2} style={{ ...thStyle, fontSize: 12 }}>ផ្សេងៗ</th>
                 </tr>
                 <tr>
-                  <th style={{ ...thSubStyle, fontSize: 12 }}>បព្វជិត</th>
-                  <th style={{ ...thSubStyle, fontSize: 12 }}>ប្រុស</th>
-                  <th style={{ ...thSubStyle, fontSize: 12 }}>ស្រី</th>
-                  <th style={{ ...thSubStyle, fontSize: 12 }}>តាមថ្នាក់</th>
-                  <th style={{ ...thSubStyle, fontSize: 12 }}>ទាំងអស់</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 12 }}>បព្វជិត</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 12 }}>ប្រុស</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 12 }}>ស្រី</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 12 }}>តាមថ្នាក់</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 12 }}>ទាំងអស់</th>
                 </tr>
               </thead>
               <tbody>
                 {summary.rows.map((row, idx) => (
                   <tr key={row.id}>
                     <td style={{ ...tdPortraitStyle, textAlign: 'center' }}>{row.noText}</td>
-                    <td style={{ ...tdPortraitStyle, textAlign: 'left', fontWeight: 700 }}>{row.label}</td>
+                    <td className="official-subtotal-bold" style={{ ...tdPortraitStyle, textAlign: 'left', fontWeight: 700 }}>{row.label}</td>
                     <td style={{ ...tdPortraitStyle, textAlign: 'center' }}>{row.monkText}</td>
                     <td style={{ ...tdPortraitStyle, textAlign: 'center' }}>{row.maleText}</td>
                     <td style={{ ...tdPortraitStyle, textAlign: 'center' }}>{row.femaleText}</td>
-                    <td style={{ ...tdPortraitStyle, textAlign: 'center', fontWeight: 700 }}>{row.totalText}</td>
+                    <td className="official-subtotal-bold" style={{ ...tdPortraitStyle, textAlign: 'center', fontWeight: 700 }}>{row.totalText}</td>
                     {idx === 0 && (
                       <td
                         rowSpan={summary.rows.length}
+                        className="official-subtotal-bold"
                         style={{
                           ...tdBoldPortraitStyle,
                           textAlign: 'center',
@@ -521,15 +630,15 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                   </tr>
                 ))}
                 <tr>
-                  <td colSpan={2} style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>
+                  <td colSpan={2} className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>
                     សរុបរួម
                   </td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.monkText}</td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.maleText}</td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.femaleText}</td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.grandTotalText}</td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.grandTotalText}</td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'center' }} />
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.monkText}</td>
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.maleText}</td>
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.femaleText}</td>
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.grandTotalText}</td>
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>{summary.totals.grandTotalText}</td>
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }} />
                 </tr>
               </tbody>
             </table>
@@ -552,76 +661,170 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
               </div>
             </div>
 
-            <table className="official-grid" style={{ width: '100%', tableLayout: 'fixed' }}>
+            <table
+              className={`official-grid official-grid-compact${canInlineFee ? ' has-inline-action-col' : ''}`}
+              style={{ width: '100%', tableLayout: 'fixed' }}
+            >
               <colgroup>
                 {FEE_COLS.map((c) => (
                   <col key={c.key} style={{ width: c.width }} />
                 ))}
+                <InlineActionCol show={canInlineFee} width={30} />
               </colgroup>
               <thead>
                 <tr>
-                  <th style={{ ...thStyle, fontSize: 12.2, padding: '7px 4px' }}>ល.រ</th>
-                  <th style={{ ...thStyle, fontSize: 12.2, padding: '7px 4px' }}>បរិយាយ</th>
-                  <th style={{ ...thStyle, fontSize: 12.2, padding: '7px 4px' }}>ចំនួន</th>
-                  <th style={{ ...thStyle, fontSize: 12.2, padding: '7px 4px' }}>តម្លៃរាយ</th>
-                  <th style={{ ...thStyle, fontSize: 12.2, padding: '7px 4px' }}>តម្លៃសរុប</th>
-                  <th style={{ ...thStyle, fontSize: 12.2, padding: '7px 4px' }}>ផ្សេងៗ</th>
+                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>ល.រ</th>
+                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>បរិយាយ</th>
+                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>ចំនួន</th>
+                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>តម្លៃរាយ</th>
+                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>តម្លៃសរុប</th>
+                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>ផ្សេងៗ</th>
+                  <InlineActionTh show={canInlineFee} width={30} />
                 </tr>
               </thead>
               <tbody>
                 {feeIncome.rows.map((row) => {
-                  const interactive = Boolean(canEdit && editMode && onClickFeeRow);
+                  const isEditingFee = canInlineFee && activeEditingFeeId === row.id;
+                  const interactive = Boolean(canEdit && editMode && onClickFeeRow && !canInlineFee);
+                  const startFeeEdit = (focus = 'label') => {
+                    if (!canInlineFee || isEditingFee) return;
+                    const values = {
+                      label: row.label || '',
+                      count: String(row.count ?? 0),
+                      unitPrice: String(row.unitPrice ?? 0),
+                      note: row.note || ''
+                    };
+                    setEditingFeeId(row.id);
+                    setFeeRowDraft({ rowId: row.id, focus, orig: values, values: { ...values } });
+                  };
+                  const setFeeVal = (field, val) =>
+                    setFeeRowDraft((p) => (p ? { ...p, values: { ...p.values, [field]: val } } : p));
                   return (
                     <tr
                       key={row.id}
                       onClick={interactive ? () => onClickFeeRow(row) : undefined}
-                      title={interactive ? 'ចុចដើម្បីកែតម្លៃ ឬចំនួន' : undefined}
-                      style={interactive ? { cursor: 'pointer' } : undefined}
+                      onDoubleClick={
+                        canInlineFee && !isEditingFee
+                          ? (e) => {
+                              const td = e.target.closest ? e.target.closest('td') : null;
+                              const idx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
+                              const map = ['no', 'label', 'count', 'unitPrice', 'total', 'note'];
+                              const focus = map[idx] && map[idx] !== 'no' && map[idx] !== 'total' ? map[idx] : 'label';
+                              startFeeEdit(focus);
+                            }
+                          : canEdit && onClickFeeRow && !canInlineFee
+                            ? () => onClickFeeRow(row)
+                            : undefined
+                      }
+                      title={canInlineFee && !isEditingFee ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+                      style={canInlineFee && !isEditingFee ? { cursor: 'pointer' } : undefined}
                     >
                       <td style={{ ...tdPortraitStyle, textAlign: 'center' }}>{row.noText}</td>
-                      <td style={{ ...tdPortraitStyle, textAlign: 'left' }}>{row.label}</td>
-                      <td style={{ ...tdPortraitStyle, textAlign: 'center' }}>{row.countText}</td>
-                      <td style={{ ...tdPortraitStyle, textAlign: 'right' }}>{row.unitPriceText}</td>
-                      <td style={{ ...tdPortraitStyle, textAlign: 'right', fontWeight: 700 }}>
+                      <td style={{ ...tdPortraitStyle, textAlign: 'left', padding: isEditingFee ? '2px 3px' : tdPortraitStyle.padding }}>
+                        {isEditingFee && activeFeeDraft ? (
+                          <InlineCellInput
+                            align="left"
+                            value={activeFeeDraft.values.label}
+                            onChange={(v) => setFeeVal('label', v)}
+                            onEnter={commitFeeEdit}
+                            onEscape={closeFeeEdit}
+                            autoFocus={activeFeeDraft.focus === 'label'}
+                          />
+                        ) : (
+                          row.label
+                        )}
+                      </td>
+                      <td style={{ ...tdPortraitStyle, textAlign: 'center', padding: isEditingFee ? '2px 3px' : tdPortraitStyle.padding }}>
+                        {isEditingFee && activeFeeDraft ? (
+                          <InlineCellInput
+                            align="center"
+                            inputMode="numeric"
+                            value={activeFeeDraft.values.count}
+                            onChange={(v) => setFeeVal('count', v)}
+                            onEnter={commitFeeEdit}
+                            onEscape={closeFeeEdit}
+                            autoFocus={activeFeeDraft.focus === 'count'}
+                          />
+                        ) : (
+                          row.countText
+                        )}
+                      </td>
+                      <td style={{ ...tdPortraitStyle, textAlign: 'right', padding: isEditingFee ? '2px 3px' : tdPortraitStyle.padding }}>
+                        {isEditingFee && activeFeeDraft ? (
+                          <InlineCellInput
+                            align="right"
+                            inputMode="numeric"
+                            value={activeFeeDraft.values.unitPrice}
+                            onChange={(v) => setFeeVal('unitPrice', v)}
+                            onEnter={commitFeeEdit}
+                            onEscape={closeFeeEdit}
+                            autoFocus={activeFeeDraft.focus === 'unitPrice'}
+                          />
+                        ) : (
+                          row.unitPriceText
+                        )}
+                      </td>
+                      <td className="official-subtotal-bold" style={{ ...tdPortraitStyle, textAlign: 'right', fontWeight: 700 }}>
                         {row.totalAmountText}
                       </td>
-                      <td style={{ ...tdPortraitStyle, textAlign: 'center' }}>{row.note}</td>
+                      <td style={{ ...tdPortraitStyle, textAlign: 'center', padding: isEditingFee ? '2px 3px' : tdPortraitStyle.padding }}>
+                        {isEditingFee && activeFeeDraft ? (
+                          <InlineCellInput
+                            align="center"
+                            value={activeFeeDraft.values.note}
+                            onChange={(v) => setFeeVal('note', v)}
+                            onEnter={commitFeeEdit}
+                            onEscape={closeFeeEdit}
+                            autoFocus={activeFeeDraft.focus === 'note'}
+                          />
+                        ) : (
+                          row.note
+                        )}
+                      </td>
+                      <InlineActionTd
+                        show={canInlineFee}
+                        isEditing={isEditingFee}
+                        onDone={commitFeeEdit}
+                        onDelete={!row.linkedClassKey && onDeleteFeeRow ? () => onDeleteFeeRow(row) : null}
+                      />
                     </tr>
                   );
                 })}
                 <tr>
-                  <td colSpan={2} style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>
+                  <td colSpan={2} className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>
                     {feeIncome.dhammaSubtotal.label}
                   </td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>
                     {feeIncome.dhammaSubtotal.countText}
                   </td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'right' }}>
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'right' }}>
                     {feeIncome.dhammaSubtotal.unitPriceText}
                   </td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'right' }}>
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'right' }}>
                     <span style={{ borderBottom: '1px solid #000000', paddingBottom: 1 }}>
                       {feeIncome.dhammaSubtotal.totalAmountText}
                     </span>
                   </td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'center' }} />
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }} />
+                  <InlineActionBlankTd show={canInlineFee} />
                 </tr>
                 <tr>
-                  <td colSpan={2} style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>
+                  <td colSpan={2} className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>
                     {feeIncome.grandTotal.label}
                   </td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }}>
                     {feeIncome.grandTotal.countText}
                   </td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'right' }}>
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'right' }}>
                     {feeIncome.grandTotal.unitPriceText}
                   </td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'right' }}>
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'right' }}>
                     <span style={{ borderBottom: '3px double #000000', paddingBottom: 1 }}>
                       {feeIncome.grandTotal.totalAmountText}
                     </span>
                   </td>
-                  <td style={{ ...tdBoldPortraitStyle, textAlign: 'center' }} />
+                  <td className="official-subtotal-bold" style={{ ...tdBoldPortraitStyle, textAlign: 'center' }} />
+                  <InlineActionBlankTd show={canInlineFee} />
                 </tr>
               </tbody>
             </table>
@@ -629,58 +832,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
             <OfficialExamSignatures signatures={signatures} isLandscape={false} />
           </>
         )}
-      </PrintMarginFrame>
-      {liveRow && typeof document !== 'undefined' && createPortal(
-        <div
-          className="no-print exam-live-row-editor"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); commitLive(); }
-            else if (e.key === 'Escape') { e.preventDefault(); closeLive(); }
-          }}
-          style={{
-            position: 'fixed', left: '50%', bottom: 10, transform: 'translateX(-50%)', zIndex: 1600,
-            width: 'min(980px, 96vw)', borderRadius: 12, overflow: 'hidden',
-            background: '#fff7ed', border: '1.5px solid #fb923c', boxShadow: '0 10px 28px rgba(124, 45, 18, 0.32)'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '4px 10px', background: 'linear-gradient(135deg, #ea580c, #c2410c)', color: '#fff', fontSize: 12.5, fontWeight: 800 }}>
-            <span>✏️ កែជួរទី {liveRow.no}</span>
-            <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
-              <span style={{ opacity: 0.85, fontWeight: 600, fontSize: 11 }}>Tab បន្ទាប់ • Enter រក្សាទុក • Esc បោះបង់</span>
-              <button type="button" onClick={deleteLive} style={{ border: 'none', background: 'rgba(255,255,255,0.2)', color: '#fff', borderRadius: 6, padding: '2px 8px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>🗑 លុប</button>
-              <button type="button" onClick={closeLive} style={{ border: 'none', background: 'rgba(255,255,255,0.2)', color: '#fff', borderRadius: 6, padding: '2px 8px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>បោះបង់</button>
-              <button type="button" onClick={commitLive} style={{ border: 'none', background: '#ffffff', color: '#c2410c', borderRadius: 6, padding: '2px 10px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 800, cursor: 'pointer' }}>✓ រក្សាទុក</button>
-            </span>
-          </div>
-          <div style={{ display: 'grid', gap: 5, padding: '6px 8px 7px', gridTemplateColumns: '2.2fr 0.8fr 0.6fr 0.9fr 0.9fr 0.65fr 1.4fr 1fr 1.1fr 1fr 1fr 1.1fr' }}>
-            {[
-              ['name', 'ឈ្មោះ'], ['gender', 'ភេទ'], ['birthDay', 'ថ្ងៃ'], ['birthMonth', 'ខែ'], ['birthYear', 'ឆ្នាំ'], ['vassa', 'វស្សា'],
-              ['monkTitle', 'នាមបញ្ញត្តិ'], ['pagoda', 'វត្ត'], ['commune', 'ឃុំ'], ['district', 'ស្រុក'], ['province', 'ខេត្ត'], ['note', 'ផ្សេងៗ']
-            ].map(([k, label]) => {
-              const on = liveRow.focus === k;
-              return (
-                <label key={k} style={{ display: 'block', minWidth: 0 }}>
-                  <div style={{ fontSize: 9.5, fontWeight: 800, color: on ? '#c2410c' : '#9a3412', lineHeight: 1.2 }}>{label}</div>
-                  <input
-                    ref={(el) => { if (el) inputRefs.current[k] = el; }}
-                    type="text"
-                    value={liveRow.values[k] ?? ''}
-                    onFocus={() => setLiveRow((p) => (p ? { ...p, focus: k } : p))}
-                    onChange={(e) => { const v = e.target.value; setLiveRow((p) => (p ? { ...p, values: { ...p.values, [k]: v } } : p)); }}
-                    style={{
-                      width: '100%', boxSizing: 'border-box', height: 30, padding: '0 7px', fontSize: 15, fontWeight: 700, fontFamily: 'inherit',
-                      color: '#0f172a', background: '#ffffff', borderRadius: 7, outline: 'none',
-                      border: on ? '2px solid #ea580c' : '1px solid #fdba74',
-                      boxShadow: on ? '0 0 0 3px rgba(234, 88, 12, 0.2)' : 'none'
-                    }}
-                  />
-                </label>
-              );
-            })}
-          </div>
-        </div>,
-        document.body
-      )}    </div>
+    </div>
   );
 });
 

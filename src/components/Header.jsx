@@ -366,8 +366,16 @@ export default function Header({
           }}>
             {/* Online/Offline & AI Vision / Telegram Settings Shortcut */}
             <div
-              onClick={onOpenSettings}
-              title={isOnline && hasApiKey ? "AI Vision សកម្ម (Gemini) • ចុចដើម្បីកំណត់ Telegram Bot & AI" : isOnline ? "Online • ចុចដើម្បីកំណត់ Telegram Bot & AI" : "Offline Mode"}
+              onClick={onOpenSettings || undefined}
+              title={
+                onOpenSettings
+                  ? (isOnline && hasApiKey
+                      ? "AI Vision សកម្ម (Gemini) • ចុចដើម្បីកំណត់ Telegram Bot & AI"
+                      : isOnline
+                        ? "Online • ចុចដើម្បីកំណត់ Telegram Bot & AI"
+                        : "Offline Mode • ចុចដើម្បីកំណត់")
+                  : (isOnline && hasApiKey ? "AI Vision សកម្ម (Gemini)" : isOnline ? "Online" : "Offline Mode")
+              }
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -376,7 +384,7 @@ export default function Header({
                 border: `1px solid ${(isOnline && hasApiKey) ? 'rgba(74, 222, 128, 0.5)' : isOnline ? 'rgba(251, 191, 36, 0.5)' : 'rgba(248, 113, 113, 0.4)'}`,
                 padding: '6px 8px',
                 borderRadius: 20,
-                cursor: 'pointer'
+                cursor: onOpenSettings ? 'pointer' : 'default'
               }}
             >
               {isOnline && hasApiKey ? (

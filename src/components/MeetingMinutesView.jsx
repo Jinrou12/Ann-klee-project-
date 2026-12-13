@@ -5,27 +5,61 @@ import {
   Plus,
   Edit3,
   Trash2,
-  FileText,
-  FileSpreadsheet,
-  Printer,
   ArrowLeft,
-  Save,
-  X,
-  RotateCcw,
   CheckCircle2
 } from 'lucide-react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
-import A4SheetScaler, { PrintMarginFrame } from './A4SheetScaler';
-import TelegramSendMenu from './TelegramSendMenu';
+import A4SheetScaler from './A4SheetScaler';
+import JoinedExportBar from './JoinedExportBar';
+import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
+import ReportEditableZone from './ReportEditableZone';
+import KhmerRichTextarea from './KhmerRichTextarea';
+import KhmerInlineFormatted from './KhmerInlineFormatted';
+import { computePcDockedLayout } from '../utils/pcDockedLayout';
+import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import { INITIAL_PRIMARY_STATS_2026 } from '../utils/schoolAdminData';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { KHMER_SOLAR_MONTHS, getMonthEndReportDates } from '../utils/khmerCalendar';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportGenericAdminSheetToExcel } from '../utils/excelExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
+import {
+  InlineActionCol,
+  InlineActionTh,
+  InlineActionTd,
+  InlineCellInput,
+  InlineCellSelect
+} from './InlineTableEditKit';
 
 const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
 const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+
+const MINUTES_EDIT_SECTIONS = [
+  { id: 'title', shortLabel: 'ប្រធានបទ', label: 'ក្បាលឯកសារ និងប្រធានបទប្រជុំ' },
+  { id: 'opening', shortLabel: 'សេចក្ដីផ្ដើម', label: 'សេចក្ដីផ្ដើមប្រជុំ (ពេលវេលា ប្រធាន សមាសភាព)' },
+  { id: 'agenda', shortLabel: 'របៀបវារៈ', label: 'របៀបវារៈប្រជុំ' },
+  { id: 'preface', shortLabel: 'កិច្ចចាប់ផ្ដើម', label: 'កិច្ចចាប់ផ្ដើម / នមស្ការ និងមតិស្វាគមន៍' },
+  { id: 'discussions', shortLabel: 'ខ្លឹមសារពិភាក្សា', label: 'ខ្លឹមសារពិភាក្សាតាមរបៀបវារៈ' },
+  { id: 'closing', shortLabel: 'បិទអង្គប្រជុំ', label: 'ការអានកំណត់ហេតុឡើងវិញ និងម៉ោងបញ្ចប់' },
+  { id: 'signatures', shortLabel: 'ហត្ថលេខា', label: 'កាលបរិច្ឆេទ និងហត្ថលេខា' }
+];
+
+function makeMinutesDraft(minutes) {
+  return {
+    ...minutes,
+    agendaText: (minutes.agendaItems || []).join('\n'),
+    discussionsText: (minutes.discussions || []).join('\n\n')
+  };
+}
+
+function serializeMinutesDraft(draft) {
+  const { agendaText, discussionsText, ...rest } = draft;
+  return {
+    ...rest,
+    agendaItems: String(agendaText || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+    discussions: String(discussionsText || '').split(/\r?\n\s*\r?\n/).map((s) => s.trim()).filter(Boolean)
+  };
+}
 
 function getMeetingMinutesStorageKey(monthKey = '2026-06') {
   return `meeting-minutes-${monthKey || '2026-06'}`;
@@ -78,8 +112,8 @@ function buildDefaultMeetingState(monthKey = '2026-06') {
         'មុននឹងបញ្ចប់កិច្ចពិភាក្សា អ្នកកត់ត្រាក៏បានអានកំណត់ហេតុឡើងវិញដល់អង្គប្រជុំ ក្រោយពីបានស្តាប់ការអានកំណត់ហេតុរួចហើយ សមាសភាពចូលរួមក៏បានចុះហត្ថលេខាលើបញ្ជីវត្តមានប្រជុំ ប្រធានអង្គប្រជុំក៏បានចុះហត្ថលេខាលើកំណត់ហេតុប្រជុំ។ ជាចុងក្រោយប្រធានអង្គប្រជុំបានថ្លែងអំណរគុណដល់សមាសភាពចូលរួម ហើយបិទអង្គប្រជុំនិងផ្សាយមេត្តាធម៌ជាកិច្ចបញ្ចប់កម្មវិធីប្រជុំ។',
       endTimeParagraph:
         'អង្គប្រជុំបានបញ្ចប់នៅវេលាម៉ោងប្រាំ និងដប់ប្រាំពីរនាទី នាថ្ងៃខែឆ្នាំដដែល ក្រោមបរិយាកាសរីករាយ និងស្និទ្ធស្នាលប្រកបដោយស្មារតីឯកភាព និងការទទួលខុសត្រូវខ្ពស់។',
-      lunarDate: dates.lunarDate || 'ថ្ងៃចន្ទ ១៥កើត ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-      solarDate: dates.solarDate || `វត្តខេមវ័ន ថ្ងៃទី២៩ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`,
+      lunarDate: dates.lunarDateText || 'ថ្ងៃចន្ទ ១៥កើត ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
+      solarDate: dates.solarDateTextFinance || `វត្តខេមវ័ន ថ្ងៃទី២៩ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`,
       secretaryTitle: 'អ្នកធ្វើកំណត់ហេតុ',
       chairSeenLine: 'បានឃើញ និងឯកភាព',
       chairTitle: 'ប្រធានអង្គប្រជុំ'
@@ -109,84 +143,153 @@ const tdStyle = {
   background: '#ffffff'
 };
 
-function OfficialMeetingMinutesDocument({ id = 'printable-meeting-minutes-document', data }) {
+function OfficialMeetingMinutesDocument({
+  id = 'printable-meeting-minutes-document',
+  data,
+  editMode = false,
+  canEdit = false,
+  activeEditSection = null,
+  onSelectEditSection = null,
+  isMobile = false
+}) {
   const m = data.minutes;
+  const zoneProps = {
+    editMode,
+    canEdit,
+    activeSectionId: activeEditSection,
+    onSelectSection: onSelectEditSection,
+    isMobile
+  };
   return (
     <div id={id} className="printable-document" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000' }}>
-      <PrintMarginFrame isLandscape={false}>
-        {/* Letterhead */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-          <div style={{ width: '52%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
-            <img src="/logo.png" alt="Logo" style={{ width: 52, height: 52, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }} />
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{m.leftLine1}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4 }}>{m.leftLine2}</div>
-          </div>
-          <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
-            <div style={{ marginTop: 2 }}>
-              <KhmerRoyalDivider width={106} height={8} color="#000000" />
+        {/* Letterhead & Title */}
+        <ReportEditableZone {...zoneProps} sectionId="title" label="ប្រធានបទ">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+            <div style={{ width: '52%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
+              <img src="/logo.png" alt="Logo" style={{ width: 52, height: 52, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }} />
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{m.leftLine1}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4 }}>{m.leftLine2}</div>
+            </div>
+            <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
+              <div style={{ marginTop: 2 }}>
+                <KhmerRoyalDivider width={106} height={8} color="#000000" />
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Title */}
-        <div style={{ textAlign: 'center', marginBottom: 12, lineHeight: 1.6 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>{m.titleLine1}</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{m.titleLine2}</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{m.subject}</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{m.schoolSubtitle}</div>
-        </div>
+          <div style={{ textAlign: 'center', marginBottom: 12, lineHeight: 1.6 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>{m.titleLine1}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{m.titleLine2}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{m.subject}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{m.schoolSubtitle}</div>
+          </div>
+        </ReportEditableZone>
 
         {/* Body */}
         <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.8, lineHeight: 1.85 }}>
-          <p style={{ textIndent: '34px', margin: '0 0 8px' }}>{m.openingParagraph}</p>
-
-          <div style={{ paddingLeft: 42, marginBottom: 10 }}>
-            {(m.agendaItems || []).map((item, idx) => (
-              <div key={idx} style={{ fontWeight: 700, marginBottom: 2 }}>{item}</div>
-            ))}
-          </div>
-
-          {m.prefaceParagraph && <p style={{ textIndent: '34px', margin: '0 0 8px' }}>{m.prefaceParagraph}</p>}
-
-          {(m.discussions || []).map((disc, idx) => (
-            <p key={idx} style={{ textIndent: '34px', margin: '0 0 8px', whiteSpace: 'pre-line' }}>
-              {disc}
+          <ReportEditableZone {...zoneProps} sectionId="opening" label="សេចក្ដីផ្ដើម">
+            <p style={{ textIndent: '34px', margin: '0 0 8px' }}>
+              <KhmerInlineFormatted text={m.openingParagraph} />
             </p>
-          ))}
+          </ReportEditableZone>
 
-          {m.closingParagraph && <p style={{ textIndent: '34px', margin: '0 0 8px' }}>{m.closingParagraph}</p>}
-          {m.endTimeParagraph && <p style={{ textIndent: '34px', margin: '0 0 14px' }}>{m.endTimeParagraph}</p>}
+          <ReportEditableZone {...zoneProps} sectionId="agenda" label="របៀបវារៈ">
+            <div style={{ paddingLeft: 42, marginBottom: 10 }}>
+              {(m.agendaItems || []).map((item, idx) => (
+                <div key={idx} style={{ fontWeight: 700, marginBottom: 2 }}>
+                  <KhmerInlineFormatted text={item} />
+                </div>
+              ))}
+            </div>
+          </ReportEditableZone>
+
+          {(m.prefaceParagraph || editMode) && (
+            <ReportEditableZone {...zoneProps} sectionId="preface" label="កិច្ចចាប់ផ្ដើម">
+              <p style={{ textIndent: '34px', margin: '0 0 8px', minHeight: editMode ? 22 : undefined }}>
+                <KhmerInlineFormatted text={m.prefaceParagraph} />
+              </p>
+            </ReportEditableZone>
+          )}
+
+          <ReportEditableZone {...zoneProps} sectionId="discussions" label="ខ្លឹមសារពិភាក្សា">
+            {(m.discussions || []).map((disc, idx) => (
+              <p key={idx} style={{ textIndent: '34px', margin: '0 0 8px', whiteSpace: 'pre-line' }}>
+                <KhmerInlineFormatted text={disc} />
+              </p>
+            ))}
+          </ReportEditableZone>
+
+          {(m.closingParagraph || m.endTimeParagraph || editMode) && (
+            <ReportEditableZone {...zoneProps} sectionId="closing" label="បិទអង្គប្រជុំ">
+              {m.closingParagraph && (
+                <p style={{ textIndent: '34px', margin: '0 0 8px' }}>
+                  <KhmerInlineFormatted text={m.closingParagraph} />
+                </p>
+              )}
+              {m.endTimeParagraph && (
+                <p style={{ textIndent: '34px', margin: '0 0 14px' }}>
+                  <KhmerInlineFormatted text={m.endTimeParagraph} />
+                </p>
+              )}
+            </ReportEditableZone>
+          )}
         </div>
 
         {/* Dual Signatures */}
-        <div className="avoid-break" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 20, lineHeight: 1.65 }}>
-          <div style={{ width: '48%', textAlign: 'center', paddingTop: 22 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{m.chairSeenLine}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 6 }}>{m.chairTitle}</div>
+        <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
+          <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 20, lineHeight: 1.65 }}>
+            <div style={{ width: '48%', textAlign: 'center', paddingTop: 22 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{m.chairSeenLine}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 6 }}>{m.chairTitle}</div>
+            </div>
+            <div style={{ width: '48%', textAlign: 'center' }}>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{m.lunarDate}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{m.solarDate}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>{m.secretaryTitle}</div>
+            </div>
           </div>
-          <div style={{ width: '48%', textAlign: 'center' }}>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{m.lunarDate}</div>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{m.solarDate}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>{m.secretaryTitle}</div>
-          </div>
-        </div>
-      </PrintMarginFrame>
+        </ReportEditableZone>
     </div>
   );
 }
 
-function OfficialMeetingAttendanceDocument({ id = 'printable-meeting-attendance-document', data, useKhmerNumerals }) {
+function OfficialMeetingAttendanceDocument({
+  id = 'printable-meeting-attendance-document',
+  data,
+  useKhmerNumerals,
+  canEdit = false,
+  onInlineSaveAttendee = null,
+  onDeleteAttendee = null
+}) {
+  const [editingRowId, setEditingRowId] = useState(null);
+  const [rowDraft, setRowDraft] = useState(null);
   const m = data.minutes;
+  const attendees = data.attendees || [];
   const fmt = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
-  const presentCount = (data.attendees || []).filter((a) => a.status === 'វត្តមាន').length;
-  const leaveCount = (data.attendees || []).filter((a) => a.status === 'សុំច្បាប់').length;
-  const absentCount = (data.attendees || []).filter((a) => a.status === 'អវត្តមាន').length;
+  const presentCount = attendees.filter((a) => a.status === 'វត្តមាន').length;
+  const leaveCount = attendees.filter((a) => a.status === 'សុំច្បាប់').length;
+  const absentCount = attendees.filter((a) => a.status === 'អវត្តមាន').length;
+
+  const canInline = Boolean(canEdit && onInlineSaveAttendee);
+  const activeDraft =
+    canInline && rowDraft && attendees.some((a) => a.id === rowDraft.rowId) ? rowDraft : null;
+  const activeEditingId = activeDraft ? editingRowId : null;
+
+  const closeEdit = () => {
+    setEditingRowId(null);
+    setRowDraft(null);
+  };
+
+  const commitEdit = () => {
+    if (!activeDraft || !onInlineSaveAttendee) return closeEdit();
+    onInlineSaveAttendee(activeDraft.rowId, activeDraft.values);
+    closeEdit();
+  };
 
   return (
     <div id={id} className="printable-document" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000' }}>
-      <PrintMarginFrame isLandscape={false}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
           <div style={{ width: '52%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{m.leftLine1}</div>
@@ -206,7 +309,10 @@ function OfficialMeetingAttendanceDocument({ id = 'printable-meeting-attendance-
           <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.6 }}>ស្ដីពី {m.subject}</div>
         </div>
 
-        <table className="official-grid" style={{ width: '100%', tableLayout: 'fixed' }}>
+        <table
+          className={`official-grid${canInline ? ' has-inline-action-col' : ''}`}
+          style={{ width: '100%', tableLayout: 'fixed' }}
+        >
           <colgroup>
             <col style={{ width: '7%' }} />
             <col style={{ width: '28%' }} />
@@ -214,6 +320,7 @@ function OfficialMeetingAttendanceDocument({ id = 'printable-meeting-attendance-
             <col style={{ width: '21%' }} />
             <col style={{ width: '13%' }} />
             <col style={{ width: '20%' }} />
+            <InlineActionCol show={canInline} width={30} />
           </colgroup>
           <thead>
             <tr>
@@ -223,19 +330,136 @@ function OfficialMeetingAttendanceDocument({ id = 'printable-meeting-attendance-
               <th style={thStyle}>តួនាទី</th>
               <th style={thStyle}>វត្តមាន</th>
               <th style={thStyle}>ហត្ថលេខា/ផ្សេងៗ</th>
+              <InlineActionTh show={canInline} width={30} />
             </tr>
           </thead>
           <tbody>
-            {(data.attendees || []).map((a, idx) => (
-              <tr key={a.id}>
-                <td style={{ ...tdStyle, textAlign: 'center' }}>{fmt(idx + 1)}</td>
-                <td style={{ ...tdStyle, textAlign: 'left' }}>{a.name}</td>
-                <td style={{ ...tdStyle, textAlign: 'center' }}>{a.gender}</td>
-                <td style={{ ...tdStyle, textAlign: 'left' }}>{a.role}</td>
-                <td style={{ ...tdStyle, textAlign: 'center', fontWeight: a.status === 'វត្តមាន' ? 700 : 400 }}>{a.status}</td>
-                <td style={{ ...tdStyle, textAlign: 'center' }}>{a.note}</td>
-              </tr>
-            ))}
+            {attendees.map((a, idx) => {
+              const isEditing = canInline && activeEditingId === a.id;
+              const startEdit = (focus = 'name') => {
+                if (!canInline || isEditing) return;
+                setEditingRowId(a.id);
+                setRowDraft({
+                  rowId: a.id,
+                  focus,
+                  values: {
+                    name: a.name || '',
+                    gender: a.gender || 'បព្វជិត',
+                    role: a.role || '',
+                    status: a.status || 'វត្តមាន',
+                    note: a.note || ''
+                  }
+                });
+              };
+              const setVal = (field, val) =>
+                setRowDraft((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
+              return (
+                <tr
+                  key={a.id}
+                  onDoubleClick={
+                    canInline && !isEditing
+                      ? (e) => {
+                          const td = e.target.closest ? e.target.closest('td') : null;
+                          const idxCol = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
+                          const fields = ['no', 'name', 'gender', 'role', 'status', 'note'];
+                          const focus = fields[idxCol] && fields[idxCol] !== 'no' ? fields[idxCol] : 'name';
+                          startEdit(focus);
+                        }
+                      : undefined
+                  }
+                  title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+                  style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
+                >
+                  <td style={{ ...tdStyle, textAlign: 'center' }}>{fmt(idx + 1)}</td>
+                  <td style={{ ...tdStyle, textAlign: 'left', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
+                    {isEditing && activeDraft ? (
+                      <InlineCellInput
+                        align="left"
+                        value={activeDraft.values.name}
+                        onChange={(v) => setVal('name', v)}
+                        onEnter={commitEdit}
+                        onEscape={closeEdit}
+                        autoFocus={activeDraft.focus === 'name'}
+                      />
+                    ) : (
+                      a.name
+                    )}
+                  </td>
+                  <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '3px 3px' : tdStyle.padding }}>
+                    {isEditing && activeDraft ? (
+                      <InlineCellSelect
+                        align="center"
+                        value={activeDraft.values.gender}
+                        options={['បព្វជិត', 'ប្រុស', 'ស្រី']}
+                        onChange={(v) => setVal('gender', v)}
+                        onEnter={commitEdit}
+                        onEscape={closeEdit}
+                        autoFocus={activeDraft.focus === 'gender'}
+                      />
+                    ) : (
+                      a.gender
+                    )}
+                  </td>
+                  <td style={{ ...tdStyle, textAlign: 'left', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
+                    {isEditing && activeDraft ? (
+                      <InlineCellInput
+                        align="left"
+                        value={activeDraft.values.role}
+                        onChange={(v) => setVal('role', v)}
+                        onEnter={commitEdit}
+                        onEscape={closeEdit}
+                        autoFocus={activeDraft.focus === 'role'}
+                      />
+                    ) : (
+                      a.role
+                    )}
+                  </td>
+                  <td
+                    className={!isEditing && a.status === 'វត្តមាន' ? 'official-subtotal-bold' : undefined}
+                    style={{
+                      ...tdStyle,
+                      textAlign: 'center',
+                      fontWeight: a.status === 'វត្តមាន' ? 700 : 400,
+                      padding: isEditing ? '3px 3px' : tdStyle.padding
+                    }}
+                  >
+                    {isEditing && activeDraft ? (
+                      <InlineCellSelect
+                        align="center"
+                        value={activeDraft.values.status}
+                        options={['វត្តមាន', 'សុំច្បាប់', 'អវត្តមាន']}
+                        onChange={(v) => setVal('status', v)}
+                        onEnter={commitEdit}
+                        onEscape={closeEdit}
+                        autoFocus={activeDraft.focus === 'status'}
+                      />
+                    ) : (
+                      a.status
+                    )}
+                  </td>
+                  <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
+                    {isEditing && activeDraft ? (
+                      <InlineCellInput
+                        align="center"
+                        value={activeDraft.values.note}
+                        onChange={(v) => setVal('note', v)}
+                        onEnter={commitEdit}
+                        onEscape={closeEdit}
+                        autoFocus={activeDraft.focus === 'note'}
+                      />
+                    ) : (
+                      a.note
+                    )}
+                  </td>
+                  <InlineActionTd
+                    show={canInline}
+                    isEditing={isEditing}
+                    onDone={commitEdit}
+                    onDelete={onDeleteAttendee ? () => onDeleteAttendee(a) : null}
+                  />
+                </tr>
+              );
+            })}
           </tbody>
         </table>
 
@@ -243,7 +467,7 @@ function OfficialMeetingAttendanceDocument({ id = 'printable-meeting-attendance-
           សរុបសមាសភាព៖ <strong>{fmt(data.attendees.length)} អង្គ/នាក់</strong> (វត្តមាន <strong>{fmt(presentCount)}</strong> • សុំច្បាប់ <strong>{fmt(leaveCount)}</strong> • អវត្តមាន <strong>{fmt(absentCount)}</strong>)
         </div>
 
-        <div className="avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 22, lineHeight: 1.65 }}>
+        <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 22, lineHeight: 1.65 }}>
           <div style={{ width: '48%', textAlign: 'center', paddingTop: 20 }}>
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{m.chairSeenLine}</div>
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 6 }}>{m.chairTitle}</div>
@@ -254,7 +478,6 @@ function OfficialMeetingAttendanceDocument({ id = 'printable-meeting-attendance-
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>{m.secretaryTitle}</div>
           </div>
         </div>
-      </PrintMarginFrame>
     </div>
   );
 }
@@ -272,7 +495,6 @@ const inputStyle = {
   color: '#0f172a'
 };
 
-const textareaStyle = { ...inputStyle, height: 'auto', padding: '8px 10px', lineHeight: 1.6 };
 const labelStyle = { display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 };
 
 export default function MeetingMinutesView({
@@ -286,16 +508,18 @@ export default function MeetingMinutesView({
   canExportOffice = true,
   onPrint,
   onUpdateAdminReport,
-  onResetSynthesizedReport,
   onBackToMain
 }) {
   const [subTab, setSubTab] = useState('minutes'); // 'minutes' | 'attendance'
-  const [minutesModalOpen, setMinutesModalOpen] = useState(false);
+  const [isEditingMinutes, setIsEditingMinutes] = useState(false);
+  const [activeMinutesSection, setActiveMinutesSection] = useState(null);
   const [minutesDraft, setMinutesDraft] = useState(null);
+  const [minutesBaselineJson, setMinutesBaselineJson] = useState('');
   const [attModal, setAttModal] = useState(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const toastRef = useRef(null);
+  const { viewportWidth, headerHeight } = useDockedEditViewport(isMobile);
 
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
@@ -306,7 +530,6 @@ export default function MeetingMinutesView({
   const storageKey = getMeetingMinutesStorageKey(currentMonthKey);
   const defaults = useMemo(() => buildDefaultMeetingState(currentMonthKey), [currentMonthKey]);
   const rawSaved = adminReports?.[storageKey] || null;
-  const hasCustomOverride = Boolean(rawSaved && typeof rawSaved === 'object');
 
   const data = useMemo(
     () => ({
@@ -355,32 +578,107 @@ export default function MeetingMinutesView({
     setAttModal(null);
   };
 
+  const handleInlineSaveAttendee = (attId, values) => {
+    const name = String(values?.name || '').trim();
+    if (!name) {
+      showToast('ឈ្មោះមិនអាចទទេបានទេ');
+      return;
+    }
+    const nextAtt = data.attendees.map((a) =>
+      a.id === attId
+        ? {
+            ...a,
+            name,
+            gender: values.gender || 'បព្វជិត',
+            role: String(values.role || '').trim(),
+            status: values.status || 'វត្តមាន',
+            note: String(values.note || '').trim()
+          }
+        : a
+    );
+    commitData({ ...data, attendees: nextAtt }, 'បានរក្សាទុកការកែប្រែវត្តមាន');
+  };
+
   const handleDeleteAttendee = (att) => {
     if (!window.confirm(`លុបឈ្មោះ «${att.name}» ចេញពីបញ្ជីវត្តមាន?`)) return;
     commitData({ ...data, attendees: data.attendees.filter((a) => a.id !== att.id) }, 'បានលុបឈ្មោះចេញពីបញ្ជីវត្តមាន');
     if (attModal?.form?.id === att.id) setAttModal(null);
   };
 
-  const openMinutesEditor = () => {
-    setMinutesDraft({
-      ...data.minutes,
-      agendaText: (data.minutes.agendaItems || []).join('\n'),
-      discussionsText: (data.minutes.discussions || []).join('\n\n')
-    });
-    setMinutesModalOpen(true);
-  };
+  const liveData = useMemo(() => {
+    if (subTab === 'minutes' && isEditingMinutes && minutesDraft) {
+      return { ...data, minutes: serializeMinutesDraft(minutesDraft) };
+    }
+    return data;
+  }, [data, subTab, isEditingMinutes, minutesDraft]);
+
+  const hasMinutesUnsaved = useMemo(() => {
+    if (!isEditingMinutes || !minutesDraft || !minutesBaselineJson) return false;
+    return JSON.stringify(minutesDraft) !== minutesBaselineJson;
+  }, [isEditingMinutes, minutesDraft, minutesBaselineJson]);
+
+  const openMinutesEditor = useCallback(() => {
+    const fresh = makeMinutesDraft(data.minutes);
+    setMinutesDraft(fresh);
+    setMinutesBaselineJson(JSON.stringify(fresh));
+    setIsEditingMinutes(true);
+    setActiveMinutesSection(null);
+  }, [data.minutes]);
+
+  const selectMinutesSection = useCallback(
+    (sectionId) => {
+      if (!minutesDraft) {
+        const fresh = makeMinutesDraft(data.minutes);
+        setMinutesDraft(fresh);
+        setMinutesBaselineJson(JSON.stringify(fresh));
+      }
+      setIsEditingMinutes(true);
+      setActiveMinutesSection(sectionId);
+    },
+    [minutesDraft, data.minutes]
+  );
+
+  const closeMinutesEditMode = useCallback(
+    (silent = false) => {
+      if (!silent && hasMinutesUnsaved) {
+        if (!window.confirm('បងមានការកែប្រែកំណត់ហេតុដែលមិនទាន់រក្សាទុក។ តើបងពិតជាចង់បិទ និងបោះបង់ការកែប្រែនេះមែនទេ?')) {
+          return;
+        }
+      }
+      setIsEditingMinutes(false);
+      setActiveMinutesSection(null);
+      setMinutesDraft(null);
+      setMinutesBaselineJson('');
+    },
+    [hasMinutesUnsaved]
+  );
 
   const handleSaveMinutes = () => {
     if (!minutesDraft) return;
-    const { agendaText, discussionsText, ...rest } = minutesDraft;
-    const nextMinutes = {
-      ...rest,
-      agendaItems: String(agendaText || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
-      discussions: String(discussionsText || '').split(/\r?\n\s*\r?\n/).map((s) => s.trim()).filter(Boolean)
-    };
+    const nextMinutes = serializeMinutesDraft(minutesDraft);
     commitData({ ...data, minutes: nextMinutes }, 'បានរក្សាទុកកំណត់ហេតុប្រជុំរួចរាល់');
-    setMinutesModalOpen(false);
+    const refreshed = makeMinutesDraft(nextMinutes);
+    setMinutesDraft(refreshed);
+    setMinutesBaselineJson(JSON.stringify(refreshed));
+    setActiveMinutesSection(null);
   };
+
+  const isAnyDrawerOpen = Boolean(
+    canEdit &&
+      !isExportingPdf &&
+      ((subTab === 'minutes' && isEditingMinutes && activeMinutesSection) || (subTab === 'attendance' && attModal))
+  );
+
+  const pcDockedLayout = useMemo(
+    () =>
+      computePcDockedLayout({
+        isMobile,
+        enabled: isAnyDrawerOpen,
+        isWide: false,
+        viewportWidth
+      }),
+    [isMobile, isAnyDrawerOpen, viewportWidth]
+  );
 
   const docId = subTab === 'minutes' ? 'printable-meeting-minutes-document' : 'printable-meeting-attendance-document';
   const offId = subTab === 'minutes' ? 'offscreen-meeting-minutes-document' : 'offscreen-meeting-attendance-document';
@@ -431,6 +729,8 @@ export default function MeetingMinutesView({
         }
       });
     } else {
+      const leaveCnt = data.attendees.filter((a) => a.status === 'សុំច្បាប់').length;
+      const absentCnt = data.attendees.filter((a) => a.status === 'អវត្តមាន').length;
       await exportGenericAdminDocToWord({
         fileName: `បញ្ជីវត្តមានប្រជុំ_${currentMonthKey}.docx`,
         orientation: 'portrait',
@@ -450,6 +750,9 @@ export default function MeetingMinutesView({
             { text: a.note || '', align: 'center' }
           ])
         },
+        afterTableParagraphs: [
+          `សរុបសមាសភាព៖ ${fmtNum(data.attendees.length)} អង្គ/នាក់ (វត្តមាន ${fmtNum(presentCount)} • សុំច្បាប់ ${fmtNum(leaveCnt)} • អវត្តមាន ${fmtNum(absentCnt)})`
+        ],
         signatures: {
           leftLines: [
             { text: m.chairSeenLine, moul: true },
@@ -491,48 +794,56 @@ export default function MeetingMinutesView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
-      {/* Top Toolbar */}
-      <div className="no-print" style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: isMobile ? '12px' : '16px 20px', boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingBottom: 12, borderBottom: '1px solid #e2e8f0' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: isMobile ? 38 : 42, height: isMobile ? 38 : 42, borderRadius: 11, background: 'linear-gradient(135deg, #0891b2 0%, #155e75 100%)', color: '#ffffff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <ClipboardList size={isMobile ? 19 : 21} />
-            </div>
-            <div>
-              <h2 style={{ margin: 0, fontSize: isMobile ? 15.5 : 18, fontWeight: 800, color: '#0f172a' }}>
-                វត្តមានប្រជុំ និងកំណត់ហេតុប្រជុំ
-              </h2>
-              <div style={{ fontSize: isMobile ? 11.5 : 12.5, color: '#64748b', marginTop: 2 }}>
-                {data.minutes.subject} • វត្តមាន {fmtNum(presentCount)}/{fmtNum(data.attendees.length)} អង្គ/នាក់
+      {/* Top Toolbar (Unified ExamApplicationView Gold-Standard Layout) */}
+      <div
+        className="no-print admin-report-paper-shift"
+        style={{
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          borderRadius: 16,
+          padding: isMobile ? '12px' : '16px 20px',
+          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)',
+          ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
+        }}
+      >
+        {isMobile && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div style={{ width: 38, height: 38, borderRadius: 11, background: 'linear-gradient(135deg, #0891b2 0%, #155e75 100%)', color: '#ffffff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <ClipboardList size={19} />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
+                  វត្តមានប្រជុំ/កំណត់ហេតុ
+                </h2>
+                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                  វត្តមាន {fmtNum(presentCount)}/{fmtNum(data.attendees.length)} អង្គ/នាក់
+                </div>
               </div>
             </div>
-          </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-            {canEdit && hasCustomOverride && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm('ស្ដារកំណត់ហេតុ និងបញ្ជីវត្តមានខែនេះទៅដើមវិញ?')) {
-                    if (onResetSynthesizedReport) onResetSynthesizedReport(storageKey);
-                    showToast('បានស្ដារទិន្នន័យដើម');
-                  }
-                }}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 10px', borderRadius: 999, border: '1px solid #fed7aa', background: '#fff7ed', color: '#c2410c', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-              >
-                <RotateCcw size={13} /> ស្ដារដើម
-              </button>
-            )}
-            {onBackToMain && (
-              <button type="button" onClick={onBackToMain} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                <ArrowLeft size={14} /> <span>{isMobile ? 'ត្រឡប់' : 'ត្រឡប់ផ្ទាំងដើម'}</span>
-              </button>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+              {onBackToMain && (
+                <button type="button" onClick={onBackToMain} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+                  <ArrowLeft size={14} /> <span>ត្រឡប់</span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* Sub-Tabs */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 11 }}>
+        {/* Row 1: 2 Full-Width Segmented Mode Tabs */}
+        <div
+          role="tablist"
+          aria-label="ផ្នែកប្រជុំ"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: isMobile ? 8 : 10,
+            paddingBottom: 12,
+            borderBottom: '1px solid #e2e8f0'
+          }}
+        >
           {[
             { id: 'minutes', label: 'កំណត់ហេតុប្រជុំ', icon: ClipboardList },
             { id: 'attendance', label: `បញ្ជីវត្តមានប្រជុំ (${fmtNum(presentCount)}/${fmtNum(data.attendees.length)})`, icon: Users }
@@ -543,84 +854,93 @@ export default function MeetingMinutesView({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setSubTab(tab.id)}
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setSubTab(tab.id);
+                  setAttModal(null);
+                  if (tab.id !== 'minutes') closeMinutesEditMode(true);
+                }}
                 style={{
-                  display: 'inline-flex',
+                  display: 'flex',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   gap: 6,
-                  padding: '8px 13px',
-                  borderRadius: 10,
-                  border: `1.5px solid ${active ? '#0891b2' : '#cbd5e1'}`,
+                  height: isMobile ? 36 : 40,
+                  padding: isMobile ? '0 8px' : '0 16px',
+                  borderRadius: 11,
+                  border: `1.5px solid ${active ? '#0e7490' : '#cbd5e1'}`,
                   background: active ? 'linear-gradient(135deg, #0891b2 0%, #155e75 100%)' : '#f8fafc',
                   color: active ? '#ffffff' : '#1e293b',
-                  fontSize: 13,
-                  fontWeight: 700,
+                  fontSize: isMobile ? 12.2 : 13.8,
+                  fontWeight: 800,
                   fontFamily: 'inherit',
-                  cursor: 'pointer'
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                  boxShadow: active ? '0 3px 9px rgba(8, 145, 178, 0.26)' : 'none'
                 }}
               >
-                <Icon size={15} />
+                <Icon size={15} style={{ flexShrink: 0 }} />
                 <span>{tab.label}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 11, paddingTop: 11, borderTop: '1px dashed #e2e8f0' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-            {canEdit && subTab === 'minutes' && (
-              <button type="button" onClick={openMinutesEditor} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#0891b2', border: 'none', color: '#ffffff', padding: '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                <Edit3 size={14} /> កែកំណត់ហេតុប្រជុំ
-              </button>
-            )}
-            {canEdit && subTab === 'attendance' && (
-              <button
-                type="button"
-                onClick={() =>
-                  setAttModal({
-                    isNew: true,
-                    form: { id: `att-${Date.now()}`, name: '', gender: 'បព្វជិត', role: 'គ្រូបង្រៀន', status: 'វត្តមាន', note: '' }
-                  })
-                }
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#0891b2', border: 'none', color: '#ffffff', padding: '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-              >
-                <Plus size={14} /> បន្ថែមសមាសភាព
-              </button>
-            )}
-          </div>
+        {/* Row 2 (Centered): Actions + Joined Export Pill Strip */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: 11 }}>
+          {canEdit && (subTab === 'attendance' || (isMobile && subTab === 'minutes')) && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              {isMobile && subTab === 'minutes' && (
+                <button
+                  type="button"
+                  onClick={() => (isEditingMinutes ? closeMinutesEditMode(false) : openMinutesEditor())}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    background: isEditingMinutes ? '#0f172a' : '#0891b2',
+                    border: 'none',
+                    color: '#ffffff',
+                    padding: '7px 11px',
+                    borderRadius: 8,
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Edit3 size={14} /> {isEditingMinutes ? 'បិទ Edit Mode' : 'កែកំណត់ហេតុប្រជុំ'}
+                </button>
+              )}
+              {subTab === 'attendance' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAttModal({
+                      isNew: true,
+                      form: { id: `att-${Date.now()}`, name: '', gender: 'បព្វជិត', role: 'គ្រូបង្រៀន', status: 'វត្តមាន', note: '' }
+                    })
+                  }
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#0891b2', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                >
+                  <Plus size={14} /> បន្ថែមសមាសភាព
+                </button>
+              )}
+            </div>
+          )}
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-            {canExportOffice && (
-              <>
-                {subTab === 'attendance' && (
-                  <button type="button" onClick={handleDownloadExcel} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#15803d', border: 'none', color: '#ffffff', padding: '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                    <FileSpreadsheet size={15} /> Excel
-                  </button>
-                )}
-                <button type="button" onClick={handleDownloadWord} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#1d4ed8', border: 'none', color: '#ffffff', padding: '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                  <FileText size={15} /> Word
-                </button>
-              </>
-            )}
-            {canDownloadPdf && (
-              <>
-                <button type="button" onClick={handleDownloadPdf} disabled={isExportingPdf} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)', border: 'none', color: '#ffffff', padding: '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: isExportingPdf ? 'wait' : 'pointer' }}>
-                  <FileText size={15} /> {isExportingPdf ? 'កំពុងផលិត...' : 'PDF'}
-                </button>
-                <TelegramSendMenu
-                  onExportPdf={handleDownloadPdf}
-                  onExportWord={handleDownloadWord}
-                  onExportExcel={subTab === 'attendance' ? handleDownloadExcel : undefined}
-                  reportTitle={subTab === 'minutes' ? `កំណត់ហេតុប្រជុំ (${currentMonthKey})` : `វត្តមានប្រជុំ (${currentMonthKey})`}
-                  buttonStyle={{ padding: '8px 11px', borderRadius: 8 }}
-                />
-                <button type="button" onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#0f172a', border: 'none', color: '#ffffff', padding: '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                  <Printer size={15} /> Print
-                </button>
-              </>
-            )}
-          </div>
+          <JoinedExportBar
+            isMobile={isMobile}
+            canExportOffice={canExportOffice}
+            canDownloadPdf={canDownloadPdf}
+            onDownloadExcel={subTab === 'attendance' ? handleDownloadExcel : null}
+            onDownloadWord={handleDownloadWord}
+            onDownloadPdf={handleDownloadPdf}
+            onPrint={onPrint}
+            isExportingPdf={isExportingPdf}
+            reportTitle={subTab === 'minutes' ? `កំណត់ហេតុប្រជុំ (${currentMonthKey})` : `វត្តមានប្រជុំ (${currentMonthKey})`}
+          />
         </div>
 
         {/* Quick 1-click attendance checklist on PC when on attendance tab */}
@@ -648,26 +968,244 @@ export default function MeetingMinutesView({
         )}
       </div>
 
+      {/* Image-2 Gold-Standard Edit Mode Bar + Docked Section Drawer (Minutes) */}
+      {canEdit && subTab === 'minutes' && isEditingMinutes && !isExportingPdf && (
+        <>
+          <ReportEditModeBar
+            sections={MINUTES_EDIT_SECTIONS}
+            activeSectionId={activeMinutesSection}
+            onSelectSection={selectMinutesSection}
+            onCloseEditMode={() => closeMinutesEditMode(false)}
+            isMobile={isMobile}
+            savedToastText={toastMsg}
+            theme="amber"
+            supportsReorder={false}
+            headerHeight={headerHeight}
+            pcLayoutStyle={pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : null}
+            compact={pcDockedLayout.isDocked}
+          />
+          <ReportSectionDrawer
+            isOpen={Boolean(activeMinutesSection && minutesDraft)}
+            isMobile={isMobile}
+            sections={MINUTES_EDIT_SECTIONS}
+            activeSectionId={activeMinutesSection}
+            onSelectSection={selectMinutesSection}
+            onSave={handleSaveMinutes}
+            onCancel={() => {
+              if (hasMinutesUnsaved && !window.confirm('បោះបង់ការកែប្រែកំណត់ហេតុដែលមិនទាន់រក្សាទុក?')) return;
+              setActiveMinutesSection(null);
+              const fresh = makeMinutesDraft(data.minutes);
+              setMinutesDraft(fresh);
+              setMinutesBaselineJson(JSON.stringify(fresh));
+            }}
+            theme="amber"
+            headerHeight={headerHeight}
+            drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+            hasUnsavedChanges={hasMinutesUnsaved}
+          >
+            {minutesDraft && activeMinutesSection === 'title' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={labelStyle}>ស្ថាប័នបន្ទាត់ទី ១ (ឆ្វេង)</label>
+                  <input type="text" value={minutesDraft.leftLine1 || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, leftLine1: e.target.value }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ស្ថាប័នបន្ទាត់ទី ២ (ឆ្វេង)</label>
+                  <input type="text" value={minutesDraft.leftLine2 || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, leftLine2: e.target.value }))} style={inputStyle} />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div>
+                    <label style={labelStyle}>ចំណងជើងធំ</label>
+                    <input type="text" value={minutesDraft.titleLine1 || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, titleLine1: e.target.value }))} style={inputStyle} />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>បន្ទាត់ទី ២</label>
+                    <input type="text" value={minutesDraft.titleLine2 || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, titleLine2: e.target.value }))} style={inputStyle} />
+                  </div>
+                </div>
+                <div>
+                  <label style={labelStyle}>ប្រធានបទប្រជុំ (ស្ដីពី)</label>
+                  <input type="text" value={minutesDraft.subject || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, subject: e.target.value }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ឈ្មោះសាលាខាងក្រោមប្រធានបទ</label>
+                  <input type="text" value={minutesDraft.schoolSubtitle || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, schoolSubtitle: e.target.value }))} style={inputStyle} />
+                </div>
+              </div>
+            )}
+            {minutesDraft && activeMinutesSection === 'opening' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                <label style={labelStyle}>សេចក្ដីផ្ដើមប្រជុំ (ពេលវេលា ប្រធាន សមាសភាព)</label>
+                <KhmerRichTextarea
+                  rows={8}
+                  value={minutesDraft.openingParagraph || ''}
+                  onChange={(val) => setMinutesDraft((p) => ({ ...p, openingParagraph: val }))}
+                />
+              </div>
+            )}
+            {minutesDraft && activeMinutesSection === 'agenda' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                <label style={labelStyle}>របៀបវារៈប្រជុំ (១ បន្ទាត់ = ១ របៀបវារៈ)</label>
+                <KhmerRichTextarea
+                  rows={8}
+                  value={minutesDraft.agendaText || ''}
+                  onChange={(val) => setMinutesDraft((p) => ({ ...p, agendaText: val }))}
+                />
+              </div>
+            )}
+            {minutesDraft && activeMinutesSection === 'preface' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                <label style={labelStyle}>កិច្ចចាប់ផ្ដើម / នមស្ការ និងមតិស្វាគមន៍</label>
+                <KhmerRichTextarea
+                  rows={6}
+                  value={minutesDraft.prefaceParagraph || ''}
+                  onChange={(val) => setMinutesDraft((p) => ({ ...p, prefaceParagraph: val }))}
+                />
+              </div>
+            )}
+            {minutesDraft && activeMinutesSection === 'discussions' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                <label style={labelStyle}>ខ្លឹមសារពិភាក្សាតាមរបៀបវារៈ (ដកបន្ទាត់ទំនេររវាងកថាខណ្ឌ)</label>
+                <KhmerRichTextarea
+                  rows={12}
+                  value={minutesDraft.discussionsText || ''}
+                  onChange={(val) => setMinutesDraft((p) => ({ ...p, discussionsText: val }))}
+                />
+              </div>
+            )}
+            {minutesDraft && activeMinutesSection === 'closing' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div>
+                  <label style={labelStyle}>ការអានកំណត់ហេតុឡើងវិញ និងបិទអង្គប្រជុំ</label>
+                  <KhmerRichTextarea
+                    rows={5}
+                    value={minutesDraft.closingParagraph || ''}
+                    onChange={(val) => setMinutesDraft((p) => ({ ...p, closingParagraph: val }))}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>ម៉ោងបញ្ចប់អង្គប្រជុំ</label>
+                  <KhmerRichTextarea
+                    rows={4}
+                    value={minutesDraft.endTimeParagraph || ''}
+                    onChange={(val) => setMinutesDraft((p) => ({ ...p, endTimeParagraph: val }))}
+                  />
+                </div>
+              </div>
+            )}
+            {minutesDraft && activeMinutesSection === 'signatures' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={labelStyle}>ថ្ងៃចន្ទគតិ</label>
+                  <input type="text" value={minutesDraft.lunarDate || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, lunarDate: e.target.value }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ថ្ងៃសុរិយគតិ</label>
+                  <input type="text" value={minutesDraft.solarDate || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, solarDate: e.target.value }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ឃ្លាឯកភាព (ឆ្វេង)</label>
+                  <input type="text" value={minutesDraft.chairSeenLine || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, chairSeenLine: e.target.value }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>តួនាទីហត្ថលេខាឆ្វេង</label>
+                  <input type="text" value={minutesDraft.chairTitle || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, chairTitle: e.target.value }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>តួនាទីហត្ថលេខាស្ដាំ</label>
+                  <input type="text" value={minutesDraft.secretaryTitle || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, secretaryTitle: e.target.value }))} style={inputStyle} />
+                </div>
+              </div>
+            )}
+          </ReportSectionDrawer>
+        </>
+      )}
+
+      {/* Docked Drawer for Adding / Editing Meeting Attendee (Zero dark backdrop!) */}
+      {canEdit && subTab === 'attendance' && attModal && !isExportingPdf && (
+        <ReportSectionDrawer
+          isOpen
+          isMobile={isMobile}
+          sections={[{ id: 'attendee', label: attModal.isNew ? 'បន្ថែមសមាសភាពប្រជុំ' : 'កែព័ត៌មានសមាសភាព' }]}
+          activeSectionId="attendee"
+          onSelectSection={() => {}}
+          onSave={handleSaveAttendee}
+          onCancel={() => setAttModal(null)}
+          onDelete={!attModal.isNew ? () => handleDeleteAttendee(attModal.form) : null}
+          theme="sky"
+          headerHeight={headerHeight}
+          drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div>
+              <label style={labelStyle}>គោត្តនាម-នាម *</label>
+              <input type="text" value={attModal.form.name} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, name: e.target.value } }))} style={inputStyle} />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div>
+                <label style={labelStyle}>ភេទ</label>
+                <select value={attModal.form.gender} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle}>
+                  <option value="បព្វជិត">បព្វជិត</option>
+                  <option value="ប្រុស">ប្រុស</option>
+                  <option value="ស្រី">ស្រី</option>
+                </select>
+              </div>
+              <div>
+                <label style={labelStyle}>ស្ថានភាព</label>
+                <select value={attModal.form.status} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, status: e.target.value } }))} style={inputStyle}>
+                  <option value="វត្តមាន">វត្តមាន</option>
+                  <option value="សុំច្បាប់">សុំច្បាប់</option>
+                  <option value="អវត្តមាន">អវត្តមាន</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label style={labelStyle}>តួនាទី</label>
+              <input type="text" value={attModal.form.role} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, role: e.target.value } }))} style={inputStyle} />
+            </div>
+            <div>
+              <label style={labelStyle}>ផ្សេងៗ</label>
+              <input type="text" value={attModal.form.note} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, note: e.target.value } }))} style={inputStyle} />
+            </div>
+          </div>
+        </ReportSectionDrawer>
+      )}
+
       {/* Main Content */}
       {showMobileCards ? (
         <>
+          <div style={{ paddingBottom: isMobile && isAnyDrawerOpen ? '52vh' : 0 }}>
           {subTab === 'minutes' ? (
             <div className="no-print" style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 9 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, color: '#0e7490', textAlign: 'center' }}>
-                {data.minutes.titleLine1} — {data.minutes.subject}
-              </div>
-              <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>{data.minutes.openingParagraph}</div>
-              <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: 10 }}>
-                <div style={{ fontWeight: 800, fontSize: 12.8, color: '#0369a1', marginBottom: 4 }}>របៀបវារៈប្រជុំ</div>
-                {(data.minutes.agendaItems || []).map((ag, i) => (
-                  <div key={i} style={{ fontSize: 12.8, color: '#0f172a', fontWeight: 700, lineHeight: 1.6 }}>{ag}</div>
-                ))}
-              </div>
-              {(data.minutes.discussions || []).map((d, i) => (
-                <div key={i} style={{ fontSize: 12.8, color: '#334155', lineHeight: 1.7, borderLeft: '3px solid #0891b2', paddingLeft: 9 }}>
-                  {d}
+              <ReportEditableZone editMode={canEdit && isEditingMinutes} canEdit={canEdit} sectionId="title" label="ប្រធានបទ" activeSectionId={activeMinutesSection} onSelectSection={selectMinutesSection} isMobile>
+                <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, color: '#0e7490', textAlign: 'center' }}>
+                  {liveData.minutes.titleLine1} — {liveData.minutes.subject}
                 </div>
-              ))}
+              </ReportEditableZone>
+              <ReportEditableZone editMode={canEdit && isEditingMinutes} canEdit={canEdit} sectionId="opening" label="សេចក្ដីផ្ដើម" activeSectionId={activeMinutesSection} onSelectSection={selectMinutesSection} isMobile>
+                <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
+                  <KhmerInlineFormatted text={liveData.minutes.openingParagraph} />
+                </div>
+              </ReportEditableZone>
+              <ReportEditableZone editMode={canEdit && isEditingMinutes} canEdit={canEdit} sectionId="agenda" label="របៀបវារៈ" activeSectionId={activeMinutesSection} onSelectSection={selectMinutesSection} isMobile>
+                <div style={{ background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 10, padding: 10 }}>
+                  <div style={{ fontWeight: 800, fontSize: 12.8, color: '#0369a1', marginBottom: 4 }}>របៀបវារៈប្រជុំ</div>
+                  {(liveData.minutes.agendaItems || []).map((ag, i) => (
+                    <div key={i} style={{ fontSize: 12.8, color: '#0f172a', fontWeight: 700, lineHeight: 1.6 }}>
+                      <KhmerInlineFormatted text={ag} />
+                    </div>
+                  ))}
+                </div>
+              </ReportEditableZone>
+              <ReportEditableZone editMode={canEdit && isEditingMinutes} canEdit={canEdit} sectionId="discussions" label="ខ្លឹមសារពិភាក្សា" activeSectionId={activeMinutesSection} onSelectSection={selectMinutesSection} isMobile>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  {(liveData.minutes.discussions || []).map((d, i) => (
+                    <div key={i} style={{ fontSize: 12.8, color: '#334155', lineHeight: 1.7, borderLeft: '3px solid #0891b2', paddingLeft: 9 }}>
+                      <KhmerInlineFormatted text={d} />
+                    </div>
+                  ))}
+                </div>
+              </ReportEditableZone>
             </div>
           ) : (
             <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
@@ -699,132 +1237,60 @@ export default function MeetingMinutesView({
                       <CheckCircle2 size={12} /> {a.status}
                     </button>
                     {canEdit && (
-                      <button type="button" onClick={() => setAttModal({ isNew: false, form: { ...a } })} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Edit3 size={13} />
-                      </button>
+                      <>
+                        <button type="button" onClick={() => setAttModal({ isNew: false, form: { ...a } })} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Edit3 size={13} />
+                        </button>
+                        <button type="button" onClick={() => handleDeleteAttendee(a)} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} title="លុប">
+                          <Trash2 size={13} color="#dc2626" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
               ))}
             </div>
           )}
+          </div>
 
           <div className="offscreen-print-container" aria-hidden="true">
             {subTab === 'minutes' ? (
-              <OfficialMeetingMinutesDocument id="offscreen-meeting-minutes-document" data={data} />
+              <OfficialMeetingMinutesDocument id="offscreen-meeting-minutes-document" data={liveData} />
             ) : (
               <OfficialMeetingAttendanceDocument id="offscreen-meeting-attendance-document" data={data} useKhmerNumerals={useKhmerNumerals} />
             )}
           </div>
         </>
       ) : (
-        <A4SheetScaler orientation="portrait">
-          {subTab === 'minutes' ? (
-            <OfficialMeetingMinutesDocument id="printable-meeting-minutes-document" data={data} />
-          ) : (
-            <OfficialMeetingAttendanceDocument id="printable-meeting-attendance-document" data={data} useKhmerNumerals={useKhmerNumerals} />
-          )}
-        </A4SheetScaler>
-      )}
-
-      {/* Minutes Modal */}
-      {minutesModalOpen && minutesDraft && (
-        <div onClick={() => setMinutesModalOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.56)', zIndex: 1400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 660, maxHeight: '90vh', overflowY: 'auto', background: '#ffffff', borderRadius: 16, padding: 18 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>កែកំណត់ហេតុប្រជុំ</h3>
-              <button type="button" onClick={() => setMinutesModalOpen(false)} style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><X size={16} /></button>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-              <div>
-                <label style={labelStyle}>ប្រធានបទប្រជុំ (ស្ដីពី)</label>
-                <input type="text" value={minutesDraft.subject || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, subject: e.target.value }))} style={inputStyle} />
-              </div>
-              <div>
-                <label style={labelStyle}>សេចក្ដីផ្ដើមប្រជុំ (ពេលវេលា ប្រធាន សមាសភាព)</label>
-                <textarea rows={4} value={minutesDraft.openingParagraph || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, openingParagraph: e.target.value }))} style={textareaStyle} />
-              </div>
-              <div>
-                <label style={labelStyle}>របៀបវារៈ (១ បន្ទាត់ = ១ របៀបវារៈ)</label>
-                <textarea rows={4} value={minutesDraft.agendaText || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, agendaText: e.target.value }))} style={textareaStyle} />
-              </div>
-              <div>
-                <label style={labelStyle}>ខ្លឹមសារពិភាក្សាតាមរបៀបវារៈ (ដកបន្ទាត់ទំនេររវាងកថាខណ្ឌ)</label>
-                <textarea rows={6} value={minutesDraft.discussionsText || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, discussionsText: e.target.value }))} style={textareaStyle} />
-              </div>
-              <div>
-                <label style={labelStyle}>សេចក្ដីបញ្ចប់ & ម៉ោងបិទអង្គប្រជុំ</label>
-                <textarea rows={3} value={minutesDraft.endTimeParagraph || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, endTimeParagraph: e.target.value }))} style={textareaStyle} />
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label style={labelStyle}>ថ្ងៃចន្ទគតិ</label>
-                  <input type="text" value={minutesDraft.lunarDate || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, lunarDate: e.target.value }))} style={inputStyle} />
-                </div>
-                <div>
-                  <label style={labelStyle}>ថ្ងៃសុរិយគតិ</label>
-                  <input type="text" value={minutesDraft.solarDate || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, solarDate: e.target.value }))} style={inputStyle} />
-                </div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
-              <button type="button" onClick={() => setMinutesModalOpen(false)} style={{ padding: '8px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>បោះបង់</button>
-              <button type="button" onClick={handleSaveMinutes} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 16px', borderRadius: 9, border: 'none', background: '#0891b2', color: '#ffffff', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}><Save size={14} /> រក្សាទុក</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Attendee Modal */}
-      {attModal && (
-        <div onClick={() => setAttModal(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.56)', zIndex: 1400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 440, background: '#ffffff', borderRadius: 16, padding: 18 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>{attModal.isNew ? 'បន្ថែមសមាសភាពប្រជុំ' : 'កែព័ត៌មានសមាសភាព'}</h3>
-              <button type="button" onClick={() => setAttModal(null)} style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><X size={16} /></button>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-              <div>
-                <label style={labelStyle}>គោត្តនាម-នាម *</label>
-                <input type="text" value={attModal.form.name} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, name: e.target.value } }))} style={inputStyle} />
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label style={labelStyle}>ភេទ</label>
-                  <select value={attModal.form.gender} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle}>
-                    <option value="បព្វជិត">បព្វជិត</option>
-                    <option value="ប្រុស">ប្រុស</option>
-                    <option value="ស្រី">ស្រី</option>
-                  </select>
-                </div>
-                <div>
-                  <label style={labelStyle}>ស្ថានភាព</label>
-                  <select value={attModal.form.status} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, status: e.target.value } }))} style={inputStyle}>
-                    <option value="វត្តមាន">វត្តមាន</option>
-                    <option value="សុំច្បាប់">សុំច្បាប់</option>
-                    <option value="អវត្តមាន">អវត្តមាន</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label style={labelStyle}>តួនាទី</label>
-                <input type="text" value={attModal.form.role} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, role: e.target.value } }))} style={inputStyle} />
-              </div>
-              <div>
-                <label style={labelStyle}>ផ្សេងៗ</label>
-                <input type="text" value={attModal.form.note} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, note: e.target.value } }))} style={inputStyle} />
-              </div>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
-              {!attModal.isNew ? (
-                <button type="button" onClick={() => handleDeleteAttendee(attModal.form)} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '8px 12px', borderRadius: 9, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}><Trash2 size={14} /> លុប</button>
-              ) : <div />}
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" onClick={() => setAttModal(null)} style={{ padding: '8px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>បោះបង់</button>
-                <button type="button" onClick={handleSaveAttendee} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 16px', borderRadius: 9, border: 'none', background: '#0891b2', color: '#ffffff', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}><Save size={14} /> រក្សាទុក</button>
-              </div>
-            </div>
-          </div>
+        <div
+          className="admin-report-paper-shift"
+          style={{
+            paddingBottom: isMobile && isAnyDrawerOpen ? '52vh' : 0,
+            ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
+          }}
+        >
+          <A4SheetScaler orientation="portrait">
+            {subTab === 'minutes' ? (
+              <OfficialMeetingMinutesDocument
+                id="printable-meeting-minutes-document"
+                data={liveData}
+                editMode={canEdit && isEditingMinutes && !isExportingPdf}
+                canEdit={canEdit && !isExportingPdf}
+                activeEditSection={activeMinutesSection}
+                onSelectEditSection={selectMinutesSection}
+                isMobile={isMobile}
+              />
+            ) : (
+              <OfficialMeetingAttendanceDocument
+                id="printable-meeting-attendance-document"
+                data={data}
+                useKhmerNumerals={useKhmerNumerals}
+                canEdit={canEdit && !isExportingPdf}
+                onInlineSaveAttendee={handleInlineSaveAttendee}
+                onDeleteAttendee={handleDeleteAttendee}
+              />
+            )}
+          </A4SheetScaler>
         </div>
       )}
 

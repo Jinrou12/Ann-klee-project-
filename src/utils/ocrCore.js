@@ -543,8 +543,9 @@ export async function callGeminiJsonWithResilience({
     }).filter(m => !blockedModelsThisCall.has(m));
 
     const modelChoices = freshModels.length > 0 ? freshModels : orderedModels;
-    const keyChoices = candidateKeys.filter(k => !sessionBadKeys.has(k) && !blockedKeysThisCall.has(k));
-    const usableKeys = keyChoices.length > 0 ? keyChoices : candidateKeys;
+    const nonBadKeys = candidateKeys.filter(k => !sessionBadKeys.has(k));
+    const keyChoices = nonBadKeys.filter(k => !blockedKeysThisCall.has(k));
+    const usableKeys = keyChoices.length > 0 ? keyChoices : nonBadKeys;
 
     // 1st priority: distinct healthy model + distinct healthy key
     for (const m of modelChoices) {

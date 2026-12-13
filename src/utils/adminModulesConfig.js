@@ -42,7 +42,7 @@ export const EXTRA_ADMIN_MODULES = [
   },
   {
     id: 'history_profile',
-    label: 'ប្រវត្តិ',
+    label: 'ប្រវត្តិរូបសិស្ស/សាលា',
     iconName: 'history',
     accent: '#475569',
     gradient: 'linear-gradient(135deg, #475569 0%, #334155 100%)',

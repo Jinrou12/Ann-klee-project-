@@ -39,8 +39,12 @@ export default function LeaveMobileView({
   const monthName = monthNames[parseInt(monthStr, 10) - 1] || 'កក្កដា';
   const yearDisplay = useKhmerNumerals ? toKhmerDigits(yearStr) : yearStr;
 
-  // New leave form state
-  const [newLeave, setNewLeave] = useState({
+  const formatDisplayDate = (rawDate) => {
+    const normalized = normalizeRecordDateStr(rawDate || '');
+    return useKhmerNumerals ? toKhmerDigits(normalized) : normalized;
+  };
+
+  const makeDefaultNewLeave = () => ({
     name: '',
     grade: '៣',
     reason: 'អាពាធ គ្រុនក្ដៅ',
@@ -48,6 +52,14 @@ export default function LeaveMobileView({
     date: `01/${monthStr}/${yearStr}`,
     note: ''
   });
+
+  // New leave form state
+  const [newLeave, setNewLeave] = useState(makeDefaultNewLeave);
+
+  const handleOpenAddModal = () => {
+    setNewLeave(makeDefaultNewLeave());
+    setShowAddModal(true);
+  };
 
   const handleStartEdit = (record) => {
     setEditingId(record.id);
@@ -65,7 +77,7 @@ export default function LeaveMobileView({
       return;
     }
     const formattedDuration = parseDurationShorthand(editForm.duration) || '១ថ្ងៃ';
-    const normalizedDate = normalizeRecordDateStr(editForm.date || '', useKhmerNumerals);
+    const normalizedDate = normalizeRecordDateStr(editForm.date || '');
     const updated = sortRecordsByDateAsc(
       records.map(r => r.id === editingId ? { ...editForm, duration: formattedDuration, date: normalizedDate } : r)
     );
@@ -89,19 +101,12 @@ export default function LeaveMobileView({
     const newRecord = {
       id: `leave-${Date.now()}`,
       ...newLeave,
-      date: normalizeRecordDateStr(newLeave.date || '', useKhmerNumerals),
+      date: normalizeRecordDateStr(newLeave.date || ''),
       duration: parseDurationShorthand(newLeave.duration) || '១ថ្ងៃ'
     };
     onUpdateRecords(sortRecordsByDateAsc([...records, newRecord]));
     setShowAddModal(false);
-    setNewLeave({
-      name: '',
-      grade: '៣',
-      reason: 'អាពាធ គ្រុនក្ដៅ',
-      duration: '១ថ្ងៃ',
-      date: `01/${monthStr}/${yearStr}`,
-      note: ''
-    });
+    setNewLeave(makeDefaultNewLeave());
   };
 
   const handleExportExcel = () => {
@@ -168,7 +173,7 @@ export default function LeaveMobileView({
         }}>
           {canEdit && (
             <button
-              onClick={() => setShowAddModal(true)}
+              onClick={handleOpenAddModal}
               style={{
                 background: '#b45309',
                 color: '#ffffff',
@@ -349,7 +354,7 @@ export default function LeaveMobileView({
           </p>
           {canEdit && (
             <button
-              onClick={() => setShowAddModal(true)}
+              onClick={handleOpenAddModal}
               style={{
                 background: '#b45309',
                 color: '#ffffff',
@@ -621,7 +626,7 @@ export default function LeaveMobileView({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <Calendar size={13} color="#94a3b8" />
-                      <span>{normalizeRecordDateStr(record.date || '', useKhmerNumerals)}</span>
+                      <span>{formatDisplayDate(record.date)}</span>
                     </span>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <Clock size={13} color="#94a3b8" />

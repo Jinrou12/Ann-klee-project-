@@ -49,7 +49,6 @@ export default function MonthSelector({
   // Unified persistent order for ALL 9 buttons (slots 0..6 = PC scrollable strip, slots 7..8 = PC pinned right)
   const [buttonOrder, setButtonOrder] = useState(() => loadModuleBarOrder());
   const orderRef = useRef(buttonOrder);
-  orderRef.current = buttonOrder;
 
   const barCardRef = useRef(null);
   const leftRailRef = useRef(null);
@@ -92,11 +91,21 @@ export default function MonthSelector({
   const autoScrollRafRef = useRef(null);
   const suppressNextClickRef = useRef(false);
   const toastTimerRef = useRef(null);
+  const activeDragCleanupsRef = useRef(new Set());
 
   const [draggingButton, setDraggingButton] = useState(null); // { id, width, height, initialLeft, initialTop }
   const [reorderToastVisible, setReorderToastVisible] = useState(false);
 
-  const useLeftRail = !isMobile && pcLayoutMetrics.leftGutter >= 190;
+  // Require >= 212px gutter so uniformRailWidth (min 146px) + minPoleForLotus + 22px root gap never overlaps Box 1
+  const useLeftRail = !isMobile && pcLayoutMetrics.leftGutter >= 212;
+
+  // ALL 9 buttons participate in the unified interlocking swallowtail ribbon conveyor:
+  // User can pull all the way until 0 buttons remain in Box 1 (maxRailOffset === 9)!
+  const pcAllScrollIds = buttonOrder;
+  const maxRailOffset = useLeftRail ? pcAllScrollIds.length : 0;
+  const activeRailOffset = useLeftRail ? Math.max(0, Math.min(railOffset ?? maxRailOffset, maxRailOffset)) : 0;
+  const pcScrollIds = useLeftRail ? pcAllScrollIds.slice(activeRailOffset) : pcAllScrollIds;
+  const isAllPulledOut = useLeftRail && pcScrollIds.length === 0;
 
   // Measure left empty gutter (Image 3), Box 1 card height, and scrollable slot width on PC
   useEffect(() => {
@@ -141,27 +150,13 @@ export default function MonthSelector({
       window.removeEventListener('resize', measure);
       if (ro) ro.disconnect();
     };
-  }, [isMobile]);
+  }, [isMobile, isAllPulledOut]);
 
-  // ALL 9 buttons participate in the unified interlocking swallowtail ribbon conveyor:
-  // User can pull all the way until 0 buttons remain in Box 1 (maxRailOffset === 9)!
-  const pcAllScrollIds = buttonOrder;
-  const maxRailOffset = useLeftRail ? pcAllScrollIds.length : 0;
-  maxRailOffsetRef.current = maxRailOffset;
-
-  // Initialize railOffset so all 9 ribbons start hanging on the left lotus rail on wide PC
   useEffect(() => {
-    if (!useLeftRail) {
-      if (railOffset !== null) setRailOffset(null);
-      return;
-    }
-    if (railOffset === null || railOffset > maxRailOffset) {
-      setRailOffset(maxRailOffset);
-    }
-  }, [useLeftRail, railOffset, maxRailOffset]);
-
-  const activeRailOffset = useLeftRail ? Math.max(0, Math.min(railOffset ?? maxRailOffset, maxRailOffset)) : 0;
-  railOffsetRef.current = activeRailOffset;
+    orderRef.current = buttonOrder;
+    maxRailOffsetRef.current = maxRailOffset;
+    railOffsetRef.current = activeRailOffset;
+  }, [buttonOrder, maxRailOffset, activeRailOffset]);
 
   // Step the L-shaped conveyor cleanly by -1 (Left Rail -> Top Box 1) or +1 (Top Box 1 -> Left Rail)
   const stepRailConveyor = useCallback((delta) => {
@@ -283,9 +278,18 @@ export default function MonthSelector({
     };
   }, [isMobile, updatePcScrollEdges, isMultiMonthPeriod, buttonOrder, useLeftRail, activeRailOffset, stepRailConveyor]);
 
-  // Cleanup any active drag state on unmount
+  // Cleanup any active drag state and window listeners on unmount
   useEffect(() => {
+    const cleanupSet = activeDragCleanupsRef.current;
     return () => {
+      cleanupSet.forEach((fn) => {
+        try {
+          fn();
+        } catch {
+          // ignore
+        }
+      });
+      cleanupSet.clear();
       if (pressPendingRef.current?.timer) {
         clearTimeout(pressPendingRef.current.timer);
       }
@@ -386,18 +390,24 @@ export default function MonthSelector({
       }
     };
 
+    const detachPanListeners = () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      activeDragCleanupsRef.current.delete(detachPanListeners);
+    };
+
     const handleMouseUp = () => {
       panStateRef.current.active = false;
       setIsPanningPc(false);
       document.body.classList.remove('lotus-bud-pulling-active');
       setLotusLiveTension({ stretchY: 0, rootShiftX: 0, bloomTiltDeg: 0, budSwayDeg: 0 });
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      detachPanListeners();
       setTimeout(() => {
         panStateRef.current.dragged = false;
       }, 0);
     };
 
+    activeDragCleanupsRef.current.add(detachPanListeners);
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
   };
@@ -459,15 +469,20 @@ export default function MonthSelector({
       });
     };
 
+    const detachBudListeners = () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
+      activeDragCleanupsRef.current.delete(detachBudListeners);
+    };
+
     const handlePointerEnd = (endEvent) => {
       if (endEvent.pointerId !== e.pointerId) return;
       budPullRef.current.active = false;
       setIsPullingBud(false);
       document.body.classList.remove('lotus-bud-pulling-active');
       setLotusLiveTension({ stretchY: 0, rootShiftX: 0, bloomTiltDeg: 0, budSwayDeg: 0 });
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerEnd);
-      window.removeEventListener('pointercancel', handlePointerEnd);
+      detachBudListeners();
 
       // Gentle single-step tug when clicked cleanly without dragging
       if (!dragged) {
@@ -479,6 +494,7 @@ export default function MonthSelector({
       }
     };
 
+    activeDragCleanupsRef.current.add(detachBudListeners);
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerup', handlePointerEnd);
     window.addEventListener('pointercancel', handlePointerEnd);
@@ -535,17 +551,23 @@ export default function MonthSelector({
       });
     };
 
+    const detachSwipeListeners = () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
+      activeDragCleanupsRef.current.delete(detachSwipeListeners);
+    };
+
     const handlePointerEnd = (endEvent) => {
       if (endEvent.pointerId !== e.pointerId) return;
       setIsDraggingSwipeArrow(false);
       setSwipeArrowDragX(0);
       document.body.classList.remove('lotus-bud-pulling-active');
       setLotusLiveTension({ stretchY: 0, rootShiftX: 0, bloomTiltDeg: 0, budSwayDeg: 0 });
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerEnd);
-      window.removeEventListener('pointercancel', handlePointerEnd);
+      detachSwipeListeners();
     };
 
+    activeDragCleanupsRef.current.add(detachSwipeListeners);
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerup', handlePointerEnd);
     window.addEventListener('pointercancel', handlePointerEnd);
@@ -709,6 +731,7 @@ export default function MonthSelector({
       window.removeEventListener('pointercancel', onPointerEnd);
       window.removeEventListener('touchmove', onTouchMoveGuard);
       window.removeEventListener('keydown', onKeyDown);
+      activeDragCleanupsRef.current.delete(cleanupGlobalListeners);
     };
 
     const activateReorder = () => {
@@ -865,6 +888,7 @@ export default function MonthSelector({
       finishReorder(false);
     };
 
+    activeDragCleanupsRef.current.add(cleanupGlobalListeners);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerup', onPointerEnd);
     window.addEventListener('pointercancel', onPointerEnd);
@@ -986,10 +1010,10 @@ export default function MonthSelector({
       e.preventDefault();
       return;
     }
-    if (e?.currentTarget?.scrollIntoView) {
+    if (isMobile && e?.currentTarget?.scrollIntoView) {
       e.currentTarget.scrollIntoView({
         behavior: 'smooth',
-        inline: isMobile ? 'center' : 'nearest',
+        inline: 'center',
         block: 'nearest'
       });
     }
@@ -1263,8 +1287,6 @@ export default function MonthSelector({
   // Split unified 9-ribbon list for PC:
   // - Slots 0..activeRailOffset-1 hang horizontally off the vertical flagpole in Image 3
   // - Slots activeRailOffset..8 interlock horizontally inside Box 1
-  const pcScrollIds = useLeftRail ? pcAllScrollIds.slice(activeRailOffset) : pcAllScrollIds;
-  const isAllPulledOut = useLeftRail && pcScrollIds.length === 0;
   const pcLeftRailIdsTopDown = useLeftRail
     ? [...pcAllScrollIds.slice(0, activeRailOffset)].reverse()
     : [];
@@ -1284,7 +1306,9 @@ export default function MonthSelector({
   const lotusTopImgTop = -12; // blooms serenely directly beneath the top banner
   const firstRailBtnTop = Math.max((pcLayoutMetrics.cardHeight || 52) + 36, lotusTopImgTop + lotusTopHeight + 12);
   const railPitchY = 50; // 38px 3D beveled silk ribbon + 12px clean negative space
-  railGeomRef.current = { firstRailBtnTop, railPitchY };
+  useEffect(() => {
+    railGeomRef.current = { firstRailBtnTop, railPitchY };
+  }, [firstRailBtnTop, railPitchY]);
   // Keep the 3D lotus rail, draggable bottom bud, and root fibers always active on wide PC (even at 0 buttons so user can pull down!)
   const showHangingRail = useLeftRail;
   const stemStartTop = lotusTopImgTop + lotusTopHeight - 10; // joins sub-pixel into top bloom's real 3D green stem!

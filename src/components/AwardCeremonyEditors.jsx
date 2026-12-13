@@ -592,7 +592,7 @@ export function AwardFinanceEditorContent({ sectionId, draft, setDraft, financeM
     setDraft((prev) => {
       const nextIncome = (prev.income || []).map((row) => {
         if (/បច្ច័យទទួលបានពីវត្ត/.test(row.donor || '') && staffKhr > 0) {
-          return { ...row, amount: staffKhr };
+          return { ...row, amount: staffKhr, currency: CURRENCY_KHR };
         }
         if (/វត្តឧបត្ថម្ភ\s*ចីវរ/.test(row.donor || '') && robesCnt > 0) {
           return { ...row, inKindText: `${fmt(robesCnt)}លៀង`, inKindSummaryLabel: `ចីវរ${fmt(robesCnt)}លៀង` };
@@ -601,7 +601,8 @@ export function AwardFinanceEditorContent({ sectionId, draft, setDraft, financeM
           return {
             ...row,
             donor: `វត្តឧបត្ថម្ភសិស្សជ័យលាភី ${fmt(winCnt)}អង្គ (លេខ១ដល់លេខ៥)`,
-            amount: winKhr
+            amount: winKhr,
+            currency: CURRENCY_KHR
           };
         }
         return row;
@@ -612,12 +613,13 @@ export function AwardFinanceEditorContent({ sectionId, draft, setDraft, financeM
           return {
             ...row,
             qty: `${fmt(staffCnt)}អង្គ/នាក់`,
-            unitPrice: staffUnit > 0 ? staffUnit : row.unitPrice,
-            total: staffKhr
+            unitPrice: staffUnit > 0 ? staffUnit : 0,
+            total: staffKhr,
+            currency: CURRENCY_KHR
           };
         }
         if (/ប្រគេនសិស្សជ័យលាភី/.test(row.desc || '') && winKhr > 0) {
-          return { ...row, qty: `${fmt(winCnt)}អង្គ`, total: winKhr };
+          return { ...row, qty: `${fmt(winCnt)}អង្គ`, total: winKhr, currency: CURRENCY_KHR };
         }
         if (/ចីវរចែក/.test(row.desc || '') && robesCnt > 0) {
           return { ...row, qty: `${fmt(robesCnt)}លៀង`, inKindText: `${fmt(robesCnt)}លៀង`, total: 0 };

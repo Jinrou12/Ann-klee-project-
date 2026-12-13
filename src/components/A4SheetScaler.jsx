@@ -197,14 +197,20 @@ export default function A4SheetScaler({ children, orientation = 'portrait', righ
 
     setSheetWidth(prev => (prev !== activeSheetW ? activeSheetW : prev));
 
-    // Cap measured containerWidth by physical mobile viewport width so a wide child never inflates scale
+    // Cap measured containerWidth by physical mobile viewport width so a wide child never inflates scale.
+    // Respect desktopScale (e.g. 0.7071 for landscape sheets rendered at 794px on PC) so 860px–1188px PC viewports
+    // stay in desktop mode and keep rightOverlay bookmarks reachable.
+    const scaledTargetW =
+      typeof desktopScale === 'number' && desktopScale > 0.4 && desktopScale < 0.99
+        ? Math.round(activeSheetW * desktopScale)
+        : activeSheetW;
     const viewportW = typeof window !== 'undefined' ? (window.innerWidth || containerWidth) : containerWidth;
-    const effectiveContainerW = viewportW < activeSheetW + 26
+    const effectiveContainerW = viewportW < scaledTargetW + 26
       ? Math.min(containerWidth || viewportW, Math.max(260, viewportW - 24))
       : containerWidth;
 
     let nextScale = 1;
-    if (effectiveContainerW < activeSheetW + 26) {
+    if (effectiveContainerW < scaledTargetW + 26) {
       const availWidth = Math.max(260, effectiveContainerW - 16);
       nextScale = Math.min(1, availWidth / activeSheetW);
     }
@@ -215,7 +221,7 @@ export default function A4SheetScaler({ children, orientation = 'portrait', righ
       const h = contentRef.current.offsetHeight || fallbackH;
       setContentHeight(prev => (prev !== h ? h : prev));
     }
-  }, [isLandscapeProp]);
+  }, [isLandscapeProp, desktopScale]);
 
   // Measure synchronously before first paint so mobile A4 preview starts at the exact fitted scale
   useLayoutEffect(() => {

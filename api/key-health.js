@@ -295,19 +295,6 @@ export async function runServerHealthCheck({ force = false } = {}) {
     return { ok: false, error: 'No Gemini API keys configured in env or Supabase' };
   }
 
-  // Auto-prune stale removed keys in Supabase `app_state['current'].meta.geminiKeys` whenever envKeys changed
-  if (envKeys.length > 0 && appState && appState.meta && cloudKeys.join(',') !== allKeys.join(',')) {
-    const cleanedAppState = {
-      ...appState,
-      meta: {
-        ...appState.meta,
-        geminiKey: allKeys[0],
-        geminiKeys: allKeys.join(',')
-      }
-    };
-    upsertSupabaseRow('current', cleanedAppState).catch(() => { });
-  }
-
   const prevKeysMap = prevHealth?.keys && typeof prevHealth.keys === 'object' ? prevHealth.keys : {};
   const prevModelsMap = prevHealth?.models && typeof prevHealth.models === 'object' ? prevHealth.models : {};
 
@@ -458,11 +445,17 @@ export async function runServerHealthCheck({ force = false } = {}) {
       }
 
       if (probe.kind === 'network') {
+        if (prevKeysMap[id]) {
+          nextKeysMap[id] = prevKeysMap[id];
+        }
         return;
       }
 
       // If NO models at all were healthy (global Google outage), do NOT wrongly mark keys as broken!
       if (healthyModelsSorted.length === 0 && (probe.kind === 'timeout' || probe.kind === 'server_error')) {
+        if (prevKeysMap[id]) {
+          nextKeysMap[id] = prevKeysMap[id];
+        }
         return;
       }
 

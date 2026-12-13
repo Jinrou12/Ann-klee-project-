@@ -1,4 +1,7 @@
 // Source: បញ្ជីឈ្មោះបាលីរង_ក្រុងកំពង់ចាម_ឆ្នាំ២០២៦_២០២៧_.xlsx
+import { toKhmerDigits, toArabicDigits } from './khmerNumerals';
+import { getBuddhistEra, getKhmerZodiac, getKhmerSak } from './khmerCalendar';
+
 export const PALI_EXAM_LIST = [
   {
     "no": 1,
@@ -149,7 +152,7 @@ export const PALI_EXAM_LIST = [
     "name": "វី សេងហ៊ី",
     "gender": "បព្វជិត",
     "day": "16",
-    "month": "កុម្ភះ",
+    "month": "កុម្ភៈ",
     "year": "2014",
     "commune": "ស្វាយជ្រះ",
     "district": "ស្នួល",
@@ -209,7 +212,7 @@ export const PALI_EXAM_LIST = [
     "name": "ហ៊ី រ៉ាឌី",
     "gender": "បព្វជិត",
     "day": "18",
-    "month": "កុម្ភះ",
+    "month": "កុម្ភៈ",
     "year": "2009",
     "commune": "ល្វា",
     "district": "ព្រៃឈរ",
@@ -236,7 +239,7 @@ export const PALI_EXAM_LIST = [
     "month": "ឧសភា",
     "year": "2010",
     "commune": "ឈូក",
-    "district": "ក្រូឆ្មារ",
+    "district": "ក្រូចឆ្មារ",
     "province": "កំពង់ចាម",
     "school": "ព.ប.ក ហ៊ុន ណេង"
   },
@@ -245,7 +248,7 @@ export const PALI_EXAM_LIST = [
     "name": "ចាន់ ឆៃអ៊ង",
     "gender": "បព្វជិត",
     "day": "2",
-    "month": "កុម្ភះ",
+    "month": "កុម្ភៈ",
     "year": "2011",
     "commune": "ជីរោទ៍ទី១",
     "district": "ត្បូងឃ្មុំ",
@@ -289,3 +292,104 @@ export const PALI_EXAM_LIST = [
     "school": "ព.ប.ក ហ៊ុន ណេង"
   }
 ];
+
+export function getPaliExamStorageKey(year = '2026') {
+  const y = String(year || '2026').replace(/[^0-9]/g, '') || '2026';
+  return `pali-exam-${y}`;
+}
+
+export function buildDefaultPaliExamState(year = '2026') {
+  const numYear = parseInt(String(year || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
+  const nextYear = numYear + 1;
+  const beYear = getBuddhistEra(numYear);
+  const zodiac = getKhmerZodiac(numYear);
+  const sak = getKhmerSak(numYear);
+  return {
+    id: `admin-${getPaliExamStorageKey(numYear)}`,
+    paliExamV1: true,
+    year: String(numYear),
+    header: {
+      ministry: 'ក្រសួងធម្មការនិងសាសនា',
+      department: 'មន្ទីរធម្មការនិងសាសនា',
+      provinceLine: 'ខេត្តកំពង់ចាម',
+      docTitle: 'បញ្ជីឈ្មោះបេក្ខសមណៈ-បេក្ខជនប្រឡងវិញ្ញាបនបត្រពុទ្ធិកបឋមសិក្សា (បាលីរង)',
+      academicYearLine: `សម្រាប់ឆ្នាំសិក្សា ${toKhmerDigits(numYear)} - ${toKhmerDigits(nextYear)}`,
+      districtLabel: 'ក្រុងកំពង់ចាម'
+    },
+    signatures: {
+      approverSeenLine: 'បានឃើញ និងឯកភាព',
+      approverLunarDate: `ថ្ងៃចន្ទ ៩រោច ខែភទ្របទ ឆ្នាំ${zodiac} ${sak} ព.ស.${toKhmerDigits(beYear)}`,
+      approverSolarDate: `ធ្វើនៅថ្ងៃទី៥ ខែតុលា ឆ្នាំ${toKhmerDigits(numYear)}`,
+      approverTitle: 'ព្រះគ្រូអនុគណក្រុងកំពង់ចាម',
+      preparerLunarDate: `ថ្ងៃចន្ទ ៩រោច ខែភទ្របទ ឆ្នាំ${zodiac} ${sak} ព.ស.${toKhmerDigits(beYear)}`,
+      preparerSolarDate: `ធ្វើនៅថ្ងៃទី៥ ខែតុលា ឆ្នាំ${toKhmerDigits(numYear)}`,
+      preparerTitle: 'អ្នកធ្វើតារាង'
+    },
+    rows:
+      numYear === 2026
+        ? PALI_EXAM_LIST.map((r, idx) => ({
+            id: `pali-${idx + 1}`,
+            name: r.name,
+            gender: r.gender,
+            day: String(r.day || ''),
+            month: r.month || '',
+            year: String(r.year || ''),
+            commune: r.commune || '',
+            district: r.district || '',
+            province: r.province || '',
+            school: r.school || 'ព.ប.ក ហ៊ុន ណេង'
+          }))
+        : []
+  };
+}
+
+export function buildPaliExamModel({ year = '2026', adminReports = {}, useKhmerNumerals = true } = {}) {
+  const storageKey = getPaliExamStorageKey(year);
+  const base = buildDefaultPaliExamState(year);
+  const saved = adminReports && adminReports[storageKey] ? adminReports[storageKey] : null;
+  const hasCustomOverride = Boolean(saved && saved.paliExamV1);
+
+  const fmt = (val) => {
+    const s = String(val ?? '').trim();
+    if (!s) return '';
+    const ar = toArabicDigits(s);
+    return useKhmerNumerals ? toKhmerDigits(ar) : ar;
+  };
+
+  const header = { ...base.header, ...(saved?.header || {}) };
+  const signatures = { ...base.signatures, ...(saved?.signatures || {}) };
+  const rawRows = Array.isArray(saved?.rows) ? saved.rows : base.rows;
+
+  const rows = rawRows.map((r, idx) => ({
+    ...r,
+    id: r.id || `pali-${idx + 1}`,
+    no: idx + 1,
+    noText: fmt(idx + 1),
+    dayText: fmt(r.day),
+    yearText: fmt(r.year)
+  }));
+
+  const monkCount = rows.filter((r) => String(r.gender || '').includes('បព្វ')).length;
+  const femaleCount = rows.filter((r) => String(r.gender || '').includes('ស្រី')).length;
+  const maleCount = Math.max(0, rows.length - monkCount - femaleCount);
+
+  return {
+    storageKey,
+    year: base.year,
+    hasCustomOverride,
+    rawSaved: saved,
+    header,
+    signatures,
+    rows,
+    counts: {
+      total: rows.length,
+      monk: monkCount,
+      male: maleCount,
+      female: femaleCount,
+      totalText: fmt(rows.length),
+      monkText: fmt(monkCount),
+      maleText: fmt(maleCount),
+      femaleText: fmt(femaleCount)
+    }
+  };
+}

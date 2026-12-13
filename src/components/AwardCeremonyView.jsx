@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import {
   Award,
   FileText,
-  FileSpreadsheet,
   Edit3,
   BookOpen,
   DollarSign,
@@ -28,8 +27,10 @@ import {
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
 import TelegramSendMenu from './TelegramSendMenu';
+import JoinedExportBar from './JoinedExportBar';
 import ReportEditableZone from './ReportEditableZone';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
+import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import HangingBulletEditor from './HangingBulletEditor';
 import KhmerRichTextarea from './KhmerRichTextarea';
 import KhmerInlineFormatted from './KhmerInlineFormatted';
@@ -449,8 +450,7 @@ export default function AwardCeremonyView({
   canDownloadPdf = true,
   canExportOffice = true,
   onPrint,
-  onUpdateAdminReport,
-  onResetSynthesizedReport
+  onUpdateAdminReport
 }) {
   // 3 Papers inside [ចែកបណ្ណសរសើរ]:
   // 1. 'welcome' -> [កិច្ចស្វាគមន៍]
@@ -501,11 +501,11 @@ export default function AwardCeremonyView({
     return () => window.removeEventListener('resize', syncH);
   }, [isMobile]);
 
-  const showSavedToast = (msg = 'បានរក្សាទុក!') => {
+  const showSavedToast = useCallback((msg = 'បានរក្សាទុក!') => {
     setSavedToastText(msg);
     if (savedToastTimerRef.current) clearTimeout(savedToastTimerRef.current);
     savedToastTimerRef.current = setTimeout(() => setSavedToastText(''), 2600);
-  };
+  }, []);
 
   useEffect(
     () => () => {
@@ -872,13 +872,189 @@ export default function AwardCeremonyView({
       serializeFinanceDraftToStorage,
       activeDocTab,
       isEditing,
-      editDraft
+      editDraft,
+      showSavedToast
     ]
+  );
+
+  const applyInstantReportPatch = useCallback(
+    (patchDraftFn, toastMessage) => {
+      if (!canEdit || !onUpdateAdminReport) return;
+      const persistedDraft = makeReportDraftFromModel(awardReportModel);
+      const nextPersistedDraft = patchDraftFn(persistedDraft);
+      const payload = serializeReportDraftToStorage(nextPersistedDraft);
+      onUpdateAdminReport(awardReportModel.storageKey, payload);
+
+      if (activeDocTab === 'report' && isEditing && editDraft) {
+        setEditDraft((prev) => (prev ? patchDraftFn(prev) : prev));
+        setBaselineDraftJson((prevJson) => {
+          if (!prevJson) return prevJson;
+          try {
+            return JSON.stringify(patchDraftFn(JSON.parse(prevJson)));
+          } catch {
+            return prevJson;
+          }
+        });
+      }
+      if (toastMessage) showSavedToast(toastMessage);
+    },
+    [
+      canEdit,
+      onUpdateAdminReport,
+      awardReportModel,
+      makeReportDraftFromModel,
+      serializeReportDraftToStorage,
+      activeDocTab,
+      isEditing,
+      editDraft,
+      showSavedToast
+    ]
+  );
+
+  const handleInlineSaveStaffRow = useCallback(
+    (groupId, rowId, values) => {
+      if (!values?.name) {
+        showSavedToast('ឈ្មោះមិនអាចទទេបានទេ');
+        return;
+      }
+      applyInstantReportPatch(
+        (d) => ({
+          ...d,
+          staffGroups: (d.staffGroups || []).map((g) =>
+            g.id !== groupId
+              ? g
+              : {
+                  ...g,
+                  rows: (g.rows || []).map((r) => (r.id === rowId ? { ...r, ...values } : r))
+                }
+          )
+        }),
+        'បានរក្សាទុកជួរគណៈគ្រប់គ្រង/គ្រូ!'
+      );
+    },
+    [applyInstantReportPatch, showSavedToast]
+  );
+
+  const handleInlineDeleteStaffRow = useCallback(
+    (groupId, row) => {
+      if (!window.confirm(`លុបឈ្មោះ «${row.name}» ចេញពីតារាង?`)) return;
+      applyInstantReportPatch(
+        (d) => ({
+          ...d,
+          staffGroups: (d.staffGroups || []).map((g) =>
+            g.id !== groupId
+              ? g
+              : { ...g, rows: (g.rows || []).filter((r) => r.id !== row.id) }
+          )
+        }),
+        `បានលុប «${row.name}»`
+      );
+    },
+    [applyInstantReportPatch]
+  );
+
+  const handleInlineSaveWinnerRow = useCallback(
+    (rowId, values) => {
+      applyInstantReportPatch(
+        (d) => ({
+          ...d,
+          winnerRows: (d.winnerRows || []).map((w) => (w.id === rowId ? { ...w, ...values } : w))
+        }),
+        'បានរក្សាទុកជួរសិស្សជ័យលាភី!'
+      );
+    },
+    [applyInstantReportPatch]
+  );
+
+  const handleInlineDeleteWinnerRow = useCallback(
+    (row) => {
+      if (!window.confirm(`លុបជួរ «${row.label}» ចេញពីតារាងសិស្សជ័យលាភី?`)) return;
+      applyInstantReportPatch(
+        (d) => ({
+          ...d,
+          winnerRows: (d.winnerRows || []).filter((w) => w.id !== row.id)
+        }),
+        `បានលុប «${row.label}»`
+      );
+    },
+    [applyInstantReportPatch]
+  );
+
+  const handleInlineSaveNonWinners = useCallback(
+    (values) => {
+      applyInstantReportPatch(
+        (d) => ({
+          ...d,
+          nonWinners: { ...(d.nonWinners || {}), ...values }
+        }),
+        'បានរក្សាទុកជួរសិស្សមិនជាប់ជ័យលាភី!'
+      );
+    },
+    [applyInstantReportPatch]
+  );
+
+  const handleInlineSaveFinanceIncomeRow = useCallback(
+    (rowId, values) => {
+      applyInstantFinancePatch(
+        (d) => ({
+          ...d,
+          income: (d.income || []).map((r) => (r.id === rowId ? { ...r, ...values } : r))
+        }),
+        'បានរក្សាទុកជួរចំណូល!'
+      );
+    },
+    [applyInstantFinancePatch]
+  );
+
+  const handleInlineDeleteFinanceIncomeRow = useCallback(
+    (row) => {
+      if (!window.confirm(`លុបជួរចំណូល «${row.donor}»?`)) return;
+      applyInstantFinancePatch(
+        (d) => ({
+          ...d,
+          income: (d.income || []).filter((r) => r.id !== row.id)
+        }),
+        'បានលុបជួរចំណូល!'
+      );
+    },
+    [applyInstantFinancePatch]
+  );
+
+  const handleInlineSaveFinanceExpenseRow = useCallback(
+    (rowId, values) => {
+      applyInstantFinancePatch(
+        (d) => ({
+          ...d,
+          expense: (d.expense || []).map((r) => (r.id === rowId ? { ...r, ...values } : r))
+        }),
+        'បានរក្សាទុកជួរចំណាយ!'
+      );
+    },
+    [applyInstantFinancePatch]
+  );
+
+  const handleInlineDeleteFinanceExpenseRow = useCallback(
+    (row) => {
+      if (!window.confirm(`លុបជួរចំណាយ «${row.desc}»?`)) return;
+      applyInstantFinancePatch(
+        (d) => ({
+          ...d,
+          expense: (d.expense || []).filter((r) => r.id !== row.id)
+        }),
+        'បានលុបជួរចំណាយ!'
+      );
+    },
+    [applyInstantFinancePatch]
   );
 
   const handleToggleAwardSchoolExpense = useCallback(
     (rowId) => {
       if (!canEdit || !rowId) return;
+      const persistedTarget = (awardFinanceModel.expenseRows || []).find((r) => r.id === rowId);
+      if (isEditing && !persistedTarget) {
+        showSavedToast('សូមចុច «រក្សាទុក» ជួរថ្មីជាមុនសិន ទើបបញ្ចូលទៅចំណាយសាលាបាន!');
+        return;
+      }
       const targetRow = (liveAwardFinanceModel.expenseRows || []).find((r) => r.id === rowId);
       const nextOn = !targetRow?.includeInSchoolExpense;
       applyInstantFinancePatch(
@@ -893,12 +1069,25 @@ export default function AwardCeremonyView({
           : `បានដកចេញពីចំណាយសាលា (${linkedMonthLabel})!`
       );
     },
-    [canEdit, liveAwardFinanceModel, linkedMonthLabel, applyInstantFinancePatch]
+    [
+      canEdit,
+      isEditing,
+      awardFinanceModel.expenseRows,
+      liveAwardFinanceModel,
+      linkedMonthLabel,
+      applyInstantFinancePatch,
+      showSavedToast
+    ]
   );
 
   const handleToggleAwardSchoolIncome = useCallback(
     (rowId) => {
       if (!canEdit || !rowId) return;
+      const persistedTarget = (awardFinanceModel.incomeRows || []).find((r) => r.id === rowId);
+      if (isEditing && !persistedTarget) {
+        showSavedToast('សូមចុច «រក្សាទុក» ជួរថ្មីជាមុនសិន ទើបប្ដូរការបូកចូលសាលាបាន!');
+        return;
+      }
       const targetRow = (liveAwardFinanceModel.incomeRows || []).find((r) => r.id === rowId);
       const nextOn = targetRow ? !targetRow.includeInSchoolIncome : true;
       applyInstantFinancePatch(
@@ -913,7 +1102,15 @@ export default function AwardCeremonyView({
           : 'បានប្ដូរជាថវិកាវត្ត (មិនចូលចំណូលសាលា)!'
       );
     },
-    [canEdit, liveAwardFinanceModel, linkedMonthLabel, applyInstantFinancePatch]
+    [
+      canEdit,
+      isEditing,
+      awardFinanceModel.incomeRows,
+      liveAwardFinanceModel,
+      linkedMonthLabel,
+      applyInstantFinancePatch,
+      showSavedToast
+    ]
   );
 
   const hasUnsavedChanges = useMemo(() => {
@@ -926,13 +1123,6 @@ export default function AwardCeremonyView({
     if (activeDocTab === 'finance') return FINANCE_EDIT_SECTIONS;
     return WELCOME_EDIT_SECTIONS;
   }, [activeDocTab]);
-
-  const activeHasCustomOverride =
-    activeDocTab === 'report'
-      ? awardReportModel.hasCustomOverride
-      : activeDocTab === 'finance'
-        ? awardFinanceModel.hasCustomOverride
-        : welcomeModel.hasCustomOverride;
 
   const handleOpenEditor = (initialSection = null) => {
     const fresh = makeDraftForActiveTab(activeDocTab);
@@ -1036,63 +1226,17 @@ export default function AwardCeremonyView({
     setActiveEditSection(null);
   };
 
-  const handleResetActiveDocToAuto = () => {
-    const labelMap = {
-      welcome: 'កិច្ចស្វាគមន៍',
-      report: 'របាយការណ៍បែងចែកទេយ្យទាន',
-      finance: 'ចំណូលចំណាយចែកបណ្ណសរសើរ'
-    };
-    const docLabel = labelMap[activeDocTab] || 'ឯកសារនេះ';
-    if (
-      typeof window !== 'undefined' &&
-      !window.confirm(`តើបងពិតជាចង់ស្ដារទិន្នន័យ «${docLabel}» ត្រឡប់ទៅទម្រង់ដើមវិញមែនទេ? (Ctrl+Z ត្រឡប់ក្រោយបាន)`)
-    ) {
-      return;
-    }
-    const targetKey =
-      activeDocTab === 'report'
-        ? awardReportModel.storageKey
-        : activeDocTab === 'finance'
-          ? awardFinanceModel.storageKey
-          : welcomeModel.storageKey;
-    if (onResetSynthesizedReport) {
-      onResetSynthesizedReport(targetKey);
-    }
-    setIsEditing(false);
-    setActiveEditSection(null);
-    setEditDraft(null);
-    setBaselineDraftJson('');
-    showSavedToast(`បានស្ដារទិន្នន័យ «${docLabel}» ដើមវិញ!`);
-  };
-
-  // Viewport-aware PC Docked Side-by-Side Layout (exact parity with AdminReportView)
-  const pcDockedLayout = useMemo(() => {
-    if (isMobile || !canEdit || !isEditing || !activeEditSection || isExportingPdf) {
-      return { isDocked: false, drawerWidth: 0, boxStyle: null, paperFitScale: 1 };
-    }
-    const drawerWidth = Math.round(Math.min(440, Math.max(350, viewportWidth * 0.31)));
-    const containerW = Math.min(Math.max(320, viewportWidth - 40), 1160);
-    const containerLeft = Math.max(20, (viewportWidth - containerW) / 2);
-    const availLeftPane = Math.max(320, viewportWidth - drawerWidth);
-    const availBoxW = Math.max(320, availLeftPane - 32);
-    const targetBoxW = Math.min(containerW, availBoxW);
-    const targetLeftInViewport = Math.max(16, Math.round((availLeftPane - targetBoxW) / 2));
-    const shiftLeft = Math.round(targetLeftInViewport - containerLeft);
-
-    const innerPaperW = Math.max(300, targetBoxW - 32);
-    const paperFitScale = innerPaperW < 794 ? Math.max(0.55, innerPaperW / 794) : 1;
-
-    return {
-      isDocked: true,
-      drawerWidth,
-      boxStyle: {
-        width: targetBoxW,
-        maxWidth: targetBoxW,
-        marginLeft: shiftLeft
-      },
-      paperFitScale
-    };
-  }, [isMobile, canEdit, isEditing, activeEditSection, viewportWidth, isExportingPdf]);
+  // Viewport-aware PC Docked Side-by-Side Layout (respects Left Lotus Rail + Right Drawer)
+  const pcDockedLayout = useMemo(
+    () =>
+      computePcDockedLayout({
+        isMobile,
+        enabled: Boolean(canEdit && isEditing && activeEditSection && !isExportingPdf),
+        isWide: false,
+        viewportWidth
+      }),
+    [isMobile, canEdit, isEditing, activeEditSection, viewportWidth, isExportingPdf]
+  );
 
   useEffect(() => {
     if (isMobile || !pcPaperContentRef.current) return undefined;
@@ -1216,61 +1360,69 @@ export default function AwardCeremonyView({
       {/* TOP CONTROL BAR: 3 Paper Buttons ([កិច្ចស្វាគមន៍] [របាយការណ៍] [ចំណូលចំណាយចែកបណ្ណសរសើរ]) */}
       {/* ================================================================== */}
       <div
-        className="no-print"
+        className="no-print admin-report-paper-shift"
         style={{
           background: '#ffffff',
           border: '1px solid #e2e8f0',
-          borderRadius: 14,
+          borderRadius: 16,
           padding: isMobile ? '12px' : '16px 20px',
           marginBottom: 16,
-          boxShadow: '0 2px 8px rgba(15, 23, 42, 0.05)'
+          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)',
+          ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
         }}
       >
-        {/* Header Badge */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 8,
-            marginBottom: isMobile ? 10 : 12
-          }}
-        >
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <span
-              style={{
-                width: 30,
-                height: 30,
-                borderRadius: 8,
-                background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
-                border: '1px solid #f59e0b',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#b45309'
-              }}
-            >
-              <Award size={17} strokeWidth={2.4} />
-            </span>
-            <div>
-              <div style={{ fontSize: isMobile ? 13.5 : 15, fontWeight: 800, color: '#0f172a' }}>
-                កម្មវិធីចែកបណ្ណសរសើរ (ឆ្នាំសិក្សា {fmtNum(activeYear)})
-              </div>
-              <div style={{ fontSize: isMobile ? 11 : 12, color: '#64748b', fontWeight: 600 }}>
-                ជ្រើសរើសក្រដាសឯកសារទាំង ៣ ខាងក្រោម
+        {/* Header Badge (Mobile only; PC shows module title in top Lotus banner) */}
+        {isMobile && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 8,
+              paddingBottom: 10,
+              marginBottom: 10,
+              borderBottom: '1px solid #e2e8f0'
+            }}
+          >
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <span
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 9,
+                  background: 'linear-gradient(135deg, #b45309 0%, #92400e 100%)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#ffffff'
+                }}
+              >
+                <Award size={18} strokeWidth={2.3} />
+              </span>
+              <div>
+                <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0f172a' }}>
+                  កម្មវិធីចែកបណ្ណសរសើរ ({fmtNum(activeYear)})
+                </div>
+                <div style={{ fontSize: 11.2, color: '#64748b', fontWeight: 600 }}>
+                  ជ្រើសរើសក្រដាសឯកសារទាំង ៣ ខាងក្រោម
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* Row 1: 3 Paper Selector Buttons */}
+        {/* Row 1: 3 Full-Width Segmented Paper Tabs */}
         <div
+          role="tablist"
+          aria-label="ឯកសារចែកបណ្ណសរសើរ"
           style={{
             display: 'grid',
             gridTemplateColumns: isMobile ? '1fr 0.92fr 1.28fr' : 'repeat(3, 1fr)',
             gap: isMobile ? 5 : 10,
-            marginBottom: isMobile ? 10 : 14
+            paddingBottom: 12,
+            marginBottom: 11,
+            borderBottom: '1px solid #e2e8f0'
           }}
         >
           {ceremonyTabs.map((tab) => {
@@ -1280,26 +1432,34 @@ export default function AwardCeremonyView({
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => {
+                  if (tab.id === activeDocTab) return;
+                  if (isEditing && hasUnsavedChanges) {
+                    if (!window.confirm('បងមានការកែប្រែដែលមិនទាន់បានរក្សាទុក។ តើបងពិតជាចង់ប្ដូរផ្ទាំង និងបោះបង់ការកែប្រែនេះមែនទេ?')) {
+                      return;
+                    }
+                  }
                   setActiveDocTab(tab.id);
                   handleCloseEditMode(true);
                 }}
                 style={{
                   display: 'flex',
-                  flexDirection: 'column',
+                  flexDirection: isMobile ? 'column' : 'row',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: isMobile ? 3 : 2,
-                  padding: isMobile ? '8px 4px' : '10px 12px',
-                  borderRadius: isMobile ? 9 : 10,
-                  border: active ? '2px solid #b45309' : '1px solid #cbd5e1',
+                  gap: isMobile ? 3 : 7,
+                  minHeight: isMobile ? 48 : 40,
+                  padding: isMobile ? '7px 4px' : '0 14px',
+                  borderRadius: 11,
+                  border: `1.5px solid ${active ? '#92400e' : '#cbd5e1'}`,
                   background: active
-                    ? 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)'
+                    ? 'linear-gradient(135deg, #b45309 0%, #92400e 100%)'
                     : '#f8fafc',
-                  color: active ? '#78350f' : '#334155',
+                  color: active ? '#ffffff' : '#1e293b',
                   cursor: 'pointer',
-                  transition: 'all 0.18s ease',
-                  boxShadow: active ? '0 2px 6px rgba(180, 83, 9, 0.15)' : 'none',
+                  boxShadow: active ? '0 3px 9px rgba(180, 83, 9, 0.26)' : 'none',
                   minWidth: 0,
                   overflow: 'hidden'
                 }}
@@ -1326,33 +1486,21 @@ export default function AwardCeremonyView({
                     </span>
                   </>
                 ) : (
-                  <>
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                        fontSize: 13.5,
-                        fontWeight: 800,
-                        lineHeight: 1.3,
-                        textAlign: 'center'
-                      }}
-                    >
-                      <IconComp size={15} style={{ flexShrink: 0 }} />
-                      <span>{tab.label}</span>
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 11,
-                        color: active ? '#b45309' : '#64748b',
-                        fontWeight: 600,
-                        lineHeight: 1.25
-                      }}
-                    >
-                      {tab.sub}
-                    </span>
-                  </>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                      fontSize: 13.6,
+                      fontWeight: 800,
+                      lineHeight: 1.3,
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    <IconComp size={15} style={{ flexShrink: 0 }} />
+                    <span>{tab.label}</span>
+                  </span>
                 )}
               </button>
             );
@@ -1467,169 +1615,27 @@ export default function AwardCeremonyView({
               </div>
             )
           ) : (
-            (canEdit || canExportOffice || canDownloadPdf) && (
+            (canExportOffice || canDownloadPdf) && (
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
+                  justifyContent: 'center',
                   flexWrap: 'wrap',
-                  gap: 8
+                  gap: 12
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => (isEditing ? handleCloseEditMode() : handleOpenEditor())}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        background: isEditing ? '#b45309' : '#f1f5f9',
-                        border: isEditing ? '1px solid #92400e' : '1px solid #cbd5e1',
-                        color: isEditing ? '#ffffff' : '#1e293b',
-                        padding: '8px 14px',
-                        borderRadius: 8,
-                        fontSize: 13,
-                        fontWeight: 700,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <Edit3 size={15} />
-                      <span>{isEditing ? 'បិទ Edit Mode' : 'របៀបកែប្រែ (Edit Mode)'}</span>
-                    </button>
-                  )}
-
-                  {canEdit && activeHasCustomOverride && (
-                    <button
-                      type="button"
-                      onClick={handleResetActiveDocToAuto}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        background: '#fffbeb',
-                        border: '1px solid #fcd34d',
-                        color: '#b45309',
-                        padding: '8px 12px',
-                        borderRadius: 8,
-                        fontSize: 12.5,
-                        fontWeight: 700,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <RotateCcw size={14} />
-                      <span>ស្ដារទិន្នន័យដើមវិញ</span>
-                    </button>
-                  )}
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  {canExportOffice && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={handleDownloadExcel}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          background: '#15803d',
-                          border: 'none',
-                          color: '#ffffff',
-                          padding: '8px 14px',
-                          borderRadius: 8,
-                          fontSize: 13,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          boxShadow: '0 2px 5px rgba(21, 128, 61, 0.22)'
-                        }}
-                      >
-                        <FileSpreadsheet size={16} />
-                        <span>Export Excel</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleDownloadWord}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          background: '#1d4ed8',
-                          border: 'none',
-                          color: '#ffffff',
-                          padding: '8px 14px',
-                          borderRadius: 8,
-                          fontSize: 13,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          boxShadow: '0 2px 5px rgba(29, 78, 216, 0.22)'
-                        }}
-                      >
-                        <FileText size={16} />
-                        <span>Download Word</span>
-                      </button>
-                    </>
-                  )}
-
-                  {canDownloadPdf && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={handleDownloadPdf}
-                        disabled={isExportingPdf}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
-                          border: 'none',
-                          color: '#ffffff',
-                          padding: '8px 15px',
-                          borderRadius: 8,
-                          fontSize: 13,
-                          fontWeight: 700,
-                          cursor: isExportingPdf ? 'wait' : 'pointer',
-                          boxShadow: '0 2px 6px rgba(185, 28, 28, 0.28)'
-                        }}
-                      >
-                        <FileText size={15} />
-                        <span>{isExportingPdf ? 'កំពុងផលិត PDF...' : 'Download PDF'}</span>
-                      </button>
-
-                      <TelegramSendMenu
-                        onExportPdf={handleDownloadPdf}
-                        onExportWord={handleDownloadWord}
-                        onExportExcel={handleDownloadExcel}
-                        reportTitle={activeTelegramTitle}
-                        buttonStyle={{ padding: '8px 14px', borderRadius: 8 }}
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          background: '#0f172a',
-                          border: 'none',
-                          color: '#ffffff',
-                          padding: '8px 14px',
-                          borderRadius: 8,
-                          fontSize: 13,
-                          fontWeight: 700,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <Printer size={15} />
-                        <span>Print</span>
-                      </button>
-                    </>
-                  )}
-                </div>
+                <JoinedExportBar
+                  isMobile={false}
+                  canExportOffice={canExportOffice}
+                  canDownloadPdf={canDownloadPdf}
+                  onDownloadExcel={handleDownloadExcel}
+                  onDownloadWord={handleDownloadWord}
+                  onDownloadPdf={handleDownloadPdf}
+                  onPrint={onPrint}
+                  isExportingPdf={isExportingPdf}
+                  reportTitle={activeTelegramTitle}
+                />
               </div>
             )
           )}
@@ -1735,8 +1741,6 @@ export default function AwardCeremonyView({
             activeSectionId={activeEditSection}
             onSelectSection={handleSelectEditSectionStable}
             onCloseEditMode={() => handleCloseEditMode(false)}
-            onResetOverride={activeHasCustomOverride ? handleResetActiveDocToAuto : null}
-            resetLabel={isMobile ? 'ស្ដារដើម' : 'ស្ដារទិន្នន័យដើមវិញ'}
             isMobile={isMobile}
             savedToastText={savedToastText}
             theme="amber"
@@ -1835,6 +1839,11 @@ export default function AwardCeremonyView({
                   canEdit={canEdit && !isExportingPdf}
                   activeEditSection={activeEditSection}
                   onSelectEditSection={handleSelectEditSectionStable}
+                  onInlineSaveStaffRow={handleInlineSaveStaffRow}
+                  onInlineDeleteStaffRow={handleInlineDeleteStaffRow}
+                  onInlineSaveWinnerRow={handleInlineSaveWinnerRow}
+                  onInlineDeleteWinnerRow={handleInlineDeleteWinnerRow}
+                  onInlineSaveNonWinners={handleInlineSaveNonWinners}
                   isMobile={false}
                 />
               ) : activeDocTab === 'finance' ? (
@@ -1847,6 +1856,10 @@ export default function AwardCeremonyView({
                   onSelectEditSection={handleSelectEditSectionStable}
                   onToggleSchoolIncome={handleToggleAwardSchoolIncome}
                   onToggleSchoolExpense={handleToggleAwardSchoolExpense}
+                  onInlineSaveIncomeRow={handleInlineSaveFinanceIncomeRow}
+                  onInlineDeleteIncomeRow={handleInlineDeleteFinanceIncomeRow}
+                  onInlineSaveExpenseRow={handleInlineSaveFinanceExpenseRow}
+                  onInlineDeleteExpenseRow={handleInlineDeleteFinanceExpenseRow}
                   isMobile={false}
                 />
               ) : (
@@ -1913,6 +1926,11 @@ export default function AwardCeremonyView({
                   canEdit={canEdit && !isExportingPdf}
                   activeEditSection={activeEditSection}
                   onSelectEditSection={handleSelectEditSectionStable}
+                  onInlineSaveStaffRow={handleInlineSaveStaffRow}
+                  onInlineDeleteStaffRow={handleInlineDeleteStaffRow}
+                  onInlineSaveWinnerRow={handleInlineSaveWinnerRow}
+                  onInlineDeleteWinnerRow={handleInlineDeleteWinnerRow}
+                  onInlineSaveNonWinners={handleInlineSaveNonWinners}
                   isMobile
                 />
               ) : activeDocTab === 'finance' ? (
@@ -1925,6 +1943,10 @@ export default function AwardCeremonyView({
                   onSelectEditSection={handleSelectEditSectionStable}
                   onToggleSchoolIncome={handleToggleAwardSchoolIncome}
                   onToggleSchoolExpense={handleToggleAwardSchoolExpense}
+                  onInlineSaveIncomeRow={handleInlineSaveFinanceIncomeRow}
+                  onInlineDeleteIncomeRow={handleInlineDeleteFinanceIncomeRow}
+                  onInlineSaveExpenseRow={handleInlineSaveFinanceExpenseRow}
+                  onInlineDeleteExpenseRow={handleInlineDeleteFinanceExpenseRow}
                   isMobile
                 />
               ) : (

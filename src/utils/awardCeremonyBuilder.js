@@ -814,11 +814,10 @@ export function buildAwardReportModel({
         : ['—'];
   const staffTotalLabel = `សរុប ${fmt(totalStaffCount)} អង្គ/នាក់`;
 
-  // Winners (Ranks 1..5)
-  const rawWinners =
-    Array.isArray(saved.winnerRows) && saved.winnerRows.length > 0
-      ? saved.winnerRows
-      : DEFAULT_AWARD_WINNER_ROWS;
+  // Winners (Ranks 1..5): preserve intentional empty array when user deleted all winners & saved
+  const rawWinners = Array.isArray(saved.winnerRows)
+    ? saved.winnerRows
+    : DEFAULT_AWARD_WINNER_ROWS;
 
   const winnerRows = rawWinners.map((w, wi) => {
     const count = Math.max(0, Math.round(parseKhmerNumber(w.count)));

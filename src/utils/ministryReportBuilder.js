@@ -508,10 +508,10 @@ export function buildMinistryReportModel({
       const expItems = (mFin.expense || []).filter(isTeacherHourlyExpenseItem);
       const incItems = (mFin.income || []).filter(isTeacherHourlyIncomeItem);
 
-      const expenseVal = expItems.reduce((s, it) => s + (Number(it.total) || 0), 0);
+      const expenseVal = expItems.reduce((s, it) => s + (parseKhmerNumber(it?.total) || 0), 0);
       const hoursVal = expItems.reduce((s, it) => s + parseTeacherHoursFromItem(it), 0);
 
-      const autoIncVal = incItems.reduce((s, it) => s + (Number(it.total) || 0), 0);
+      const autoIncVal = incItems.reduce((s, it) => s + (parseKhmerNumber(it?.total) || 0), 0);
       const rawOverride = hourlyIncomeOverrides[mDef.num];
       const hasManualIncome = rawOverride !== undefined && rawOverride !== '' && rawOverride !== null;
       const incomeVal = hasManualIncome ? Number(rawOverride) || 0 : autoIncVal;
@@ -620,28 +620,34 @@ export function buildMinistryReportModel({
   };
 
   // Build Office Supplies & Non-Carryover Income Tables per Semester (ច.៣ & ច.៤)
+  const isAwardAutoChannelItem = (it) =>
+    it?.autoChannel === 'award_income' ||
+    it?.autoChannel === 'award_income_usd' ||
+    it?.autoChannel === 'award_expense';
+
   const buildOfficeSuppliesSemesterTable = (monthDefs, includeYearOpeningReserve = false) => {
     const supplyExpenseItems = [];
     const nonCarryIncomeItems = [];
-    let hasIncludedYearOpening = false;
+    const includedYearOpeningByCur = { KHR: false, USD: false };
 
     monthDefs.forEach(mDef => {
       const mk = `${year}-${mDef.num}`;
       const mFin = allFinance?.[mk] || { income: [], expense: [] };
       (mFin.expense || []).forEach(it => {
-        if (!isTeacherHourlyExpenseItem(it)) {
+        if (!isTeacherHourlyExpenseItem(it) && !isAwardAutoChannelItem(it)) {
           supplyExpenseItems.push(it);
         }
       });
       (mFin.income || []).forEach(it => {
-        if (isTeacherHourlyIncomeItem(it)) return;
+        if (isTeacherHourlyIncomeItem(it) || isAwardAutoChannelItem(it)) return;
         if (isCarryoverIncomeItem(it)) {
           const desc = String(it?.desc || '').trim();
+          const cur = String(it?.currency || 'KHR').toUpperCase() === 'USD' ? 'USD' : 'KHR';
           const isYearOpeningReserve =
             desc.includes('ឆ្នាំចាស់') ||
             (mDef.num === '05' && !desc.includes('ប្រាក់សល់ពីខែ'));
-          if (includeYearOpeningReserve && isYearOpeningReserve && !hasIncludedYearOpening) {
-            hasIncludedYearOpening = true;
+          if (includeYearOpeningReserve && isYearOpeningReserve && !includedYearOpeningByCur[cur]) {
+            includedYearOpeningByCur[cur] = true;
             nonCarryIncomeItems.push(it);
           }
           return;
@@ -660,7 +666,7 @@ export function buildMinistryReportModel({
     };
 
     const expenseRows = supplyExpenseItems.map((it, idx) => {
-      const amt = Number(it.total) || 0;
+      const amt = parseKhmerNumber(it?.total) || 0;
       const isUsd = String(it.currency || 'KHR').toUpperCase() === 'USD';
       const rawUnit = it.unitPrice;
       const unitVal =

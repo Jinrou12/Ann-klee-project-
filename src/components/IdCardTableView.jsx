@@ -54,18 +54,20 @@ export default function IdCardTableView({
   const [quickItem, setQuickItem] = useState('ខ្សែ');
   const [quickQty, setQuickQty] = useState(1);
   const [quickPrice, setQuickPrice] = useState(2000);
-  const [quickDate, setQuickDate] = useState(() => autoDateInfo.entryDateStr);
+  const quickDate = autoDateInfo.entryDateStr;
   const [showDropdown, setShowDropdown] = useState(false);
   const [highlightStep2, setHighlightStep2] = useState(false);
   const [justAddedToast, setJustAddedToast] = useState('');
   const lastTapTimeRef = useRef(0);
   const lastTappedLabelRef = useRef('');
   const prevItemBeforeTapRef = useRef('ខ្សែ');
+  const toastTimerRef = useRef(null);
 
-  // Keep quickDate synced when user changes month tab at the top
   useEffect(() => {
-    setQuickDate(autoDateInfo.entryDateStr);
-  }, [autoDateInfo.entryDateStr]);
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Live 80-student recommendations (exact + phonetic sound similarity)
   const recommendations = useMemo(
@@ -90,10 +92,11 @@ export default function IdCardTableView({
     setHighlightStep2(true);
   };
 
-  const handleSelectQuickItem = (itemLabel) => {
-    const now = Date.now();
+  const handleSelectQuickItem = (itemLabel, tapTime = 0) => {
+    const now = Number(tapTime) || 0;
     const isDoubleTap =
       lastTappedLabelRef.current === itemLabel &&
+      now > 0 &&
       now - lastTapTimeRef.current <= 450;
 
     if (isDoubleTap && itemLabel !== 'មួយឈុត') {
@@ -145,18 +148,21 @@ export default function IdCardTableView({
       note: ''
     };
 
+    let saved = true;
     if (onAddRecordToMonth && targetMonth !== monthKey) {
-      onAddRecordToMonth(targetMonth, newRecord);
+      saved = onAddRecordToMonth(targetMonth, newRecord) !== false;
     } else {
-      onUpdateRecords([...records, newRecord]);
+      saved = onUpdateRecords([...records, newRecord]) !== false;
     }
+    if (!saved) return;
 
     const [, targetM] = targetMonth.split('-');
     const targetMName = monthNames[parseInt(targetM, 10) - 1] || monthName;
     setJustAddedToast(
       `បានបញ្ចូល «${trimmedName}» (ទិញ ${newRecord.item} = ${formatKhmerCurrency(newRecord.price, useKhmerNumerals)}) ចូលក្នុងខែ${targetMName} រួចរាល់!`
     );
-    setTimeout(() => setJustAddedToast(''), 4000);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setJustAddedToast(''), 4000);
 
     // Reset name for next entry while keeping auto-date ready
     setQuickName('');
@@ -457,7 +463,7 @@ export default function IdCardTableView({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => handleSelectQuickItem(opt.label)}
+                    onClick={(e) => handleSelectQuickItem(opt.label, e.timeStamp)}
                     style={{
                       padding: '10px 4px',
                       borderRadius: 8,

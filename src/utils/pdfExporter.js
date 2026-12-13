@@ -201,15 +201,23 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
     const finalFilename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
 
     try {
-      // Ensure all watermark/embedded images inside sheets are loaded
+      // Ensure all watermark/embedded images inside sheets are loaded (with safety timeout so offline/broken URLs never hang)
       const imgs = Array.from(element.querySelectorAll('img'));
       await Promise.all(
         imgs.map(img =>
           img.complete
             ? Promise.resolve()
             : new Promise(resolve => {
-                img.onload = resolve;
-                img.onerror = resolve;
+                let settled = false;
+                const finish = () => {
+                  if (settled) return;
+                  settled = true;
+                  clearTimeout(timer);
+                  resolve();
+                };
+                const timer = setTimeout(finish, 4500);
+                img.addEventListener('load', finish, { once: true });
+                img.addEventListener('error', finish, { once: true });
               })
         )
       );
@@ -327,6 +335,9 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
             : (discreteSheets.length >= 4 ? 0.82 : 0.9);
           const imgData = canvas.toDataURL('image/jpeg', jpegQuality);
           pdf.addImage(imgData, 'JPEG', 0, 0, mmW, mmH);
+          // Release backing store immediately to prevent iOS Safari multi-page canvas OOM
+          canvas.width = 0;
+          canvas.height = 0;
           emitPdfProgress(
             0.12 + ((idx + 1) / discreteSheets.length) * 0.78,
             `ទំព័រ ${idx + 1}/${discreteSheets.length}`
@@ -345,6 +356,12 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         pdf.save(finalFilename);
       }
       return;
+    } catch (err) {
+      console.error('Error generating discrete PDF:', err);
+      if (isFileCaptureActive()) {
+        recordFileCaptureError(err);
+      }
+      throw err;
     } finally {
       if (typeof window !== 'undefined') {
         window.scrollTo(savedScrollX, savedScrollY);
@@ -480,16 +497,25 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         ? [12, 12, 12, 12] // 12mm left/right = 186mm printable width = exact 1:1 with 703px element
         : [14, 12, 14, 12]; // Generous top/bottom margins for multi-page documents while preserving 186mm width
 
+  let masterCanvas = null;
   try {
-    // Ensure all images inside element are loaded before capture
+    // Ensure all images inside element are loaded before capture (with timeout guard)
     const imgs = Array.from(element.querySelectorAll('img'));
     await Promise.all(
       imgs.map(img =>
         img.complete
           ? Promise.resolve()
           : new Promise(resolve => {
-              img.onload = resolve;
-              img.onerror = resolve;
+              let settled = false;
+              const finish = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                resolve();
+              };
+              const timer = setTimeout(finish, 4500);
+              img.addEventListener('load', finish, { once: true });
+              img.addEventListener('error', finish, { once: true });
             })
       )
     );
@@ -504,7 +530,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
     emitPdfProgress(0.18, 'កំពុងគូរទំព័រ PDF');
     await yieldToPaint();
 
-    const masterCanvas = await html2canvas(element, {
+    masterCanvas = await html2canvas(element, {
       scale: 2,
       useCORS: true,
       letterRendering: false,
@@ -575,13 +601,18 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         });
 
         // 3. Measure every atomic block that must NEVER be sliced horizontally across pages:
-        //    - Every table row (tr)
-        //    - Every .signature-block
-        //    - Every direct child block of .printable-document that does not contain a table (Header, Title, Summary line)
+        //    - Every data table row (tr) — excluding outer PrintMarginFrame wrapper rows
+        //    - Every .signature-block & .avoid-break container
+        //    - Every direct child block of .printable-document (or unwrapped .print-margin-cell) that does not contain a table
+        const contentRoot =
+          clonedEl.querySelector(':scope > table.print-margin-frame > tbody > tr > td.print-margin-cell') ||
+          clonedEl;
         const rawNodes = [
-          ...Array.from(clonedEl.querySelectorAll('tr')),
-          ...Array.from(clonedEl.querySelectorAll('.signature-block')),
-          ...Array.from(clonedEl.children).filter(
+          ...Array.from(clonedEl.querySelectorAll('tr')).filter(
+            tr => !tr.closest('table')?.classList.contains('print-margin-frame')
+          ),
+          ...Array.from(clonedEl.querySelectorAll('.signature-block, .avoid-break')),
+          ...Array.from(contentRoot.children).filter(
             ch => !ch.classList.contains('no-print') && !ch.querySelector('table') && ch.tagName !== 'TABLE'
           )
         ];
@@ -806,6 +837,9 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
       const sliceHeightMm = (srcH / masterCanvas.width) * printableWidthMm;
       const imgData = pageCanvas.toDataURL('image/jpeg', isMobileMode ? 0.95 : 0.92);
       pdf.addImage(imgData, 'JPEG', marginLeftMm, marginTopMm, printableWidthMm, sliceHeightMm);
+      // Free per-page canvas backing store immediately (prevents iOS Safari memory spikes)
+      pageCanvas.width = 0;
+      pageCanvas.height = 0;
       emitPdfProgress(0.68 + ((i + 1) / slices.length) * 0.26, `ទំព័រ ${i + 1}/${slices.length}`);
     }
 
@@ -828,6 +862,10 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
     }
     throw err;
   } finally {
+    if (masterCanvas) {
+      masterCanvas.width = 0;
+      masterCanvas.height = 0;
+    }
     if (typeof window !== 'undefined') {
       window.scrollTo(savedScrollX, savedScrollY);
     }

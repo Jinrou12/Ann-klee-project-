@@ -663,6 +663,17 @@ export function computeStudentStatsFromMaster(studentMaster) {
  * Find the previous month's totalStudents for a given monthKey (YYYY-MM).
  * Returns null for May (-05), the first month of the school year.
  */
+const ACADEMIC_MONTH_ORDER = ['05', '06', '07', '08', '09', '10', '11', '12', '01', '02'];
+function compareAcademicKey(a, b) {
+  const [ay, am] = String(a || '').split('-');
+  const [by, bm] = String(b || '').split('-');
+  const yDiff = (parseInt(ay, 10) || 0) - (parseInt(by, 10) || 0);
+  if (yDiff !== 0) return yDiff;
+  const ai = ACADEMIC_MONTH_ORDER.indexOf(am);
+  const bi = ACADEMIC_MONTH_ORDER.indexOf(bm);
+  return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+}
+
 export function getPreviousMonthTotalStudents(monthKey, mergedReportsMap = {}, liveMasterStats = null) {
   const mk = String(monthKey || '');
   if (!/^\d{4}-\d{2}$/.test(mk) || mk.endsWith('-05')) return null;
@@ -670,17 +681,18 @@ export function getPreviousMonthTotalStudents(monthKey, mergedReportsMap = {}, l
   const y = parseInt(yrStr, 10);
   const m = parseInt(moStr, 10);
   if (!y || !m) return null;
-  const prevY = m === 1 ? y - 1 : y;
+  // Academic-year predecessor: "2026-01" follows "2026-12" (same academic year), "2026-02" follows "2026-01"
   const prevM = m === 1 ? 12 : m - 1;
-  const prevKey = `${prevY}-${String(prevM).padStart(2, '0')}`;
+  const prevKey = `${y}-${String(prevM).padStart(2, '0')}`;
+  const isAtOrAfterOct2026 = (k) => compareAcademicKey(k, '2026-10') >= 0;
   const resolveMonthTotal = (k) => {
     const rep = mergedReportsMap[k];
     if (!rep) {
-      return k >= '2026-10' && liveMasterStats?.totalStudents
+      return isAtOrAfterOct2026(k) && liveMasterStats?.totalStudents
         ? Number(liveMasterStats.totalStudents)
         : null;
     }
-    if (k >= '2026-10' && !rep.manualStudentStatsOverride && liveMasterStats?.totalStudents) {
+    if (isAtOrAfterOct2026(k) && !rep.manualStudentStatsOverride && liveMasterStats?.totalStudents) {
       return Number(liveMasterStats.totalStudents);
     }
     const st = rep.studentStats || {};
@@ -689,7 +701,7 @@ export function getPreviousMonthTotalStudents(monthKey, mergedReportsMap = {}, l
       (Number(st.grade1) || 0) +
       (Number(st.grade2) || 0) +
       (Number(st.grade3) || 0);
-    if (k >= '2026-10' && gradeSum > 0 && gradeSum !== Number(st.totalStudents)) {
+    if (isAtOrAfterOct2026(k) && gradeSum > 0 && gradeSum !== Number(st.totalStudents)) {
       return gradeSum;
     }
     return st.totalStudents != null && Number(st.totalStudents) > 0
@@ -701,9 +713,8 @@ export function getPreviousMonthTotalStudents(monthKey, mergedReportsMap = {}, l
     return Number(directPrev);
   }
   const priorKeys = Object.keys(mergedReportsMap)
-    .filter(k => /^\d{4}-\d{2}$/.test(k) && k.startsWith(`${yrStr}-`) && k >= `${yrStr}-05` && k < mk)
-    .sort()
-    .reverse();
+    .filter(k => /^\d{4}-\d{2}$/.test(k) && k.startsWith(`${yrStr}-`) && compareAcademicKey(k, `${yrStr}-05`) >= 0 && compareAcademicKey(k, mk) < 0)
+    .sort((a, b) => compareAcademicKey(b, a));
   for (const pk of priorKeys) {
     const t = resolveMonthTotal(pk);
     if (t != null && Number(t) > 0) return Number(t);
@@ -1189,7 +1200,7 @@ export function buildAdminReportDisplayModel({
       (Number(baseSt.grade2) || 0) +
       (Number(baseSt.grade3) || 0);
     const isGradeSumMatchedToMaster =
-      monthKey >= '2026-10' &&
+      compareAcademicKey(monthKey, '2026-10') >= 0 &&
       liveMasterStats &&
       baseGradeSum === Number(liveMasterStats.totalStudents);
     if (

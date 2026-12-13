@@ -22,6 +22,8 @@ export function useStandalonePinchZoom(containerRef, isMobile) {
     startPanY: 0,
     startMidX: 0,
     startMidY: 0,
+    startMidRelY: 0,
+    originBaseScreenY: 0,
     startTouchX: 0,
     startTouchY: 0,
     originY: 0,
@@ -29,25 +31,43 @@ export function useStandalonePinchZoom(containerRef, isMobile) {
   });
 
   useEffect(() => {
+    const resetTransform = (node) => {
+      if (!node) return;
+      node.style.removeProperty('transform');
+      node.style.removeProperty('transform-origin');
+      node.style.removeProperty('transition');
+    };
+    const resetState = () => {
+      const st = stateRef.current;
+      st.zoom = 1;
+      st.panX = 0;
+      st.panY = 0;
+      st.mode = null;
+      st.originY = 0;
+      st.startMidRelY = 0;
+      st.originBaseScreenY = 0;
+    };
+
     const el = containerRef?.current;
     if (!el || !isMobile) {
-      if (el) {
-        el.style.transform = '';
-        el.style.transformOrigin = '';
-        el.style.transition = '';
-      }
+      resetState();
+      resetTransform(el);
       return;
     }
 
     const applyTransform = (zoom, panX, panY, originY, animate = false) => {
       if (zoom <= 1.01) {
-        el.style.transition = animate ? 'transform 0.18s ease-out' : '';
-        el.style.transform = '';
-        el.style.transformOrigin = '';
+        if (animate) {
+          el.style.setProperty('transition', 'transform 0.18s ease-out');
+        } else {
+          el.style.removeProperty('transition');
+        }
+        el.style.removeProperty('transform');
+        el.style.removeProperty('transform-origin');
       } else {
-        el.style.transition = animate ? 'transform 0.18s ease-out' : 'none';
-        el.style.transformOrigin = `50% ${originY}px`;
-        el.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoom})`;
+        el.style.setProperty('transition', animate ? 'transform 0.18s ease-out' : 'none');
+        el.style.setProperty('transform-origin', `50% ${originY}px`);
+        el.style.setProperty('transform', `translate3d(${panX}px, ${panY}px, 0) scale(${zoom})`);
       }
     };
 
@@ -97,6 +117,8 @@ export function useStandalonePinchZoom(containerRef, isMobile) {
           st.originY = Math.max(0, midClientY - rect.top);
         }
 
+        // Exact screen Y of transform-origin when unscaled/unpanned (accounts for current scroll & zoom)
+        st.originBaseScreenY = rect.top + st.originY * st.zoom - st.panY;
         st.mode = 'pinch';
         st.startDist = Math.max(10, dist);
         st.startZoom = st.zoom;
@@ -104,6 +126,7 @@ export function useStandalonePinchZoom(containerRef, isMobile) {
         st.startPanY = st.panY;
         st.startMidX = midClientX - window.innerWidth / 2;
         st.startMidY = midClientY;
+        st.startMidRelY = midClientY - st.originBaseScreenY;
       } else if (e.touches.length === 1) {
         const now = Date.now();
         if (st.zoom > 1.02 && now - st.lastTapTime < 280) {
@@ -156,11 +179,11 @@ export function useStandalonePinchZoom(containerRef, isMobile) {
         const midClientX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
         const midClientY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
         const currMidX = midClientX - window.innerWidth / 2;
-        const currMidY = midClientY;
+        const currMidRelY = midClientY - st.originBaseScreenY;
 
         const zoomFactor = nextZoom / st.startZoom;
         const rawPanX = currMidX - (st.startMidX - st.startPanX) * zoomFactor;
-        const rawPanY = (currMidY - st.startMidY) + st.startPanY * zoomFactor;
+        const rawPanY = currMidRelY - (st.startMidRelY - st.startPanY) * zoomFactor;
 
         const clamped = clampPan(rawPanX, rawPanY, nextZoom);
         st.zoom = nextZoom;
@@ -225,9 +248,8 @@ export function useStandalonePinchZoom(containerRef, isMobile) {
       el.removeEventListener('touchmove', handleTouchMove);
       el.removeEventListener('touchend', handleTouchEnd);
       el.removeEventListener('touchcancel', handleTouchEnd);
-      el.style.transform = '';
-      el.style.transformOrigin = '';
-      el.style.transition = '';
+      resetState();
+      resetTransform(el);
     };
   }, [containerRef, isMobile]);
 }

@@ -77,6 +77,13 @@
   padding: 0;
 }
 
+@media screen {
+  html {
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+  }
+}
+
 body {
   font-family: var(--font-ui);
   background-color: var(--bg-main);
@@ -85,13 +92,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Base button and input styles */
+/* Base button and input styles (avoid `transition: all` which animates width/height/padding and causes tab-switch jitter) */
 button {
   font-family: var(--font-ui);
   cursor: pointer;
   border: none;
   outline: none;
-  transition: all 0.2s ease;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
 }
 
 input, select, textarea {
@@ -206,22 +213,90 @@ input:focus, select:focus, textarea:focus {
 }
 
 .printable-document table.official-grid th.no-print,
-.printable-document table.official-grid td.no-print {
+.printable-document table.official-grid td.no-print,
+.admin-a4-page-sheet table.official-grid th.no-print,
+.admin-a4-page-sheet table.official-grid td.no-print,
+.admin-a4-page-sheet table.school-history-grid th.no-print,
+.admin-a4-page-sheet table.school-history-grid td.no-print {
   border-top: none !important;
   border-left: none !important;
   border-right: 0.55px solid #cbd5e1 !important;
   border-bottom: 0.55px solid #cbd5e1 !important;
 }
 
-.printable-document table.official-grid th:not(.no-print) {
+/* Screen-only: float the narrow inline action column (.no-print) into the A4 paper's right margin
+   so data columns retain 100% of their true A4 width on screen (Screen === Print === PDF 1:1). */
+@media screen {
+  .printable-document:not(.pdf-rendering-active):not(.agy-print-page-sheet) table.official-grid.has-inline-action-col {
+    width: calc(100% + 30px) !important;
+  }
+  .admin-a4-page-sheet:not(.pdf-rendering-active):not(.agy-print-page-sheet) table.official-grid.has-inline-action-col {
+    width: calc(100% + 28px) !important;
+  }
+  .pdf-rendering-active table.official-grid.has-inline-action-col,
+  .admin-a4-measure-probe table.official-grid.has-inline-action-col,
+  #agy-unified-print-stage table.official-grid.has-inline-action-col {
+    width: 100% !important;
+  }
+}
+
+.admin-a4-measure-probe .no-print {
+  display: none !important;
+}
+
+.printable-document .inline-a4-cell-input,
+.admin-a4-page-sheet .inline-a4-cell-input,
+html[data-theme="dark"] .printable-document .inline-a4-cell-input,
+html[data-theme="dark"] .admin-a4-page-sheet .inline-a4-cell-input {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #b45309 !important;
+  box-shadow: none !important;
+}
+
+.printable-document .inline-a4-cell-input:focus,
+.admin-a4-page-sheet .inline-a4-cell-input:focus {
+  border-color: #ea580c !important;
+  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.2) !important;
+}
+
+.printable-document table.official-grid:not(.official-grid-compact) th:not(.no-print) {
   font-family: var(--font-moul);
   font-weight: 400 !important;
   font-size: 11pt !important;
   background: #ffffff !important;
 }
 
+/* Compact multi-column official grids (e.g. 10-col Pali, 13-col Exam, 11-col Student History, 21-col School Stats):
+   respect each header's inline compact font-size (do NOT force 11pt !important or inherit !important) */
+.printable-document table.official-grid.official-grid-compact th:not(.no-print) {
+  font-family: var(--font-moul);
+  font-weight: 400 !important;
+  background: #ffffff !important;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.printable-document table.official-grid.official-grid-compact th.official-subth:not(.no-print) {
+  font-family: var(--font-content) !important;
+  font-weight: 700 !important;
+}
+.printable-document table.official-grid.official-grid-compact td:not(.no-print) {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
 .printable-document table.official-grid td:not(.no-print) {
   font-weight: 400 !important;
+}
+
+/* Screen-only hiding for offscreen A4 sheets rendered beneath Mobile cards (overridden in @media print) */
+.offscreen-print-container {
+  position: fixed;
+  top: 0;
+  left: -9999px;
+  width: max-content;
+  pointer-events: none;
+  z-index: -1;
 }
 
 .printable-document table.official-grid td.official-subtotal-bold:not(.no-print) {
@@ -488,7 +563,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* Landscape A4 PDF Rendering Guard (1009px matches 267mm printable A4 Landscape width at 96 DPI) */
-.printable-document.printable-document-landscape.pdf-rendering-active {
+.printable-document.printable-document-landscape.pdf-rendering-active,
+.printable-document[data-orientation="landscape"].pdf-rendering-active {
   width: 1009px !important;
   max-width: 1009px !important;
   min-width: 1009px !important;
@@ -589,11 +665,14 @@ input:focus, select:focus, textarea:focus {
     overflow: visible !important;
     display: block !important;
   }
-  .a4-scaler-root > div > div {
+  .a4-scaler-root > div > div,
+  .a4-desktop-scale-host,
+  .a4-desktop-scale-frame {
     transform: none !important;
     -webkit-transform: none !important;
     zoom: 1 !important;
     width: 100% !important;
+    height: auto !important;
     margin: 0 !important;
   }
   .print-reset-scale,
@@ -882,6 +961,28 @@ input:focus, select:focus, textarea:focus {
     width: 1123px !important;
     min-width: 1123px !important;
     max-width: 1123px !important;
+  }
+
+  #agy-unified-print-stage.is-mixed-stage {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  #agy-unified-print-stage.is-mixed-stage .agy-sheet-portrait {
+    page: agy-portrait;
+    width: 794px !important;
+    min-width: 794px !important;
+    max-width: 794px !important;
+    max-height: 296.5mm !important;
+  }
+
+  #agy-unified-print-stage.is-mixed-stage .agy-sheet-landscape {
+    page: agy-landscape;
+    width: 1123px !important;
+    min-width: 1123px !important;
+    max-width: 1123px !important;
+    max-height: 209.5mm !important;
   }
 
   /* On iOS AirPrint A4 fallback (when printed directly from Safari menu), keep 740px stage around 703px table
@@ -1196,6 +1297,12 @@ input:focus, select:focus, textarea:focus {
   z-index: 12;
 }
 
+/* Place A4 edit-zone badge neatly above the highlight outline so it never covers line 1 of Khmer text (/pm) */
+.monastic-app .admin-a4-page-sheet .report-edit-zone > .report-edit-zone-badge {
+  top: -16px;
+  right: 0;
+}
+
 /* Subject & Intro starts with full-width text on line 1; place badge in the empty left area above កម្មវត្ថុ៖ */
 .monastic-app .admin-a4-page-sheet .report-edit-zone[data-edit-section="subject_intro"] > .report-edit-zone-badge {
   top: -17px;
@@ -1270,6 +1377,10 @@ input:focus, select:focus, textarea:focus {
     transform: translateY(0);
     top: 4px;
     right: 6px;
+  }
+  .monastic-app .admin-a4-page-sheet .report-edit-zone > .report-edit-zone-badge {
+    top: -16px;
+    right: 0;
   }
 }
 
@@ -2065,9 +2176,11 @@ body.lotus-bud-pulling-active * {
 .monastic-app[data-theme="dark"] :is(div, section, aside, form, table, thead, tbody, tr, th, td, button)[style*="background: rgb(255, 255, 255)"]:not(.printable-document):not(.printable-document *):not(.admin-a4-page-sheet):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe):not(.admin-a4-measure-probe *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, section, aside, form, table, thead, tbody, tr, th, td, button)[style*="background-color: rgb(255, 255, 255)"]:not(.printable-document):not(.printable-document *):not(.admin-a4-page-sheet):not(.admin-a4-page-sheet *):not(.admin-a4-measure-probe):not(.admin-a4-measure-probe *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, section, aside, form, nav)[style*="rgba(255, 255, 255, 0.9"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
-.monastic-app[data-theme="dark"] :is(div, section, aside, form)[style*="linear-gradient"][style*="rgb(255, 255, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form)[style*="linear-gradient"][style*="rgb(255, 255, 255) 0%"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, section, aside, form)[style*="linear-gradient"][style*=", rgb(255, 255, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, section, aside, form)[style*="linear-gradient"][style*="rgb(248, 250, 252)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
-.monastic-app[data-theme="dark"] :is(div, section, aside, form)[style*="linear-gradient"][style*="rgb(240, 249, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
+.monastic-app[data-theme="dark"] :is(div, section, aside, form)[style*="linear-gradient"][style*="rgb(240, 249, 255)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] .modal-content {
   background: #2f3e52 !important;
   color: #f1f5f9 !important;
   border-color: #41556e !important;
@@ -2200,9 +2313,10 @@ body.lotus-bud-pulling-active * {
   border-color: rgba(110, 231, 183, 0.38) !important;
 }
 
-/* Red / Rose / Orange Badges (#fef2f2, #fee2e2, #fff8f8, #fff7ed, #ffedd5) */
+/* Red / Rose / Orange Badges (#fef2f2, #fee2e2, #ffe4e6, #fff8f8, #fff7ed, #ffedd5) */
 .monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(254, 242, 242)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(254, 226, 226)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(255, 228, 230)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(255, 248, 248)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(255, 247, 237)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, button, th, td, tr)[style*="background: rgb(255, 237, 213)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
@@ -2301,25 +2415,29 @@ body.lotus-bud-pulling-active * {
   border-color: #3e5169 !important;
 }
 
-/* Soften dark blue/navy text (#0c4a6e, #075985, #0369a1, #1e3a8a, #1e40af, #1d4ed8) -> #bae6fd */
+/* Soften dark blue/navy/cyan text (#0c4a6e, #075985, #0369a1, #0e7490, #1e3a8a, #1e40af, #1d4ed8) -> #bae6fd */
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(12, 74, 110)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(7, 89, 133)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(3, 105, 161)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(14, 116, 144)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(30, 58, 138)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(30, 64, 175)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(29, 78, 216)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
   color: #bae6fd !important;
 }
 
-/* Soften dark red/crimson text (#7f1d1d, #991b1b, #b91c1c, #dc2626) -> #fecaca */
+/* Soften dark red/crimson/rose text (#7f1d1d, #991b1b, #9f1239, #be123c, #b91c1c, #dc2626) -> #fecaca */
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(127, 29, 29)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(153, 27, 27)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(159, 18, 57)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(190, 18, 60)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(185, 28, 28)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(220, 38, 38)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
   color: #fecaca !important;
 }
 
-/* Soften dark purple text (#581c87, #6b21a8, #7c3aed) -> #ddd6fe */
+/* Soften dark purple text (#581c87, #5b21b6, #6b21a8, #7c3aed) -> #ddd6fe */
+.monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(91, 33, 182)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(124, 58, 237)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *),
 .monastic-app[data-theme="dark"] :is(div, span, p, strong, th, td)[style*="color: rgb(107, 33, 168)"]:not(.printable-document *):not(.admin-a4-page-sheet *):not(header *) {
   color: #ddd6fe !important;
@@ -2369,7 +2487,7 @@ body.lotus-bud-pulling-active * {
     border-bottom-color: #b91c1c !important;
   }
 
-  .monastic-app [data-multi-printable-docs="true"] .printable-document:not(:last-child) {
+  .monastic-app [data-multi-printable-docs="true"] > .a4-scaler-root:not(:last-child) {
     break-after: page;
     page-break-after: always;
   }
@@ -2492,4 +2610,120 @@ body.lotus-bud-pulling-active * {
 }
 .monastic-app .pc-left-hanging-rail .pc-hanging-rail-pill[data-active="true"] {
   filter: saturate(1.45) brightness(1.1) contrast(1.05) drop-shadow(5px 7px 11px rgba(15, 23, 42, 0.34));
+}
+
+/* ==========================================================================
+   Scoped Birth Certificate Scan Action Tiles (/mp: PC & Mobile)
+   Visually distinct tactile Camera & Upload cards (never confused with tabs)
+   ========================================================================== */
+.monastic-app .birth-cert-scan-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  border-radius: 16px;
+  font-family: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.monastic-app .birth-cert-scan-tile.is-camera {
+  background: linear-gradient(160deg, #f0fdfa 0%, #ccfbf1 100%);
+  border: 1.5px solid #5eead4;
+  color: #115e59;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.12);
+}
+
+.monastic-app .birth-cert-scan-tile.is-camera:hover {
+  transform: translateY(-3px);
+  border-color: #14b8a6;
+  box-shadow: 0 10px 24px rgba(13, 148, 136, 0.22);
+}
+
+.monastic-app .birth-cert-scan-tile.is-upload {
+  background: linear-gradient(160deg, #fffbeb 0%, #fef3c7 100%);
+  border: 2px dashed #f59e0b;
+  color: #92400e;
+  box-shadow: 0 4px 14px rgba(180, 83, 9, 0.1);
+}
+
+.monastic-app .birth-cert-scan-tile.is-upload:hover {
+  transform: translateY(-3px);
+  border-color: #d97706;
+  box-shadow: 0 10px 24px rgba(180, 83, 9, 0.2);
+}
+
+.monastic-app .birth-cert-scan-tile:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.monastic-app .birth-cert-scan-tile .bc-tile-medallion {
+  border-radius: 999px;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.monastic-app .birth-cert-scan-tile.is-camera .bc-tile-medallion {
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  box-shadow: 0 7px 16px rgba(13, 148, 136, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.monastic-app .birth-cert-scan-tile.is-upload .bc-tile-medallion {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  box-shadow: 0 7px 16px rgba(180, 83, 9, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.monastic-app .birth-cert-scan-tile:hover .bc-tile-medallion {
+  transform: scale(1.07);
+}
+
+.monastic-app .birth-cert-scan-tile .bc-tile-label {
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+/* Subtle Camera Viewfinder Corner Brackets on Camera Tile */
+.monastic-app .birth-cert-scan-tile .bc-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: rgba(15, 118, 110, 0.35);
+  border-style: solid;
+  border-width: 0;
+  pointer-events: none;
+  transition: border-color 0.18s ease;
+}
+
+.monastic-app .birth-cert-scan-tile:hover .bc-corner {
+  border-color: rgba(15, 118, 110, 0.68);
+}
+
+.monastic-app .birth-cert-scan-tile .bc-tl { top: 10px; left: 10px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 5px; }
+.monastic-app .birth-cert-scan-tile .bc-tr { top: 10px; right: 10px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 5px; }
+.monastic-app .birth-cert-scan-tile .bc-bl { bottom: 10px; left: 10px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 5px; }
+.monastic-app .birth-cert-scan-tile .bc-br { bottom: 10px; right: 10px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 5px; }
+
+/* Eye-Care Dark Mode Isolation for Scan Action Tiles */
+.monastic-app[data-theme="dark"] .birth-cert-scan-tile.is-camera {
+  background: linear-gradient(160deg, rgba(13, 148, 136, 0.22) 0%, rgba(15, 118, 110, 0.14) 100%) !important;
+  border-color: rgba(45, 212, 191, 0.45) !important;
+  color: #99f6e4 !important;
+}
+
+.monastic-app[data-theme="dark"] .birth-cert-scan-tile.is-upload {
+  background: linear-gradient(160deg, rgba(217, 119, 6, 0.22) 0%, rgba(180, 83, 9, 0.14) 100%) !important;
+  border-color: rgba(251, 191, 36, 0.5) !important;
+  color: #fde68a !important;
+}
+
+.monastic-app[data-theme="dark"] .birth-cert-scan-tile .bc-corner {
+  border-color: rgba(94, 234, 212, 0.42);
 }

@@ -200,6 +200,17 @@ export function triggerBlobDownload(bytes, filename, mimeType) {
 let cachedLogoBytes = null;
 let cachedRedLogoBytes = null;
 
+function isValidPngBytes(bytes) {
+  return (
+    bytes &&
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  );
+}
+
 /**
  * Load and cache the official school/ministry logo (/logo.png) as Uint8Array
  * so it can be embedded directly into .docx (word/media/logo.png) and .xlsx (xl/media/logo.png).
@@ -212,9 +223,11 @@ export async function loadOfficialLogoBytes() {
     if (typeof fetch === 'function') {
       const res = await fetch('/logo.png?v=nobg1', { cache: 'no-cache' });
       if (res && res.ok) {
-        const buf = await res.arrayBuffer();
-        cachedLogoBytes = new Uint8Array(buf);
-        return cachedLogoBytes;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (isValidPngBytes(bytes)) {
+          cachedLogoBytes = bytes;
+          return cachedLogoBytes;
+        }
       }
     }
   } catch {
@@ -235,9 +248,11 @@ export async function loadRedOfficialLogoBytes() {
     if (typeof fetch === 'function') {
       const res = await fetch('/logo-red.png', { cache: 'no-cache' });
       if (res && res.ok) {
-        const buf = await res.arrayBuffer();
-        cachedRedLogoBytes = new Uint8Array(buf);
-        return cachedRedLogoBytes;
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (isValidPngBytes(bytes)) {
+          cachedRedLogoBytes = bytes;
+          return cachedRedLogoBytes;
+        }
       }
     }
   } catch {

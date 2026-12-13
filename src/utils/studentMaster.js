@@ -131,6 +131,39 @@ function levenshteinDistance(s1, s2) {
   return dp[m][n];
 }
 
+export const STUDENT_GRADUATED_REPORT_KEY = 'student-master-graduated';
+export const STUDENT_GRADE_ORDER = ['មត្តេយ្យ', '១', '២', '៣'];
+export const NEXT_STUDENT_GRADE_MAP = {
+  'មត្តេយ្យ': '១',
+  '១': '២',
+  '២': '៣',
+  '៣': null // null => completes primary school (បញ្ចប់ថ្នាក់ទី ៣)
+};
+
+export function masterGradeToProfileKey(grade) {
+  const norm = normalizeStudentGrade(grade);
+  if (norm === 'មត្តេយ្យ') return 'k';
+  if (norm === '១') return 'g1';
+  if (norm === '២') return 'g2';
+  if (norm === '៣') return 'g3';
+  return 'k';
+}
+
+export function profileKeyToMasterGrade(key) {
+  if (key === 'k') return 'មត្តេយ្យ';
+  if (key === 'g1') return '១';
+  if (key === 'g2') return '២';
+  if (key === 'g3') return '៣';
+  return 'មត្តេយ្យ';
+}
+
+export function normalizeStudentNameKey(name = '') {
+  return String(name || '')
+    .replace(/[\u200B-\u200D\uFEFF\s]+/g, '')
+    .trim()
+    .toLowerCase();
+}
+
 /**
  * Normalize grade string to standard Khmer grade ('មត្តេយ្យ', '១', '២', '៣')
  */
@@ -761,21 +794,33 @@ export function parseStudentFile(file) {
         }
 
         const students = [];
-        // Detect header row index
+        // Detect header row index & optional parent/phone columns
         let headerRowIndex = 0;
         let nameColIdx = 0;
         let gradeColIdx = 1;
+        let fatherColIdx = -1;
+        let motherColIdx = -1;
+        let phoneColIdx = -1;
 
         for (let r = 0; r < Math.min(rawJson.length, 5); r++) {
           const row = rawJson[r];
           if (!row) continue;
           row.forEach((cell, c) => {
-            const str = String(cell || '');
-            if (str.includes('ឈ្មោះ') || str.includes('នាម') || str.toLowerCase().includes('name')) {
+            const str = String(cell || '').trim();
+            const lower = str.toLowerCase();
+            if (str.includes('ឪពុក') || str.includes('ឱពុក') || lower.includes('father')) {
+              fatherColIdx = c;
+              headerRowIndex = r;
+            } else if (str.includes('ម្ដាយ') || str.includes('ម្តាយ') || lower.includes('mother')) {
+              motherColIdx = c;
+              headerRowIndex = r;
+            } else if (str.includes('ទូរសព្ទ') || str.includes('ទូរស័ព្ទ') || lower.includes('phone') || lower.includes('tel')) {
+              phoneColIdx = c;
+              headerRowIndex = r;
+            } else if (str.includes('ឈ្មោះ') || str.includes('នាម') || lower.includes('name')) {
               nameColIdx = c;
               headerRowIndex = r;
-            }
-            if (str.includes('ថ្នាក់') || str.toLowerCase().includes('grade') || str.toLowerCase().includes('class')) {
+            } else if (str.includes('ថ្នាក់') || lower.includes('grade') || lower.includes('class')) {
               gradeColIdx = c;
             }
           });
@@ -787,13 +832,19 @@ export function parseStudentFile(file) {
           if (!row || !row[nameColIdx]) continue;
           const name = String(row[nameColIdx]).trim();
           const grade = row[gradeColIdx] !== undefined ? String(row[gradeColIdx]).trim() : '១';
+          const fatherName = fatherColIdx >= 0 && row[fatherColIdx] !== undefined ? String(row[fatherColIdx]).trim() : '';
+          const motherName = motherColIdx >= 0 && row[motherColIdx] !== undefined ? String(row[motherColIdx]).trim() : '';
+          const guardianPhone = phoneColIdx >= 0 && row[phoneColIdx] !== undefined ? String(row[phoneColIdx]).trim() : '';
           if (name.length > 1) {
             students.push({
               id: `imported-${Date.now()}-${r}`,
               name,
               grade,
               gender: 'សមណសិស្ស',
-              monkStatus: 'សាមណេរ'
+              monkStatus: 'សាមណេរ',
+              ...(fatherName ? { fatherName } : {}),
+              ...(motherName ? { motherName } : {}),
+              ...(guardianPhone ? { guardianPhone } : {})
             });
           }
         }

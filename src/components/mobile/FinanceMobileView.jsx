@@ -47,9 +47,10 @@ export default function FinanceMobileView({
   const incomeTotals = sumByCurrency(incomeList);
   const expenseTotals = sumByCurrency(expenseList);
   const balanceTotals = combineCurrencyTotals(incomeTotals, expenseTotals, -1);
-  const totalIncome = incomeList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
-  const totalExpense = expenseList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+  const totalIncome = incomeList.reduce((sum, item) => sum + (parseKhmerNumber(item?.total) || 0), 0);
+  const totalExpense = expenseList.reduce((sum, item) => sum + (parseKhmerNumber(item?.total) || 0), 0);
   const remainingBalance = totalIncome - totalExpense;
+  const isMonthDeficit = isFinanceDeficit(balanceTotals, remainingBalance);
 
   // New item form
   const [newItem, setNewItem] = useState({
@@ -77,7 +78,7 @@ export default function FinanceMobileView({
       return;
     }
     const targetList = activeSubTab === 'income' ? incomeList : expenseList;
-    const numTotal = Number(editForm.total) || 0;
+    const numTotal = parseKhmerNumber(editForm.total) || 0;
     const numUnit = parseKhmerNumber(editForm.unitPrice) || 0;
     const qtyStr = String(editForm.qty || '').trim();
     const finalEdit = { ...editForm, total: numTotal };
@@ -112,7 +113,7 @@ export default function FinanceMobileView({
       return;
     }
     const targetList = activeSubTab === 'income' ? incomeList : expenseList;
-    const numTotal = Number(newItem.total) || 0;
+    const numTotal = parseKhmerNumber(newItem.total) || 0;
     const numUnit = parseKhmerNumber(newItem.unitPrice) || 0;
     const qtyStr = String(newItem.qty || '').trim();
     const createdItem = {
@@ -277,8 +278,8 @@ export default function FinanceMobileView({
         {/* Card 3: ប្រាក់នៅសល់ (Blue / Red on deficit) */}
         <div
           style={{
-            background: remainingBalance >= 0 ? '#eff6ff' : '#fef2f2',
-            border: remainingBalance >= 0 ? '1.5px solid #60a5fa' : '1.5px solid #f87171',
+            background: !isMonthDeficit ? '#eff6ff' : '#fef2f2',
+            border: !isMonthDeficit ? '1.5px solid #60a5fa' : '1.5px solid #f87171',
             borderRadius: 10,
             padding: '8px 4px',
             textAlign: 'center',
@@ -289,14 +290,14 @@ export default function FinanceMobileView({
             minWidth: 0
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3, color: remainingBalance >= 0 ? '#1d4ed8' : '#b91c1c', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3, color: !isMonthDeficit ? '#1d4ed8' : '#b91c1c', fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap' }}>
             <Wallet size={12} strokeWidth={2.5} />
             <span>ប្រាក់នៅសល់</span>
           </div>
-          <div style={{ fontSize: 12.5, fontWeight: 800, color: remainingBalance >= 0 ? '#1e3a8a' : '#991b1b', margin: '3px 0', wordBreak: 'break-word', lineHeight: 1.25 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 800, color: !isMonthDeficit ? '#1e3a8a' : '#991b1b', margin: '3px 0', wordBreak: 'break-word', lineHeight: 1.25 }}>
             {formatCurrencyTotals(balanceTotals, useKhmerNumerals)}
           </div>
-          <div style={{ fontSize: 10, fontWeight: 600, color: remainingBalance >= 0 ? '#1e40af' : '#991b1b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div style={{ fontSize: 10, fontWeight: 600, color: !isMonthDeficit ? '#1e40af' : '#991b1b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             ខែ{monthName} {yearDisplay}
           </div>
         </div>
@@ -604,7 +605,19 @@ export default function FinanceMobileView({
                           <label style={{ fontSize: 11, fontWeight: 600, color: '#475569' }}>តម្លៃរាយ ({getCurrencySymbol(editForm.currency)})</label>
                           <CurrencyToggle
                             value={editForm.currency}
-                            onChange={cur => setEditForm(prev => ({ ...prev, currency: cur }))}
+                            onChange={cur => {
+                              setEditForm(prev => {
+                                const qNum = parseKhmerNumber(prev.qty);
+                                const pNum = parseKhmerNumber(prev.unitPrice);
+                                if (qNum > 0 && pNum > 0 && !isNaN(qNum) && !isNaN(pNum)) {
+                                  const calc = normalizeCurrency(cur) === 'USD'
+                                    ? Math.round(qNum * pNum * 100) / 100
+                                    : Math.round(qNum * pNum);
+                                  return { ...prev, currency: cur, total: calc };
+                                }
+                                return { ...prev, currency: cur };
+                              });
+                            }}
                           />
                         </div>
                         <input
@@ -628,8 +641,10 @@ export default function FinanceMobileView({
                         <label style={{ fontSize: 11, fontWeight: 600, color: '#475569' }}>សរុប ({getCurrencySymbol(editForm.currency)})</label>
                         <input
                           type="number"
-                          value={editForm.total || 0}
-                          onChange={(e) => setEditForm({ ...editForm, total: Number(e.target.value) || 0 })}
+                          step="any"
+                          inputMode="decimal"
+                          value={editForm.total ?? ''}
+                          onChange={(e) => setEditForm({ ...editForm, total: e.target.value })}
                           style={{
                             width: '100%',
                             padding: '6px 8px',
@@ -871,7 +886,19 @@ export default function FinanceMobileView({
                     <label style={{ fontSize: 12, fontWeight: 700, color: '#334155' }}>តម្លៃរាយ ({getCurrencySymbol(newItem.currency)})</label>
                     <CurrencyToggle
                       value={newItem.currency}
-                      onChange={cur => setNewItem(prev => ({ ...prev, currency: cur }))}
+                      onChange={cur => {
+                        setNewItem(prev => {
+                          const qNum = parseKhmerNumber(prev.qty);
+                          const pNum = parseKhmerNumber(prev.unitPrice);
+                          if (qNum > 0 && pNum > 0 && !isNaN(qNum) && !isNaN(pNum)) {
+                            const calc = normalizeCurrency(cur) === 'USD'
+                              ? Math.round(qNum * pNum * 100) / 100
+                              : Math.round(qNum * pNum);
+                            return { ...prev, currency: cur, total: calc };
+                          }
+                          return { ...prev, currency: cur };
+                        });
+                      }}
                     />
                   </div>
                   <input
@@ -897,6 +924,8 @@ export default function FinanceMobileView({
                 </label>
                 <input
                   type="number"
+                  step="any"
+                  inputMode="decimal"
                   placeholder={normalizeCurrency(newItem.currency) === 'USD' ? 'ឧ. 10.00' : 'ឧ. 40000'}
                   value={newItem.total}
                   onChange={(e) => setNewItem({ ...newItem, total: e.target.value })}

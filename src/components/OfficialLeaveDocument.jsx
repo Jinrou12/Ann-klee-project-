@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import {
   toKhmerDigits,
@@ -41,20 +41,24 @@ export default function OfficialLeaveDocument({
   }), [monthKey, metadata.wat, metadata.lunarDateHeader, useKhmerNumerals]);
 
   // Sort rows chronologically by Date (កាលបរិច្ឆេទ) ascending (ល.រ ១, ២, ៣...), keeping row position stable while editing
-  const lastSortedIdsRef = useRef([]);
+  const [orderFreeze, setOrderFreeze] = useState({ editingRowId: null, ids: null });
+  if (editingRowId !== orderFreeze.editingRowId) {
+    setOrderFreeze({
+      editingRowId,
+      ids: editingRowId ? sortRecordsByDateAsc(records).map(r => r.id) : null
+    });
+  }
   const sortedRecords = useMemo(() => {
-    if (!editingRowId) {
-      const sorted = sortRecordsByDateAsc(records);
-      lastSortedIdsRef.current = sorted.map(r => r.id);
-      return sorted;
+    if (!editingRowId || !orderFreeze.ids) {
+      return sortRecordsByDateAsc(records);
     }
-    const orderMap = new Map(lastSortedIdsRef.current.map((id, i) => [id, i]));
+    const orderMap = new Map(orderFreeze.ids.map((id, i) => [id, i]));
     return [...records].sort((a, b) => {
       const idxA = orderMap.has(a.id) ? orderMap.get(a.id) : 999999;
       const idxB = orderMap.has(b.id) ? orderMap.get(b.id) : 999999;
       return idxA - idxB;
     });
-  }, [records, editingRowId]);
+  }, [records, editingRowId, orderFreeze.ids]);
 
   return (
     <div id={id} className="printable-document">

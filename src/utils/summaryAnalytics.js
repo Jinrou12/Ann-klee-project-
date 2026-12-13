@@ -3,6 +3,8 @@ import * as XLSX from 'xlsx';
 import {
   toKhmerDigits,
   toArabicDigits,
+  parseKhmerNumber,
+  normalizeCurrency,
   formatKhmerCurrency,
   formatMoney,
   sumByCurrency,
@@ -416,7 +418,7 @@ export function computePeriodSummary({
   const monthlyFinanceBreakdown = [];
   const incomeItems = [];
   const expenseItems = [];
-  let hasIncludedOpeningBalance = false;
+  const includedOpeningByCurrency = { KHR: false, USD: false };
 
   const isCarryoverOrOpeningRow = (item) => {
     const desc = String(item?.desc || '').trim();
@@ -424,8 +426,10 @@ export function computePeriodSummary({
       desc.includes('ប្រាក់សល់ពីខែ') ||
       desc.includes('ប្រាក់សល់ពី') ||
       desc.includes('ប្រាក់តម្កល់') ||
+      desc.includes('ប្រាក់តម្ដល់') ||
       desc.includes('ប្រាក់តម្កាល') ||
-      item?.autoChannel === 'carryover'
+      item?.autoChannel === 'carryover' ||
+      item?.autoChannel === 'carryover_usd'
     );
   };
 
@@ -435,16 +439,17 @@ export function computePeriodSummary({
     const incList = Array.isArray(fin.income) ? fin.income : [];
     const expList = Array.isArray(fin.expense) ? fin.expense : [];
 
-    const mIncome = incList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
-    const mExpense = expList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+    const mIncome = incList.reduce((sum, item) => sum + (parseKhmerNumber(item?.total) || 0), 0);
+    const mExpense = expList.reduce((sum, item) => sum + (parseKhmerNumber(item?.total) || 0), 0);
     const mIncTotals = sumByCurrency(incList);
     const mExpTotals = sumByCurrency(expList);
     const mBalTotals = combineCurrencyTotals(mIncTotals, mExpTotals, -1);
 
     incList.forEach(item => {
       if (periodMode !== 'month' && isCarryoverOrOpeningRow(item)) {
-        if (!hasIncludedOpeningBalance) {
-          hasIncludedOpeningBalance = true;
+        const cur = normalizeCurrency(item?.currency);
+        if (!includedOpeningByCurrency[cur]) {
+          includedOpeningByCurrency[cur] = true;
           incomeItems.push({ ...item, category: 'income', monthKey: mKey });
         }
         return;

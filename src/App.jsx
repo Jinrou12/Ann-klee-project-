@@ -39,6 +39,15 @@ import { startFileCapture, stopFileCapture, consumeFileCaptureError } from './ut
 import { isAcademicMonthKey, ACADEMIC_MONTH_NUMS } from './utils/summaryAnalytics';
 import { INITIAL_ADMIN_REPORTS, computeStudentStatsFromMaster } from './utils/adminReportBuilder';
 import { unlinkDeletedAwardRowsFromAdminReports } from './utils/awardCeremonyBuilder';
+import { INITIAL_STUDENT_PROFILES_2026 } from './utils/studentHistoryData';
+import {
+  STUDENT_GRADUATED_REPORT_KEY,
+  STUDENT_GRADE_ORDER,
+  normalizeStudentGrade,
+  normalizeStudentNameKey,
+  masterGradeToProfileKey,
+  profileKeyToMasterGrade
+} from './utils/studentMaster';
 
 import {
   loadAppState,
@@ -57,6 +66,7 @@ import {
   parseApiKeyList,
   getRealCurrentAcademicMonthKey,
   getPresentAcademicMonthKey,
+  academicMonthKeyToCalendarYearMonth,
   compareAcademicMonthKeys,
   isPastAcademicMonthKey,
   getLastAutoRolledMonth,
@@ -113,6 +123,7 @@ export default function App() {
 
   // Active view states
   const [appMode, setAppMode] = useState('main'); // 'main' | 'admin_report' | 'award_ceremony'
+  const [historyTabRequest, setHistoryTabRequest] = useState(null);
   const [activeTab, setActiveTab] = useState('leave'); // 'leave' | 'idcard' | 'finance' | 'upload' | 'summary'
   const [summaryPeriodMode, setSummaryPeriodMode] = useState('month'); // 'month' | 'semester1' | 'semester2' | 'year'
   const [summarySectionMode, setSummarySectionMode] = useState('students'); // 'students' | 'idcards' | 'finance'
@@ -146,10 +157,17 @@ export default function App() {
   const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
   const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
 
-  // Cloud-First Hydration & Echo Shield Guards (Rule 7: Single State Mutator Guard)
-  // Prevents stale local storage from stomping/overwriting Supabase on initial refresh (Zombie Data fix)
+  // Cloud-First Hydration & Versioned Sync Guards (Rule 7 & Rule 17)
+  // Monotonic localEditVersionRef vs syncedVersionRef guarantees:
+  // - Navigation / remote snapshots NEVER cancel a pending user edit upload
+  // - React state bailouts NEVER leave a sticky flag that drops the next genuine edit
   const isHydratedRef = useRef(false);
-  const isRemoteUpdateRef = useRef(false);
+  const localEditVersionRef = useRef(0);
+  const syncedVersionRef = useRef(0);
+  const apiKeyRef = useRef(apiKey);
+  useEffect(() => {
+    apiKeyRef.current = apiKey;
+  }, [apiKey]);
 
   // 1. Initial Cloud Sync on Mount & Realtime Subscription
   useEffect(() => {
@@ -163,6 +181,9 @@ export default function App() {
 
     fetchCloudAppState().then(cloudData => {
       if (!isMounted) return;
+      // Read LIVE latest local state (not stale mount closure!) so early edits on slow mobile networks are never wiped
+      const latestLocal = appStateRef.current;
+      const latestApiKey = apiKeyRef.current;
       if (cloudData && cloudData.leaves && cloudData.finance) {
         const existingCloudPool = parseApiKeyList(cloudData.meta?.geminiKeys);
         // Authoritative Key Pool: Vercel VITE_GEMINI_KEYS (DEFAULT_GEMINI_KEYS) overrides stale cloud keys
@@ -173,7 +194,7 @@ export default function App() {
               ? existingCloudPool
               : Array.from(new Set([
                   ...parseApiKeyList(cloudData.meta?.geminiKey),
-                  ...parseApiKeyList(apiKey)
+                  ...parseApiKeyList(latestApiKey)
                 ])));
         if (authoritativeKeyPool.length > 0) {
           setStoredApiKeyPool(authoritativeKeyPool);
@@ -182,8 +203,7 @@ export default function App() {
         }
         const presentMonthKey = getPresentAcademicMonthKey(new Date());
         let resolvedCurrentMonth =
-          appStateRef.current?.meta?.currentMonth ||
-          appState.meta?.currentMonth ||
+          latestLocal?.meta?.currentMonth ||
           cloudData.meta?.currentMonth ||
           presentMonthKey ||
           '2026-07';
@@ -192,13 +212,13 @@ export default function App() {
           setLastAutoRolledMonth(presentMonthKey);
         }
         const cloudMeta = {
-          ...appState.meta,
+          ...(latestLocal?.meta || {}),
           ...(cloudData.meta || {}),
           currentMonth: resolvedCurrentMonth,
-          geminiKey: authoritativeKeyPool[0] || cloudData.meta?.geminiKey || appState.meta?.geminiKey || apiKey || '',
+          geminiKey: authoritativeKeyPool[0] || cloudData.meta?.geminiKey || latestLocal?.meta?.geminiKey || latestApiKey || '',
           geminiKeys: authoritativeKeyPool.length > 0
             ? authoritativeKeyPool.join(',')
-            : (cloudData.meta?.geminiKeys || appState.meta?.geminiKeys || '')
+            : (cloudData.meta?.geminiKeys || latestLocal?.meta?.geminiKeys || '')
         };
         let needsCloudUpdate =
           DEFAULT_GEMINI_KEYS.length > 0 &&
@@ -214,8 +234,19 @@ export default function App() {
           cloudMeta.cleanedSeptUnlockV1 = true;
           needsCloudUpdate = true;
         }
-        const mergedIdCards = { ...INITIAL_ID_CARD_DATA, ...(appState.idCards || {}), ...(cloudData.idCards || {}) };
-        const rawMergedAdminReports = { ...INITIAL_ADMIN_REPORTS, ...(appState.adminReports || {}), ...(cloudData.adminReports || {}) };
+        // Timestamp Guard: if this device holds newer data than the cloud, keep local and push it up
+        const localUpdatedMs = latestLocal?.meta?.updatedAt ? new Date(latestLocal.meta.updatedAt).getTime() : 0;
+        const cloudUpdatedMs = cloudData.meta?.updatedAt ? new Date(cloudData.meta.updatedAt).getTime() : 0;
+        if (localUpdatedMs > 0 && localUpdatedMs > cloudUpdatedMs) {
+          isHydratedRef.current = true;
+          setCloudStatus('connected');
+          syncAppStateToCloud(latestLocal).catch(e => console.warn('Sync newer local state to cloud error:', e));
+          return;
+        }
+
+        // Authoritative Cloud Snapshot: replace idCards & adminReports from cloudData (do not spread stale local keys back, preventing zombie resurrection of reset reports)
+        const mergedIdCards = { ...INITIAL_ID_CARD_DATA, ...(cloudData.idCards || {}) };
+        const rawMergedAdminReports = { ...INITIAL_ADMIN_REPORTS, ...(cloudData.adminReports || {}) };
         const mergedAdminReports = sanitizeAdminReportsState(rawMergedAdminReports);
         if (JSON.stringify(mergedAdminReports) !== JSON.stringify(rawMergedAdminReports)) {
           needsCloudUpdate = true;
@@ -231,18 +262,9 @@ export default function App() {
         if (JSON.stringify(recomputedCloudFinance) !== JSON.stringify(cloudData.finance)) {
           needsCloudUpdate = true;
         }
-        // Timestamp Guard: if this device holds newer data than the cloud, keep local and push it up
-        const localUpdatedMs = appState.meta?.updatedAt ? new Date(appState.meta.updatedAt).getTime() : 0;
-        const cloudUpdatedMs = cloudData.meta?.updatedAt ? new Date(cloudData.meta.updatedAt).getTime() : 0;
-        if (localUpdatedMs > 0 && localUpdatedMs > cloudUpdatedMs) {
-          isHydratedRef.current = true;
-          setCloudStatus('connected');
-          syncAppStateToCloud(appState).catch(e => console.warn('Sync newer local state to cloud error:', e));
-          return;
-        }
 
         const mergedState = {
-          ...appState,
+          ...latestLocal,
           ...cloudData,
           leaves: normalizedCloudLeaves,
           finance: recomputedCloudFinance,
@@ -250,8 +272,6 @@ export default function App() {
           adminReports: mergedAdminReports,
           meta: cloudMeta
         };
-        // Mark as remote update so debounced auto-sync does NOT push back to Supabase!
-        isRemoteUpdateRef.current = true;
         setAppState(mergedState);
         saveAppState(mergedState); // Refresh local storage with true authoritative cloud data
         isHydratedRef.current = true;
@@ -265,17 +285,17 @@ export default function App() {
           : Array.from(new Set([
               ...parseApiKeyList(cloudData.meta?.geminiKeys),
               ...parseApiKeyList(cloudData.meta?.geminiKey),
-              ...parseApiKeyList(apiKey)
+              ...parseApiKeyList(latestApiKey)
             ]));
         if (seedPool.length > 0) {
           setStoredApiKeyPool(seedPool);
         }
-        // Table exists but is completely empty: seed with initial state
+        // Table exists but is completely empty: seed with latest local state
         syncAppStateToCloud({
-          ...appState,
+          ...latestLocal,
           meta: {
-            ...appState.meta,
-            geminiKey: seedPool[0] || cloudData.meta?.geminiKey || apiKey || '',
+            ...(latestLocal?.meta || {}),
+            geminiKey: seedPool[0] || cloudData.meta?.geminiKey || latestApiKey || '',
             geminiKeys: seedPool.join(',')
           }
         }).then(ok => {
@@ -297,6 +317,7 @@ export default function App() {
     });
 
     const unsubscribe = subscribeToCloudAppState((remoteState) => {
+      if (!isMounted) return;
       if (remoteState && remoteState.leaves && remoteState.finance) {
         const remoteCloudKeys = parseApiKeyList(remoteState.meta?.geminiKeys);
         const remotePool = DEFAULT_GEMINI_KEYS.length > 0
@@ -309,13 +330,12 @@ export default function App() {
           setApiKey(remotePool[0]);
           setStoredApiKey(remotePool[0]);
         }
-        // Mark as incoming remote update to prevent echo loop!
-        isRemoteUpdateRef.current = true;
         setAppState(prev => {
           const prevUpdatedMs = prev.meta?.updatedAt ? new Date(prev.meta.updatedAt).getTime() : 0;
           const remoteUpdatedMs = remoteState.meta?.updatedAt ? new Date(remoteState.meta.updatedAt).getTime() : 0;
-          if (prevUpdatedMs > 0 && remoteUpdatedMs > 0 && remoteUpdatedMs < prevUpdatedMs) {
-            return prev; // Stale remote payload: ignore
+          // Ignore stale payloads AND self-echoes (<=)
+          if (prevUpdatedMs > 0 && remoteUpdatedMs > 0 && remoteUpdatedMs <= prevUpdatedMs) {
+            return prev;
           }
           const mergedMeta = {
             ...prev.meta,
@@ -335,10 +355,10 @@ export default function App() {
             }
             mergedMeta.cleanedSeptUnlockV1 = true;
           }
-          const mergedRemoteIdCards = { ...INITIAL_ID_CARD_DATA, ...(prev.idCards || {}), ...(remoteState.idCards || {}) };
+          // Replace idCards & adminReports from authoritative remote snapshot (no zombie resurrection of reset keys)
+          const mergedRemoteIdCards = { ...INITIAL_ID_CARD_DATA, ...(remoteState.idCards || {}) };
           const mergedRemoteAdminReports = sanitizeAdminReportsState({
             ...INITIAL_ADMIN_REPORTS,
-            ...(prev.adminReports || {}),
             ...(remoteState.adminReports || {})
           });
           const normalizedRemoteLeaves = sanitizeLeaveState(remoteState.leaves);
@@ -349,7 +369,7 @@ export default function App() {
             [],
             mergedRemoteAdminReports
           );
-          const merged = {
+          return {
             ...prev,
             ...remoteState,
             leaves: normalizedRemoteLeaves,
@@ -358,8 +378,6 @@ export default function App() {
             adminReports: mergedRemoteAdminReports,
             meta: mergedMeta
           };
-          saveAppState(merged); // Sync to device memory
-          return merged;
         });
         setCloudStatus('connected');
       }
@@ -378,7 +396,7 @@ export default function App() {
     };
   }, []);
 
-  // 2. Auto-save locally and debounce sync to Cloud (Guarded against Zombie overwrites)
+  // 2. Auto-save locally and debounce sync to Cloud (Versioned Anti-Echo & Anti-Cancel Guard)
   useEffect(() => {
     // 1. Always persist locally
     saveAppState(appState);
@@ -388,25 +406,29 @@ export default function App() {
       return;
     }
 
-    // GUARD 2: If this state change was caused by remote realtime or initial cloud fetch, DO NOT echo back!
-    if (isRemoteUpdateRef.current) {
-      isRemoteUpdateRef.current = false;
+    // GUARD 2: Only sync when genuine local edits exist beyond the last synced version
+    const targetVersion = localEditVersionRef.current;
+    if (targetVersion <= syncedVersionRef.current) {
       return;
     }
 
     // 2. Genuine user edit on this device: debounce sync to Cloud
-    setCloudStatus('syncing');
     const timer = setTimeout(() => {
+      setCloudStatus('syncing');
       const fullPool = getGeminiKeyPool();
+      const latest = appStateRef.current;
       const stateToSync = {
-        ...appState,
+        ...latest,
         meta: {
-          ...appState.meta,
-          geminiKey: apiKey || fullPool[0] || appState.meta?.geminiKey || '',
-          geminiKeys: fullPool.length > 0 ? fullPool.join(',') : (appState.meta?.geminiKeys || '')
+          ...latest.meta,
+          geminiKey: apiKey || fullPool[0] || latest.meta?.geminiKey || '',
+          geminiKeys: fullPool.length > 0 ? fullPool.join(',') : (latest.meta?.geminiKeys || '')
         }
       };
       syncAppStateToCloud(stateToSync).then(ok => {
+        if (ok && syncedVersionRef.current < targetVersion) {
+          syncedVersionRef.current = targetVersion;
+        }
         setCloudStatus(ok ? 'connected' : 'error');
       });
     }, 1200);
@@ -467,7 +489,9 @@ export default function App() {
   const mobilePrintActiveRef = useRef(false);
   // Mobile-PWA-only lifecycle tracking (strictly scoped to /mobile; PC behavior remains untouched)
   const isMobileRef = useRef(isMobile);
-  isMobileRef.current = isMobile;
+  useEffect(() => {
+    isMobileRef.current = isMobile;
+  }, [isMobile]);
   const wasMobileBackgroundedRef = useRef(false);
   const mobileBlurAtRef = useRef(0);
   const lastMobileCloudRefreshRef = useRef(0);
@@ -499,10 +523,6 @@ export default function App() {
       setSessionLockedMonths([]);
       setLastAutoRolledMonth(presentKey);
 
-      if (isHydratedRef.current) {
-        isRemoteUpdateRef.current = true;
-      }
-
       // Persist synchronously first so even if iOS/Android immediately kills the PWA process, localStorage already holds presentKey
       const snap = appStateRef.current;
       if (snap && snap.meta) {
@@ -531,10 +551,6 @@ export default function App() {
       if (!prev?.meta?.currentMonth || !isPastAcademicMonthKey(prev.meta.currentMonth)) {
         return prev;
       }
-      setLastAutoRolledMonth(presentKey);
-      if (isHydratedRef.current) {
-        isRemoteUpdateRef.current = true;
-      }
       const nextLeaves = prev.leaves?.[presentKey]
         ? prev.leaves
         : { ...(prev.leaves || {}), [presentKey]: [] };
@@ -544,7 +560,7 @@ export default function App() {
       const nextFinance = prev.finance?.[presentKey]
         ? prev.finance
         : { ...(prev.finance || {}), [presentKey]: { income: [], expense: [] } };
-      const nextState = {
+      return {
         ...prev,
         leaves: nextLeaves,
         idCards: nextIdCards,
@@ -554,8 +570,6 @@ export default function App() {
           currentMonth: presentKey
         }
       };
-      saveAppState(nextState);
-      return nextState;
     });
   }, []);
 
@@ -579,7 +593,6 @@ export default function App() {
           return;
         }
         const presentMonthKey = getPresentAcademicMonthKey(new Date());
-        isRemoteUpdateRef.current = true;
         setAppState((prev) => {
           const prevUpdatedMs = prev.meta?.updatedAt ? new Date(prev.meta.updatedAt).getTime() : 0;
           if (prevUpdatedMs > 0 && cloudUpdatedMs > 0 && cloudUpdatedMs <= prevUpdatedMs) {
@@ -589,12 +602,10 @@ export default function App() {
             prev.meta?.currentMonth || cloudData.meta?.currentMonth || presentMonthKey || '2026-07';
           if (presentMonthKey && isPastAcademicMonthKey(resolvedCurrentMonth)) {
             resolvedCurrentMonth = presentMonthKey;
-            setLastAutoRolledMonth(presentMonthKey);
           }
-          const mergedIdCards = { ...INITIAL_ID_CARD_DATA, ...(prev.idCards || {}), ...(cloudData.idCards || {}) };
+          const mergedIdCards = { ...INITIAL_ID_CARD_DATA, ...(cloudData.idCards || {}) };
           const mergedAdminReports = sanitizeAdminReportsState({
             ...INITIAL_ADMIN_REPORTS,
-            ...(prev.adminReports || {}),
             ...(cloudData.adminReports || {})
           });
           const normalizedLeaves = sanitizeLeaveState(cloudData.leaves);
@@ -605,7 +616,7 @@ export default function App() {
             [],
             mergedAdminReports
           );
-          const merged = {
+          return {
             ...prev,
             ...cloudData,
             leaves: normalizedLeaves,
@@ -618,8 +629,6 @@ export default function App() {
               currentMonth: resolvedCurrentMonth
             }
           };
-          saveAppState(merged);
-          return merged;
         });
         setCloudStatus('connected');
       })
@@ -772,8 +781,8 @@ export default function App() {
 
         const shouldAutoJumpMonth = Boolean(
           realMonthKey &&
-          (!lastAutoMonth || lastAutoMonth < realMonthKey) &&
-          (!prev.meta?.currentMonth || prev.meta.currentMonth < realMonthKey)
+          (!lastAutoMonth || compareAcademicMonthKeys(lastAutoMonth, realMonthKey) < 0) &&
+          (!prev.meta?.currentMonth || compareAcademicMonthKeys(prev.meta.currentMonth, realMonthKey) < 0)
         );
 
         if (missingKeys.length === 0 && !shouldAutoJumpMonth) return prev;
@@ -797,10 +806,9 @@ export default function App() {
 
         if (shouldAutoJumpMonth) {
           setLastAutoRolledMonth(realMonthKey);
-          // Local view rollover only (avoid echo loop if no new cloud buckets were created)
-          if (missingKeys.length === 0 && isHydratedRef.current) {
-            isRemoteUpdateRef.current = true;
-          }
+        }
+        if (missingKeys.length > 0 && isHydratedRef.current) {
+          localEditVersionRef.current += 1;
         }
 
         return {
@@ -826,8 +834,9 @@ export default function App() {
     ? rawCurrentMonthKey
     : `${activeYear}-05`;
 
-  const autoAcademicMonths = getAutoAcademicMonthsForDate(new Date());
-  const realCalendarYearNum = new Date().getFullYear();
+  const calendarNow = new Date(calendarTick);
+  const autoAcademicMonths = getAutoAcademicMonthsForDate(calendarNow);
+  const realCalendarYearNum = calendarNow.getFullYear();
   const activeYearNum = parseInt(activeYear, 10) || realCalendarYearNum;
   // For future/custom years beyond the current calendar year (e.g. 2027, 2028), expose all 10 academic months (May..Feb)
   // so users can freely navigate & enter data for every month without affecting current-year (2026) auto-roll behavior
@@ -903,13 +912,11 @@ export default function App() {
     if (!monthKey || !/^\d{4}-\d{2}$/.test(String(monthKey))) return false;
     if (sessionLockedMonths.includes(monthKey)) return true;
     if (sessionUnlockedMonths.includes(monthKey)) return false;
-    if (monthKey < '2026-05') return false;
-    const [yrStr, moStr] = String(monthKey).split('-');
-    const y = parseInt(yrStr, 10);
-    const m = parseInt(moStr, 10);
-    if (!y || !m) return false;
-    // Day 10 at 00:00:00 of the month immediately following (y, m)
-    const lockCutoffDate = new Date(y, m, 10, 0, 0, 0, 0);
+    if (compareAcademicMonthKeys(monthKey, '2026-05') < 0) return false;
+    const cal = academicMonthKeyToCalendarYearMonth(monthKey);
+    if (!cal) return false;
+    // Day 10 at 00:00:00 of the Gregorian calendar month immediately following (calYear, calMonth)
+    const lockCutoffDate = new Date(cal.calYear, cal.calMonth, 10, 0, 0, 0, 0);
     return new Date() >= lockCutoffDate;
   }, [sessionLockedMonths, sessionUnlockedMonths]);
 
@@ -924,14 +931,18 @@ export default function App() {
   const canEditStudentMaster = isOwner || isAdmin;
   const canAddNewYear = isOwner;
 
-  const permRef = useRef({ canEdit: false, isOwner: false, canEditStudents: false });
-  permRef.current = {
-    canEdit: canEditCurrentMonth,
-    isOwner,
-    canEditStudents: canEditStudentMaster,
-    isOldLockedMonth,
-    role: authRole
-  };
+  const permRef = useRef({ canEdit: false, isOwner: false, canEditStudents: false, isOldLockedMonth: false, role: 'user' });
+  useEffect(() => {
+    permRef.current = {
+      canEdit: canEditCurrentMonth,
+      isOwner,
+      canEditStudents: canEditStudentMaster,
+      isOldLockedMonth,
+      role: authRole
+    };
+  }, [canEditCurrentMonth, isOwner, canEditStudentMaster, isOldLockedMonth, authRole]);
+
+  const undoToastTimerRef = useRef(null);
 
   // Central commit for genuine user edits: permission guard + hidden undo snapshot + updatedAt stamp
   const commitUserEdit = useCallback((updater, { permission = 'month' } = {}) => {
@@ -956,6 +967,7 @@ export default function App() {
     }
     // Hidden undo snapshot (max 20)
     undoStackRef.current = [...undoStackRef.current, appStateRef.current].slice(-20);
+    localEditVersionRef.current += 1;
     setAppState(prev => {
       const next = updater(prev);
       if (!next || next === prev) return prev;
@@ -964,6 +976,23 @@ export default function App() {
         meta: { ...(next.meta || prev.meta), updatedAt: new Date().toISOString() }
       };
     });
+    return true;
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    if (permRef.current.role === 'user') return false;
+    const stack = undoStackRef.current;
+    if (stack.length === 0) return false;
+    const snapshot = stack[stack.length - 1];
+    undoStackRef.current = stack.slice(0, -1);
+    localEditVersionRef.current += 1;
+    setAppState({
+      ...snapshot,
+      meta: { ...snapshot.meta, updatedAt: new Date().toISOString() }
+    });
+    setUndoToastMsg('↩️ បានត្រឡប់សកម្មភាពចុងក្រោយវិញ (Undo)');
+    if (undoToastTimerRef.current) clearTimeout(undoToastTimerRef.current);
+    undoToastTimerRef.current = setTimeout(() => setUndoToastMsg(''), 2200);
     return true;
   }, []);
 
@@ -977,28 +1006,19 @@ export default function App() {
       const tag = t?.tagName ? t.tagName.toLowerCase() : '';
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || t?.isContentEditable) return;
       if (permRef.current.role === 'user') return;
-      const stack = undoStackRef.current;
-      if (stack.length === 0) return;
+      if (undoStackRef.current.length === 0) return;
       e.preventDefault();
-      const snapshot = stack[stack.length - 1];
-      undoStackRef.current = stack.slice(0, -1);
-      setAppState({
-        ...snapshot,
-        meta: { ...snapshot.meta, updatedAt: new Date().toISOString() }
-      });
-      setUndoToastMsg('↩️ បានត្រឡប់សកម្មភាពចុងក្រោយវិញ (Undo)');
-      setTimeout(() => setUndoToastMsg(''), 2200);
+      handleUndo();
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      if (undoToastTimerRef.current) clearTimeout(undoToastTimerRef.current);
+    };
+  }, [handleUndo]);
 
-  // View-Only users cannot stay on the OCR tab
-  useEffect(() => {
-    if (!canUploadOcr && activeTab === 'upload') {
-      setActiveTab('leave');
-    }
-  }, [canUploadOcr, activeTab]);
+  // Derive visible tab safely so View-Only / locked-month users never stay on OCR upload tab (avoids setState-in-effect)
+  const effectiveActiveTab = !canUploadOcr && activeTab === 'upload' ? 'leave' : activeTab;
 
   const handleLoginSubmit = useCallback((username, pin) => {
     const res = authenticateUser(username, pin);
@@ -1035,7 +1055,7 @@ export default function App() {
 
   // 2. Central Mutator Functions (with 3-Channel Real-Time Auto-Sync)
   const mutateLeaves = useCallback((updatedLeaves) => {
-    commitUserEdit(prev => {
+    return commitUserEdit(prev => {
       const nextLeaves = {
         ...prev.leaves,
         [currentMonthKey]: updatedLeaves
@@ -1056,7 +1076,7 @@ export default function App() {
   }, [currentMonthKey, commitUserEdit]);
 
   const mutateIdCards = useCallback((updatedIdCards) => {
-    commitUserEdit(prev => {
+    return commitUserEdit(prev => {
       const nextIdCards = {
         ...(prev.idCards || INITIAL_ID_CARD_DATA),
         [currentMonthKey]: updatedIdCards
@@ -1080,13 +1100,13 @@ export default function App() {
     const perm = permRef.current;
     if (perm.role === 'user') {
       alert('គណនីនេះបានត្រឹមតែមើលប៉ុណ្ណោះ (View-Only)។');
-      return;
+      return false;
     }
     if (isMonthLockedByRule(targetMonthKey)) {
       alert(`ទិន្នន័យខែចាស់ (${targetMonthKey}) ត្រូវបានចាក់សោការពារ។ សូមជ្រើសរើសខែនោះ រួចចុចប៊ូតុងដោះសោ (🔓 Unlock) ជាមុនសិន ទើបអាចបន្ថែម ឬកែប្រែបាន។`);
-      return;
+      return false;
     }
-    commitUserEdit(prev => {
+    return commitUserEdit(prev => {
       const existingIdCards = prev.idCards || INITIAL_ID_CARD_DATA;
       const existingMonthList = existingIdCards[targetMonthKey] || [];
       const nextIdCards = {
@@ -1113,7 +1133,7 @@ export default function App() {
   }, [commitUserEdit, isMonthLockedByRule]);
 
   const mutateFinance = useCallback((updatedFinance) => {
-    commitUserEdit(prev => {
+    return commitUserEdit(prev => {
       const prevMonthFinance = prev.finance?.[currentMonthKey] || { income: [], expense: [] };
       const { changed: awardUnlinked, adminReports: nextAdminReports } =
         unlinkDeletedAwardRowsFromAdminReports(
@@ -1141,14 +1161,14 @@ export default function App() {
     });
   }, [currentMonthKey, commitUserEdit]);
 
-  const mutateStudents = useCallback((updatedStudents) => {
-    commitUserEdit(prev => {
-      // Auto-sync live student roster stats to the active month & any post-September month (>= 2026-10)
+  const mutateStudents = useCallback((updatedStudents, syncOptions = null) => {
+    return commitUserEdit(prev => {
+      // Auto-sync live student roster stats to the active month & any post-September academic month (>= 2026-10 incl. 2026-01/02)
       const prevReports = prev.adminReports || {};
       const nextReports = { ...prevReports };
       const liveStats = computeStudentStatsFromMaster(updatedStudents);
       Object.keys(nextReports).forEach(rKey => {
-        if (rKey === currentMonthKey || (/^\d{4}-\d{2}$/.test(rKey) && rKey >= '2026-10')) {
+        if (rKey === currentMonthKey || (/^\d{4}-\d{2}$/.test(rKey) && compareAcademicMonthKeys(rKey, '2026-10') >= 0)) {
           const rep = nextReports[rKey];
           if (rep && typeof rep === 'object') {
             nextReports[rKey] = {
@@ -1162,6 +1182,103 @@ export default function App() {
           }
         }
       });
+
+      // Keep graduated archive & year student-history profiles in atomic sync (Ctrl+Z restores all together!)
+      let nextGraduated = Array.isArray(syncOptions?.graduatedStudents)
+        ? syncOptions.graduatedStudents.map(g => ({ ...g }))
+        : null;
+
+      if (Array.isArray(syncOptions?.syncChanges) && syncOptions.syncChanges.length > 0) {
+        const yearDigits = String(activeYear || '2026').replace(/[^0-9]/g, '') || '2026';
+        const profileKey = `student-history-profiles-${yearDigits}`;
+        const existingRec = nextReports[profileKey];
+        const buckets = existingRec && existingRec.studentProfilesV1
+          ? {
+              k: [...(existingRec.k || [])],
+              g1: [...(existingRec.g1 || [])],
+              g2: [...(existingRec.g2 || [])],
+              g3: [...(existingRec.g3 || [])]
+            }
+          : {
+              k: [...(INITIAL_STUDENT_PROFILES_2026.k || [])],
+              g1: [...(INITIAL_STUDENT_PROFILES_2026.g1 || [])],
+              g2: [...(INITIAL_STUDENT_PROFILES_2026.g2 || [])],
+              g3: [...(INITIAL_STUDENT_PROFILES_2026.g3 || [])]
+            };
+
+        const pullProfileByName = (targetName) => {
+          const key = normalizeStudentNameKey(targetName);
+          if (!key) return null;
+          for (const bKey of ['k', 'g1', 'g2', 'g3']) {
+            const idx = buckets[bKey].findIndex(r => normalizeStudentNameKey(r.name) === key);
+            if (idx >= 0) {
+              const [found] = buckets[bKey].splice(idx, 1);
+              return { bucketKey: bKey, row: found };
+            }
+          }
+          return null;
+        };
+
+        const makeProfileRow = (student, targetBKey, baseRow = null, markAsOld = false) => ({
+          id: baseRow?.id || `prof-${targetBKey}-sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: student.name,
+          gender: baseRow?.gender || (student.gender === 'សមណសិស្ស' ? 'បព្វជិត' : (student.gender || 'បព្វជិត')),
+          status: markAsOld ? 'ចាស់' : (baseRow?.status || 'ថ្មី'),
+          dob: baseRow?.dob || '',
+          age: baseRow?.age || '',
+          village: baseRow?.village || '',
+          commune: baseRow?.commune || '',
+          district: baseRow?.district || '',
+          province: baseRow?.province || '',
+          fatherName: student.fatherName !== undefined ? student.fatherName : (baseRow?.fatherName || ''),
+          motherName: student.motherName !== undefined ? student.motherName : (baseRow?.motherName || ''),
+          guardianPhone: student.guardianPhone !== undefined ? student.guardianPhone : (baseRow?.guardianPhone || '')
+        });
+
+        syncOptions.syncChanges.forEach(change => {
+          const stu = change?.student;
+          if (!stu || !stu.name) return;
+          if (change.type === 'graduate') {
+            const pulled = pullProfileByName(change.previousName || stu.name);
+            if (pulled && nextGraduated) {
+              const gIdx = nextGraduated.findIndex(g => g.id === stu.id);
+              if (gIdx >= 0) {
+                nextGraduated[gIdx] = { ...nextGraduated[gIdx], archivedProfile: pulled.row };
+              }
+            }
+          } else if (change.type === 'restore') {
+            const targetBKey = masterGradeToProfileKey(stu.grade);
+            const already = pullProfileByName(stu.name);
+            const restoredRow = makeProfileRow(stu, targetBKey, change.archivedProfile || already?.row || null, false);
+            buckets[targetBKey].push(restoredRow);
+          } else if (change.type === 'move') {
+            const targetBKey = masterGradeToProfileKey(change.newGrade || stu.grade);
+            const pulled = pullProfileByName(change.previousName || stu.name);
+            buckets[targetBKey].push(makeProfileRow(stu, targetBKey, pulled?.row || null, Boolean(change.markAsOld)));
+          } else if (change.type === 'update' || change.type === 'upsert') {
+            const targetBKey = masterGradeToProfileKey(stu.grade);
+            const pulled = pullProfileByName(change.previousName || stu.name);
+            if (pulled || change.type === 'upsert') {
+              buckets[targetBKey].push(makeProfileRow(stu, targetBKey, pulled?.row || null, false));
+            }
+          }
+        });
+
+        nextReports[profileKey] = {
+          id: `admin-${profileKey}`,
+          studentProfilesV1: true,
+          ...buckets
+        };
+      }
+
+      if (nextGraduated !== null) {
+        nextReports[STUDENT_GRADUATED_REPORT_KEY] = {
+          id: `admin-${STUDENT_GRADUATED_REPORT_KEY}`,
+          students: nextGraduated,
+          updatedAt: new Date().toISOString()
+        };
+      }
+
       return {
         ...prev,
         studentMaster: updatedStudents,
@@ -1169,15 +1286,95 @@ export default function App() {
         meta: { ...prev.meta, hasCustomizedStudents: true }
       };
     }, { permission: 'students' });
+  }, [currentMonthKey, activeYear, commitUserEdit]);
+
+  const mutateSyncScannedProfilesToMaster = useCallback(({ storageKey, nextGrades, entries = [] }) => {
+    return commitUserEdit(prev => {
+      const prevReports = prev.adminReports || {};
+      const nextReports = {
+        ...prevReports,
+        [storageKey]: {
+          id: `admin-${storageKey}`,
+          studentProfilesV1: true,
+          ...nextGrades
+        }
+      };
+
+      const nextMaster = [...(prev.studentMaster || [])];
+      const ts = Date.now();
+      entries.forEach((entry, idx) => {
+        const p = entry?.profile || {};
+        const cleanName = String(p.name || '').trim();
+        if (!cleanName) return;
+        const targetGrade = profileKeyToMasterGrade(entry?.gradeKey || 'k');
+        const key = normalizeStudentNameKey(cleanName);
+        const existingIdx = nextMaster.findIndex(s => normalizeStudentNameKey(s.name) === key);
+        if (existingIdx >= 0) {
+          nextMaster[existingIdx] = {
+            ...nextMaster[existingIdx],
+            grade: targetGrade,
+            ...(p.fatherName ? { fatherName: p.fatherName } : {}),
+            ...(p.motherName ? { motherName: p.motherName } : {}),
+            ...(p.guardianPhone ? { guardianPhone: p.guardianPhone } : {}),
+            placementStatus: 'pending_test'
+          };
+        } else {
+          nextMaster.push({
+            id: `std-scan-${ts}-${idx}`,
+            name: cleanName,
+            grade: targetGrade,
+            gender: p.gender === 'បព្វជិត' ? 'សមណសិស្ស' : (p.gender || 'សមណសិស្ស'),
+            monkStatus: p.gender === 'បព្វជិត' ? 'សាមណេរ' : (p.gender || 'សាមណេរ'),
+            ...(p.fatherName ? { fatherName: p.fatherName } : {}),
+            ...(p.motherName ? { motherName: p.motherName } : {}),
+            ...(p.guardianPhone ? { guardianPhone: p.guardianPhone } : {}),
+            placementStatus: 'pending_test',
+            placementDecision: 'new'
+          });
+        }
+      });
+
+      nextMaster.sort((a, b) => {
+        const ra = STUDENT_GRADE_ORDER.indexOf(normalizeStudentGrade(a?.grade));
+        const rb = STUDENT_GRADE_ORDER.indexOf(normalizeStudentGrade(b?.grade));
+        const rankDiff = (ra >= 0 ? ra : 99) - (rb >= 0 ? rb : 99);
+        if (rankDiff !== 0) return rankDiff;
+        return String(a?.name || '').localeCompare(String(b?.name || ''), 'km');
+      });
+
+      const liveStats = computeStudentStatsFromMaster(nextMaster);
+      Object.keys(nextReports).forEach(rKey => {
+        if (rKey === currentMonthKey || (/^\d{4}-\d{2}$/.test(rKey) && compareAcademicMonthKeys(rKey, '2026-10') >= 0)) {
+          const rep = nextReports[rKey];
+          if (rep && typeof rep === 'object') {
+            nextReports[rKey] = {
+              ...rep,
+              manualStudentStatsOverride: false,
+              manualChallengesOverride: false,
+              studentStats: liveStats
+                ? { ...(rep.studentStats || {}), ...liveStats }
+                : rep.studentStats
+            };
+          }
+        }
+      });
+
+      return {
+        ...prev,
+        studentMaster: nextMaster,
+        adminReports: nextReports,
+        meta: { ...prev.meta, hasCustomizedStudents: true }
+      };
+    });
   }, [currentMonthKey, commitUserEdit]);
 
   const mutateAdminReport = useCallback((reportKey, updatedReportData) => {
-    const isMonthReport = /^\d{4}-\d{2}$/.test(String(reportKey || ''));
-    if (isMonthReport && isMonthLockedByRule(reportKey)) {
+    const monthlyMatch = String(reportKey || '').match(/^(?:hourly-teacher-|meeting-minutes-)?(\d{4}-\d{2})$/);
+    if (monthlyMatch && isMonthLockedByRule(monthlyMatch[1])) {
       alert('ទិន្នន័យខែចាស់ត្រូវបានចាក់សោការពារ។ សូមចុចប៊ូតុងដោះសោ (🔓 Unlock) នៅរបារខែជាមុនសិន ទើបអាចកែប្រែបាន។');
-      return;
+      return false;
     }
-    commitUserEdit(prev => {
+    return commitUserEdit(prev => {
       const nextReports = {
         ...INITIAL_ADMIN_REPORTS,
         ...(prev.adminReports || {}),
@@ -1202,12 +1399,12 @@ export default function App() {
   }, [commitUserEdit, isMonthLockedByRule]);
 
   const mutateResetAdminReport = useCallback((reportKey) => {
-    const isMonthReport = /^\d{4}-\d{2}$/.test(String(reportKey || ''));
-    if (isMonthReport && isMonthLockedByRule(reportKey)) {
+    const monthlyMatch = String(reportKey || '').match(/^(?:hourly-teacher-|meeting-minutes-)?(\d{4}-\d{2})$/);
+    if (monthlyMatch && isMonthLockedByRule(monthlyMatch[1])) {
       alert('ទិន្នន័យខែចាស់ត្រូវបានចាក់សោការពារ។ សូមចុចប៊ូតុងដោះសោ (🔓 Unlock) នៅរបារខែជាមុនសិន ទើបអាចកែប្រែបាន។');
-      return;
+      return false;
     }
-    commitUserEdit(prev => {
+    return commitUserEdit(prev => {
       const nextReports = {
         ...INITIAL_ADMIN_REPORTS,
         ...(prev.adminReports || {})
@@ -1232,10 +1429,7 @@ export default function App() {
   }, [commitUserEdit, isMonthLockedByRule]);
 
   const mutateMonth = useCallback((monthKey) => {
-    if (isHydratedRef.current) {
-      isRemoteUpdateRef.current = true;
-    }
-    // Auto-relock any temporarily unlocked old month when switching months
+    // Auto-relock any temporarily unlocked old month when switching months (local navigation only — no cloud echo)
     setSessionUnlockedMonths([]);
     setSessionLockedMonths([]);
     setSummaryPeriodMode('month');
@@ -1248,17 +1442,8 @@ export default function App() {
     }));
   }, []);
 
-  const mutateToggleNumerals = useCallback(() => {
-    setAppState(prev => ({
-      ...prev,
-      meta: {
-        ...prev.meta,
-        useKhmerNumerals: !prev.meta.useKhmerNumerals
-      }
-    }));
-  }, []);
-
   const mutateTelegramConfig = useCallback((tgConfig) => {
+    localEditVersionRef.current += 1;
     setAppState(prev => ({
       ...prev,
       meta: {
@@ -1279,12 +1464,36 @@ export default function App() {
     return () => window.removeEventListener('open-telegram-settings', handleOpenTgSettings);
   }, []);
 
+  // Local navigation when switching between existing years (safe for View-Only users, never writes to Supabase)
   const mutateSelectYear = useCallback((targetYear) => {
     const cleanYr = String(targetYear || '').trim();
     if (!cleanYr) return;
     setSessionUnlockedMonths([]);
     setSessionLockedMonths([]);
     setAppState(prev => {
+      const existingMonthsInYear = Array.from(new Set([
+        ...Object.keys(prev.leaves || {}).filter(k => k.startsWith(`${cleanYr}-`) && isAcademicMonthKey(k)),
+        ...Object.keys(prev.finance || {}).filter(k => k.startsWith(`${cleanYr}-`) && isAcademicMonthKey(k)),
+        ...Object.keys(prev.idCards || {}).filter(k => k.startsWith(`${cleanYr}-`) && isAcademicMonthKey(k))
+      ])).sort((a, b) => compareAcademicMonthKeys(b, a));
+      const nextMonthKey = existingMonthsInYear[0] || `${cleanYr}-05`;
+      return {
+        ...prev,
+        meta: {
+          ...prev.meta,
+          currentMonth: nextMonthKey
+        }
+      };
+    });
+  }, []);
+
+  // Owner-only creation of a new academic year (persists availableYears & initial month bucket with updatedAt to Cloud)
+  const mutateAddYear = useCallback((targetYear) => {
+    const cleanYr = String(targetYear || '').trim();
+    if (!cleanYr) return;
+    setSessionUnlockedMonths([]);
+    setSessionLockedMonths([]);
+    commitUserEdit(prev => {
       const existingMonthsInYear = Array.from(new Set([
         ...Object.keys(prev.leaves || {}).filter(k => k.startsWith(`${cleanYr}-`) && isAcademicMonthKey(k)),
         ...Object.keys(prev.finance || {}).filter(k => k.startsWith(`${cleanYr}-`) && isAcademicMonthKey(k)),
@@ -1322,8 +1531,8 @@ export default function App() {
           availableYears: updatedYears
         }
       };
-    });
-  }, []);
+    }, { permission: 'owner' });
+  }, [commitUserEdit]);
 
   // 3. Queue & Upload Actions (Concurrent-Safe Auto-Scan & Sequential Review Pipeline)
   const queueRef = useRef(queue);
@@ -1703,23 +1912,41 @@ export default function App() {
     }, 10);
   }, [updateQueueSafe, processQueueWorker]);
 
+  const revokeBlobUrl = useCallback((url) => {
+    if (typeof url === 'string' && url.startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // ignore revoke error
+      }
+    }
+  }, []);
+
+  useEffect(() => () => {
+    (queueRef.current || []).forEach((it) => revokeBlobUrl(it?.previewUrl));
+  }, [revokeBlobUrl]);
+
   const handleRetakeQueueItem = useCallback((id, newFile) => {
     if (!newFile) return;
-    updateQueueSafe(prev => prev.map(item => item.id === id ? {
-      ...item,
-      file: newFile,
-      fileName: newFile.name,
-      fileSize: newFile.size,
-      previewUrl: URL.createObjectURL(newFile),
-      status: 'pending',
-      error: null,
-      processedData: null
-    } : item));
+    updateQueueSafe(prev => prev.map(item => {
+      if (item.id !== id) return item;
+      revokeBlobUrl(item.previewUrl);
+      return {
+        ...item,
+        file: newFile,
+        fileName: newFile.name,
+        fileSize: newFile.size,
+        previewUrl: URL.createObjectURL(newFile),
+        status: 'pending',
+        error: null,
+        processedData: null
+      };
+    }));
 
     setTimeout(() => {
       processQueueWorker();
     }, 10);
-  }, [updateQueueSafe, processQueueWorker]);
+  }, [updateQueueSafe, processQueueWorker, revokeBlobUrl]);
 
   const handleRetryQueueItem = useCallback((id) => {
     if (!id) return;
@@ -1745,7 +1972,8 @@ export default function App() {
       const rotated = await rotateImageDataUrl(target.previewUrl, degreesClockwise);
       if (!rotated?.dataUrl) return;
 
-      // Immediately update previewUrl so user sees the rotated image right away
+      // Immediately update previewUrl so user sees the rotated image right away (revoking replaced blob URL)
+      revokeBlobUrl(target.previewUrl);
       updateQueueSafe(prev => prev.map(item => item.id === id ? {
         ...item,
         previewUrl: rotated.dataUrl,
@@ -1805,11 +2033,18 @@ export default function App() {
   };
 
   const handleRemoveFromQueue = (id) => {
-    updateQueueSafe(prev => prev.filter(item => item.id !== id));
+    updateQueueSafe(prev => {
+      const removed = prev.find(item => item.id === id);
+      if (removed) revokeBlobUrl(removed.previewUrl);
+      return prev.filter(item => item.id !== id);
+    });
   };
 
   const handleClearQueue = () => {
-    updateQueueSafe([]);
+    updateQueueSafe(prev => {
+      (prev || []).forEach(item => revokeBlobUrl(item?.previewUrl));
+      return [];
+    });
   };
 
   const handleUpdateQueueItem = (id, updates) => {
@@ -1857,17 +2092,18 @@ export default function App() {
   const handleApproveQueueItem = ({ type, item, queueId, rawOcr, imagePreview, fileName, fileSize, imageHash }) => {
     // 1. Add to active monthly table
     let finalItem = item;
+    let savedOk = false;
     if (type === 'leave') {
       let cleanDate = String(item.date || '').trim();
       cleanDate = cleanDate.replace(/2024/g, activeYear).replace(/២០២៤/g, toKhmerDigits(activeYear));
-      if (cleanDate.includes('ដល់') || cleanDate.includes('-')) {
+      if (cleanDate.includes('ដល់') || (!/^\d{4}-\d{1,2}-\d{1,2}$/.test(cleanDate) && cleanDate.includes('-'))) {
         const parts = cleanDate.split(/ដល់|-/);
         if (parts[0] && parts[0].trim().length >= 6) {
           cleanDate = parts[0].trim();
         }
       }
       finalItem = { ...item, date: cleanDate };
-      mutateLeaves([...currentLeaves, finalItem]);
+      savedOk = mutateLeaves([...currentLeaves, finalItem]);
     } else {
       const rawFinanceItems = rawOcr?.financeItems;
       if (Array.isArray(rawFinanceItems) && rawFinanceItems.length > 1) {
@@ -1889,16 +2125,19 @@ export default function App() {
             note: f.note || ''
           });
         });
-        mutateFinance(updatedFin);
+        savedOk = mutateFinance(updatedFin);
         finalItem = { items: rawFinanceItems };
       } else {
         const section = item.category === 'income' ? 'income' : 'expense';
-        mutateFinance({
+        savedOk = mutateFinance({
           ...currentFinance,
           [section]: [...(currentFinance[section] || []), item]
         });
       }
     }
+
+    // Abort queue removal & training log if commit was rejected (e.g. locked month or View-Only)
+    if (!savedOk) return;
 
     // 2. AI Flywheel: Harvest ONLY verified, non-blank ground-truth pairs (NEVER let failed/blank scans poison cloud memory!)
     const isBlankFailedScan = Boolean(rawOcr?.isOfflineNoScan || rawOcr?.unrecognizedFormat);
@@ -1932,8 +2171,10 @@ export default function App() {
       setTrainingCount(updatedDataset.length);
     }
 
-    // 3. Remove approved item from queue safely
+    // 3. Remove approved item from queue safely & revoke its object URL
     updateQueueSafe(prev => {
+      const approved = prev.find(q => q.id === queueId);
+      if (approved) revokeBlobUrl(approved.previewUrl);
       const remainingQueue = prev.filter(q => q.id !== queueId);
       // 4. If all items in queue are approved, navigate to table tab
       if (remainingQueue.length === 0) {
@@ -2079,16 +2320,34 @@ export default function App() {
       }
     });
 
+    const addedLeavesCount = newLeaves.length - currentLeaves.length;
+    const addedFinCount =
+      (newFinance.income.length - (currentFinance.income?.length || 0)) +
+      (newFinance.expense.length - (currentFinance.expense?.length || 0));
+
+    let leavesOk = true;
+    let finOk = true;
+    if (addedLeavesCount > 0) {
+      leavesOk = mutateLeaves(newLeaves);
+    }
+    if (addedFinCount > 0 && leavesOk) {
+      finOk = mutateFinance(newFinance);
+    }
+    if (!leavesOk || !finOk) return;
+
     if (batchSamples.length > 0) {
       const updatedDataset = saveTrainingBatch(batchSamples);
       setTrainingCount(updatedDataset.length);
     }
-    mutateLeaves(newLeaves);
-    mutateFinance(newFinance);
     const approvedIds = new Set(readyItems.map(q => q.id));
-    updateQueueSafe(prev => prev.filter(q => !approvedIds.has(q.id)));
+    updateQueueSafe(prev => {
+      prev.forEach(q => {
+        if (approvedIds.has(q.id)) revokeBlobUrl(q.previewUrl);
+      });
+      return prev.filter(q => !approvedIds.has(q.id));
+    });
     if (readyItems.length === queue.length) {
-      setActiveTab('leave');
+      setActiveTab(addedLeavesCount === 0 && addedFinCount > 0 ? 'finance' : 'leave');
     }
   };
 
@@ -2105,6 +2364,7 @@ export default function App() {
     try {
       const restored = await importBackup(file);
       undoStackRef.current = [...undoStackRef.current, appStateRef.current].slice(-20);
+      localEditVersionRef.current += 1;
       setAppState({
         ...restored,
         meta: { ...(restored.meta || {}), updatedAt: new Date().toISOString() }
@@ -2156,7 +2416,10 @@ export default function App() {
       styleEl.id = 'dynamic-print-page-style';
       document.head.appendChild(styleEl);
     }
-    styleEl.textContent = `@media print { ${pageCss} }`;
+    const namedPagesCss =
+      `@page agy-portrait { size: A4 portrait; margin: 0; ${hideBrowserMarginBoxes} } ` +
+      `@page agy-landscape { size: A4 landscape; margin: 0; ${hideBrowserMarginBoxes} } `;
+    styleEl.textContent = `@media print { ${namedPagesCss}${pageCss} }`;
   }, []);
 
   useEffect(() => {
@@ -2186,11 +2449,13 @@ export default function App() {
 
   useEffect(() => {
     clearMobilePaginatedPrintStage();
-  }, [activeTab, appMode, currentMonthKey, isMobile]);
+  }, [effectiveActiveTab, appMode, currentMonthKey, isMobile]);
 
   const [mobilePrintSheet, setMobilePrintSheet] = useState(null);
   const mobilePrintUrlRef = useRef('');
-  mobilePrintActiveRef.current = Boolean(mobilePrintSheet);
+  useEffect(() => {
+    mobilePrintActiveRef.current = Boolean(mobilePrintSheet);
+  }, [mobilePrintSheet]);
 
   const closeMobilePrintSheet = useCallback(() => {
     if (mobilePrintUrlRef.current) {
@@ -2334,7 +2599,7 @@ export default function App() {
         activeYear={activeYear}
         yearStatsList={yearStatsList}
         onSelectYear={mutateSelectYear}
-        onAddYear={mutateSelectYear}
+        onAddYear={mutateAddYear}
         studentCount={appState.studentMaster.length}
         trainingCount={trainingCount}
         hasApiKey={Boolean(apiKey || getGeminiKeyPool().length > 0)}
@@ -2357,17 +2622,17 @@ export default function App() {
         availableMonths={availableMonths}
         onSelectMonth={mutateMonth}
         isOldLockedMonth={isOldLockedMonth}
-        isMonthLocked={(mKey) => isMonthLockedByRule(mKey, appState.meta)}
+        isMonthLocked={(mKey) => isMonthLockedByRule(mKey)}
         onToggleMonthLock={mutateToggleMonthLock}
-        enableMultiPeriod={appMode === 'main' && activeTab === 'summary'}
-        periodMode={appMode === 'main' && activeTab === 'summary' ? summaryPeriodMode : 'month'}
+        enableMultiPeriod={appMode === 'main' && effectiveActiveTab === 'summary'}
+        periodMode={appMode === 'main' && effectiveActiveTab === 'summary' ? summaryPeriodMode : 'month'}
         onSelectPeriodMode={setSummaryPeriodMode}
         sectionMode={
-          appMode === 'main' && activeTab === 'summary'
+          appMode === 'main' && effectiveActiveTab === 'summary'
             ? summarySectionMode
-            : activeTab === 'finance'
+            : effectiveActiveTab === 'finance'
               ? 'finance'
-              : activeTab === 'idcard'
+              : effectiveActiveTab === 'idcard'
                 ? 'idcards'
                 : 'students'
         }
@@ -2389,8 +2654,8 @@ export default function App() {
           onSelectAppMode={(modeId) => setAppMode(prev => (prev === modeId ? 'main' : modeId))}
           onToggleAppMode={() => setAppMode(prev => (prev === 'admin_report' ? 'main' : 'admin_report'))}
           onToggleAwardMode={() => setAppMode(prev => (prev === 'award_ceremony' ? 'main' : 'award_ceremony'))}
-          enableMultiPeriod={appMode === 'main' && activeTab === 'summary'}
-          periodMode={appMode === 'main' && activeTab === 'summary' ? summaryPeriodMode : 'month'}
+          enableMultiPeriod={appMode === 'main' && effectiveActiveTab === 'summary'}
+          periodMode={appMode === 'main' && effectiveActiveTab === 'summary' ? summaryPeriodMode : 'month'}
         />
 
         {/* View Switcher Banner for Mobile users who manually forced PC view */}
@@ -2443,7 +2708,6 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onResetSynthesizedReport={mutateResetAdminReport}
           />
         ) : appMode === 'admin_report' ? (
           <AdminReportView
@@ -2478,7 +2742,6 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onResetSynthesizedReport={mutateResetAdminReport}
             onBackToMain={() => setAppMode('main')}
           />
         ) : appMode === 'hourly_teacher_report' ? (
@@ -2489,12 +2752,11 @@ export default function App() {
             useKhmerNumerals={appState.meta.useKhmerNumerals}
             isMobile={isMobile}
             mobilePreviewA4={mobilePreviewA4}
-            canEdit={isOwner || isAdmin || canEditCurrentMonth}
+            canEdit={canEditCurrentMonth}
             canDownloadPdf={canDownloadPdf}
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onResetSynthesizedReport={mutateResetAdminReport}
             onBackToMain={() => setAppMode('main')}
           />
         ) : appMode === 'notice_invitation' ? (
@@ -2510,7 +2772,6 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onResetSynthesizedReport={mutateResetAdminReport}
             onBackToMain={() => setAppMode('main')}
           />
         ) : appMode === 'meeting_minutes' ? (
@@ -2521,12 +2782,11 @@ export default function App() {
             useKhmerNumerals={appState.meta.useKhmerNumerals}
             isMobile={isMobile}
             mobilePreviewA4={mobilePreviewA4}
-            canEdit={isOwner || isAdmin || canEditCurrentMonth}
+            canEdit={canEditCurrentMonth}
             canDownloadPdf={canDownloadPdf}
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onResetSynthesizedReport={mutateResetAdminReport}
             onBackToMain={() => setAppMode('main')}
           />
         ) : appMode === 'teacher_hr_leave' ? (
@@ -2542,7 +2802,6 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onResetSynthesizedReport={mutateResetAdminReport}
             onBackToMain={() => setAppMode('main')}
           />
         ) : appMode === 'history_profile' ? (
@@ -2559,7 +2818,8 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onResetSynthesizedReport={mutateResetAdminReport}
+            onSyncScannedToMaster={mutateSyncScannedProfilesToMaster}
+            initialTabRequest={historyTabRequest}
             onBackToMain={() => setAppMode('main')}
           />
         ) : appMode === 'school_classroom_admin' ? (
@@ -2575,7 +2835,6 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onResetSynthesizedReport={mutateResetAdminReport}
             onBackToMain={() => setAppMode('main')}
           />
         ) : findExtraAdminModule(appMode) ? (
@@ -2593,7 +2852,7 @@ export default function App() {
             {/* Desktop Tab Navigation (Hidden on Mobile since Mobile has bottom nav) */}
             {!isMobile && (
               <TabNavigation
-                activeTab={activeTab}
+                activeTab={effectiveActiveTab}
                 onSelectTab={setActiveTab}
                 leaveCount={currentLeaves.length}
                 queueCount={queue.filter(q => q.status === 'pending').length}
@@ -2605,7 +2864,7 @@ export default function App() {
             {/* ======================================================== */}
             {/* VIEW 1: STUDENT LEAVE VIEW (PDF 2)                       */}
             {/* ======================================================== */}
-            {activeTab === 'leave' && (
+            {effectiveActiveTab === 'leave' && (
               isMobile ? (
                 <LeaveMobileView
                   records={currentLeaves}
@@ -2639,7 +2898,7 @@ export default function App() {
             {/* ======================================================== */}
             {/* VIEW 1.5: STUDENT ID CARD PURCHASE VIEW                  */}
             {/* ======================================================== */}
-            {activeTab === 'idcard' && (
+            {effectiveActiveTab === 'idcard' && (
               isMobile ? (
                 <IdCardMobileView
                   records={currentIdCards}
@@ -2674,7 +2933,7 @@ export default function App() {
             {/* ======================================================== */}
             {/* VIEW 2: FINANCE VIEW (PDF 1)                             */}
             {/* ======================================================== */}
-            {activeTab === 'finance' && (
+            {effectiveActiveTab === 'finance' && (
               isMobile ? (
                 <FinanceMobileView
                   financeData={currentFinance}
@@ -2706,7 +2965,7 @@ export default function App() {
             {/* ======================================================== */}
             {/* VIEW 3: UPLOAD & OCR SCANNER                             */}
             {/* ======================================================== */}
-            {activeTab === 'upload' && canUploadOcr && (
+            {effectiveActiveTab === 'upload' && canUploadOcr && (
               <UploadSection
                 queue={queue}
                 currentMonthKey={currentMonthKey}
@@ -2731,7 +2990,7 @@ export default function App() {
             {/* ======================================================== */}
             {/* VIEW 4: MONTHLY & YEARLY SUMMARY ANALYTICS               */}
             {/* ======================================================== */}
-            {activeTab === 'summary' && (
+            {effectiveActiveTab === 'summary' && (
               isMobile ? (
                 <SummaryMobileView
                   currentMonthKey={currentMonthKey}
@@ -2773,7 +3032,7 @@ export default function App() {
       {/* Mobile Fixed Bottom Navigation Bar */}
       {isMobile && (
         <MobileBottomNav
-          activeTab={activeTab}
+          activeTab={effectiveActiveTab}
           onSelectTab={(tab) => {
             setAppMode('main');
             setActiveTab(tab);
@@ -3011,7 +3270,15 @@ export default function App() {
         isOpen={isStudentModalOpen}
         onClose={() => setIsStudentModalOpen(false)}
         students={appState.studentMaster}
+        graduatedStudents={appState.adminReports?.[STUDENT_GRADUATED_REPORT_KEY]?.students || []}
+        activeYear={activeYear}
+        isMobile={isMobile}
         onUpdateStudents={mutateStudents}
+        onOpenBirthCertScan={() => {
+          setIsStudentModalOpen(false);
+          setHistoryTabRequest((prev) => ({ tab: 'scan', seq: (prev?.seq || 0) + 1 }));
+          setAppMode('history_profile');
+        }}
         canEdit={canEditStudentMaster}
         canUploadExcel={canExportOffice}
         canReset={isOwner}
@@ -3020,7 +3287,10 @@ export default function App() {
       <ApiKeyModal
         isOpen={isApiKeyModalOpen}
         onClose={() => setIsApiKeyModalOpen(false)}
-        onKeySaved={key => setApiKey(key)}
+        onKeySaved={key => {
+          localEditVersionRef.current += 1;
+          setApiKey(key);
+        }}
         onTelegramConfigSaved={mutateTelegramConfig}
       />
     </div>

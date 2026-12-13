@@ -29,6 +29,7 @@ export default function UploadSection({
   isMobile = false
 }) {
   const docTypeHint = 'auto';
+  const [defaultTodayDate] = useState(() => new Date().toLocaleDateString('en-GB'));
   const [selectedReviewIndex, setSelectedReviewIndex] = useState(null);
   const [focusedField, setFocusedField] = useState(null); // { itemId, field: 'name' | 'reason' }
   const [armedItemId, setArmedItemId] = useState(null);
@@ -585,7 +586,7 @@ export default function UploadSection({
                 grade: '៣',
                 reason: 'ការងារផ្ទាល់ខ្លួន',
                 duration: '១ថ្ងៃ',
-                date: new Date().toLocaleDateString('en-GB'),
+                date: defaultTodayDate,
                 note: ''
               };
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Plus, Printer, FileSpreadsheet, FileText, Download, Loader2 } from 'lucide-react';
-import { toKhmerDigits, parseKhmerNumber, sumByCurrency, combineCurrencyTotals, formatCurrencyTotals } from '../utils/khmerNumerals';
+import { toKhmerDigits, parseKhmerNumber, sumByCurrency, combineCurrencyTotals, formatCurrencyTotals, normalizeCurrency } from '../utils/khmerNumerals';
 import { exportFinanceDualExcel } from '../utils/excelExporter';
 import { exportFinanceDualWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
@@ -45,10 +45,10 @@ export default function FinanceTableView({
     const updated = list.map(item => {
       if (item.id === id) {
         const newItem = { ...item, [field]: val };
-        if (section === 'income' && field === 'total') {
+        if (field === 'total') {
           const rawStr = String(val ?? '').trim();
           const numVal = parseKhmerNumber(rawStr);
-          if (rawStr && !/^[0-9០-៩\s.,]+$/.test(rawStr)) {
+          if (section === 'income' && rawStr && !/^[0-9០-៩\s.,-]+$/.test(rawStr)) {
             newItem.total = 0;
             newItem.totalLabel = rawStr;
           } else {
@@ -56,13 +56,14 @@ export default function FinanceTableView({
             delete newItem.totalLabel;
           }
         }
-        // Auto-calculate total if qty and unitPrice are provided as numbers
+        // Auto-calculate total if qty and unitPrice are provided as numbers (preserve USD 2 decimals!)
         if (field === 'qty' || field === 'unitPrice') {
           const qtyStr = String(field === 'qty' ? val : item.qty || '').trim();
           const qtyNum = parseKhmerNumber(qtyStr);
           const priceNum = parseKhmerNumber(field === 'unitPrice' ? val : item.unitPrice);
           if (qtyNum > 0 && priceNum > 0 && !isNaN(qtyNum) && !isNaN(priceNum)) {
-            newItem.total = Math.round(qtyNum * priceNum);
+            const isUsd = normalizeCurrency(newItem.currency) === 'USD';
+            newItem.total = isUsd ? Math.round(qtyNum * priceNum * 100) / 100 : Math.round(qtyNum * priceNum);
             delete newItem.totalLabel;
           } else if (section === 'income' && (!priceNum || priceNum === 0) && (!newItem.total || Number(newItem.total) === 0) && qtyStr && !/^[0-9០-៩\s.,]+$/.test(qtyStr)) {
             newItem.total = 0;
@@ -356,7 +357,7 @@ export default function FinanceTableView({
           <span>{financeViewType === 'full' ? 'សង្ខេប' : 'ពេញ'}</span>
         </button>
 
-        <A4SheetScaler orientation={financeViewType === 'summary' ? 'landscape' : 'portrait'}>
+        <A4SheetScaler key={financeViewType} orientation={financeViewType === 'summary' ? 'landscape' : 'portrait'}>
           {financeViewType === 'summary' ? (
             <OfficialFinanceSummaryDocument
               id="preview-finance-summary-document"

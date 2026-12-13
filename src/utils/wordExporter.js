@@ -216,7 +216,13 @@ function wTable(colWidthsDxa = [], rowsXml = [], { bordered = true } = {}) {
     ? 'w:val="single" w:sz="4" w:space="0" w:color="4B5563"'
     : 'w:val="none" w:sz="0" w:space="0" w:color="auto"';
   const normalizedRows = bordered
-    ? rowsXml.map(row => (row.includes('<w:cantSplit') ? row : row.replace('<w:tr>', '<w:tr><w:trPr><w:cantSplit/></w:trPr>')))
+    ? rowsXml.map(row => {
+        if (row.includes('<w:cantSplit')) return row;
+        if (row.includes('<w:trPr>')) {
+          return row.replace('<w:trPr>', '<w:trPr><w:cantSplit/>');
+        }
+        return row.replace('<w:tr>', '<w:tr><w:trPr><w:cantSplit/></w:trPr>');
+      })
     : rowsXml;
 
   return `<w:tbl>
@@ -2286,8 +2292,8 @@ export async function exportMinistryReportToWord(ministryModel, options = {}) {
   // Build Office Supplies Semester Tables XML (ច.៣ & ច.៤)
   const buildOfficeSemTablesXml = (semData) => {
     const expCols = fitColumns([612, 3980, 1327, 1531, 1633, 1123], contentWidth);
-    const expBanner = `<w:tr><w:trPr><w:tblHeader/></w:trPr>${hCell('តារាងចំណាយ', contentWidth, { gridSpan: 6 })}</w:tr>`;
-    const expHdr = `<w:tr><w:trPr><w:tblHeader/></w:trPr>${['ល.រ', 'បរិយាយ', 'ចំនួន', 'តម្លៃរាយ', 'តម្លៃសរុប', 'ផ្សេងៗ']
+    const expBanner = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${hCell('តារាងចំណាយ', contentWidth, { gridSpan: 6 })}</w:tr>`;
+    const expHdr = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${['ល.រ', 'បរិយាយ', 'ចំនួន', 'តម្លៃរាយ', 'តម្លៃសរុប', 'ផ្សេងៗ']
       .map((h, i) => hCell(h, expCols[i]))
       .join('')}</w:tr>`;
     const expRows =
@@ -3212,7 +3218,7 @@ export async function exportAwardReportToWord(reportModel, options = {}) {
 
   staffGroups.forEach((grp, gIdx) => {
     staffRowsXml.push(
-      `<w:tr>${wCell(
+      `<w:tr>${gIdx === 0 ? '<w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>' : ''}${wCell(
         wParagraph(grp.title, { font: FONT_MOUL, sizePt: 11, align: 'center' }),
         { widthDxa: contentW, gridSpan: 6 }
       )}</w:tr>`
@@ -3278,7 +3284,7 @@ export async function exportAwardReportToWord(reportModel, options = {}) {
   // 4. Page 2 Table: Winners (Ranks 1-5) + Non-Winners
   const studentRowsXml = [];
   studentRowsXml.push(
-    `<w:tr>${wCell(
+    `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${wCell(
       wParagraph(reportModel.winnersSectionTitle, { font: FONT_MOUL, sizePt: 11, align: 'center' }),
       { widthDxa: contentW, gridSpan: 6 }
     )}</w:tr>`
@@ -3918,6 +3924,7 @@ export async function exportGenericAdminDocToWord({
   paragraphs = [],
   tableTitleLines = [],
   table = null,
+  afterTableParagraphs = [],
   signatures = null,
   footerLines = []
 } = {}) {
@@ -3951,7 +3958,7 @@ export async function exportGenericAdminDocToWord({
       const rightW = contentW - leftW;
       const leftBlocks = [];
       if (hasLogo) {
-        leftBlocks.push(wInlineLogoParagraph(500000, 500000));
+        leftBlocks.push(wLogoParagraph(500000, { align: 'center', heightEmu: 500000 }));
       } else {
         leftBlocks.push(wParagraph('', { sizePt: 8, spaceAfter: 60 }));
       }
@@ -3998,19 +4005,22 @@ export async function exportGenericAdminDocToWord({
     );
   });
 
-  // 3. Body Paragraphs
+  // 3. Body Paragraphs (preserve explicit \n line breaks as separate paragraphs so Word never collapses them to spaces)
   (paragraphs || []).forEach((p) => {
-    if (!String(p || '').trim()) return;
-    parts.push(
-      wParagraph(p, {
-        font: FONT_SIEMREAP,
-        sizePt: 10.8,
-        align: 'left',
-        firstLine: 480,
-        spaceAfter: 60,
-        lineSpacing: 276
-      })
-    );
+    const rawStr = String(p ?? '');
+    if (!rawStr.trim()) return;
+    const subLines = rawStr.split(/\r?\n/);
+    subLines.forEach((lineText) => {
+      if (!lineText.trim()) return;
+      parts.push(
+        wMultiRunParagraph(buildHighlightedRuns(lineText, [], 10.8, FONT_SIEMREAP, false), {
+          align: 'left',
+          firstLine: 480,
+          spaceAfter: 60,
+          lineSpacing: 276
+        })
+      );
+    });
   });
 
   // 4. Optional Table Title & Bordered Table
@@ -4027,10 +4037,16 @@ export async function exportGenericAdminDocToWord({
   });
 
   if (table && Array.isArray(table.headers) && table.headers.length > 0) {
+    const rawWeights = Array.isArray(table.colPercents)
+      ? table.colPercents
+      : Array.isArray(table.colWeights)
+        ? table.colWeights
+        : null;
     const weights =
-      Array.isArray(table.colPercents) && table.colPercents.length === table.headers.length
-        ? table.colPercents
+      rawWeights && rawWeights.length === table.headers.length
+        ? rawWeights
         : table.headers.map(() => 10);
+    const colAligns = Array.isArray(table.colAligns) ? table.colAligns : [];
     const colWidths = fitColumns(weights, contentW);
     const cellPt = isLandscape ? 9.2 : 10.2;
     const hdrPt = isLandscape ? 9 : 10;
@@ -4046,16 +4062,19 @@ export async function exportGenericAdminDocToWord({
       const cells = row
         .map((cell, i) => {
           const obj = typeof cell === 'object' && cell !== null ? cell : { text: String(cell ?? '') };
-          return wCell(
-            wParagraph(obj.text ?? '', {
-              font: obj.moul ? FONT_MOUL : FONT_SIEMREAP,
-              sizePt: cellPt,
-              bold: Boolean(obj.bold),
-              underline: obj.underline || false,
-              align: obj.align || 'center'
-            }),
-            { widthDxa: colWidths[i] || 1000 }
-          );
+          const lines = String(obj.text ?? '').split('\n');
+          const cellBody = lines
+            .map((line) =>
+              wParagraph(line, {
+                font: obj.moul ? FONT_MOUL : FONT_SIEMREAP,
+                sizePt: cellPt,
+                bold: Boolean(obj.bold),
+                underline: obj.underline || false,
+                align: obj.align || colAligns[i] || 'center'
+              })
+            )
+            .join('');
+          return wCell(cellBody, { widthDxa: colWidths[i] || 1000 });
         })
         .join('');
       rowsXml.push(`<w:tr>${cells}</w:tr>`);
@@ -4087,6 +4106,39 @@ export async function exportGenericAdminDocToWord({
 
     parts.push(wTable(colWidths, rowsXml, { bordered: true }));
   }
+
+  // 4b. Optional After-Table Paragraphs (e.g. attendance summary line)
+  (afterTableParagraphs || []).forEach((p) => {
+    const obj = typeof p === 'string' ? { text: p } : p || {};
+    const splitLines = String(obj.text || '').split(/\r?\n/);
+    splitLines.forEach((seg, segIdx) => {
+      parts.push(
+        obj.moul
+          ? wParagraph(seg, {
+              font: FONT_MOUL,
+              sizePt: obj.sizePt || 10.5,
+              bold: false,
+              italic: Boolean(obj.italic),
+              underline: obj.underline || false,
+              align: obj.align || 'left',
+              firstLine: segIdx === 0 ? obj.indentFirstLine || 0 : 0,
+              spaceBefore: segIdx === 0 ? (obj.spaceBefore ?? 80) : 0,
+              spaceAfter: 60,
+              lineSpacing: 276
+            })
+          : wMultiRunParagraph(
+              buildHighlightedRuns(seg, [], obj.sizePt || 10.5, FONT_SIEMREAP, Boolean(obj.bold)),
+              {
+                align: obj.align || 'left',
+                firstLine: segIdx === 0 ? obj.indentFirstLine || 0 : 0,
+                spaceBefore: segIdx === 0 ? (obj.spaceBefore ?? 80) : 0,
+                spaceAfter: 60,
+                lineSpacing: 276
+              }
+            )
+      );
+    });
+  });
 
   // 5. Dual Signatures
   if (signatures && ((signatures.leftLines || []).length > 0 || (signatures.rightLines || []).length > 0)) {

@@ -810,7 +810,7 @@ export const INITIAL_EXAM_CANDIDATES_2026 = {
       "gender": "បព្វជិត",
       "birthDay": "21",
       "birthMonth": "កក្កដា",
-      "birthYear": "214",
+      "birthYear": "2014",
       "vassa": "2",
       "monkTitle": "",
       "pagoda": "ខេមវ័ន",

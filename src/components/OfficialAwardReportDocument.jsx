@@ -5,8 +5,15 @@ import {
   AWARD_REPORT_SECTION_LABELS,
   splitStaffDisplayName
 } from '../utils/awardCeremonyBuilder';
-import { getAdaptiveMoneyFontSize } from '../utils/khmerNumerals';
+import { getAdaptiveMoneyFontSize, parseKhmerNumber } from '../utils/khmerNumerals';
 import { subscribeKhmerFontReady, getKhmerFontVersion } from '../utils/khmerJustifyEngine';
+import {
+  InlineActionCol,
+  InlineActionTh,
+  InlineActionTd,
+  InlineActionBlankTd,
+  InlineCellInput
+} from './InlineTableEditKit';
 
 const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
 const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
@@ -94,24 +101,67 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
   canEdit = true,
   activeEditSection = null,
   onSelectEditSection = null,
+  onInlineSaveStaffRow = null,
+  onInlineDeleteStaffRow = null,
+  onInlineSaveWinnerRow = null,
+  onInlineDeleteWinnerRow = null,
+  onInlineSaveNonWinners = null,
   isMobile = false
 }) {
   const probeRef = useRef(null);
   const [measured, setMeasured] = useState(null);
   const [fontVersion, setFontVersion] = useState(() => getKhmerFontVersion());
+  const [inlineEdit, setInlineEdit] = useState(null); // { table: 'staff'|'winner'|'non_winners', groupId?, rowId, focus, values }
 
   useEffect(() => subscribeKhmerFontReady(setFontVersion), []);
+
+  const canInlineStaff = Boolean(canEdit && !editMode && onInlineSaveStaffRow);
+  const canInlineWinner = Boolean(canEdit && !editMode && onInlineSaveWinnerRow);
+  const canInlineNonWin = Boolean(canEdit && !editMode && onInlineSaveNonWinners);
+  const activeInline = canEdit && !editMode ? inlineEdit : null;
 
   // Build reusable section nodes
   const sections = useMemo(() => {
     if (!reportModel || fontVersion < 0) return null;
     const { header, staffGroups, winnerRows, nonWinners, signatures } = reportModel;
 
-    const colgroupNode = (
+    const closeInline = () => setInlineEdit(null);
+    const setInlineVal = (field, val) =>
+      setInlineEdit((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
+    const commitInline = () => {
+      if (!activeInline) return;
+      if (activeInline.table === 'staff' && onInlineSaveStaffRow) {
+        onInlineSaveStaffRow(activeInline.groupId, activeInline.rowId, {
+          name: String(activeInline.values.name || '').trim(),
+          role: String(activeInline.values.role || '').trim(),
+          items: String(activeInline.values.items || '').trim(),
+          amount: Math.max(0, parseKhmerNumber(activeInline.values.amount)),
+          note: String(activeInline.values.note || '').trim()
+        });
+      } else if (activeInline.table === 'winner' && onInlineSaveWinnerRow) {
+        onInlineSaveWinnerRow(activeInline.rowId, {
+          label: String(activeInline.values.label || '').trim(),
+          count: Math.max(0, Math.round(parseKhmerNumber(activeInline.values.count))),
+          items: String(activeInline.values.items || '').trim(),
+          amountPerStudent: Math.max(0, parseKhmerNumber(activeInline.values.amountPerStudent)),
+          note: String(activeInline.values.note || '').trim()
+        });
+      } else if (activeInline.table === 'non_winners' && onInlineSaveNonWinners) {
+        onInlineSaveNonWinners({
+          rowLabel: String(activeInline.values.rowLabel || '').trim(),
+          itemsPerStudent: String(activeInline.values.itemsPerStudent || '').trim(),
+          note: String(activeInline.values.note || '').trim()
+        });
+      }
+      setInlineEdit(null);
+    };
+
+    const renderColgroup = (withActions = false) => (
       <colgroup>
         {REPORT_COLS.map((c) => (
           <col key={c.key} style={{ width: c.width }} />
         ))}
+        <InlineActionCol show={withActions} width={28} />
       </colgroup>
     );
 
@@ -207,14 +257,18 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
     staffGroups.forEach((grp, gIdx) => {
       staffFlatItems.push({ type: 'group', id: `g-${grp.id}`, title: grp.title, isFirstGroup: gIdx === 0 });
       (grp.rows || []).forEach((row) => {
-        staffFlatItems.push({ type: 'row', id: `r-${row.id}`, row });
+        staffFlatItems.push({ type: 'row', id: `r-${row.id}`, groupId: grp.id, row });
       });
     });
 
-    const renderStaffTableBlock = (itemsSlice, { includeColHeaders = true, includeSummary = false, key = 'staff-tbl' } = {}) => {
+    const renderStaffTableBlock = (
+      itemsSlice,
+      { includeColHeaders = true, includeSummary = false, key = 'staff-tbl', forProbe = false } = {}
+    ) => {
       const sumLines = reportModel.staffSummaryLines || ['—'];
       const firstGroupIdx = itemsSlice.findIndex((it) => it.type === 'group');
       const hasFirstGroupOnTop = includeColHeaders && firstGroupIdx === 0;
+      const showActions = canInlineStaff && !forProbe;
 
       return (
         <ReportEditableZone
@@ -228,7 +282,7 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
           isMobile={isMobile}
         >
           <table
-            className="official-grid"
+            className={`official-grid${showActions ? ' has-inline-action-col' : ''}`}
             style={{
               width: '100%',
               tableLayout: 'fixed',
@@ -237,7 +291,7 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
               background: '#ffffff'
             }}
           >
-            {colgroupNode}
+            {renderColgroup(showActions)}
             <tbody>
               {itemsSlice.map((item, idx) => {
                 if (item.type === 'group') {
@@ -247,6 +301,7 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
                         <td colSpan={6} style={groupBannerStyle}>
                           {item.title}
                         </td>
+                        <InlineActionBlankTd show={showActions} />
                       </tr>
                       {hasFirstGroupOnTop && idx === 0 && (
                         <tr>
@@ -256,13 +311,16 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
                           <th style={thCellStyle}>ទេយ្យវត្ថុដែលត្រូវទទួលបាន</th>
                           <th style={thCellStyle}>ចំនួនបច្ច័យ</th>
                           <th style={thCellStyle}>ផ្សេងៗ</th>
+                          <InlineActionTh show={showActions} width={28} />
                         </tr>
                       )}
                     </React.Fragment>
                   );
                 }
-                const { row } = item;
+                const { row, groupId } = item;
                 const roleLen = String(row.role || '').length;
+                const isEditingRow =
+                  showActions && activeInline?.table === 'staff' && activeInline?.rowId === row.id;
                 return (
                   <React.Fragment key={item.id}>
                     {includeColHeaders && !hasFirstGroupOnTop && idx === 0 && (
@@ -273,36 +331,95 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
                         <th style={thCellStyle}>ទេយ្យវត្ថុដែលត្រូវទទួលបាន</th>
                         <th style={thCellStyle}>ចំនួនបច្ច័យ</th>
                         <th style={thCellStyle}>ផ្សេងៗ</th>
+                        <InlineActionTh show={showActions} width={28} />
                       </tr>
                     )}
-                    <tr>
+                    <tr
+                      onDoubleClick={
+                        showActions && !isEditingRow
+                          ? (e) => {
+                              e.stopPropagation();
+                              const td = e.target.closest ? e.target.closest('td') : null;
+                              const colIdx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
+                              const fields = ['no', 'name', 'role', 'items', 'amount', 'note'];
+                              const focus = fields[colIdx] && fields[colIdx] !== 'no' ? fields[colIdx] : 'name';
+                              setInlineEdit({
+                                table: 'staff',
+                                groupId,
+                                rowId: row.id,
+                                focus,
+                                values: {
+                                  name: row.name || '',
+                                  role: row.role || '',
+                                  items: row.items || '',
+                                  amount: String(row.amount ?? 0),
+                                  note: row.note || ''
+                                }
+                              });
+                            }
+                          : undefined
+                      }
+                      title={showActions && !isEditingRow ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+                      style={showActions && !isEditingRow ? { cursor: 'pointer' } : undefined}
+                    >
                       <td style={{ ...tdCellStyle, textAlign: 'center' }}>{row.noText}</td>
-                      <td style={{ ...tdCellStyle, textAlign: 'left', paddingLeft: 6 }}>
-                        {renderStaffName(row.name)}
+                      <td style={{ ...tdCellStyle, textAlign: 'left', paddingLeft: isEditingRow ? 3 : 6, padding: isEditingRow ? '2px 3px' : tdCellStyle.padding }}>
+                        {isEditingRow ? (
+                          <InlineCellInput compact align="left" value={activeInline.values.name} onChange={(v) => setInlineVal('name', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'name'} />
+                        ) : (
+                          renderStaffName(row.name)
+                        )}
                       </td>
                       <td
                         style={{
                           ...tdCellStyle,
                           textAlign: 'center',
                           fontSize: roleLen > 12 ? 11.4 : 12.6,
-                          padding: '4px 3px'
+                          padding: isEditingRow ? '2px 3px' : '4px 3px'
                         }}
                       >
-                        {row.role}
+                        {isEditingRow ? (
+                          <InlineCellInput compact align="center" value={activeInline.values.role} onChange={(v) => setInlineVal('role', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'role'} />
+                        ) : (
+                          row.role
+                        )}
                       </td>
-                      <td style={{ ...tdCellStyle, textAlign: 'center' }}>{row.items}</td>
+                      <td style={{ ...tdCellStyle, textAlign: 'center', padding: isEditingRow ? '2px 3px' : tdCellStyle.padding }}>
+                        {isEditingRow ? (
+                          <InlineCellInput compact align="center" value={activeInline.values.items} onChange={(v) => setInlineVal('items', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'items'} />
+                        ) : (
+                          row.items
+                        )}
+                      </td>
                       <td
                         style={{
                           ...tdCellStyle,
                           textAlign: 'right',
-                          paddingRight: 6,
+                          padding: isEditingRow ? '2px 3px' : tdCellStyle.padding,
+                          paddingRight: isEditingRow ? 3 : 6,
                           whiteSpace: 'nowrap',
                           fontSize: getAdaptiveMoneyFontSize(row.amountText, 10.2, 8.2)
                         }}
                       >
-                        {row.amountText}
+                        {isEditingRow ? (
+                          <InlineCellInput compact align="right" inputMode="decimal" value={activeInline.values.amount} onChange={(v) => setInlineVal('amount', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'amount'} />
+                        ) : (
+                          row.amountText
+                        )}
                       </td>
-                      <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12 }}>{row.note}</td>
+                      <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12, padding: isEditingRow ? '2px 3px' : tdCellStyle.padding }}>
+                        {isEditingRow ? (
+                          <InlineCellInput compact align="center" value={activeInline.values.note} onChange={(v) => setInlineVal('note', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'note'} />
+                        ) : (
+                          row.note
+                        )}
+                      </td>
+                      <InlineActionTd
+                        show={showActions}
+                        isEditing={isEditingRow}
+                        onDone={commitInline}
+                        onDelete={onInlineDeleteStaffRow ? () => onInlineDeleteStaffRow(groupId, row) : null}
+                      />
                     </tr>
                   </React.Fragment>
                 );
@@ -339,6 +456,7 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
                       </td>
                     )}
                     <td style={{ ...tdCellStyle, textAlign: 'center' }}></td>
+                    <InlineActionBlankTd show={showActions} />
                   </tr>
                 ))}
             </tbody>
@@ -349,158 +467,254 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
 
     // 3. Winners Table (5 Ranks + Multi-Row Material Summary — kept together on 1 page so summary NEVER splits!)
     const winSumLines = reportModel.winnerSummaryLines || ['—'];
-    const winnersTableNode = (
-      <ReportEditableZone
-        editMode={editMode}
-        canEdit={canEdit}
-        sectionId="report_winners"
-        label={AWARD_REPORT_SECTION_LABELS.report_winners}
-        activeSectionId={activeEditSection}
-        onSelectSection={onSelectEditSection}
-        isMobile={isMobile}
-      >
-        <table
-          className="official-grid"
-          style={{
-            width: '100%',
-            tableLayout: 'fixed',
-            borderCollapse: 'separate',
-            borderSpacing: 0,
-            background: '#ffffff'
-          }}
+    const renderWinnersTableNode = (forProbe = false) => {
+      const showActions = canInlineWinner && !forProbe;
+      return (
+        <ReportEditableZone
+          editMode={editMode}
+          canEdit={canEdit}
+          sectionId="report_winners"
+          label={AWARD_REPORT_SECTION_LABELS.report_winners}
+          activeSectionId={activeEditSection}
+          onSelectSection={onSelectEditSection}
+          isMobile={isMobile}
         >
-          {colgroupNode}
-          <tbody>
-            <tr>
-              <td colSpan={6} style={groupBannerStyle}>
-                {reportModel.winnersSectionTitle}
-              </td>
-            </tr>
-            <tr>
-              <th style={thCellStyle}>ល.រ</th>
-              <th style={thCellStyle}>គោត្តនាម.នាម</th>
-              <th style={thCellStyle}>ចំនួន</th>
-              <th style={thCellStyle}>ទេយ្យវត្ថុដែលត្រូវទទួលបាន</th>
-              <th style={thCellStyle}>ចំនួនបច្ច័យ</th>
-              <th style={thCellStyle}>ផ្សេងៗ</th>
-            </tr>
-            {winnerRows.map((w) => (
-              <tr key={w.id}>
-                <td style={{ ...tdCellStyle, textAlign: 'center' }}>{w.noText}</td>
-                <td style={{ ...tdCellStyle, textAlign: 'center' }}>{w.label}</td>
-                <td style={{ ...tdCellStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>
-                  {w.countDisplay}
+          <table
+            className={`official-grid${showActions ? ' has-inline-action-col' : ''}`}
+            style={{
+              width: '100%',
+              tableLayout: 'fixed',
+              borderCollapse: 'separate',
+              borderSpacing: 0,
+              background: '#ffffff'
+            }}
+          >
+            {renderColgroup(showActions)}
+            <tbody>
+              <tr>
+                <td colSpan={6} style={groupBannerStyle}>
+                  {reportModel.winnersSectionTitle}
                 </td>
-                <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12.6, lineHeight: 1.5 }}>
-                  {w.items}
-                </td>
-                <td
-                  style={{
-                    ...tdCellStyle,
-                    textAlign: 'right',
-                    paddingRight: 6,
-                    whiteSpace: 'nowrap',
-                    fontSize: getAdaptiveMoneyFontSize(w.amountPerStudentText, 10.2, 8.2)
-                  }}
-                >
-                  {w.amountPerStudentText}
-                </td>
-                <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12 }}>{w.note}</td>
+                <InlineActionBlankTd show={showActions} />
               </tr>
-            ))}
+              <tr>
+                <th style={thCellStyle}>ល.រ</th>
+                <th style={thCellStyle}>គោត្តនាម.នាម</th>
+                <th style={thCellStyle}>ចំនួន</th>
+                <th style={thCellStyle}>ទេយ្យវត្ថុដែលត្រូវទទួលបាន</th>
+                <th style={thCellStyle}>ចំនួនបច្ច័យ</th>
+                <th style={thCellStyle}>ផ្សេងៗ</th>
+                <InlineActionTh show={showActions} width={28} />
+              </tr>
+              {winnerRows.map((w) => {
+                const isEditingWin =
+                  showActions && activeInline?.table === 'winner' && activeInline?.rowId === w.id;
+                return (
+                  <tr
+                    key={w.id}
+                    onDoubleClick={
+                      showActions && !isEditingWin
+                        ? (e) => {
+                            e.stopPropagation();
+                            const td = e.target.closest ? e.target.closest('td') : null;
+                            const colIdx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
+                            const fields = ['no', 'label', 'count', 'items', 'amountPerStudent', 'note'];
+                            const focus = fields[colIdx] && fields[colIdx] !== 'no' ? fields[colIdx] : 'label';
+                            setInlineEdit({
+                              table: 'winner',
+                              rowId: w.id,
+                              focus,
+                              values: {
+                                label: w.label || '',
+                                count: String(w.count ?? 0),
+                                items: w.items || '',
+                                amountPerStudent: String(w.amountPerStudent ?? 0),
+                                note: w.note || ''
+                              }
+                            });
+                          }
+                        : undefined
+                    }
+                    title={showActions && !isEditingWin ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+                    style={showActions && !isEditingWin ? { cursor: 'pointer' } : undefined}
+                  >
+                    <td style={{ ...tdCellStyle, textAlign: 'center' }}>{w.noText}</td>
+                    <td style={{ ...tdCellStyle, textAlign: 'center', padding: isEditingWin ? '2px 3px' : tdCellStyle.padding }}>
+                      {isEditingWin ? (
+                        <InlineCellInput compact align="center" value={activeInline.values.label} onChange={(v) => setInlineVal('label', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'label'} />
+                      ) : w.label}
+                    </td>
+                    <td style={{ ...tdCellStyle, textAlign: 'center', whiteSpace: 'nowrap', padding: isEditingWin ? '2px 3px' : tdCellStyle.padding }}>
+                      {isEditingWin ? (
+                        <InlineCellInput compact align="center" inputMode="numeric" value={activeInline.values.count} onChange={(v) => setInlineVal('count', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'count'} />
+                      ) : w.countDisplay}
+                    </td>
+                    <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12.6, lineHeight: 1.5, padding: isEditingWin ? '2px 3px' : tdCellStyle.padding }}>
+                      {isEditingWin ? (
+                        <InlineCellInput compact align="center" value={activeInline.values.items} onChange={(v) => setInlineVal('items', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'items'} />
+                      ) : w.items}
+                    </td>
+                    <td
+                      style={{
+                        ...tdCellStyle,
+                        textAlign: 'right',
+                        padding: isEditingWin ? '2px 3px' : tdCellStyle.padding,
+                        paddingRight: isEditingWin ? 3 : 6,
+                        whiteSpace: 'nowrap',
+                        fontSize: getAdaptiveMoneyFontSize(w.amountPerStudentText, 10.2, 8.2)
+                      }}
+                    >
+                      {isEditingWin ? (
+                        <InlineCellInput compact align="right" inputMode="decimal" value={activeInline.values.amountPerStudent} onChange={(v) => setInlineVal('amountPerStudent', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'amountPerStudent'} />
+                      ) : w.amountPerStudentText}
+                    </td>
+                    <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12, padding: isEditingWin ? '2px 3px' : tdCellStyle.padding }}>
+                      {isEditingWin ? (
+                        <InlineCellInput compact align="center" value={activeInline.values.note} onChange={(v) => setInlineVal('note', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'note'} />
+                      ) : w.note}
+                    </td>
+                    <InlineActionTd
+                      show={showActions}
+                      isEditing={isEditingWin}
+                      onDone={commitInline}
+                      onDelete={onInlineDeleteWinnerRow ? () => onInlineDeleteWinnerRow(w) : null}
+                    />
+                  </tr>
+                );
+              })}
 
-            {winSumLines.map((line, sIdx) => (
-              <tr key={`win-sum-${sIdx}`}>
-                {sIdx === 0 && (
-                  <td
-                    colSpan={3}
-                    rowSpan={winSumLines.length}
-                    style={{ ...tdSummaryBoldStyle, textAlign: 'center', verticalAlign: 'middle' }}
-                  >
-                    {reportModel.winnersTotalLabel}
+              {winSumLines.map((line, sIdx) => (
+                <tr key={`win-sum-${sIdx}`}>
+                  {sIdx === 0 && (
+                    <td
+                      colSpan={3}
+                      rowSpan={winSumLines.length}
+                      style={{ ...tdSummaryBoldStyle, textAlign: 'center', verticalAlign: 'middle' }}
+                    >
+                      {reportModel.winnersTotalLabel}
+                    </td>
+                  )}
+                  <td style={{ ...tdSummaryBoldStyle, textAlign: 'left', paddingLeft: 8 }}>
+                    {line}
                   </td>
-                )}
-                <td style={{ ...tdSummaryBoldStyle, textAlign: 'left', paddingLeft: 8 }}>
-                  {line}
-                </td>
-                {sIdx === 0 && (
-                  <td
-                    rowSpan={winSumLines.length}
-                    style={{
-                      ...tdSummaryBoldStyle,
-                      textAlign: 'right',
-                      verticalAlign: 'middle',
-                      paddingRight: 6,
-                      whiteSpace: 'nowrap',
-                      fontSize: getAdaptiveMoneyFontSize(reportModel.winnersMoneyTotalText, 10.5, 8.2)
-                    }}
-                  >
-                    {reportModel.winnersMoneyTotalText}
-                  </td>
-                )}
-                {sIdx === 0 && (
-                  <td rowSpan={winSumLines.length} style={{ ...tdCellStyle, textAlign: 'center' }}></td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </ReportEditableZone>
-    );
+                  {sIdx === 0 && (
+                    <td
+                      rowSpan={winSumLines.length}
+                      style={{
+                        ...tdSummaryBoldStyle,
+                        textAlign: 'right',
+                        verticalAlign: 'middle',
+                        paddingRight: 6,
+                        whiteSpace: 'nowrap',
+                        fontSize: getAdaptiveMoneyFontSize(reportModel.winnersMoneyTotalText, 10.5, 8.2)
+                      }}
+                    >
+                      {reportModel.winnersMoneyTotalText}
+                    </td>
+                  )}
+                  {sIdx === 0 && (
+                    <td rowSpan={winSumLines.length} style={{ ...tdCellStyle, textAlign: 'center' }}></td>
+                  )}
+                  <InlineActionBlankTd show={showActions} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ReportEditableZone>
+      );
+    };
+    const winnersTableNode = renderWinnersTableNode(false);
 
     // 4. Non-Winners Table (joined cleanly below Winners Table when on the same page)
-    const renderNonWinnersNode = (joinedDirectlyBelow = true) => (
-      <ReportEditableZone
-        editMode={editMode}
-        canEdit={canEdit}
-        sectionId="report_non_winners"
-        label={AWARD_REPORT_SECTION_LABELS.report_non_winners}
-        activeSectionId={activeEditSection}
-        onSelectSection={onSelectEditSection}
-        isMobile={isMobile}
-      >
-        <table
-          className={`official-grid${joinedDirectlyBelow ? ' official-grid-joined-below' : ''}`}
-          style={{
-            width: '100%',
-            tableLayout: 'fixed',
-            borderCollapse: 'separate',
-            borderSpacing: 0,
-            background: '#ffffff'
-          }}
+    const renderNonWinnersNode = (joinedDirectlyBelow = true, forProbe = false) => {
+      const showActions = canInlineNonWin && !forProbe;
+      const isEditingNon = showActions && activeInline?.table === 'non_winners';
+      return (
+        <ReportEditableZone
+          editMode={editMode}
+          canEdit={canEdit}
+          sectionId="report_non_winners"
+          label={AWARD_REPORT_SECTION_LABELS.report_non_winners}
+          activeSectionId={activeEditSection}
+          onSelectSection={onSelectEditSection}
+          isMobile={isMobile}
         >
-          {colgroupNode}
-          <tbody>
-            <tr>
-              <td colSpan={6} style={groupBannerStyle}>
-                {nonWinners.sectionTitle}
-              </td>
-            </tr>
-            <tr>
-              <td style={{ ...tdCellStyle, textAlign: 'center' }}>
-                {reportModel.useKhmerNumerals ? '១' : '1'}
-              </td>
-              <td colSpan={2} style={{ ...tdCellStyle, textAlign: 'left', paddingLeft: 6 }}>
-                {nonWinners.rowLabel}
-              </td>
-              <td style={{ ...tdCellStyle, textAlign: 'center' }}>{nonWinners.itemsPerStudent}</td>
-              <td style={{ ...tdCellStyle, textAlign: 'right' }}></td>
-              <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12 }}>{nonWinners.note}</td>
-            </tr>
-            <tr>
-              <td colSpan={3} style={{ ...tdSummaryBoldStyle, textAlign: 'center', fontSize: 12.6 }}>
-                {nonWinners.summaryLabel}
-              </td>
-              <td style={{ ...tdSummaryBoldStyle, textAlign: 'center', fontSize: 12.8 }}>
-                {nonWinners.summaryItemsText}
-              </td>
-              <td style={{ ...tdCellStyle }}></td>
-              <td style={{ ...tdCellStyle }}></td>
-            </tr>
-          </tbody>
-        </table>
-      </ReportEditableZone>
-    );
+          <table
+            className={`official-grid${joinedDirectlyBelow ? ' official-grid-joined-below' : ''}${showActions ? ' has-inline-action-col' : ''}`}
+            style={{
+              width: '100%',
+              tableLayout: 'fixed',
+              borderCollapse: 'separate',
+              borderSpacing: 0,
+              background: '#ffffff'
+            }}
+          >
+            {renderColgroup(showActions)}
+            <tbody>
+              <tr>
+                <td colSpan={6} style={groupBannerStyle}>
+                  {nonWinners.sectionTitle}
+                </td>
+                <InlineActionBlankTd show={showActions} />
+              </tr>
+              <tr
+                onDoubleClick={
+                  showActions && !isEditingNon
+                    ? (e) => {
+                        e.stopPropagation();
+                        setInlineEdit({
+                          table: 'non_winners',
+                          rowId: 'non-winners',
+                          focus: 'rowLabel',
+                          values: {
+                            rowLabel: nonWinners.rowLabel || '',
+                            itemsPerStudent: nonWinners.itemsPerStudent || '',
+                            note: nonWinners.note || ''
+                          }
+                        });
+                      }
+                    : undefined
+                }
+                title={showActions && !isEditingNon ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+                style={showActions && !isEditingNon ? { cursor: 'pointer' } : undefined}
+              >
+                <td style={{ ...tdCellStyle, textAlign: 'center' }}>
+                  {reportModel.useKhmerNumerals ? '១' : '1'}
+                </td>
+                <td colSpan={2} style={{ ...tdCellStyle, textAlign: 'left', padding: isEditingNon ? '2px 3px' : tdCellStyle.padding, paddingLeft: isEditingNon ? 3 : 6 }}>
+                  {isEditingNon ? (
+                    <InlineCellInput compact align="left" value={activeInline.values.rowLabel} onChange={(v) => setInlineVal('rowLabel', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'rowLabel'} />
+                  ) : nonWinners.rowLabel}
+                </td>
+                <td style={{ ...tdCellStyle, textAlign: 'center', padding: isEditingNon ? '2px 3px' : tdCellStyle.padding }}>
+                  {isEditingNon ? (
+                    <InlineCellInput compact align="center" value={activeInline.values.itemsPerStudent} onChange={(v) => setInlineVal('itemsPerStudent', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'itemsPerStudent'} />
+                  ) : nonWinners.itemsPerStudent}
+                </td>
+                <td style={{ ...tdCellStyle, textAlign: 'right' }}></td>
+                <td style={{ ...tdCellStyle, textAlign: 'center', fontSize: 12, padding: isEditingNon ? '2px 3px' : tdCellStyle.padding }}>
+                  {isEditingNon ? (
+                    <InlineCellInput compact align="center" value={activeInline.values.note} onChange={(v) => setInlineVal('note', v)} onEnter={commitInline} onEscape={closeInline} autoFocus={activeInline.focus === 'note'} />
+                  ) : nonWinners.note}
+                </td>
+                <InlineActionTd show={showActions} isEditing={isEditingNon} onDone={commitInline} onDelete={null} />
+              </tr>
+              <tr>
+                <td colSpan={3} style={{ ...tdSummaryBoldStyle, textAlign: 'center', fontSize: 12.6 }}>
+                  {nonWinners.summaryLabel}
+                </td>
+                <td style={{ ...tdSummaryBoldStyle, textAlign: 'center', fontSize: 12.8 }}>
+                  {nonWinners.summaryItemsText}
+                </td>
+                <td style={{ ...tdCellStyle }}></td>
+                <td style={{ ...tdCellStyle }}></td>
+                <InlineActionBlankTd show={showActions} />
+              </tr>
+            </tbody>
+          </table>
+        </ReportEditableZone>
+      );
+    };
 
     // 5. Signatures Block (Right Reporter slightly higher, Left Director slightly lower — exact match to .docx)
     const signaturesNode = (
@@ -554,10 +768,28 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
       staffFlatItems,
       renderStaffTableBlock,
       winnersTableNode,
+      renderWinnersTableNode,
       renderNonWinnersNode,
       signaturesNode
     };
-  }, [reportModel, editMode, canEdit, activeEditSection, onSelectEditSection, isMobile, fontVersion]);
+  }, [
+    reportModel,
+    editMode,
+    canEdit,
+    activeEditSection,
+    onSelectEditSection,
+    isMobile,
+    fontVersion,
+    canInlineStaff,
+    canInlineWinner,
+    canInlineNonWin,
+    activeInline,
+    onInlineSaveStaffRow,
+    onInlineDeleteStaffRow,
+    onInlineSaveWinnerRow,
+    onInlineDeleteWinnerRow,
+    onInlineSaveNonWinners
+  ]);
 
   // Measure blocks to handle overflow smoothly if user adds many rows
   useLayoutEffect(() => {
@@ -565,7 +797,8 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
     if (!root || !sections) return;
     const readH = (sel, fallback) => {
       const el = root.querySelector(sel);
-      return el ? Math.ceil(el.getBoundingClientRect().height) : fallback;
+      // Use unscaled offsetHeight so CSS transform: scale(...) in Mobile A4 preview & PC drawer never distorts pagination!
+      return el ? Math.ceil(el.offsetHeight || el.getBoundingClientRect().height) : fallback;
     };
     const next = {
       headerH: readH('[data-probe="header"]', 205),
@@ -594,9 +827,9 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
     const m = measured || { headerH: 205, staffFullH: 680, winnersH: 490, nonWinnersH: 120, sigH: 165 };
     const resultPages = [];
 
-    // Page 1 (and overflow if user adds lots of staff rows)
+    // Page 1 (and overflow dynamically across N pages if staff items exceed budget)
     const staffBudgetP1 = MAX_PAGE_CONTENT_PX - m.headerH;
-    if (m.staffFullH <= staffBudgetP1 || sections.staffFlatItems.length <= 22) {
+    if (m.staffFullH <= staffBudgetP1) {
       resultPages.push([
         <div key="p1-header">{sections.headerNode}</div>,
         <div key="p1-staff">
@@ -608,27 +841,35 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
         </div>
       ]);
     } else {
-      // Split staff items cleanly across 2 pages (20 rows on Page 1, remainder + summary on next page)
-      const splitAt = Math.min(sections.staffFlatItems.length - 1, 20);
-      resultPages.push([
-        <div key="p1-header">{sections.headerNode}</div>,
-        <div key="p1-staff-a">
-          {sections.renderStaffTableBlock(sections.staffFlatItems.slice(0, splitAt), {
-            includeColHeaders: true,
-            includeSummary: false,
-            key: 'staff-p1-a'
-          })}
-        </div>
-      ]);
-      resultPages.push([
-        <div key="p2-staff-b">
-          {sections.renderStaffTableBlock(sections.staffFlatItems.slice(splitAt), {
-            includeColHeaders: true,
-            includeSummary: true,
-            key: 'staff-p2-b'
-          })}
-        </div>
-      ]);
+      const totalItems = sections.staffFlatItems.length;
+      const avgRowH = Math.max(24, m.staffFullH / Math.max(1, totalItems + 4));
+      const p1Cap = Math.max(4, Math.min(totalItems - 1, Math.floor((staffBudgetP1 - 80) / avgRowH)));
+      const contCap = Math.max(6, Math.floor((MAX_PAGE_CONTENT_PX - 110) / avgRowH));
+
+      let cursor = 0;
+      let chunkIdx = 0;
+      while (cursor < totalItems) {
+        const cap = chunkIdx === 0 ? p1Cap : contCap;
+        const end = Math.min(totalItems, cursor + cap);
+        const isLast = end >= totalItems;
+        const chunkItems = sections.staffFlatItems.slice(cursor, end);
+        const pageNodes = [];
+        if (chunkIdx === 0) {
+          pageNodes.push(<div key="p1-header">{sections.headerNode}</div>);
+        }
+        pageNodes.push(
+          <div key={`p-staff-${chunkIdx}`}>
+            {sections.renderStaffTableBlock(chunkItems, {
+              includeColHeaders: true,
+              includeSummary: isLast,
+              key: `staff-chunk-${chunkIdx}`
+            })}
+          </div>
+        );
+        resultPages.push(pageNodes);
+        cursor = end;
+        chunkIdx += 1;
+      }
     }
 
     // Student Winners + Non-Winners + Signatures (starts cleanly on its own page so 7-row merged summary NEVER splits!)
@@ -696,11 +937,12 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
           {sections.renderStaffTableBlock(sections.staffFlatItems, {
             includeColHeaders: true,
             includeSummary: true,
-            key: 'probe-staff'
+            key: 'probe-staff',
+            forProbe: true
           })}
         </div>
-        <div data-probe="winners">{sections.winnersTableNode}</div>
-        <div data-probe="non-winners">{sections.renderNonWinnersNode(true)}</div>
+        <div data-probe="winners">{sections.renderWinnersTableNode(true)}</div>
+        <div data-probe="non-winners">{sections.renderNonWinnersNode(true, true)}</div>
         <div data-probe="sigs">{sections.signaturesNode}</div>
       </div>
 

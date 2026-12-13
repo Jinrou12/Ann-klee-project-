@@ -12,9 +12,12 @@
   }
 }
 
-/* Smooth hover transition for rows */
-tbody tr:hover {
+/* Smooth hover transition for non-printable UI rows (scoped for Dark Mode compatibility) */
+.monastic-app:not([data-theme="dark"]) table:not(.official-grid):not(.borderless-table) tbody tr:hover {
   background-color: rgba(241, 245, 249, 0.6);
+}
+.monastic-app[data-theme="dark"] table:not(.official-grid):not(.borderless-table) tbody tr:hover {
+  background-color: rgba(148, 163, 184, 0.14);
 }
 
 /* Custom scrollbars */

@@ -5,22 +5,40 @@ import {
   Plus,
   Edit3,
   Trash2,
-  FileText,
-  Printer,
-  ArrowLeft,
-  Save,
-  X,
-  RotateCcw
+  ArrowLeft
 } from 'lucide-react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
-import A4SheetScaler, { PrintMarginFrame } from './A4SheetScaler';
-import TelegramSendMenu from './TelegramSendMenu';
+import A4SheetScaler from './A4SheetScaler';
+import JoinedExportBar from './JoinedExportBar';
+import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
+import ReportEditableZone from './ReportEditableZone';
+import KhmerRichTextarea from './KhmerRichTextarea';
+import KhmerInlineFormatted from './KhmerInlineFormatted';
+import { computePcDockedLayout } from '../utils/pcDockedLayout';
+import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
 
 const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
 const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+
+const NOTICE_EDIT_SECTIONS = [
+  { id: 'header', shortLabel: 'ក្បាល & លេខលិខិត', label: 'ក្បាលឯកសារ លេខលិខិត និង Watermark' },
+  { id: 'title', shortLabel: 'ចំណងជើង', label: 'ចំណងជើង និងប្រធានបទ (ស្ដីពី)' },
+  { id: 'reference', shortLabel: 'យោង', label: 'ផ្នែកយោង' },
+  { id: 'body', shortLabel: 'ខ្លឹមសារ', label: 'ខ្លឹមសារសេចក្ដីប្រគេន-ជូនដំណឹង' },
+  { id: 'note_closing', shortLabel: 'បញ្ជាក់ & បញ្ចប់', label: 'កថាខណ្ឌបញ្ជាក់ និងបញ្ចប់' },
+  { id: 'signatures', shortLabel: 'ហត្ថលេខា & ជើងទំព័រ', label: 'កាលបរិច្ឆេទ ហត្ថលេខា និងជើងទំព័រ' }
+];
+
+const INVITATION_EDIT_SECTIONS = [
+  { id: 'header', shortLabel: 'ក្បាល & លេខលិខិត', label: 'ក្បាលឯកសារ និងលេខលិខិត' },
+  { id: 'recipient', shortLabel: 'ពាក្យគោរព & ព្រះនាម', label: 'ពាក្យគោរព និងអ្នកទទួលនិមន្ត/អញ្ជើញ' },
+  { id: 'content', shortLabel: 'កម្មវត្ថុ & ដើម្បី', label: 'កម្មវត្ថុ និងគោលបំណង' },
+  { id: 'schedule', shortLabel: 'កាលបរិច្ឆេទ & ទីកន្លែង', label: 'កាលបរិច្ឆេទ វេលាម៉ោង និងទីកន្លែង' },
+  { id: 'signatures', shortLabel: 'ហត្ថលេខា', label: 'កាលបរិច្ឆេទ និងហត្ថលេខា' }
+];
 
 function getNoticeInvitationStorageKey(year = '2026') {
   const y = String(year || '2026').replace(/[^0-9]/g, '') || '2026';
@@ -79,9 +97,24 @@ function buildDefaultNoticeInvitationState(year = '2026') {
   };
 }
 
-function OfficialNoticeDocument({ id = 'printable-notice-document', notice }) {
+function OfficialNoticeDocument({
+  id = 'printable-notice-document',
+  notice,
+  editMode = false,
+  canEdit = false,
+  activeEditSection = null,
+  onSelectEditSection = null,
+  isMobile = false
+}) {
   if (!notice) return null;
   const watermarkRows = Array.from({ length: 18 });
+  const zoneProps = {
+    editMode,
+    canEdit,
+    activeSectionId: activeEditSection,
+    onSelectSection: onSelectEditSection,
+    isMobile
+  };
 
   return (
     <div
@@ -93,6 +126,7 @@ function OfficialNoticeDocument({ id = 'printable-notice-document', notice }) {
       {/* Subtle School Watermark matching source .docx */}
       {notice.showWatermark !== false && (
         <div
+          className="no-print"
           aria-hidden="true"
           style={{
             position: 'absolute',
@@ -116,134 +150,156 @@ function OfficialNoticeDocument({ id = 'printable-notice-document', notice }) {
         </div>
       )}
 
-      <div style={{ position: 'relative', zIndex: 1 }}>
-        <PrintMarginFrame isLandscape={false}>
           {/* Letterhead */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
-            <div style={{ width: '50%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
-              <img
-                src="/logo.png"
-                alt="Logo"
-                style={{ width: 58, height: 58, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }}
-              />
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{notice.schoolLine1}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{notice.schoolLine2}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.2, marginTop: 2 }}>
-                លេខ៖ {notice.docNo || '..............'} {notice.docSuffix || 'ព.ប.ហ.ណ'}
+          <ReportEditableZone {...zoneProps} sectionId="header" label="ក្បាល & លេខលិខិត">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
+              <div style={{ width: '50%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
+                <img
+                  src="/logo.png"
+                  alt="Logo"
+                  style={{ width: 58, height: 58, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }}
+                />
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{notice.schoolLine1}</div>
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{notice.schoolLine2}</div>
+                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.2, marginTop: 2 }}>
+                  លេខ៖ {notice.docNo || '..............'} {notice.docSuffix || 'ព.ប.ហ.ណ'}
+                </div>
               </div>
-            </div>
 
-            <div style={{ width: '46%', textAlign: 'center', lineHeight: 1.5 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>
-                ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
-              </div>
-              <div style={{ marginTop: 2 }}>
-                <KhmerRoyalDivider width={112} height={8} color="#000000" />
+              <div style={{ width: '46%', textAlign: 'center', lineHeight: 1.5 }}>
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>
+                  ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+                </div>
+                <div style={{ marginTop: 2 }}>
+                  <KhmerRoyalDivider width={112} height={8} color="#000000" />
+                </div>
               </div>
             </div>
-          </div>
+          </ReportEditableZone>
 
           {/* Centered Title */}
-          <div style={{ textAlign: 'center', marginBottom: 16, lineHeight: 1.65 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15 }}>{notice.titleMain}</div>
-            {notice.titleSub && (
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>{notice.titleSub}</div>
-            )}
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2, marginTop: 2 }}>{notice.subject}</div>
-          </div>
+          <ReportEditableZone {...zoneProps} sectionId="title" label="ចំណងជើង">
+            <div style={{ textAlign: 'center', marginBottom: 16, lineHeight: 1.65 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15 }}>{notice.titleMain}</div>
+              {notice.titleSub && (
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>{notice.titleSub}</div>
+              )}
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2, marginTop: 2 }}>{notice.subject}</div>
+            </div>
+          </ReportEditableZone>
 
           {/* Reference */}
-          {notice.reference && (
-            <div style={{ display: 'flex', gap: 10, marginBottom: 12, fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.85 }}>
-              <span style={{ fontFamily: MOUL_FONT, fontWeight: 400, whiteSpace: 'nowrap' }}>យោង៖</span>
-              <span>{notice.reference}</span>
-            </div>
+          {(notice.reference || editMode) && (
+            <ReportEditableZone {...zoneProps} sectionId="reference" label="យោង">
+              <div style={{ display: 'flex', gap: 10, marginBottom: 12, fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.85, minHeight: editMode ? 24 : undefined }}>
+                <span style={{ fontFamily: MOUL_FONT, fontWeight: 400, whiteSpace: 'nowrap' }}>យោង៖</span>
+                <span><KhmerInlineFormatted text={notice.reference || ''} /></span>
+              </div>
+            </ReportEditableZone>
           )}
 
           {/* Main Body */}
-          <p
-            style={{
-              fontFamily: SIEMREAP_FONT,
-              fontSize: 13.2,
-              lineHeight: 1.9,
-              textIndent: '38px',
-              margin: '0 0 12px',
-              textAlign: 'left',
-              whiteSpace: 'pre-line'
-            }}
-          >
-            {notice.body}
-          </p>
-
-          {/* Note / Confirmation */}
-          {notice.noteLine && (
+          <ReportEditableZone {...zoneProps} sectionId="body" label="ខ្លឹមសារ">
             <p
               style={{
                 fontFamily: SIEMREAP_FONT,
                 fontSize: 13.2,
                 lineHeight: 1.9,
                 textIndent: '38px',
-                margin: '0 0 12px'
+                margin: '0 0 12px',
+                textAlign: 'left',
+                whiteSpace: 'pre-line'
               }}
             >
-              <strong style={{ fontWeight: 700 }}>បញ្ជាក់៖ </strong>
-              {notice.noteLine}
+              <KhmerInlineFormatted text={notice.body || ''} />
             </p>
+          </ReportEditableZone>
+
+          {/* Note / Confirmation & Closing */}
+          {(notice.noteLine || notice.closing || editMode) && (
+            <ReportEditableZone {...zoneProps} sectionId="note_closing" label="បញ្ជាក់ & បញ្ចប់">
+              {notice.noteLine && (
+                <p
+                  style={{
+                    fontFamily: SIEMREAP_FONT,
+                    fontSize: 13.2,
+                    lineHeight: 1.9,
+                    textIndent: '38px',
+                    margin: '0 0 12px'
+                  }}
+                >
+                  <strong style={{ fontWeight: 700 }}>បញ្ជាក់៖ </strong>
+                  <KhmerInlineFormatted text={notice.noteLine} />
+                </p>
+              )}
+              {notice.closing && (
+                <p
+                  style={{
+                    fontFamily: SIEMREAP_FONT,
+                    fontSize: 13.2,
+                    lineHeight: 1.9,
+                    textIndent: '38px',
+                    margin: '0 0 18px'
+                  }}
+                >
+                  <KhmerInlineFormatted text={notice.closing} />
+                </p>
+              )}
+            </ReportEditableZone>
           )}
 
-          {/* Closing */}
-          {notice.closing && (
-            <p
-              style={{
-                fontFamily: SIEMREAP_FONT,
-                fontSize: 13.2,
-                lineHeight: 1.9,
-                textIndent: '38px',
-                margin: '0 0 18px'
-              }}
-            >
-              {notice.closing}
-            </p>
-          )}
-
-          {/* Right Signature */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 18 }}>
-            <div style={{ width: '54%', textAlign: 'center', lineHeight: 1.7 }}>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.5 }}>{notice.lunarDate}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.5 }}>{notice.solarDate}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5, marginTop: 6 }}>
-                {notice.signerTitle}
+          {/* Right Signature & School Footer */}
+          <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា & ជើងទំព័រ">
+            <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 18 }}>
+              <div style={{ width: '54%', textAlign: 'center', lineHeight: 1.7 }}>
+                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.5 }}>{notice.lunarDate}</div>
+                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.5 }}>{notice.solarDate}</div>
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5, marginTop: 6 }}>
+                  {notice.signerTitle}
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* School Footer */}
-          {(notice.footerAddress || notice.footerSocial) && (
-            <div
-              style={{
-                marginTop: 72,
-                paddingTop: 8,
-                borderTop: '1px solid #475569',
-                textAlign: 'center',
-                fontFamily: SIEMREAP_FONT,
-                fontSize: 10.8,
-                lineHeight: 1.6,
-                color: '#1e293b'
-              }}
-            >
-              {notice.footerAddress && <div>{notice.footerAddress}</div>}
-              {notice.footerSocial && <div>{notice.footerSocial}</div>}
-            </div>
-          )}
-        </PrintMarginFrame>
-      </div>
+            {(notice.footerAddress || notice.footerSocial) && (
+              <div
+                style={{
+                  marginTop: 72,
+                  paddingTop: 8,
+                  borderTop: '1px solid #475569',
+                  textAlign: 'center',
+                  fontFamily: SIEMREAP_FONT,
+                  fontSize: 10.8,
+                  lineHeight: 1.6,
+                  color: '#1e293b'
+                }}
+              >
+                {notice.footerAddress && <div>{notice.footerAddress}</div>}
+                {notice.footerSocial && <div>{notice.footerSocial}</div>}
+              </div>
+            )}
+          </ReportEditableZone>
     </div>
   );
 }
 
-function OfficialInvitationDocument({ id = 'printable-invitation-document', inv }) {
+function OfficialInvitationDocument({
+  id = 'printable-invitation-document',
+  inv,
+  editMode = false,
+  canEdit = false,
+  activeEditSection = null,
+  onSelectEditSection = null,
+  isMobile = false
+}) {
   if (!inv) return null;
+  const zoneProps = {
+    editMode,
+    canEdit,
+    activeSectionId: activeEditSection,
+    onSelectSection: onSelectEditSection,
+    isMobile
+  };
 
   const rowStyle = {
     display: 'flex',
@@ -268,66 +324,74 @@ function OfficialInvitationDocument({ id = 'printable-invitation-document', inv 
       data-orientation="portrait"
       style={{ background: '#ffffff', color: '#000000', boxSizing: 'border-box' }}
     >
-      <PrintMarginFrame isLandscape={false}>
         {/* Letterhead */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 22 }}>
-          <div style={{ width: '52%', textAlign: 'center', paddingTop: 22, lineHeight: 1.6 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{inv.ministryLine}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>{inv.schoolLine}</div>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.2, marginTop: 2 }}>{inv.docNoLine}</div>
-          </div>
+        <ReportEditableZone {...zoneProps} sectionId="header" label="ក្បាល & លេខលិខិត">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 22 }}>
+            <div style={{ width: '52%', textAlign: 'center', paddingTop: 22, lineHeight: 1.6 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{inv.ministryLine}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>{inv.schoolLine}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.2, marginTop: 2 }}>{inv.docNoLine}</div>
+            </div>
 
-          <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>
-              ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
-            </div>
-            <div style={{ marginTop: 2 }}>
-              <KhmerRoyalDivider width={110} height={8} color="#000000" />
+            <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>
+                ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+              </div>
+              <div style={{ marginTop: 2 }}>
+                <KhmerRoyalDivider width={110} height={8} color="#000000" />
+              </div>
             </div>
           </div>
-        </div>
+        </ReportEditableZone>
 
         {/* Salutation & Recipient */}
-        <div style={{ textAlign: 'center', marginBottom: 22, lineHeight: 1.8 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>{inv.salutation}</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2, marginTop: 4 }}>{inv.recipient}</div>
-        </div>
+        <ReportEditableZone {...zoneProps} sectionId="recipient" label="ពាក្យគោរព & ព្រះនាម">
+          <div style={{ textAlign: 'center', marginBottom: 22, lineHeight: 1.8 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>{inv.salutation}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2, marginTop: 4 }}>{inv.recipient}</div>
+          </div>
+        </ReportEditableZone>
 
         {/* Structured Invitation Rows */}
         <div style={{ padding: '0 8px' }}>
-          <div style={rowStyle}>
-            <span style={labelColStyle}>កម្មវត្ថុ</span>
-            <span>៖ {inv.subject}</span>
-          </div>
-          <div style={rowStyle}>
-            <span style={labelColStyle}>ដើម្បី</span>
-            <span>៖ {inv.purpose}</span>
-          </div>
-          <div style={rowStyle}>
-            <span style={labelColStyle}>កាលបរិច្ឆេទ</span>
-            <div>
-              <div>៖ {inv.dateLine}</div>
-              {inv.timeLine && <div style={{ paddingLeft: 14 }}>{inv.timeLine}</div>}
+          <ReportEditableZone {...zoneProps} sectionId="content" label="កម្មវត្ថុ & ដើម្បី">
+            <div style={rowStyle}>
+              <span style={labelColStyle}>កម្មវត្ថុ</span>
+              <span>៖ <KhmerInlineFormatted text={inv.subject || ''} /></span>
             </div>
-          </div>
-          <div style={rowStyle}>
-            <span style={labelColStyle}>ទីកន្លែង</span>
-            <span>៖ {inv.location}</span>
-          </div>
+            <div style={rowStyle}>
+              <span style={labelColStyle}>ដើម្បី</span>
+              <span>៖ <KhmerInlineFormatted text={inv.purpose || ''} /></span>
+            </div>
+          </ReportEditableZone>
+          <ReportEditableZone {...zoneProps} sectionId="schedule" label="កាលបរិច្ឆេទ & ទីកន្លែង">
+            <div style={rowStyle}>
+              <span style={labelColStyle}>កាលបរិច្ឆេទ</span>
+              <div>
+                <div>៖ {inv.dateLine}</div>
+                {inv.timeLine && <div style={{ paddingLeft: 14 }}>{inv.timeLine}</div>}
+              </div>
+            </div>
+            <div style={rowStyle}>
+              <span style={labelColStyle}>ទីកន្លែង</span>
+              <span>៖ {inv.location}</span>
+            </div>
+          </ReportEditableZone>
         </div>
 
         {/* Signature */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 38 }}>
-          <div style={{ width: '54%', textAlign: 'center', lineHeight: 1.75 }}>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.8 }}>{inv.lunarDate}</div>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.8 }}>{inv.solarDate}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5, marginTop: 8 }}>
-              {inv.signerTitle}
+        <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
+          <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 38 }}>
+            <div style={{ width: '54%', textAlign: 'center', lineHeight: 1.75 }}>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.8 }}>{inv.lunarDate}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.8 }}>{inv.solarDate}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5, marginTop: 8 }}>
+                {inv.signerTitle}
+              </div>
             </div>
           </div>
-        </div>
-      </PrintMarginFrame>
+        </ReportEditableZone>
     </div>
   );
 }
@@ -343,13 +407,6 @@ const inputStyle = {
   boxSizing: 'border-box',
   background: '#ffffff',
   color: '#0f172a'
-};
-
-const textareaStyle = {
-  ...inputStyle,
-  height: 'auto',
-  padding: '8px 10px',
-  lineHeight: 1.6
 };
 
 const labelStyle = {
@@ -371,16 +428,19 @@ export default function NoticeInvitationView({
   canExportOffice = true,
   onPrint,
   onUpdateAdminReport,
-  onResetSynthesizedReport,
   onBackToMain
 }) {
   const [subTab, setSubTab] = useState('notice'); // 'notice' | 'invitation'
   const [selectedNoticeId, setSelectedNoticeId] = useState('notice-1');
   const [selectedInvId, setSelectedInvId] = useState('inv-1');
+  const [isEditing, setIsEditing] = useState(false);
+  const [activeEditSection, setActiveEditSection] = useState(null);
   const [editorDraft, setEditorDraft] = useState(null);
+  const [draftBaselineJson, setDraftBaselineJson] = useState('');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const toastRef = useRef(null);
+  const { viewportWidth, headerHeight } = useDockedEditViewport(isMobile);
 
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
@@ -391,7 +451,6 @@ export default function NoticeInvitationView({
   const storageKey = getNoticeInvitationStorageKey(activeYear);
   const defaults = useMemo(() => buildDefaultNoticeInvitationState(activeYear), [activeYear]);
   const rawSaved = adminReports?.[storageKey] || null;
-  const hasCustomOverride = Boolean(rawSaved && typeof rawSaved === 'object');
 
   const notices = useMemo(
     () => (Array.isArray(rawSaved?.notices) && rawSaved.notices.length > 0 ? rawSaved.notices : defaults.notices),
@@ -422,24 +481,72 @@ export default function NoticeInvitationView({
     [onUpdateAdminReport, storageKey, defaults, rawSaved, showToast]
   );
 
-  const openEditor = (isNew = false) => {
-    if (subTab === 'notice') {
-      const base = isNew
-        ? {
-            ...defaults.notices[0],
-            id: `notice-${Date.now()}`,
-            docNo: '',
-            subject: '..................................................'
-          }
-        : { ...activeNotice };
-      setEditorDraft({ type: 'notice', isNew, form: base });
-    } else {
-      const base = isNew
-        ? { ...defaults.invitations[0], id: `inv-${Date.now()}` }
-        : { ...activeInv };
-      setEditorDraft({ type: 'invitation', isNew, form: base });
-    }
-  };
+  const activeSections = subTab === 'notice' ? NOTICE_EDIT_SECTIONS : INVITATION_EDIT_SECTIONS;
+
+  const liveNotice =
+    isEditing && editorDraft?.type === 'notice' ? editorDraft.form : activeNotice;
+  const liveInv =
+    isEditing && editorDraft?.type === 'invitation' ? editorDraft.form : activeInv;
+
+  const hasUnsaved = useMemo(() => {
+    if (!isEditing || !editorDraft || !draftBaselineJson) return false;
+    return JSON.stringify(editorDraft.form) !== draftBaselineJson;
+  }, [isEditing, editorDraft, draftBaselineJson]);
+
+  const openEditor = useCallback(
+    (isNew = false, initialSection = null) => {
+      if (subTab === 'notice') {
+        const base = isNew
+          ? {
+              ...defaults.notices[0],
+              id: `notice-${Date.now()}`,
+              docNo: '',
+              subject: '..................................................'
+            }
+          : { ...activeNotice };
+        setEditorDraft({ type: 'notice', isNew, form: base });
+        setDraftBaselineJson(isNew ? '' : JSON.stringify(base));
+        setIsEditing(true);
+        setActiveEditSection(initialSection || (isNew ? 'title' : null));
+      } else {
+        const base = isNew
+          ? { ...defaults.invitations[0], id: `inv-${Date.now()}` }
+          : { ...activeInv };
+        setEditorDraft({ type: 'invitation', isNew, form: base });
+        setDraftBaselineJson(isNew ? '' : JSON.stringify(base));
+        setIsEditing(true);
+        setActiveEditSection(initialSection || (isNew ? 'recipient' : null));
+      }
+    },
+    [subTab, defaults, activeNotice, activeInv]
+  );
+
+  const selectEditSection = useCallback(
+    (sectionId) => {
+      if (!editorDraft || editorDraft.type !== subTab) {
+        openEditor(false, sectionId);
+        return;
+      }
+      setIsEditing(true);
+      setActiveEditSection(sectionId);
+    },
+    [editorDraft, subTab, openEditor]
+  );
+
+  const closeEditMode = useCallback(
+    (silent = false) => {
+      if (!silent && hasUnsaved) {
+        if (!window.confirm('បងមានការកែប្រែដែលមិនទាន់រក្សាទុក។ តើបងពិតជាចង់បិទ និងបោះបង់ការកែប្រែនេះមែនទេ?')) {
+          return;
+        }
+      }
+      setIsEditing(false);
+      setActiveEditSection(null);
+      setEditorDraft(null);
+      setDraftBaselineJson('');
+    },
+    [hasUnsaved]
+  );
 
   const handleSaveEditor = () => {
     if (!editorDraft) return;
@@ -456,8 +563,22 @@ export default function NoticeInvitationView({
       commitState(notices, next, editorDraft.isNew ? 'បានបង្កើតលិខិតនិមន្ត/អញ្ជើញថ្មី' : 'បានរក្សាទុកលិខិតនិមន្ត/អញ្ជើញ');
       setSelectedInvId(editorDraft.form.id);
     }
-    setEditorDraft(null);
+    setEditorDraft((prev) => (prev ? { ...prev, isNew: false } : null));
+    setDraftBaselineJson(JSON.stringify(editorDraft.form));
+    setActiveEditSection(null);
   };
+
+  const isDrawerOpen = Boolean(canEdit && isEditing && activeEditSection && editorDraft && !isExportingPdf);
+  const pcDockedLayout = useMemo(
+    () =>
+      computePcDockedLayout({
+        isMobile,
+        enabled: isDrawerOpen,
+        isWide: false,
+        viewportWidth
+      }),
+    [isMobile, isDrawerOpen, viewportWidth]
+  );
 
   const handleDeleteCurrent = () => {
     if (subTab === 'notice') {
@@ -559,111 +680,83 @@ export default function NoticeInvitationView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
-      {/* Top Toolbar */}
+      {/* Top Toolbar (Unified ExamApplicationView Gold-Standard Layout) */}
       <div
-        className="no-print"
+        className="no-print admin-report-paper-shift"
         style={{
           background: '#ffffff',
           border: '1px solid #e2e8f0',
           borderRadius: 16,
           padding: isMobile ? '12px' : '16px 20px',
-          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)'
+          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)',
+          ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
         }}
       >
+        {isMobile && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10,
+              paddingBottom: 10,
+              marginBottom: 10,
+              borderBottom: '1px solid #e2e8f0'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 11,
+                  background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
+                  color: '#ffffff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Mail size={19} />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
+                  ជូនដំណឹង/លិខិតនិមន្តអញ្ជើញ
+                </h2>
+                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                  ជូនដំណឹង ({fmtNum(notices.length)}) • និមន្ត/អញ្ជើញ ({fmtNum(invitations.length)})
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+              {onBackToMain && (
+                <button
+                  type="button"
+                  onClick={onBackToMain}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                >
+                  <ArrowLeft size={14} /> <span>ត្រឡប់</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Row 1: 2 Full-Width Segmented Mode Tabs */}
         <div
+          role="tablist"
+          aria-label="ប្រភេទលិខិត"
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 10,
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: isMobile ? 8 : 10,
             paddingBottom: 12,
             borderBottom: '1px solid #e2e8f0'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: isMobile ? 38 : 42,
-                height: isMobile ? 38 : 42,
-                borderRadius: 11,
-                background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
-                color: '#ffffff',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}
-            >
-              <Mail size={isMobile ? 19 : 21} />
-            </div>
-            <div>
-              <h2 style={{ margin: 0, fontSize: isMobile ? 15.5 : 18, fontWeight: 800, color: '#0f172a' }}>
-                សេចក្ដីជូនដំណឹង និងលិខិតនិមន្ត/អញ្ជើញ
-              </h2>
-              <div style={{ fontSize: isMobile ? 11.5 : 12.5, color: '#64748b', marginTop: 2 }}>
-                ឆ្នាំសិក្សា {fmtNum(activeYear)} • សេចក្ដីជូនដំណឹង ({fmtNum(notices.length)}) • លិខិតនិមន្ត/អញ្ជើញ ({fmtNum(invitations.length)})
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-            {canEdit && hasCustomOverride && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm('ស្ដារគំរូសេចក្ដីជូនដំណឹង/លិខិតនិមន្តដើមវិញ?')) {
-                    if (onResetSynthesizedReport) onResetSynthesizedReport(storageKey);
-                    showToast('បានស្ដារគំរូដើមវិញ');
-                  }
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  height: 32,
-                  padding: '0 10px',
-                  borderRadius: 999,
-                  border: '1px solid #fed7aa',
-                  background: '#fff7ed',
-                  color: '#c2410c',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                <RotateCcw size={13} /> ស្ដារដើម
-              </button>
-            )}
-            {onBackToMain && (
-              <button
-                type="button"
-                onClick={onBackToMain}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  height: 32,
-                  padding: '0 12px',
-                  borderRadius: 999,
-                  border: '1px solid #cbd5e1',
-                  background: '#f8fafc',
-                  color: '#334155',
-                  fontSize: 12.2,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                <ArrowLeft size={14} /> <span>{isMobile ? 'ត្រឡប់' : 'ត្រឡប់ផ្ទាំងដើម'}</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Sub-Tabs */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 11 }}>
           {[
             { id: 'notice', label: 'សេចក្ដីប្រគេន-ជូនដំណឹង', icon: Bell, count: notices.length },
             { id: 'invitation', label: 'លិខិតនិមន្ត / អញ្ជើញ', icon: Mail, count: invitations.length }
@@ -674,23 +767,32 @@ export default function NoticeInvitationView({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setSubTab(tab.id)}
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setSubTab(tab.id);
+                  closeEditMode(true);
+                }}
                 style={{
-                  display: 'inline-flex',
+                  display: 'flex',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   gap: 6,
-                  padding: '8px 13px',
-                  borderRadius: 10,
-                  border: `1.5px solid ${active ? '#7c3aed' : '#cbd5e1'}`,
+                  height: isMobile ? 36 : 40,
+                  padding: isMobile ? '0 8px' : '0 16px',
+                  borderRadius: 11,
+                  border: `1.5px solid ${active ? '#6d28d9' : '#cbd5e1'}`,
                   background: active ? 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)' : '#f8fafc',
                   color: active ? '#ffffff' : '#1e293b',
-                  fontSize: 13,
-                  fontWeight: 700,
+                  fontSize: isMobile ? 12.2 : 13.8,
+                  fontWeight: 800,
                   fontFamily: 'inherit',
-                  cursor: 'pointer'
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                  boxShadow: active ? '0 3px 9px rgba(124, 58, 237, 0.26)' : 'none'
                 }}
               >
-                <Icon size={15} />
+                <Icon size={15} style={{ flexShrink: 0 }} />
                 <span>{tab.label}</span>
                 <span style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: active ? 'rgba(255,255,255,0.22)' : '#e2e8f0' }}>
                   {fmtNum(tab.count)}
@@ -700,26 +802,26 @@ export default function NoticeInvitationView({
           })}
         </div>
 
-        {/* Saved Archive Picker + Actions */}
+        {/* Row 2 (Centered): Archive Picker + Actions + Joined Export Pill Strip */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
+            justifyContent: 'center',
             flexWrap: 'wrap',
-            gap: 8,
-            marginTop: 11,
-            paddingTop: 11,
-            borderTop: '1px dashed #e2e8f0'
+            gap: isMobile ? 8 : 12,
+            marginTop: 11
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <select
               value={subTab === 'notice' ? activeNotice?.id : activeInv?.id}
-              onChange={(e) =>
-                subTab === 'notice' ? setSelectedNoticeId(e.target.value) : setSelectedInvId(e.target.value)
-              }
-              style={{ ...inputStyle, width: 'auto', minWidth: isMobile ? 160 : 240, maxWidth: 320, height: 34 }}
+              onChange={(e) => {
+                closeEditMode(true);
+                if (subTab === 'notice') setSelectedNoticeId(e.target.value);
+                else setSelectedInvId(e.target.value);
+              }}
+              style={{ ...inputStyle, width: 'auto', minWidth: isMobile ? 160 : 220, maxWidth: 290, height: 34 }}
             >
               {(subTab === 'notice' ? notices : invitations).map((item, idx) => (
                 <option key={item.id} value={item.id}>
@@ -730,17 +832,19 @@ export default function NoticeInvitationView({
 
             {canEdit && (
               <>
-                <button
-                  type="button"
-                  onClick={() => openEditor(false)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#7c3aed', border: 'none', color: '#ffffff', padding: '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                >
-                  <Edit3 size={14} /> កែខ្លឹមសារ
-                </button>
+                {isMobile && (
+                  <button
+                    type="button"
+                    onClick={() => (isEditing ? closeEditMode(false) : openEditor(false))}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: isEditing ? '#0f172a' : '#7c3aed', border: 'none', color: '#ffffff', padding: '7px 11px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                  >
+                    <Edit3 size={14} /> {isEditing ? 'បិទ Edit Mode' : 'កែខ្លឹមសារ'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => openEditor(true)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#f5f3ff', border: '1px solid #c4b5fd', color: '#6d28d9', padding: '8px 11px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#f5f3ff', border: '1px solid #c4b5fd', color: '#6d28d9', padding: isMobile ? '7px 10px' : '8px 11px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
                 >
                   <Plus size={14} /> បង្កើតថ្មី
                 </button>
@@ -755,262 +859,373 @@ export default function NoticeInvitationView({
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-            {canExportOffice && (
-              <button
-                type="button"
-                onClick={handleDownloadWord}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#1d4ed8', border: 'none', color: '#ffffff', padding: '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-              >
-                <FileText size={15} /> Word
-              </button>
-            )}
-            {canDownloadPdf && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleDownloadPdf}
-                  disabled={isExportingPdf}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)', border: 'none', color: '#ffffff', padding: '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: isExportingPdf ? 'wait' : 'pointer' }}
-                >
-                  <FileText size={15} /> {isExportingPdf ? 'កំពុងផលិត...' : 'PDF'}
-                </button>
-                <TelegramSendMenu
-                  onExportPdf={handleDownloadPdf}
-                  onExportWord={handleDownloadWord}
-                  reportTitle={subTab === 'notice' ? activeNotice.subject : 'លិខិតនិមន្ត-អញ្ជើញ'}
-                  buttonStyle={{ padding: '8px 11px', borderRadius: 8 }}
-                />
-                <button
-                  type="button"
-                  onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#0f172a', border: 'none', color: '#ffffff', padding: '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                >
-                  <Printer size={15} /> Print
-                </button>
-              </>
-            )}
-          </div>
+          <JoinedExportBar
+            isMobile={isMobile}
+            canExportOffice={canExportOffice}
+            canDownloadPdf={canDownloadPdf}
+            onDownloadWord={handleDownloadWord}
+            onDownloadPdf={handleDownloadPdf}
+            onPrint={onPrint}
+            isExportingPdf={isExportingPdf}
+            reportTitle={subTab === 'notice' ? activeNotice.subject : 'លិខិតនិមន្ត-អញ្ជើញ'}
+          />
         </div>
       </div>
 
-      {/* Main Preview */}
-      {showMobileCards ? (
+      {/* Image-2 Gold-Standard Edit Mode Bar + Docked Section Drawer */}
+      {canEdit && isEditing && !isExportingPdf && (
         <>
-          <div
-            className="no-print"
-            style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 9 }}
+          <ReportEditModeBar
+            sections={activeSections}
+            activeSectionId={activeEditSection}
+            onSelectSection={selectEditSection}
+            onCloseEditMode={() => closeEditMode(false)}
+            isMobile={isMobile}
+            savedToastText={toastMsg}
+            theme="amber"
+            supportsReorder={false}
+            headerHeight={headerHeight}
+            pcLayoutStyle={pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : null}
+            compact={pcDockedLayout.isDocked}
+          />
+          <ReportSectionDrawer
+            isOpen={isDrawerOpen}
+            isMobile={isMobile}
+            sections={activeSections}
+            activeSectionId={activeEditSection}
+            onSelectSection={selectEditSection}
+            onSave={handleSaveEditor}
+            onCancel={() => {
+              if (hasUnsaved && !window.confirm('បោះបង់ការកែប្រែដែលមិនទាន់រក្សាទុក?')) return;
+              if (editorDraft?.isNew) {
+                closeEditMode(true);
+              } else {
+                const base = subTab === 'notice' ? { ...activeNotice } : { ...activeInv };
+                setEditorDraft({ type: subTab, isNew: false, form: base });
+                setDraftBaselineJson(JSON.stringify(base));
+                setActiveEditSection(null);
+              }
+            }}
+            theme="amber"
+            headerHeight={headerHeight}
+            drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+            hasUnsavedChanges={hasUnsaved}
           >
-            {subTab === 'notice' ? (
-              <>
-                <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, color: '#5b21b6', textAlign: 'center' }}>
-                  {activeNotice.titleMain}
+            {editorDraft?.type === 'notice' && activeEditSection === 'header' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={labelStyle}>ឈ្មោះសាលា (បន្ទាត់ទី ១)</label>
+                  <input type="text" value={editorDraft.form.schoolLine1 || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, schoolLine1: e.target.value } }))} style={inputStyle} />
                 </div>
-                <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', textAlign: 'center' }}>
-                  {activeNotice.subject}
+                <div>
+                  <label style={labelStyle}>ទីតាំង (បន្ទាត់ទី ២)</label>
+                  <input type="text" value={editorDraft.form.schoolLine2 || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, schoolLine2: e.target.value } }))} style={inputStyle} />
                 </div>
-                {activeNotice.reference && (
-                  <div style={{ fontSize: 12.5, color: '#475569', background: '#f8fafc', padding: 9, borderRadius: 9 }}>
-                    <strong>យោង៖</strong> {activeNotice.reference}
-                  </div>
-                )}
-                <div style={{ fontSize: 13.2, color: '#1e293b', lineHeight: 1.75 }}>{activeNotice.body}</div>
-                {activeNotice.noteLine && (
-                  <div style={{ fontSize: 12.8, color: '#0f172a', background: '#fffbeb', border: '1px solid #fde68a', padding: 9, borderRadius: 9 }}>
-                    <strong>បញ្ជាក់៖</strong> {activeNotice.noteLine}
-                  </div>
-                )}
-                <div style={{ fontSize: 12, color: '#64748b', textAlign: 'right' }}>
-                  {activeNotice.lunarDate}<br />{activeNotice.solarDate} • <strong>{activeNotice.signerTitle}</strong>
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={{ fontFamily: MOUL_FONT, fontSize: 14, color: '#5b21b6', textAlign: 'center' }}>
-                  {activeInv.salutation}
-                </div>
-                <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', textAlign: 'center' }}>
-                  {activeInv.recipient}
-                </div>
-                <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.8 }}>
-                  <div><strong>កម្មវត្ថុ៖</strong> {activeInv.subject}</div>
-                  <div><strong>ដើម្បី៖</strong> {activeInv.purpose}</div>
-                  <div><strong>កាលបរិច្ឆេទ៖</strong> {activeInv.dateLine} {activeInv.timeLine}</div>
-                  <div><strong>ទីកន្លែង៖</strong> {activeInv.location}</div>
-                </div>
-                <div style={{ fontSize: 12, color: '#64748b', textAlign: 'right' }}>
-                  {activeInv.lunarDate}<br />{activeInv.solarDate} • <strong>{activeInv.signerTitle}</strong>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="offscreen-print-container" aria-hidden="true">
-            {subTab === 'notice' ? (
-              <OfficialNoticeDocument id="offscreen-notice-document" notice={activeNotice} />
-            ) : (
-              <OfficialInvitationDocument id="offscreen-invitation-document" inv={activeInv} />
-            )}
-          </div>
-        </>
-      ) : (
-        <A4SheetScaler orientation="portrait">
-          {subTab === 'notice' ? (
-            <OfficialNoticeDocument id="printable-notice-document" notice={activeNotice} />
-          ) : (
-            <OfficialInvitationDocument id="printable-invitation-document" inv={activeInv} />
-          )}
-        </A4SheetScaler>
-      )}
-
-      {/* Editor Modal */}
-      {editorDraft && (
-        <div
-          onClick={() => setEditorDraft(null)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.56)', zIndex: 1400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: '100%', maxWidth: 620, maxHeight: '90vh', overflowY: 'auto', background: '#ffffff', borderRadius: 16, padding: 18 }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-                {editorDraft.type === 'notice' ? 'កែសេចក្ដីប្រគេន-ជូនដំណឹង' : 'កែលិខិតនិមន្ត / អញ្ជើញ'}
-              </h3>
-              <button type="button" onClick={() => setEditorDraft(null)} style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                <X size={16} />
-              </button>
-            </div>
-
-            {editorDraft.type === 'notice' ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div>
                     <label style={labelStyle}>លេខលិខិត</label>
                     <input type="text" value={editorDraft.form.docNo || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, docNo: e.target.value } }))} style={inputStyle} />
                   </div>
                   <div>
-                    <label style={labelStyle}>ចំណងជើងធំ</label>
-                    <input type="text" value={editorDraft.form.titleMain || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, titleMain: e.target.value } }))} style={inputStyle} />
+                    <label style={labelStyle}>អក្សរកាត់ស្ថាប័ន</label>
+                    <input type="text" value={editorDraft.form.docSuffix || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, docSuffix: e.target.value } }))} style={inputStyle} />
                   </div>
                 </div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={editorDraft.form.showWatermark !== false}
+                    onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, showWatermark: e.target.checked } }))}
+                  />
+                  បង្ហាញផ្ទៃ Watermark សាលា
+                </label>
+              </div>
+            )}
+            {editorDraft?.type === 'notice' && activeEditSection === 'title' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
-                  <label style={labelStyle}>ស្ដីពី (ប្រធានបទ)</label>
+                  <label style={labelStyle}>ចំណងជើងធំ</label>
+                  <input type="text" value={editorDraft.form.titleMain || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, titleMain: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>បន្ទាត់ទី ២ (ស្ដីពី៖)</label>
+                  <input type="text" value={editorDraft.form.titleSub || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, titleSub: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ប្រធានបទ</label>
                   <input type="text" value={editorDraft.form.subject || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, subject: e.target.value } }))} style={inputStyle} />
                 </div>
-                <div>
-                  <label style={labelStyle}>យោង៖</label>
-                  <textarea rows={2} value={editorDraft.form.reference || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, reference: e.target.value } }))} style={textareaStyle} />
-                </div>
-                <div>
-                  <label style={labelStyle}>ខ្លឹមសារជូនដំណឹង</label>
-                  <textarea rows={4} value={editorDraft.form.body || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, body: e.target.value } }))} style={textareaStyle} />
-                </div>
+              </div>
+            )}
+            {editorDraft?.type === 'notice' && activeEditSection === 'reference' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                <label style={labelStyle}>យោង៖</label>
+                <KhmerRichTextarea
+                  rows={5}
+                  value={editorDraft.form.reference || ''}
+                  onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, reference: val } }))}
+                />
+              </div>
+            )}
+            {editorDraft?.type === 'notice' && activeEditSection === 'body' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                <label style={labelStyle}>ខ្លឹមសារសេចក្ដីប្រគេន-ជូនដំណឹង</label>
+                <KhmerRichTextarea
+                  rows={10}
+                  value={editorDraft.form.body || ''}
+                  onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, body: val } }))}
+                />
+              </div>
+            )}
+            {editorDraft?.type === 'notice' && activeEditSection === 'note_closing' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
                   <label style={labelStyle}>បញ្ជាក់៖</label>
-                  <textarea rows={2} value={editorDraft.form.noteLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, noteLine: e.target.value } }))} style={textareaStyle} />
+                  <KhmerRichTextarea
+                    rows={4}
+                    value={editorDraft.form.noteLine || ''}
+                    onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, noteLine: val } }))}
+                  />
                 </div>
                 <div>
                   <label style={labelStyle}>កថាខណ្ឌបញ្ចប់</label>
-                  <input type="text" value={editorDraft.form.closing || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, closing: e.target.value } }))} style={inputStyle} />
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
-                  <div>
-                    <label style={labelStyle}>ថ្ងៃចន្ទគតិ</label>
-                    <input type="text" value={editorDraft.form.lunarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} />
-                  </div>
-                  <div>
-                    <label style={labelStyle}>ថ្ងៃសុរិយគតិ</label>
-                    <input type="text" value={editorDraft.form.solarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} />
-                  </div>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, alignItems: 'center' }}>
-                  <div>
-                    <label style={labelStyle}>តួនាទីហត្ថលេខា</label>
-                    <input type="text" value={editorDraft.form.signerTitle || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, signerTitle: e.target.value } }))} style={inputStyle} />
-                  </div>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, paddingTop: 16, cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={editorDraft.form.showWatermark !== false}
-                      onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, showWatermark: e.target.checked } }))}
-                    />
-                    បង្ហាញផ្ទៃ Watermark សាលា
-                  </label>
+                  <KhmerRichTextarea
+                    rows={3}
+                    value={editorDraft.form.closing || ''}
+                    onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, closing: val } }))}
+                  />
                 </div>
               </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <div>
-                    <label style={labelStyle}>ពាក្យគោរព (និមន្ត / អញ្ជើញ)</label>
-                    <select
-                      value={editorDraft.form.salutation || 'សូមថ្វាយបង្គំ'}
-                      onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, salutation: e.target.value } }))}
-                      style={inputStyle}
-                    >
-                      <option value="សូមថ្វាយបង្គំ">សូមថ្វាយបង្គំ (និមន្តព្រះសង្ឃ)</option>
-                      <option value="សូមគោរពអញ្ជើញ">សូមគោរពអញ្ជើញ (គ្រហស្ថ/មន្ត្រី)</option>
-                      <option value="សូមនិមន្ត និងគោរពអញ្ជើញ">សូមនិមន្ត និងគោរពអញ្ជើញ</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label style={labelStyle}>លេខលិខិត</label>
-                    <input type="text" value={editorDraft.form.docNoLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, docNoLine: e.target.value } }))} style={inputStyle} />
-                  </div>
+            )}
+            {editorDraft?.type === 'notice' && activeEditSection === 'signatures' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={labelStyle}>ថ្ងៃចន្ទគតិ</label>
+                  <input type="text" value={editorDraft.form.lunarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ថ្ងៃសុរិយគតិ</label>
+                  <input type="text" value={editorDraft.form.solarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>តួនាទីហត្ថលេខា</label>
+                  <input type="text" value={editorDraft.form.signerTitle || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, signerTitle: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>អាសយដ្ឋានជើងទំព័រ</label>
+                  <input type="text" value={editorDraft.form.footerAddress || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, footerAddress: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>តំណភ្ជាប់ Facebook / ទំនាក់ទំនង</label>
+                  <input type="text" value={editorDraft.form.footerSocial || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, footerSocial: e.target.value } }))} style={inputStyle} />
+                </div>
+              </div>
+            )}
+
+            {editorDraft?.type === 'invitation' && activeEditSection === 'header' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={labelStyle}>មន្ទីរ / ស្ថាប័ន (បន្ទាត់ទី ១)</label>
+                  <input type="text" value={editorDraft.form.ministryLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, ministryLine: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ឈ្មោះសាលា (បន្ទាត់ទី ២)</label>
+                  <input type="text" value={editorDraft.form.schoolLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, schoolLine: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>លេខលិខិត</label>
+                  <input type="text" value={editorDraft.form.docNoLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, docNoLine: e.target.value } }))} style={inputStyle} />
+                </div>
+              </div>
+            )}
+            {editorDraft?.type === 'invitation' && activeEditSection === 'recipient' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={labelStyle}>ពាក្យគោរព (និមន្ត / អញ្ជើញ)</label>
+                  <select
+                    value={editorDraft.form.salutation || 'សូមថ្វាយបង្គំ'}
+                    onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, salutation: e.target.value } }))}
+                    style={inputStyle}
+                  >
+                    <option value="សូមថ្វាយបង្គំ">សូមថ្វាយបង្គំ (និមន្តព្រះសង្ឃ)</option>
+                    <option value="សូមគោរពអញ្ជើញ">សូមគោរពអញ្ជើញ (គ្រហស្ថ/មន្ត្រី)</option>
+                    <option value="សូមនិមន្ត និងគោរពអញ្ជើញ">សូមនិមន្ត និងគោរពអញ្ជើញ</option>
+                  </select>
                 </div>
                 <div>
                   <label style={labelStyle}>គោរពជូន / ព្រះនាម</label>
                   <input type="text" value={editorDraft.form.recipient || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, recipient: e.target.value } }))} style={inputStyle} />
                 </div>
+              </div>
+            )}
+            {editorDraft?.type === 'invitation' && activeEditSection === 'content' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
                   <label style={labelStyle}>កម្មវត្ថុ៖</label>
-                  <textarea rows={2} value={editorDraft.form.subject || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, subject: e.target.value } }))} style={textareaStyle} />
+                  <KhmerRichTextarea
+                    rows={4}
+                    value={editorDraft.form.subject || ''}
+                    onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, subject: val } }))}
+                  />
                 </div>
                 <div>
                   <label style={labelStyle}>ដើម្បី៖</label>
-                  <textarea rows={2} value={editorDraft.form.purpose || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, purpose: e.target.value } }))} style={textareaStyle} />
+                  <KhmerRichTextarea
+                    rows={4}
+                    value={editorDraft.form.purpose || ''}
+                    onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, purpose: val } }))}
+                  />
                 </div>
+              </div>
+            )}
+            {editorDraft?.type === 'invitation' && activeEditSection === 'schedule' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
                   <label style={labelStyle}>កាលបរិច្ឆេទ៖</label>
                   <input type="text" value={editorDraft.form.dateLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, dateLine: e.target.value } }))} style={inputStyle} />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <div>
-                    <label style={labelStyle}>វេលាម៉ោង</label>
-                    <input type="text" value={editorDraft.form.timeLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, timeLine: e.target.value } }))} style={inputStyle} />
-                  </div>
-                  <div>
-                    <label style={labelStyle}>តួនាទីហត្ថលេខា</label>
-                    <input type="text" value={editorDraft.form.signerTitle || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, signerTitle: e.target.value } }))} style={inputStyle} />
-                  </div>
+                <div>
+                  <label style={labelStyle}>វេលាម៉ោង</label>
+                  <input type="text" value={editorDraft.form.timeLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, timeLine: e.target.value } }))} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>ទីកន្លែង៖</label>
                   <input type="text" value={editorDraft.form.location || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, location: e.target.value } }))} style={inputStyle} />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
-                  <div>
-                    <label style={labelStyle}>ថ្ងៃចន្ទគតិ (ចុះហត្ថលេខា)</label>
-                    <input type="text" value={editorDraft.form.lunarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} />
-                  </div>
-                  <div>
-                    <label style={labelStyle}>ថ្ងៃសុរិយគតិ (ចុះហត្ថលេខា)</label>
-                    <input type="text" value={editorDraft.form.solarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} />
-                  </div>
+              </div>
+            )}
+            {editorDraft?.type === 'invitation' && activeEditSection === 'signatures' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={labelStyle}>ថ្ងៃចន្ទគតិ (ចុះហត្ថលេខា)</label>
+                  <input type="text" value={editorDraft.form.lunarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ថ្ងៃសុរិយគតិ (ចុះហត្ថលេខា)</label>
+                  <input type="text" value={editorDraft.form.solarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>តួនាទីហត្ថលេខា</label>
+                  <input type="text" value={editorDraft.form.signerTitle || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, signerTitle: e.target.value } }))} style={inputStyle} />
                 </div>
               </div>
             )}
+          </ReportSectionDrawer>
+        </>
+      )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
-              <button type="button" onClick={() => setEditorDraft(null)} style={{ padding: '8px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                បោះបង់
-              </button>
-              <button type="button" onClick={handleSaveEditor} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 16px', borderRadius: 9, border: 'none', background: '#7c3aed', color: '#ffffff', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                <Save size={14} /> រក្សាទុក
-              </button>
-            </div>
+      {/* Main Preview */}
+      {showMobileCards ? (
+        <>
+          <div
+            className="no-print"
+            style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, display: 'flex', flexDirection: 'column', gap: 9, marginBottom: isMobile && isDrawerOpen ? '52vh' : 0 }}
+          >
+            {subTab === 'notice' ? (
+              <>
+                <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="title" label="ចំណងជើង" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, color: '#5b21b6', textAlign: 'center' }}>
+                    {liveNotice.titleMain}
+                  </div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', textAlign: 'center' }}>
+                    {liveNotice.subject}
+                  </div>
+                </ReportEditableZone>
+                {liveNotice.reference && (
+                  <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="reference" label="យោង" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
+                    <div style={{ fontSize: 12.5, color: '#475569', background: '#f8fafc', padding: 9, borderRadius: 9 }}>
+                      <strong>យោង៖</strong> <KhmerInlineFormatted text={liveNotice.reference} />
+                    </div>
+                  </ReportEditableZone>
+                )}
+                <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="body" label="ខ្លឹមសារ" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
+                  <div style={{ fontSize: 13.2, color: '#1e293b', lineHeight: 1.75 }}>
+                    <KhmerInlineFormatted text={liveNotice.body} />
+                  </div>
+                </ReportEditableZone>
+                {liveNotice.noteLine && (
+                  <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="note_closing" label="បញ្ជាក់ & បញ្ចប់" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
+                    <div style={{ fontSize: 12.8, color: '#0f172a', background: '#fffbeb', border: '1px solid #fde68a', padding: 9, borderRadius: 9 }}>
+                      <strong>បញ្ជាក់៖</strong> <KhmerInlineFormatted text={liveNotice.noteLine} />
+                    </div>
+                  </ReportEditableZone>
+                )}
+                <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="signatures" label="ហត្ថលេខា" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
+                  <div style={{ fontSize: 12, color: '#64748b', textAlign: 'right' }}>
+                    {liveNotice.lunarDate}<br />{liveNotice.solarDate} • <strong>{liveNotice.signerTitle}</strong>
+                  </div>
+                </ReportEditableZone>
+              </>
+            ) : (
+              <>
+                <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="recipient" label="ពាក្យគោរព & ព្រះនាម" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: 14, color: '#5b21b6', textAlign: 'center' }}>
+                    {liveInv.salutation}
+                  </div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0f172a', textAlign: 'center' }}>
+                    {liveInv.recipient}
+                  </div>
+                </ReportEditableZone>
+                <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="content" label="កម្មវត្ថុ & ដើម្បី" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
+                  <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.8 }}>
+                    <div><strong>កម្មវត្ថុ៖</strong> <KhmerInlineFormatted text={liveInv.subject} /></div>
+                    <div><strong>ដើម្បី៖</strong> <KhmerInlineFormatted text={liveInv.purpose} /></div>
+                  </div>
+                </ReportEditableZone>
+                <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="schedule" label="កាលបរិច្ឆេទ & ទីកន្លែង" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
+                  <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.8 }}>
+                    <div><strong>កាលបរិច្ឆេទ៖</strong> {liveInv.dateLine} {liveInv.timeLine}</div>
+                    <div><strong>ទីកន្លែង៖</strong> {liveInv.location}</div>
+                  </div>
+                </ReportEditableZone>
+                <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="signatures" label="ហត្ថលេខា" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
+                  <div style={{ fontSize: 12, color: '#64748b', textAlign: 'right' }}>
+                    {liveInv.lunarDate}<br />{liveInv.solarDate} • <strong>{liveInv.signerTitle}</strong>
+                  </div>
+                </ReportEditableZone>
+              </>
+            )}
           </div>
+
+          <div className="offscreen-print-container" aria-hidden="true">
+            {subTab === 'notice' ? (
+              <OfficialNoticeDocument id="offscreen-notice-document" notice={liveNotice} />
+            ) : (
+              <OfficialInvitationDocument id="offscreen-invitation-document" inv={liveInv} />
+            )}
+          </div>
+        </>
+      ) : (
+        <div
+          className="admin-report-paper-shift"
+          style={{
+            paddingBottom: isMobile && isDrawerOpen ? '52vh' : 0,
+            ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
+          }}
+        >
+          <A4SheetScaler orientation="portrait">
+            {subTab === 'notice' ? (
+              <OfficialNoticeDocument
+                id="printable-notice-document"
+                notice={liveNotice}
+                editMode={canEdit && isEditing && !isExportingPdf}
+                canEdit={canEdit && !isExportingPdf}
+                activeEditSection={activeEditSection}
+                onSelectEditSection={selectEditSection}
+                isMobile={isMobile}
+              />
+            ) : (
+              <OfficialInvitationDocument
+                id="printable-invitation-document"
+                inv={liveInv}
+                editMode={canEdit && isEditing && !isExportingPdf}
+                canEdit={canEdit && !isExportingPdf}
+                activeEditSection={activeEditSection}
+                onSelectEditSection={selectEditSection}
+                isMobile={isMobile}
+              />
+            )}
+          </A4SheetScaler>
         </div>
       )}
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Check, X, ChevronLeft, ChevronRight, Edit3, CheckCircle2, ArrowRightLeft, RotateCcw } from 'lucide-react';
+import { Check, X, ChevronLeft, ChevronRight, Edit3, CheckCircle2, ArrowRightLeft, Trash2 } from 'lucide-react';
 import { findTouchDropTargetAtPoint } from './ReportEditableZone';
 
 /**
@@ -13,8 +13,6 @@ export function ReportEditModeBar({
   activeSectionId = null,
   onSelectSection,
   onCloseEditMode,
-  onResetOverride = null,
-  resetLabel = 'បូកសរុបស្វ័យប្រវត្តិឡើងវិញ',
   isMobile = false,
   savedToastText = '',
   theme = 'amber', // 'amber' | 'sky'
@@ -119,31 +117,6 @@ export function ReportEditModeBar({
               <CheckCircle2 size={13} />
               <span>{savedToastText}</span>
             </span>
-          )}
-
-          {onResetOverride && (
-            <button
-              type="button"
-              onClick={onResetOverride}
-              title={resetLabel}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                background: '#ffffff',
-                color: '#0369a1',
-                border: '1px solid #38bdf8',
-                borderRadius: 7,
-                padding: isMobile ? '4px 8px' : '4px 10px',
-                fontSize: 11.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              <RotateCcw size={12.5} style={{ flexShrink: 0 }} />
-              <span>{resetLabel}</span>
-            </button>
           )}
 
           <button
@@ -539,6 +512,9 @@ export default function ReportSectionDrawer({
   headerHeight = 76,
   drawerWidthPx = null,
   hasUnsavedChanges = false,
+  onDelete = null,
+  deleteLabel = 'លុប',
+  subtitle = null,
   children
 }) {
   const [mobileExpanded, setMobileExpanded] = useState(false);
@@ -719,7 +695,10 @@ export default function ReportSectionDrawer({
               }}
             >
               <span>
-                កំពុងកែផ្នែកទី {currentIdx + 1} / {sections.length} • មើលផ្ទាល់លើក្រដាស
+                {subtitle ||
+                  (sections.length > 1
+                    ? `កំពុងកែផ្នែកទី ${currentIdx + 1} / ${sections.length} • មើលផ្ទាល់លើក្រដាស`
+                    : 'មើលផ្ទាល់លើក្រដាស')}
               </span>
               {hasUnsavedChanges && (
                 <span
@@ -800,52 +779,77 @@ export default function ReportSectionDrawer({
             flexShrink: 0
           }}
         >
-          {/* Prev / Next section steppers (preserves unsaved edits in draft!) */}
+          {/* Left side: Prev / Next section steppers (multi-section) or optional Delete button (single-record) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <button
-              type="button"
-              disabled={!prevSec}
-              onClick={() => prevSec && onSelectSection(prevSec.id)}
-              title={prevSec ? `ផ្នែកមុន៖ ${prevSec.label}` : ''}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 3,
-                padding: '7px 10px',
-                borderRadius: 8,
-                fontSize: 12,
-                fontWeight: 700,
-                background: prevSec ? '#ffffff' : '#f1f5f9',
-                border: '1px solid #cbd5e1',
-                color: prevSec ? '#334155' : '#94a3b8',
-                cursor: prevSec ? 'pointer' : 'not-allowed'
-              }}
-            >
-              <ChevronLeft size={14} />
-              <span>មុន</span>
-            </button>
-            <button
-              type="button"
-              disabled={!nextSec}
-              onClick={() => nextSec && onSelectSection(nextSec.id)}
-              title={nextSec ? `ផ្នែកបន្ទាប់៖ ${nextSec.label}` : ''}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 3,
-                padding: '7px 10px',
-                borderRadius: 8,
-                fontSize: 12,
-                fontWeight: 700,
-                background: nextSec ? '#ffffff' : '#f1f5f9',
-                border: '1px solid #cbd5e1',
-                color: nextSec ? '#334155' : '#94a3b8',
-                cursor: nextSec ? 'pointer' : 'not-allowed'
-              }}
-            >
-              <span>បន្ទាប់</span>
-              <ChevronRight size={14} />
-            </button>
+            {sections.length > 1 ? (
+              <>
+                <button
+                  type="button"
+                  disabled={!prevSec}
+                  onClick={() => prevSec && onSelectSection(prevSec.id)}
+                  title={prevSec ? `ផ្នែកមុន៖ ${prevSec.label}` : ''}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    padding: '7px 10px',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    background: prevSec ? '#ffffff' : '#f1f5f9',
+                    border: '1px solid #cbd5e1',
+                    color: prevSec ? '#334155' : '#94a3b8',
+                    cursor: prevSec ? 'pointer' : 'not-allowed'
+                  }}
+                >
+                  <ChevronLeft size={14} />
+                  <span>មុន</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!nextSec}
+                  onClick={() => nextSec && onSelectSection(nextSec.id)}
+                  title={nextSec ? `ផ្នែកបន្ទាប់៖ ${nextSec.label}` : ''}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    padding: '7px 10px',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    background: nextSec ? '#ffffff' : '#f1f5f9',
+                    border: '1px solid #cbd5e1',
+                    color: nextSec ? '#334155' : '#94a3b8',
+                    cursor: nextSec ? 'pointer' : 'not-allowed'
+                  }}
+                >
+                  <span>បន្ទាប់</span>
+                  <ChevronRight size={14} />
+                </button>
+              </>
+            ) : onDelete ? (
+              <button
+                type="button"
+                onClick={onDelete}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '7px 11px',
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  color: '#dc2626',
+                  cursor: 'pointer'
+                }}
+              >
+                <Trash2 size={14} />
+                <span>{deleteLabel}</span>
+              </button>
+            ) : null}
           </div>
 
           {/* Cancel / Save */}

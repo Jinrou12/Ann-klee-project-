@@ -2,7 +2,14 @@ import React, { useMemo, useRef, useState, useEffect, useLayoutEffect, useCallba
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import KhmerJustifiedLine from './KhmerJustifiedLine';
 import { renderBlocksWithEditZones } from './ReportEditableZone';
-import { toKhmerDigits } from '../utils/khmerNumerals';
+import { toKhmerDigits, parseKhmerNumber } from '../utils/khmerNumerals';
+import {
+  InlineActionCol,
+  InlineActionTh,
+  InlineActionTd,
+  InlineActionBlankTd,
+  InlineCellInput
+} from './InlineTableEditKit';
 import {
   subscribeKhmerFontReady,
   getKhmerFontVersion,
@@ -85,12 +92,21 @@ export function renderSchoolHistoryTableChunk({
   includeTotalsRow = false,
   keyPrefix = 'hist-tbl',
   marginTop = 4,
-  marginBottom = 8
+  marginBottom = 8,
+  inlineEdit = null
 }) {
+  const canInline = Boolean(inlineEdit && inlineEdit.enabled);
+  const fmtCount = (n) => {
+    const v = Math.max(0, Math.round(Number(n) || 0));
+    const useKh = inlineEdit?.useKhmerNumerals !== false;
+    const s = String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return v > 0 ? `${useKh ? toKhmerDigits(s) : s}អង្គ` : (useKh ? toKhmerDigits(0) : '0');
+  };
+
   return (
     <div key={keyPrefix} style={{ marginTop, marginBottom, width: '100%' }}>
       <table
-        className="school-history-grid"
+        className={`school-history-grid official-grid${canInline ? ' has-inline-action-col' : ''}`}
         style={{
           width: '100%',
           borderCollapse: 'separate',
@@ -103,6 +119,7 @@ export function renderSchoolHistoryTableChunk({
           {SCHOOL_HISTORY_TABLE_COLS.map(col => (
             <col key={col.key} style={{ width: col.width }} />
           ))}
+          <InlineActionCol show={canInline} width={28} />
         </colgroup>
         <thead>
           <tr>
@@ -111,21 +128,142 @@ export function renderSchoolHistoryTableChunk({
                 {col.label}
               </th>
             ))}
+            <InlineActionTh show={canInline} width={28} />
           </tr>
         </thead>
         <tbody>
-          {rowsChunk.map((r, idx) => (
-            <tr key={`${keyPrefix}-row-${r.index || idx}`}>
-              <td style={tdStyle}>{r.no}</td>
-              <td style={tdStyle}>{r.academicYearDisplay}</td>
-              <td style={tdStyle}>{r.kgText}</td>
-              <td style={tdStyle}>{r.g1Text}</td>
-              <td style={tdStyle}>{r.g2Text}</td>
-              <td style={tdStyle}>{r.g3Text}</td>
-              <td style={tdStyle}>{r.totalText}</td>
-              <td style={tdStyle}>{r.note || ''}</td>
-            </tr>
-          ))}
+          {rowsChunk.map((r, idx) => {
+            const globalIdx = (Number(r.index) || idx + 1) - 1;
+            const isEditing = canInline && inlineEdit.editingIndex === globalIdx && inlineEdit.draft;
+            const liveSum = isEditing
+              ? Math.max(0, Math.round(parseKhmerNumber(inlineEdit.draft.gradeKindergarten))) +
+                Math.max(0, Math.round(parseKhmerNumber(inlineEdit.draft.grade1))) +
+                Math.max(0, Math.round(parseKhmerNumber(inlineEdit.draft.grade2))) +
+                Math.max(0, Math.round(parseKhmerNumber(inlineEdit.draft.grade3)))
+              : r.total;
+            return (
+              <tr
+                key={`${keyPrefix}-row-${r.index || idx}`}
+                onDoubleClick={
+                  canInline && !isEditing
+                    ? (e) => {
+                        e.stopPropagation();
+                        const td = e.target.closest ? e.target.closest('td') : null;
+                        const colIdx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
+                        const fields = ['no', 'academicYear', 'gradeKindergarten', 'grade1', 'grade2', 'grade3', 'total', 'note'];
+                        const focus = fields[colIdx] && fields[colIdx] !== 'no' && fields[colIdx] !== 'total' ? fields[colIdx] : 'academicYear';
+                        inlineEdit.onStartEdit(globalIdx, r, focus);
+                      }
+                    : undefined
+                }
+                title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរឆ្នាំសិក្សានេះ' : undefined}
+                style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
+              >
+                <td style={tdStyle}>{r.no}</td>
+                <td style={{ ...tdStyle, padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                  {isEditing ? (
+                    <InlineCellInput
+                      compact
+                      align="center"
+                      value={inlineEdit.draft.academicYear}
+                      onChange={(v) => inlineEdit.onChangeDraft('academicYear', v)}
+                      onEnter={inlineEdit.onCommit}
+                      onEscape={inlineEdit.onCancel}
+                      autoFocus={inlineEdit.focus === 'academicYear'}
+                    />
+                  ) : (
+                    r.academicYearDisplay
+                  )}
+                </td>
+                <td style={{ ...tdStyle, padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                  {isEditing ? (
+                    <InlineCellInput
+                      compact
+                      align="center"
+                      inputMode="numeric"
+                      value={inlineEdit.draft.gradeKindergarten}
+                      onChange={(v) => inlineEdit.onChangeDraft('gradeKindergarten', v)}
+                      onEnter={inlineEdit.onCommit}
+                      onEscape={inlineEdit.onCancel}
+                      autoFocus={inlineEdit.focus === 'gradeKindergarten'}
+                    />
+                  ) : (
+                    r.kgText
+                  )}
+                </td>
+                <td style={{ ...tdStyle, padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                  {isEditing ? (
+                    <InlineCellInput
+                      compact
+                      align="center"
+                      inputMode="numeric"
+                      value={inlineEdit.draft.grade1}
+                      onChange={(v) => inlineEdit.onChangeDraft('grade1', v)}
+                      onEnter={inlineEdit.onCommit}
+                      onEscape={inlineEdit.onCancel}
+                      autoFocus={inlineEdit.focus === 'grade1'}
+                    />
+                  ) : (
+                    r.g1Text
+                  )}
+                </td>
+                <td style={{ ...tdStyle, padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                  {isEditing ? (
+                    <InlineCellInput
+                      compact
+                      align="center"
+                      inputMode="numeric"
+                      value={inlineEdit.draft.grade2}
+                      onChange={(v) => inlineEdit.onChangeDraft('grade2', v)}
+                      onEnter={inlineEdit.onCommit}
+                      onEscape={inlineEdit.onCancel}
+                      autoFocus={inlineEdit.focus === 'grade2'}
+                    />
+                  ) : (
+                    r.g2Text
+                  )}
+                </td>
+                <td style={{ ...tdStyle, padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                  {isEditing ? (
+                    <InlineCellInput
+                      compact
+                      align="center"
+                      inputMode="numeric"
+                      value={inlineEdit.draft.grade3}
+                      onChange={(v) => inlineEdit.onChangeDraft('grade3', v)}
+                      onEnter={inlineEdit.onCommit}
+                      onEscape={inlineEdit.onCancel}
+                      autoFocus={inlineEdit.focus === 'grade3'}
+                    />
+                  ) : (
+                    r.g3Text
+                  )}
+                </td>
+                <td style={tdStyle}>{isEditing ? fmtCount(liveSum) : r.totalText}</td>
+                <td style={{ ...tdStyle, padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                  {isEditing ? (
+                    <InlineCellInput
+                      compact
+                      align="center"
+                      value={inlineEdit.draft.note}
+                      onChange={(v) => inlineEdit.onChangeDraft('note', v)}
+                      onEnter={inlineEdit.onCommit}
+                      onEscape={inlineEdit.onCancel}
+                      autoFocus={inlineEdit.focus === 'note'}
+                    />
+                  ) : (
+                    r.note || ''
+                  )}
+                </td>
+                <InlineActionTd
+                  show={canInline}
+                  isEditing={isEditing}
+                  onDone={canInline ? inlineEdit.onCommit : null}
+                  onDelete={canInline && inlineEdit.onDeleteRow ? () => inlineEdit.onDeleteRow(globalIdx, r) : null}
+                />
+              </tr>
+            );
+          })}
           {includeTotalsRow && totals && (
             <tr>
               <td style={tdTotalStyle}></td>
@@ -138,6 +276,7 @@ export function renderSchoolHistoryTableChunk({
               <td style={tdTotalStyle}>{totals.g3Text}</td>
               <td style={tdTotalStyle}>{totals.grandTotalText}</td>
               <td style={tdTotalStyle}></td>
+              <InlineActionBlankTd show={canInline} />
             </tr>
           )}
         </tbody>
@@ -161,7 +300,9 @@ const OfficialSchoolHistoryDocument = React.memo(function OfficialSchoolHistoryD
   canEdit = true,
   editMode = false,
   activeEditSection = null,
-  onSelectEditSection = null
+  onSelectEditSection = null,
+  onInlineSaveRow = null,
+  onInlineDeleteRow = null
 }) {
   const fmtNum = useCallback(
     (n) => (useKhmerNumerals !== false ? toKhmerDigits(n) : String(n)),
@@ -170,8 +311,70 @@ const OfficialSchoolHistoryDocument = React.memo(function OfficialSchoolHistoryD
   const measureRef = useRef(null);
   const [measured, setMeasured] = useState(null);
   const [fontVersion, setFontVersion] = useState(() => getKhmerFontVersion());
+  const [inlineEditState, setInlineEditState] = useState(null); // { index, focus, draft }
 
   useEffect(() => subscribeKhmerFontReady(setFontVersion), []);
+
+  const canInlineTable = Boolean(canEdit && !editMode && onInlineSaveRow);
+  const activeInlineEdit =
+    canInlineTable &&
+    inlineEditState &&
+    inlineEditState.index >= 0 &&
+    inlineEditState.index < (historyModel?.rows?.length || 0)
+      ? inlineEditState
+      : null;
+
+  const inlineEditController = useMemo(() => {
+    if (!canInlineTable) return null;
+    return {
+      enabled: true,
+      useKhmerNumerals,
+      editingIndex: activeInlineEdit ? activeInlineEdit.index : null,
+      focus: activeInlineEdit ? activeInlineEdit.focus : 'academicYear',
+      draft: activeInlineEdit ? activeInlineEdit.draft : null,
+      onStartEdit: (idx, row, focus) => {
+        setInlineEditState({
+          index: idx,
+          focus,
+          draft: {
+            academicYear: row.academicYear || '',
+            gradeKindergarten: String(row.gradeKindergarten ?? 0),
+            grade1: String(row.grade1 ?? 0),
+            grade2: String(row.grade2 ?? 0),
+            grade3: String(row.grade3 ?? 0),
+            note: row.note || ''
+          }
+        });
+      },
+      onChangeDraft: (field, val) => {
+        setInlineEditState((prev) =>
+          prev ? { ...prev, draft: { ...prev.draft, [field]: val } } : prev
+        );
+      },
+      onCancel: () => setInlineEditState(null),
+      onCommit: () => {
+        if (!activeInlineEdit || !onInlineSaveRow) {
+          setInlineEditState(null);
+          return;
+        }
+        onInlineSaveRow(activeInlineEdit.index, {
+          academicYear: String(activeInlineEdit.draft.academicYear || '').trim(),
+          gradeKindergarten: Math.max(0, Math.round(parseKhmerNumber(activeInlineEdit.draft.gradeKindergarten))),
+          grade1: Math.max(0, Math.round(parseKhmerNumber(activeInlineEdit.draft.grade1))),
+          grade2: Math.max(0, Math.round(parseKhmerNumber(activeInlineEdit.draft.grade2))),
+          grade3: Math.max(0, Math.round(parseKhmerNumber(activeInlineEdit.draft.grade3))),
+          note: String(activeInlineEdit.draft.note || '').trim()
+        });
+        setInlineEditState(null);
+      },
+      onDeleteRow: onInlineDeleteRow
+        ? (idx, row) => {
+            setInlineEditState(null);
+            onInlineDeleteRow(idx, row);
+          }
+        : null
+    };
+  }, [canInlineTable, useKhmerNumerals, activeInlineEdit, onInlineSaveRow, onInlineDeleteRow]);
 
   const proseBlocks = useMemo(() => {
     if (!historyModel || fontVersion < 0) return [];
@@ -501,7 +704,8 @@ const OfficialSchoolHistoryDocument = React.memo(function OfficialSchoolHistoryD
           includeTotalsRow: reachedEnd,
           keyPrefix: tblKey,
           marginTop: chunkIdx === 0 ? 4 : 0,
-          marginBottom: 8
+          marginBottom: 8,
+          inlineEdit: inlineEditController
         })
       });
       currentPx += usedH;
@@ -530,7 +734,7 @@ const OfficialSchoolHistoryDocument = React.memo(function OfficialSchoolHistoryD
     }
 
     return resultPages;
-  }, [proseBlocks, historyModel, measured, signatureNode]);
+  }, [proseBlocks, historyModel, measured, signatureNode, inlineEditController]);
 
   if (!historyModel) return null;
 

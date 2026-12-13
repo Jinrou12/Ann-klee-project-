@@ -4,19 +4,19 @@ import {
   Plus,
   Edit3,
   Trash2,
-  FileText,
-  FileSpreadsheet,
-  Printer,
-  RotateCcw,
   ArrowLeft,
   Settings,
-  Save,
-  X,
   Copy
 } from 'lucide-react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
-import A4SheetScaler, { PrintMarginFrame } from './A4SheetScaler';
-import TelegramSendMenu from './TelegramSendMenu';
+import A4SheetScaler from './A4SheetScaler';
+import JoinedExportBar from './JoinedExportBar';
+import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
+import ReportEditableZone from './ReportEditableZone';
+import KhmerRichTextarea from './KhmerRichTextarea';
+import KhmerInlineFormatted from './KhmerInlineFormatted';
+import { computePcDockedLayout } from '../utils/pcDockedLayout';
+import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import {
   toKhmerDigits,
   toArabicDigits,
@@ -27,9 +27,22 @@ import { KHMER_SOLAR_MONTHS, getMonthEndReportDates } from '../utils/khmerCalend
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportGenericAdminSheetToExcel } from '../utils/excelExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
+import {
+  InlineActionCol,
+  InlineActionTh,
+  InlineActionTd,
+  InlineActionBlankTd,
+  InlineCellInput
+} from './InlineTableEditKit';
 
 const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
 const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+
+const HOURLY_META_SECTIONS = [
+  { id: 'header', shortLabel: 'អត្រា & ចំណងជើង', label: 'អត្រាប្រាក់ម៉ោង និងក្បាលឯកសារ' },
+  { id: 'intro', shortLabel: 'កថាខណ្ឌនាំមុខ', label: 'កថាខណ្ឌនាំមុខរបាយការណ៍' },
+  { id: 'signatures', shortLabel: 'កាលបរិច្ឆេទ & ហត្ថលេខា', label: 'កាលបរិច្ឆេទ និងហត្ថលេខា' }
+];
 
 const DEFAULT_HOURLY_RATE_KHR = 4000;
 
@@ -80,11 +93,11 @@ function buildDefaultHourlyTeacherState(monthKey = '2026-06') {
     rows,
     signatures: {
       approverSeenLine: 'បានឃើញ និងឯកភាព',
-      approverLunarDate: dates.lunarDate || 'ថ្ងៃអង្គារ ១រោច ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-      approverSolarDate: dates.solarDate || `ត្រូវនឹងថ្ងៃទី៣០ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`,
+      approverLunarDate: dates.lunarDateText || 'ថ្ងៃអង្គារ ១រោច ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
+      approverSolarDate: dates.solarDateTextLeave || `ត្រូវនឹងថ្ងៃទី៣០ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`,
       approverTitle: 'ព្រះនាយក',
-      reporterLunarDate: dates.lunarDate || 'ថ្ងៃអង្គារ ១រោច ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-      reporterSolarDate: dates.solarDate || `ត្រូវនឹងថ្ងៃទី៣០ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`,
+      reporterLunarDate: dates.lunarDateText || 'ថ្ងៃអង្គារ ១រោច ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
+      reporterSolarDate: dates.solarDateTextLeave || `ត្រូវនឹងថ្ងៃទី៣០ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`,
       reporterTitle: 'អ្នកធ្វើរបាយការណ៍'
     }
   };
@@ -111,7 +124,8 @@ function buildHourlyTeacherModel({ monthKey = '2026-06', adminReports = {}, useK
 
   const rows = rawRows.map((r, idx) => {
     const hours = Math.max(0, parseKhmerNumber(r.hours));
-    const rate = Math.max(0, Math.round(parseKhmerNumber(r.rate ?? defaultRate))) || defaultRate;
+    const hasExplicitRate = r.rate != null && String(r.rate).trim() !== '';
+    const rate = hasExplicitRate ? Math.max(0, Math.round(parseKhmerNumber(r.rate))) : defaultRate;
     const amount = Math.round(hours * rate);
     totalHours += hours;
     totalAmount += amount;
@@ -185,9 +199,46 @@ const tdStyle = {
   background: '#ffffff'
 };
 
-function OfficialHourlyTeacherDocument({ id = 'printable-hourly-teacher-document', model, canEdit, editMode, onClickRow }) {
+function OfficialHourlyTeacherDocument({
+  id = 'printable-hourly-teacher-document',
+  model,
+  editMode = false,
+  canEdit = false,
+  activeEditSection = null,
+  onSelectEditSection = null,
+  isMobile = false,
+  useKhmerNumerals = true,
+  onInlineSaveRow = null,
+  onDeleteRow = null
+}) {
+  const [editingRowId, setEditingRowId] = useState(null);
+  const [rowDraft, setRowDraft] = useState(null);
+
   if (!model) return null;
   const { header, rows, signatures } = model;
+  const canInline = Boolean(canEdit && onInlineSaveRow);
+  const activeDraft =
+    canInline && rowDraft && rows.some((r) => r.id === rowDraft.rowId) ? rowDraft : null;
+  const activeEditingId = activeDraft ? editingRowId : null;
+
+  const zoneProps = {
+    editMode,
+    canEdit,
+    activeSectionId: activeEditSection,
+    onSelectSection: onSelectEditSection,
+    isMobile
+  };
+
+  const closeEdit = () => {
+    setEditingRowId(null);
+    setRowDraft(null);
+  };
+
+  const commitEdit = () => {
+    if (!activeDraft || !onInlineSaveRow) return closeEdit();
+    onInlineSaveRow(activeDraft.rowId, activeDraft.values);
+    closeEdit();
+  };
 
   return (
     <div
@@ -196,50 +247,52 @@ function OfficialHourlyTeacherDocument({ id = 'printable-hourly-teacher-document
       data-orientation="portrait"
       style={{ background: '#ffffff', color: '#000000', boxSizing: 'border-box' }}
     >
-      <PrintMarginFrame isLandscape={false}>
-        {/* Top Letterhead */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-          <div style={{ width: '50%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
-            <img
-              src="/logo.png"
-              alt="Logo"
-              style={{ width: 54, height: 54, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }}
-            />
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{header.ministry}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>{header.school}</div>
+        {/* Top Letterhead & Title */}
+        <ReportEditableZone {...zoneProps} sectionId="header" label="អត្រា & ចំណងជើង">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+            <div style={{ width: '50%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
+              <img
+                src="/logo.png"
+                alt="Logo"
+                style={{ width: 54, height: 54, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }}
+              />
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{header.ministry}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>{header.school}</div>
+            </div>
+
+            <div style={{ width: '46%', textAlign: 'center', lineHeight: 1.5 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2 }}>
+                ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+              </div>
+              <div style={{ marginTop: 2 }}>
+                <KhmerRoyalDivider width={108} height={8} color="#000000" />
+              </div>
+            </div>
           </div>
 
-          <div style={{ width: '46%', textAlign: 'center', lineHeight: 1.5 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2 }}>
-              ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
-            </div>
-            <div style={{ marginTop: 2 }}>
-              <KhmerRoyalDivider width={108} height={8} color="#000000" />
-            </div>
+          <div style={{ textAlign: 'center', marginBottom: 12, lineHeight: 1.6 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>{header.titleLine1}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{header.titleLine2}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{header.titleLine3}</div>
           </div>
-        </div>
-
-        {/* Centered Title */}
-        <div style={{ textAlign: 'center', marginBottom: 12, lineHeight: 1.6 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>{header.titleLine1}</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{header.titleLine2}</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{header.titleLine3}</div>
-        </div>
+        </ReportEditableZone>
 
         {/* Intro Paragraph */}
-        <p
-          style={{
-            fontFamily: SIEMREAP_FONT,
-            fontSize: 13,
-            lineHeight: 1.8,
-            textIndent: '36px',
-            margin: '0 0 12px',
-            textAlign: 'left'
-          }}
-        >
-          {header.introText}
-        </p>
+        <ReportEditableZone {...zoneProps} sectionId="intro" label="កថាខណ្ឌនាំមុខ">
+          <p
+            style={{
+              fontFamily: SIEMREAP_FONT,
+              fontSize: 13,
+              lineHeight: 1.8,
+              textIndent: '36px',
+              margin: '0 0 12px',
+              textAlign: 'left'
+            }}
+          >
+            <KhmerInlineFormatted text={header.introText || ''} />
+          </p>
+        </ReportEditableZone>
 
         {/* Table Heading */}
         <div style={{ textAlign: 'center', marginBottom: 8, lineHeight: 1.55 }}>
@@ -248,13 +301,17 @@ function OfficialHourlyTeacherDocument({ id = 'printable-hourly-teacher-document
         </div>
 
         {/* 5-Column Official Table */}
-        <table className="official-grid" style={{ width: '100%', tableLayout: 'fixed' }}>
+        <table
+          className={`official-grid${canInline ? ' has-inline-action-col' : ''}`}
+          style={{ width: '100%', tableLayout: 'fixed' }}
+        >
           <colgroup>
             <col style={{ width: '9%' }} />
             <col style={{ width: '34%' }} />
             <col style={{ width: '19%' }} />
             <col style={{ width: '23%' }} />
             <col style={{ width: '15%' }} />
+            <InlineActionCol show={canInline} width={30} />
           </colgroup>
           <thead>
             <tr>
@@ -263,68 +320,150 @@ function OfficialHourlyTeacherDocument({ id = 'printable-hourly-teacher-document
               <th style={thStyle}>ម៉ោងបង្រៀន</th>
               <th style={thStyle}>ទឹកប្រាក់សរុប</th>
               <th style={thStyle}>ផ្សេងៗ</th>
+              <InlineActionTh show={canInline} width={30} />
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => {
-              const interactive = Boolean(canEdit && editMode && onClickRow);
+              const isEditing = canInline && activeEditingId === r.id;
+              const startEdit = (focus = 'name') => {
+                if (!canInline || isEditing) return;
+                setEditingRowId(r.id);
+                setRowDraft({
+                  rowId: r.id,
+                  focus,
+                  values: {
+                    name: r.name || '',
+                    hours: String(r.hours ?? 0),
+                    rate: r.rate,
+                    note: r.note || ''
+                  }
+                });
+              };
+              const setVal = (field, val) =>
+                setRowDraft((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
+              const liveAmountText =
+                isEditing && activeDraft
+                  ? formatKhmerCurrency(
+                      Math.round(Math.max(0, parseKhmerNumber(activeDraft.values.hours)) * (Number(activeDraft.values.rate) || 0)),
+                      useKhmerNumerals
+                    )
+                  : r.amountText;
               return (
                 <tr
                   key={r.id}
-                  onClick={interactive ? () => onClickRow(r) : undefined}
-                  title={interactive ? 'ចុចដើម្បីកែម៉ោង ឬលុបគ្រូនេះ' : undefined}
-                  style={interactive ? { cursor: 'pointer' } : undefined}
+                  onDoubleClick={
+                    canInline && !isEditing
+                      ? (e) => {
+                          const td = e.target.closest ? e.target.closest('td') : null;
+                          const idx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
+                          const fields = ['no', 'name', 'hours', 'amount', 'note'];
+                          const focus = fields[idx] && fields[idx] !== 'no' && fields[idx] !== 'amount' ? fields[idx] : 'name';
+                          startEdit(focus);
+                        }
+                      : undefined
+                  }
+                  title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+                  style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
                 >
                   <td style={{ ...tdStyle, textAlign: 'center' }}>{r.noText}</td>
-                  <td style={{ ...tdStyle, textAlign: 'left' }}>{r.name}</td>
-                  <td style={{ ...tdStyle, textAlign: 'center' }}>{r.hoursText}</td>
-                  <td style={{ ...tdStyle, textAlign: 'right' }}>{r.amountText}</td>
-                  <td style={{ ...tdStyle, textAlign: 'center' }}>{r.note}</td>
+                  <td style={{ ...tdStyle, textAlign: 'left', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
+                    {isEditing && activeDraft ? (
+                      <InlineCellInput
+                        align="left"
+                        value={activeDraft.values.name}
+                        onChange={(v) => setVal('name', v)}
+                        onEnter={commitEdit}
+                        onEscape={closeEdit}
+                        autoFocus={activeDraft.focus === 'name'}
+                      />
+                    ) : (
+                      r.name
+                    )}
+                  </td>
+                  <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
+                    {isEditing && activeDraft ? (
+                      <InlineCellInput
+                        align="center"
+                        inputMode="decimal"
+                        value={activeDraft.values.hours}
+                        onChange={(v) => setVal('hours', v)}
+                        onEnter={commitEdit}
+                        onEscape={closeEdit}
+                        autoFocus={activeDraft.focus === 'hours'}
+                      />
+                    ) : (
+                      r.hoursText
+                    )}
+                  </td>
+                  <td style={{ ...tdStyle, textAlign: 'right' }}>{liveAmountText}</td>
+                  <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
+                    {isEditing && activeDraft ? (
+                      <InlineCellInput
+                        align="center"
+                        value={activeDraft.values.note}
+                        onChange={(v) => setVal('note', v)}
+                        onEnter={commitEdit}
+                        onEscape={closeEdit}
+                        autoFocus={activeDraft.focus === 'note'}
+                      />
+                    ) : (
+                      r.note
+                    )}
+                  </td>
+                  <InlineActionTd
+                    show={canInline}
+                    isEditing={isEditing}
+                    onDone={commitEdit}
+                    onDelete={onDeleteRow ? () => onDeleteRow(r) : null}
+                  />
                 </tr>
               );
             })}
             <tr>
-              <td colSpan={2} style={{ ...tdStyle, fontWeight: 700, textAlign: 'center' }}>
+              <td colSpan={2} className="official-subtotal-bold" style={{ ...tdStyle, fontWeight: 700, textAlign: 'center' }}>
                 សរុប
               </td>
-              <td style={{ ...tdStyle, fontWeight: 700, textAlign: 'center' }}>{model.totalHoursText}</td>
-              <td style={{ ...tdStyle, fontWeight: 700, textAlign: 'right' }}>
+              <td className="official-subtotal-bold" style={{ ...tdStyle, fontWeight: 700, textAlign: 'center' }}>{model.totalHoursText}</td>
+              <td className="official-subtotal-bold" style={{ ...tdStyle, fontWeight: 700, textAlign: 'right' }}>
                 <span style={{ borderBottom: '3px double #000000', paddingBottom: 1 }}>{model.totalAmountText}</span>
               </td>
               <td style={{ ...tdStyle, textAlign: 'center' }} />
+              <InlineActionBlankTd show={canInline} />
             </tr>
           </tbody>
         </table>
 
         {/* Dual Signatures */}
-        <div
-          className="avoid-break"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            marginTop: 26,
-            lineHeight: 1.65
-          }}
-        >
-          <div style={{ width: '48%', textAlign: 'center', paddingTop: 18 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5 }}>{signatures.approverSeenLine}</div>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.approverLunarDate}</div>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.approverSolarDate}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>
-              {signatures.approverTitle}
+        <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
+          <div
+            className="signature-block avoid-break"
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'flex-start',
+              marginTop: 26,
+              lineHeight: 1.65
+            }}
+          >
+            <div style={{ width: '48%', textAlign: 'center', paddingTop: 18 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5 }}>{signatures.approverSeenLine}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.approverLunarDate}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.approverSolarDate}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>
+                {signatures.approverTitle}
+              </div>
             </div>
-          </div>
 
-          <div style={{ width: '48%', textAlign: 'center' }}>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.reporterLunarDate}</div>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.reporterSolarDate}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>
-              {signatures.reporterTitle}
+            <div style={{ width: '48%', textAlign: 'center' }}>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.reporterLunarDate}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{signatures.reporterSolarDate}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>
+                {signatures.reporterTitle}
+              </div>
             </div>
           </div>
-        </div>
-      </PrintMarginFrame>
+        </ReportEditableZone>
     </div>
   );
 }
@@ -361,16 +500,17 @@ export default function HourlyTeacherReportView({
   canExportOffice = true,
   onPrint,
   onUpdateAdminReport,
-  onResetSynthesizedReport,
   onBackToMain
 }) {
-  const [editMode, setEditMode] = useState(false);
   const [rowModal, setRowModal] = useState(null);
-  const [metaModalOpen, setMetaModalOpen] = useState(false);
+  const [isEditingMeta, setIsEditingMeta] = useState(false);
+  const [activeMetaSection, setActiveMetaSection] = useState(null);
   const [metaDraft, setMetaDraft] = useState(null);
+  const [metaBaselineJson, setMetaBaselineJson] = useState('');
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const toastRef = useRef(null);
+  const { viewportWidth, headerHeight } = useDockedEditViewport(isMobile);
 
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
@@ -412,17 +552,23 @@ export default function HourlyTeacherReportView({
     [onUpdateAdminReport, model.storageKey, showToast]
   );
 
-  const openAddRow = () =>
+  const openAddRow = () => {
+    setIsEditingMeta(false);
+    setActiveMetaSection(null);
     setRowModal({
       isNew: true,
       form: { id: `ht-${Date.now()}`, name: '', hours: 0, rate: model.defaultRate, note: '' }
     });
+  };
 
-  const openEditRow = (row) =>
+  const openEditRow = (row) => {
+    setIsEditingMeta(false);
+    setActiveMetaSection(null);
     setRowModal({
       isNew: false,
       form: { id: row.id, name: row.name, hours: row.hours, rate: row.rate, note: row.note || '' }
     });
+  };
 
   const handleSaveRow = () => {
     if (!rowModal) return;
@@ -436,7 +582,10 @@ export default function HourlyTeacherReportView({
       id: rowModal.form.id,
       name,
       hours: Math.max(0, parseKhmerNumber(rowModal.form.hours)),
-      rate: Math.max(0, Math.round(parseKhmerNumber(rowModal.form.rate))) || snap.defaultRate,
+      rate:
+        rowModal.form.rate != null && String(rowModal.form.rate).trim() !== ''
+          ? Math.max(0, Math.round(parseKhmerNumber(rowModal.form.rate)))
+          : snap.defaultRate,
       note: String(rowModal.form.note || '').trim()
     };
     if (rowModal.isNew) snap.rows.push(cleanRow);
@@ -447,6 +596,26 @@ export default function HourlyTeacherReportView({
     }
     commitPayload(snap, rowModal.isNew ? 'បានបន្ថែមឈ្មោះគ្រូប្រាក់ម៉ោង' : 'បានរក្សាទុកម៉ោងបង្រៀន');
     setRowModal(null);
+  };
+
+  const handleInlineSaveRow = (rowId, values) => {
+    const name = String(values?.name || '').trim();
+    if (!name) {
+      showToast('ឈ្មោះគ្រូមិនអាចទទេបានទេ');
+      return;
+    }
+    const snap = buildSnapshot();
+    snap.rows = snap.rows.map((r) =>
+      r.id === rowId
+        ? {
+            ...r,
+            name,
+            hours: Math.max(0, parseKhmerNumber(values.hours)),
+            note: String(values.note || '').trim()
+          }
+        : r
+    );
+    commitPayload(snap, 'បានរក្សាទុកម៉ោងបង្រៀន');
   };
 
   const handleDeleteRow = (row) => {
@@ -467,27 +636,104 @@ export default function HourlyTeacherReportView({
     commitPayload(snap, 'បានចម្លងគំរូម៉ោងបង្រៀនខែមិថុនា២០២៦ រួចរាល់');
   };
 
-  const openMetaModal = () => {
+  const liveModel = useMemo(() => {
+    if (!isEditingMeta || !metaDraft) return model;
     const snap = buildSnapshot();
-    setMetaDraft({
-      defaultRate: snap.defaultRate,
-      header: { ...snap.header },
-      signatures: { ...snap.signatures }
+    const prevDefaultRate = snap.defaultRate;
+    const nextRate = Math.max(0, Math.round(parseKhmerNumber(metaDraft.defaultRate))) || DEFAULT_HOURLY_RATE_KHR;
+    snap.defaultRate = nextRate;
+    if (nextRate !== prevDefaultRate) {
+      snap.rows = snap.rows.map((r) => (r.rate === prevDefaultRate || r.rate == null ? { ...r, rate: nextRate } : r));
+    }
+    snap.header = { ...snap.header, ...metaDraft.header };
+    snap.signatures = { ...snap.signatures, ...metaDraft.signatures };
+    return buildHourlyTeacherModel({
+      monthKey: currentMonthKey,
+      adminReports: { ...(adminReports || {}), [model.storageKey]: snap },
+      useKhmerNumerals
     });
-    setMetaModalOpen(true);
-  };
+  }, [isEditingMeta, metaDraft, model, buildSnapshot, currentMonthKey, adminReports, useKhmerNumerals]);
+
+  const hasMetaUnsaved = useMemo(() => {
+    if (!isEditingMeta || !metaDraft || !metaBaselineJson) return false;
+    return JSON.stringify(metaDraft) !== metaBaselineJson;
+  }, [isEditingMeta, metaDraft, metaBaselineJson]);
+
+  const openMetaModal = useCallback(
+    (initialSection = null) => {
+      setRowModal(null);
+      const snap = buildSnapshot();
+      const fresh = {
+        defaultRate: snap.defaultRate,
+        header: { ...snap.header },
+        signatures: { ...snap.signatures }
+      };
+      setMetaDraft(fresh);
+      setMetaBaselineJson(JSON.stringify(fresh));
+      setIsEditingMeta(true);
+      setActiveMetaSection(initialSection);
+    },
+    [buildSnapshot]
+  );
+
+  const selectMetaSection = useCallback(
+    (sectionId) => {
+      if (!metaDraft) {
+        openMetaModal(sectionId);
+        return;
+      }
+      setRowModal(null);
+      setIsEditingMeta(true);
+      setActiveMetaSection(sectionId);
+    },
+    [metaDraft, openMetaModal]
+  );
+
+  const closeMetaEditMode = useCallback(
+    (silent = false) => {
+      if (!silent && hasMetaUnsaved) {
+        if (!window.confirm('បងមានការកែប្រែដែលមិនទាន់រក្សាទុក។ តើបងពិតជាចង់បិទ និងបោះបង់ការកែប្រែនេះមែនទេ?')) {
+          return;
+        }
+      }
+      setIsEditingMeta(false);
+      setActiveMetaSection(null);
+      setMetaDraft(null);
+      setMetaBaselineJson('');
+    },
+    [hasMetaUnsaved]
+  );
 
   const handleSaveMeta = () => {
     if (!metaDraft) return;
     const snap = buildSnapshot();
+    const prevDefaultRate = snap.defaultRate;
     const nextRate = Math.max(0, Math.round(parseKhmerNumber(metaDraft.defaultRate))) || DEFAULT_HOURLY_RATE_KHR;
     snap.defaultRate = nextRate;
-    snap.rows = snap.rows.map((r) => ({ ...r, rate: nextRate }));
+    // Only propagate default rate change when defaultRate itself changed, preserving custom per-teacher rates
+    if (nextRate !== prevDefaultRate) {
+      snap.rows = snap.rows.map((r) => (r.rate === prevDefaultRate || r.rate == null ? { ...r, rate: nextRate } : r));
+    }
     snap.header = { ...snap.header, ...metaDraft.header };
     snap.signatures = { ...snap.signatures, ...metaDraft.signatures };
     commitPayload(snap, 'បានរក្សាទុកអត្រាប្រាក់ម៉ោង ក្បាលឯកសារ និងហត្ថលេខា');
-    setMetaModalOpen(false);
+    setMetaBaselineJson(JSON.stringify(metaDraft));
+    setActiveMetaSection(null);
   };
+
+  const isAnyDrawerOpen = Boolean(
+    canEdit && !isExportingPdf && ((isEditingMeta && activeMetaSection && metaDraft) || rowModal)
+  );
+  const pcDockedLayout = useMemo(
+    () =>
+      computePcDockedLayout({
+        isMobile,
+        enabled: isAnyDrawerOpen,
+        isWide: false,
+        viewportWidth
+      }),
+    [isMobile, isAnyDrawerOpen, viewportWidth]
+  );
 
   const handleDownloadPdf = async () => {
     const el =
@@ -574,123 +820,82 @@ export default function HourlyTeacherReportView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
-      {/* Top Toolbar Card */}
+      {/* Top Toolbar Card (Unified ExamApplicationView Gold-Standard Layout) */}
       <div
-        className="no-print"
+        className="no-print admin-report-paper-shift"
         style={{
           background: '#ffffff',
           border: '1px solid #e2e8f0',
           borderRadius: 16,
           padding: isMobile ? '12px' : '16px 20px',
-          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)'
+          boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)',
+          ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
         }}
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 10,
-            paddingBottom: 12,
-            borderBottom: '1px solid #e2e8f0'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: isMobile ? 38 : 42,
-                height: isMobile ? 38 : 42,
-                borderRadius: 11,
-                background: 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)',
-                color: '#ffffff',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}
-            >
-              <Clock size={isMobile ? 19 : 21} />
-            </div>
-            <div>
-              <h2 style={{ margin: 0, fontSize: isMobile ? 15.5 : 18, fontWeight: 800, color: '#0f172a' }}>
-                របាយការណ៍គ្រូប្រាក់ម៉ោង ({model.monthLabel})
-              </h2>
-              <div style={{ fontSize: isMobile ? 11.5 : 12.5, color: '#64748b', marginTop: 2 }}>
-                អត្រា {model.defaultRateText}/ម៉ោង • សរុប {model.totalHoursText} = <strong style={{ color: '#0f766e' }}>{model.totalAmountText}</strong>
+        {isMobile && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10,
+              paddingBottom: 10,
+              marginBottom: 10,
+              borderBottom: '1px solid #e2e8f0'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 11,
+                  background: 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)',
+                  color: '#ffffff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Clock size={19} />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
+                  របាយការណ៍គ្រូប្រាក់ម៉ោង ({model.monthLabel})
+                </h2>
+                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                  អត្រា {model.defaultRateText}/ម៉ោង • {model.totalHoursText} = <strong style={{ color: '#0f766e' }}>{model.totalAmountText}</strong>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-            {canEdit && model.hasCustomOverride && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm('តើបងចង់ស្ដារទិន្នន័យខែនេះទៅដើមវិញមែនទេ?')) {
-                    if (onResetSynthesizedReport) onResetSynthesizedReport(model.storageKey);
-                    showToast('បានស្ដារទិន្នន័យដើមវិញ');
-                  }
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  height: 32,
-                  padding: '0 10px',
-                  borderRadius: 999,
-                  border: '1px solid #fed7aa',
-                  background: '#fff7ed',
-                  color: '#c2410c',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                <RotateCcw size={13} />
-                <span>ស្ដារដើម</span>
-              </button>
-            )}
-            {onBackToMain && (
-              <button
-                type="button"
-                onClick={onBackToMain}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  height: 32,
-                  padding: '0 12px',
-                  borderRadius: 999,
-                  border: '1px solid #cbd5e1',
-                  background: '#f8fafc',
-                  color: '#334155',
-                  fontSize: 12.2,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                <ArrowLeft size={14} />
-                <span>{isMobile ? 'ត្រឡប់' : 'ត្រឡប់ផ្ទាំងដើម'}</span>
-              </button>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+              {onBackToMain && (
+                <button
+                  type="button"
+                  onClick={onBackToMain}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                >
+                  <ArrowLeft size={14} /> <span>ត្រឡប់</span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* Actions */}
+        {/* Centered Action Toolbar + Joined Export Pill Strip */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
+            justifyContent: 'center',
             flexWrap: 'wrap',
-            gap: 8,
-            marginTop: 12
+            gap: isMobile ? 8 : 12
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {canEdit && (
               <>
                 <button
@@ -703,7 +908,7 @@ export default function HourlyTeacherReportView({
                     background: '#0d9488',
                     border: 'none',
                     color: '#ffffff',
-                    padding: '8px 13px',
+                    padding: isMobile ? '7px 11px' : '8px 13px',
                     borderRadius: 8,
                     fontSize: 12.5,
                     fontWeight: 700,
@@ -714,18 +919,18 @@ export default function HourlyTeacherReportView({
                   <Plus size={15} />
                   <span>បន្ថែមគ្រូ</span>
                 </button>
-                {!isMobile && (
+                {isMobile && (
                   <button
                     type="button"
-                    onClick={() => setEditMode((v) => !v)}
+                    onClick={() => (isEditingMeta ? closeMetaEditMode(false) : openMetaModal(null))}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 5,
-                      background: editMode ? '#d97706' : '#f1f5f9',
-                      border: `1px solid ${editMode ? '#b45309' : '#cbd5e1'}`,
-                      color: editMode ? '#ffffff' : '#1e293b',
-                      padding: '8px 12px',
+                      background: isEditingMeta ? '#0f172a' : '#f8fafc',
+                      border: isEditingMeta ? 'none' : '1px solid #cbd5e1',
+                      color: isEditingMeta ? '#ffffff' : '#334155',
+                      padding: '7px 10px',
                       borderRadius: 8,
                       fontSize: 12.5,
                       fontWeight: 700,
@@ -733,31 +938,10 @@ export default function HourlyTeacherReportView({
                       cursor: 'pointer'
                     }}
                   >
-                    <Edit3 size={14} />
-                    <span>{editMode ? 'បិទរបៀបចុចកែ' : 'ចុចកែលើតារាង'}</span>
+                    <Settings size={14} />
+                    <span>{isEditingMeta ? 'បិទ Edit Mode' : 'អត្រាម៉ោង/ក្បាល'}</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={openMetaModal}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    background: '#f8fafc',
-                    border: '1px solid #cbd5e1',
-                    color: '#334155',
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Settings size={14} />
-                  <span>អត្រាម៉ោង/ក្បាល</span>
-                </button>
                 {currentMonthKey !== '2026-06' && model.totalHours === 0 && (
                   <button
                     type="button"
@@ -769,7 +953,7 @@ export default function HourlyTeacherReportView({
                       background: '#f0fdfa',
                       border: '1px solid #99f6e4',
                       color: '#0f766e',
-                      padding: '8px 11px',
+                      padding: isMobile ? '7px 10px' : '8px 11px',
                       borderRadius: 8,
                       fontSize: 12.2,
                       fontWeight: 700,
@@ -785,115 +969,183 @@ export default function HourlyTeacherReportView({
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-            {canExportOffice && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleDownloadExcel}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    background: '#15803d',
-                    border: 'none',
-                    color: '#ffffff',
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <FileSpreadsheet size={15} />
-                  <span>Excel</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadWord}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    background: '#1d4ed8',
-                    border: 'none',
-                    color: '#ffffff',
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <FileText size={15} />
-                  <span>Word</span>
-                </button>
-              </>
-            )}
-            {canDownloadPdf && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleDownloadPdf}
-                  disabled={isExportingPdf}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
-                    border: 'none',
-                    color: '#ffffff',
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: isExportingPdf ? 'wait' : 'pointer'
-                  }}
-                >
-                  <FileText size={15} />
-                  <span>{isExportingPdf ? 'កំពុងផលិត...' : 'PDF'}</span>
-                </button>
-                <TelegramSendMenu
-                  onExportPdf={handleDownloadPdf}
-                  onExportWord={handleDownloadWord}
-                  onExportExcel={handleDownloadExcel}
-                  reportTitle={`របាយការណ៍គ្រូប្រាក់ម៉ោង (${model.monthLabel})`}
-                  buttonStyle={{ padding: '8px 11px', borderRadius: 8 }}
-                />
-                <button
-                  type="button"
-                  onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    background: '#0f172a',
-                    border: 'none',
-                    color: '#ffffff',
-                    padding: '8px 12px',
-                    borderRadius: 8,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Printer size={15} />
-                  <span>Print</span>
-                </button>
-              </>
-            )}
-          </div>
+          <JoinedExportBar
+            isMobile={isMobile}
+            canExportOffice={canExportOffice}
+            canDownloadPdf={canDownloadPdf}
+            onDownloadExcel={handleDownloadExcel}
+            onDownloadWord={handleDownloadWord}
+            onDownloadPdf={handleDownloadPdf}
+            onPrint={onPrint}
+            isExportingPdf={isExportingPdf}
+            reportTitle={`របាយការណ៍គ្រូប្រាក់ម៉ោង (${model.monthLabel})`}
+          />
         </div>
+
+        {/* Crisp Summary Info Strip on PC */}
+        {!isMobile && (
+          <div style={{ marginTop: 10, paddingTop: 9, borderTop: '1px dashed #e2e8f0', textAlign: 'center', fontSize: 12.4, color: '#475569', fontWeight: 700 }}>
+            {model.monthLabel} • អត្រា {model.defaultRateText}/ម៉ោង • សរុប {model.totalHoursText} = <strong style={{ color: '#0f766e' }}>{model.totalAmountText}</strong>
+          </div>
+        )}
       </div>
+
+      {/* Image-2 Gold-Standard Edit Mode Bar + Docked Drawer (Meta & Header) */}
+      {canEdit && isEditingMeta && !isExportingPdf && (
+        <>
+          <ReportEditModeBar
+            sections={HOURLY_META_SECTIONS}
+            activeSectionId={activeMetaSection}
+            onSelectSection={selectMetaSection}
+            onCloseEditMode={() => closeMetaEditMode(false)}
+            isMobile={isMobile}
+            savedToastText={toastMsg}
+            theme="amber"
+            supportsReorder={false}
+            headerHeight={headerHeight}
+            pcLayoutStyle={pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : null}
+            compact={pcDockedLayout.isDocked}
+          />
+          <ReportSectionDrawer
+            isOpen={Boolean(activeMetaSection && metaDraft)}
+            isMobile={isMobile}
+            sections={HOURLY_META_SECTIONS}
+            activeSectionId={activeMetaSection}
+            onSelectSection={selectMetaSection}
+            onSave={handleSaveMeta}
+            onCancel={() => {
+              if (hasMetaUnsaved && !window.confirm('បោះបង់ការកែប្រែដែលមិនទាន់រក្សាទុក?')) return;
+              const snap = buildSnapshot();
+              const fresh = { defaultRate: snap.defaultRate, header: { ...snap.header }, signatures: { ...snap.signatures } };
+              setMetaDraft(fresh);
+              setMetaBaselineJson(JSON.stringify(fresh));
+              setActiveMetaSection(null);
+            }}
+            theme="amber"
+            headerHeight={headerHeight}
+            drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+            hasUnsavedChanges={hasMetaUnsaved}
+          >
+            {metaDraft && activeMetaSection === 'header' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={labelStyle}>អត្រាប្រាក់ម៉ោងរួម (រៀល/ម៉ោង)</label>
+                  <input type="number" step="500" value={metaDraft.defaultRate} onChange={(e) => setMetaDraft((p) => ({ ...p, defaultRate: e.target.value }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>មន្ទីរ / ស្ថាប័ន (ឆ្វេង)</label>
+                  <input type="text" value={metaDraft.header.ministry || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, ministry: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ឈ្មោះសាលា (ឆ្វេង)</label>
+                  <input type="text" value={metaDraft.header.school || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, school: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ចំណងជើងបន្ទាត់ទី ៣ (ស្ដីពី)</label>
+                  <input type="text" value={metaDraft.header.titleLine3 || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, titleLine3: e.target.value } }))} style={inputStyle} />
+                </div>
+              </div>
+            )}
+            {metaDraft && activeMetaSection === 'intro' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                <label style={labelStyle}>កថាខណ្ឌនាំមុខ</label>
+                <KhmerRichTextarea
+                  rows={6}
+                  value={metaDraft.header.introText || ''}
+                  onChange={(val) => setMetaDraft((p) => ({ ...p, header: { ...p.header, introText: val } }))}
+                />
+              </div>
+            )}
+            {metaDraft && activeMetaSection === 'signatures' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={labelStyle}>ថ្ងៃចន្ទគតិ</label>
+                  <input
+                    type="text"
+                    value={metaDraft.signatures.reporterLunarDate || ''}
+                    onChange={(e) =>
+                      setMetaDraft((p) => ({
+                        ...p,
+                        signatures: { ...p.signatures, reporterLunarDate: e.target.value, approverLunarDate: e.target.value }
+                      }))
+                    }
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>ថ្ងៃសុរិយគតិ</label>
+                  <input
+                    type="text"
+                    value={metaDraft.signatures.reporterSolarDate || ''}
+                    onChange={(e) =>
+                      setMetaDraft((p) => ({
+                        ...p,
+                        signatures: { ...p.signatures, reporterSolarDate: e.target.value, approverSolarDate: e.target.value }
+                      }))
+                    }
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>ឃ្លាឯកភាព (ឆ្វេង)</label>
+                  <input type="text" value={metaDraft.signatures.approverSeenLine || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverSeenLine: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>តួនាទីអ្នកឯកភាព (ឆ្វេង)</label>
+                  <input type="text" value={metaDraft.signatures.approverTitle || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverTitle: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>តួនាទីអ្នកធ្វើរបាយការណ៍ (ស្ដាំ)</label>
+                  <input type="text" value={metaDraft.signatures.reporterTitle || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, reporterTitle: e.target.value } }))} style={inputStyle} />
+                </div>
+              </div>
+            )}
+          </ReportSectionDrawer>
+        </>
+      )}
+
+      {/* Docked Drawer for Adding / Editing Teacher Row (Zero dark backdrop!) */}
+      {canEdit && rowModal && !isExportingPdf && (
+        <ReportSectionDrawer
+          isOpen
+          isMobile={isMobile}
+          sections={[{ id: 'row', label: rowModal.isNew ? 'បន្ថែមគ្រូបង្រៀនប្រាក់ម៉ោង' : 'កែម៉ោងបង្រៀនគ្រូ' }]}
+          activeSectionId="row"
+          onSelectSection={() => {}}
+          onSave={handleSaveRow}
+          onCancel={() => setRowModal(null)}
+          onDelete={!rowModal.isNew ? () => handleDeleteRow(rowModal.form) : null}
+          theme="sky"
+          headerHeight={headerHeight}
+          drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div>
+              <label style={labelStyle}>គោត្តនាម-នាម *</label>
+              <input type="text" value={rowModal.form.name} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, name: e.target.value } }))} style={inputStyle} />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div>
+                <label style={labelStyle}>ចំនួនម៉ោងបង្រៀន</label>
+                <input type="number" min="0" step="0.5" value={rowModal.form.hours} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, hours: e.target.value } }))} style={inputStyle} />
+              </div>
+              <div>
+                <label style={labelStyle}>អត្រា (រៀល/ម៉ោង)</label>
+                <input type="number" min="0" step="500" value={rowModal.form.rate} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, rate: e.target.value } }))} style={inputStyle} />
+              </div>
+            </div>
+            <div>
+              <label style={labelStyle}>ផ្សេងៗ</label>
+              <input type="text" value={rowModal.form.note} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, note: e.target.value } }))} style={inputStyle} />
+            </div>
+          </div>
+        </ReportSectionDrawer>
+      )}
 
       {/* Main Content */}
       {showMobileCards ? (
         <>
-          <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+          <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 9, paddingBottom: isMobile && isAnyDrawerOpen ? '52vh' : 0 }}>
             <div
               style={{
                 background: 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)',
@@ -906,16 +1158,16 @@ export default function HourlyTeacherReportView({
               }}
             >
               <div>
-                <div style={{ fontSize: 12, opacity: 0.9, fontWeight: 700 }}>ទឹកប្រាក់ម៉ោងសរុប ({model.monthLabel})</div>
-                <div style={{ fontSize: 22, fontWeight: 800, marginTop: 2 }}>{model.totalAmountText}</div>
+                <div style={{ fontSize: 12, opacity: 0.9, fontWeight: 700 }}>ទឹកប្រាក់ម៉ោងសរុប ({liveModel.monthLabel})</div>
+                <div style={{ fontSize: 22, fontWeight: 800, marginTop: 2 }}>{liveModel.totalAmountText}</div>
                 <div style={{ fontSize: 12, opacity: 0.92, marginTop: 2 }}>
-                  សរុប {model.totalHoursText} • អត្រា {model.defaultRateText}/ម៉ោង
+                  សរុប {liveModel.totalHoursText} • អត្រា {liveModel.defaultRateText}/ម៉ោង
                 </div>
               </div>
               <Clock size={32} style={{ opacity: 0.85 }} />
             </div>
 
-            {model.rows.map((r) => (
+            {liveModel.rows.map((r) => (
               <div
                 key={r.id}
                 style={{
@@ -963,226 +1215,31 @@ export default function HourlyTeacherReportView({
           </div>
 
           <div className="offscreen-print-container" aria-hidden="true">
-            <OfficialHourlyTeacherDocument id="offscreen-hourly-teacher-document" model={model} />
+            <OfficialHourlyTeacherDocument id="offscreen-hourly-teacher-document" model={liveModel} />
           </div>
         </>
       ) : (
-        <A4SheetScaler orientation="portrait">
-          <OfficialHourlyTeacherDocument
-            id="printable-hourly-teacher-document"
-            model={model}
-            canEdit={canEdit && !isExportingPdf}
-            editMode={editMode && !isExportingPdf}
-            onClickRow={openEditRow}
-          />
-        </A4SheetScaler>
-      )}
-
-      {/* Row Editor Modal */}
-      {rowModal && (
         <div
-          onClick={() => setRowModal(null)}
+          className="admin-report-paper-shift"
           style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.56)',
-            zIndex: 1400,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 14
+            paddingBottom: isMobile && isAnyDrawerOpen ? '52vh' : 0,
+            ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
           }}
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: '100%', maxWidth: 460, background: '#ffffff', borderRadius: 16, padding: 18, boxShadow: '0 18px 40px rgba(15,23,42,0.25)' }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
-                {rowModal.isNew ? 'បន្ថែមគ្រូបង្រៀនប្រាក់ម៉ោង' : 'កែម៉ោងបង្រៀនគ្រូ'}
-              </h3>
-              <button type="button" onClick={() => setRowModal(null)} style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                <X size={16} />
-              </button>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div>
-                <label style={labelStyle}>គោត្តនាម-នាម *</label>
-                <input
-                  type="text"
-                  value={rowModal.form.name}
-                  onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, name: e.target.value } }))}
-                  style={inputStyle}
-                />
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label style={labelStyle}>ចំនួនម៉ោងបង្រៀន</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={rowModal.form.hours}
-                    onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, hours: e.target.value } }))}
-                    style={inputStyle}
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>អត្រា (រៀល/ម៉ោង)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="500"
-                    value={rowModal.form.rate}
-                    onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, rate: e.target.value } }))}
-                    style={inputStyle}
-                  />
-                </div>
-              </div>
-              <div>
-                <label style={labelStyle}>ផ្សេងៗ</label>
-                <input
-                  type="text"
-                  value={rowModal.form.note}
-                  onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, note: e.target.value } }))}
-                  style={inputStyle}
-                />
-              </div>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
-              {!rowModal.isNew ? (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteRow(rowModal.form)}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 12px', borderRadius: 9, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                >
-                  <Trash2 size={14} /> លុប
-                </button>
-              ) : <div />}
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" onClick={() => setRowModal(null)} style={{ padding: '8px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                  បោះបង់
-                </button>
-                <button type="button" onClick={handleSaveRow} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 16px', borderRadius: 9, border: 'none', background: '#0d9488', color: '#ffffff', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                  <Save size={14} /> រក្សាទុក
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Meta & Rate Modal */}
-      {metaModalOpen && metaDraft && (
-        <div
-          onClick={() => setMetaModalOpen(false)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.56)', zIndex: 1400, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 14 }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{ width: '100%', maxWidth: 560, maxHeight: '90vh', overflowY: 'auto', background: '#ffffff', borderRadius: 16, padding: 18 }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>កែអត្រាប្រាក់ម៉ោង ក្បាលឯកសារ និងហត្ថលេខា</h3>
-              <button type="button" onClick={() => setMetaModalOpen(false)} style={{ border: 'none', background: '#f1f5f9', borderRadius: 8, width: 30, height: 30, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                <X size={16} />
-              </button>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-              <div>
-                <label style={labelStyle}>អត្រាប្រាក់ម៉ោងរួម (រៀល/ម៉ោង)</label>
-                <input
-                  type="number"
-                  step="500"
-                  value={metaDraft.defaultRate}
-                  onChange={(e) => setMetaDraft((p) => ({ ...p, defaultRate: e.target.value }))}
-                  style={inputStyle}
-                />
-              </div>
-              <div>
-                <label style={labelStyle}>ចំណងជើងបន្ទាត់ទី ៣ (ស្ដីពី)</label>
-                <input
-                  type="text"
-                  value={metaDraft.header.titleLine3 || ''}
-                  onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, titleLine3: e.target.value } }))}
-                  style={inputStyle}
-                />
-              </div>
-              <div>
-                <label style={labelStyle}>កថាខណ្ឌនាំមុខ</label>
-                <textarea
-                  rows={3}
-                  value={metaDraft.header.introText || ''}
-                  onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, introText: e.target.value } }))}
-                  style={{ ...inputStyle, height: 'auto', padding: 9 }}
-                />
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 8 }}>
-                <div>
-                  <label style={labelStyle}>ថ្ងៃចន្ទគតិ</label>
-                  <input
-                    type="text"
-                    value={metaDraft.signatures.reporterLunarDate || ''}
-                    onChange={(e) =>
-                      setMetaDraft((p) => ({
-                        ...p,
-                        signatures: {
-                          ...p.signatures,
-                          reporterLunarDate: e.target.value,
-                          approverLunarDate: e.target.value
-                        }
-                      }))
-                    }
-                    style={inputStyle}
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>ថ្ងៃសុរិយគតិ</label>
-                  <input
-                    type="text"
-                    value={metaDraft.signatures.reporterSolarDate || ''}
-                    onChange={(e) =>
-                      setMetaDraft((p) => ({
-                        ...p,
-                        signatures: {
-                          ...p.signatures,
-                          reporterSolarDate: e.target.value,
-                          approverSolarDate: e.target.value
-                        }
-                      }))
-                    }
-                    style={inputStyle}
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>តួនាទីអ្នកឯកភាព (ឆ្វេង)</label>
-                  <input
-                    type="text"
-                    value={metaDraft.signatures.approverTitle || ''}
-                    onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverTitle: e.target.value } }))}
-                    style={inputStyle}
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>តួនាទីអ្នកធ្វើរបាយការណ៍ (ស្ដាំ)</label>
-                  <input
-                    type="text"
-                    value={metaDraft.signatures.reporterTitle || ''}
-                    onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, reporterTitle: e.target.value } }))}
-                    style={inputStyle}
-                  />
-                </div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
-              <button type="button" onClick={() => setMetaModalOpen(false)} style={{ padding: '8px 14px', borderRadius: 9, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                បោះបង់
-              </button>
-              <button type="button" onClick={handleSaveMeta} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '8px 16px', borderRadius: 9, border: 'none', background: '#0d9488', color: '#ffffff', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                <Save size={14} /> រក្សាទុក
-              </button>
-            </div>
-          </div>
+          <A4SheetScaler orientation="portrait">
+            <OfficialHourlyTeacherDocument
+              id="printable-hourly-teacher-document"
+              model={liveModel}
+              editMode={canEdit && isEditingMeta && !isExportingPdf}
+              canEdit={canEdit && !isExportingPdf}
+              activeEditSection={activeMetaSection}
+              onSelectEditSection={selectMetaSection}
+              isMobile={isMobile}
+              useKhmerNumerals={useKhmerNumerals}
+              onInlineSaveRow={handleInlineSaveRow}
+              onDeleteRow={handleDeleteRow}
+            />
+          </A4SheetScaler>
         </div>
       )}
 

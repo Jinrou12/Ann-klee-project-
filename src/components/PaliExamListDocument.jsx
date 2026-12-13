@@ -1,108 +1,343 @@
 import React from 'react';
-import { PALI_EXAM_LIST } from '../utils/paliExamData';
-import { toKhmerDigits } from '../utils/khmerNumerals';
+import KhmerRoyalDivider from './KhmerRoyalDivider';
+import { buildPaliExamModel } from '../utils/paliExamData';
+import { EXAM_GENDERS, EXAM_MONTH_OPTIONS } from '../utils/examApplicationBuilder';
+import {
+  InlineActionCol,
+  InlineActionTh,
+  InlineActionTd,
+  InlineCellInput,
+  InlineCellSelect
+} from './InlineTableEditKit';
 
-const th = { padding: '3px 2px', textAlign: 'center', fontWeight: 700, fontSize: 12 };
-const td = { padding: '3px 4px', fontSize: 12, textAlign: 'center' };
-const tdLeft = { ...td, textAlign: 'left' };
+const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
+const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+
+const thStyle = {
+  fontFamily: MOUL_FONT,
+  fontWeight: 400,
+  fontSize: 10.6,
+  lineHeight: 1.55,
+  textAlign: 'center',
+  verticalAlign: 'middle',
+  padding: '5px 3px',
+  color: '#000000',
+  background: '#ffffff',
+  boxSizing: 'border-box'
+};
+
+const thSubStyle = {
+  ...thStyle,
+  fontFamily: SIEMREAP_FONT,
+  fontWeight: 700,
+  fontSize: 10.5,
+  lineHeight: 1.5,
+  padding: '4.5px 2.5px'
+};
+
+const tdStyle = {
+  fontFamily: SIEMREAP_FONT,
+  fontWeight: 400,
+  fontSize: 11,
+  lineHeight: 1.55,
+  padding: '4.5px 4px',
+  color: '#000000',
+  verticalAlign: 'middle',
+  boxSizing: 'border-box'
+};
 
 /**
- * A4 portrait official list: បេក្ខសមណៈ-បេក្ខជនប្រឡងបាលីរង (ក្រុងកំពង់ចាម ២០២៦-២០២៧)
- * Uses .admin-a4-page-sheet so hairline-table / font / white-paper CSS guards apply.
+ * Authentic A4 Portrait Printable Document: បញ្ជីឈ្មោះបេក្ខសមណៈ-បេក្ខជនប្រឡងបាលីរង
+ * Uses .printable-document (no nested PrintMarginFrame, no conflicting .admin-a4-page-sheet)
+ * so PC Print, Mobile Print, PDF Export, and A4SheetScaler margins work 1:1.
  */
-export default function PaliExamListDocument({ id = 'printable-pali-exam-list' }) {
+export default function PaliExamListDocument({
+  id = 'printable-pali-exam-list',
+  paliModel,
+  canEdit = false,
+  onEditRow = null,
+  onEditPaliRowField = null,
+  onDeleteRow = null,
+  onEditMeta = null
+}) {
+  const model = paliModel || buildPaliExamModel();
+  const { header, signatures, rows } = model;
+  const [editingRowId, setEditingRowId] = React.useState(null);
+  const [rowDraft, setRowDraft] = React.useState(null);
+
+  const canInline = Boolean(canEdit && onEditPaliRowField);
+  const activeDraft =
+    canInline && rowDraft && rows.some((r) => r.id === rowDraft.rowId) ? rowDraft : null;
+  const activeEditingId = activeDraft ? editingRowId : null;
+
+  const closeEdit = () => {
+    setEditingRowId(null);
+    setRowDraft(null);
+  };
+
+  const commitEdit = () => {
+    if (!activeDraft || !onEditPaliRowField) return closeEdit();
+    onEditPaliRowField(activeDraft.rowId, activeDraft.values);
+    closeEdit();
+  };
+
   return (
     <div
       id={id}
-      className="admin-a4-page-sheet printable-document"
+      className="printable-document"
+      data-orientation="portrait"
+      onDoubleClick={
+        canEdit && onEditMeta
+          ? (e) => {
+              if (!e.target.closest('table.official-grid')) onEditMeta();
+            }
+          : undefined
+      }
       style={{
-        width: 794,
-        minHeight: 1123,
-        boxSizing: 'border-box',
-        padding: '40px 48px',
         background: '#ffffff',
         color: '#000000',
-        fontFamily: 'var(--font-content)',
-        fontSynthesis: 'weight style'
+        fontFamily: SIEMREAP_FONT,
+        fontSynthesis: 'weight style',
+        boxSizing: 'border-box'
       }}
     >
-      <div style={{ textAlign: 'center', lineHeight: 1.7 }}>
-        <div className="font-moul" style={{ fontSize: 14 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-        <div className="font-moul" style={{ fontSize: 13 }}>ជាតិ សាសនា ព្រះមហាក្សត្រ</div>
-      </div>
-      <div style={{ fontSize: 12.5, lineHeight: 1.7, marginTop: 2 }}>
-        <div className="font-moul">ក្រសួងធម្មការនិងសាសនា</div>
-        <div className="font-moul">មន្ទីរធម្មការនិងសាសនា</div>
-        <div className="font-moul">ខេត្តកំពង់ចាម</div>
-      </div>
-      <div style={{ textAlign: 'center', marginTop: 8, lineHeight: 1.8 }}>
-        <div className="font-moul" style={{ fontSize: 13.5 }}>
-          បញ្ជីឈ្មោះបេក្ខសមណៈ-បេក្ខជនប្រឡងវិញ្ញាបនបត្រពុទ្ធិកបឋមសិក្សា (បាលីរង)
+      {/* Official Two-Column Letterhead matching OfficialExamApplicationDocument */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          marginBottom: 8,
+          color: '#000000'
+        }}
+      >
+        <div style={{ width: '44%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>
+            {header.ministry}
+          </div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>
+            {header.department}
+          </div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>
+            {header.provinceLine}
+          </div>
         </div>
-        <div className="font-moul" style={{ fontSize: 13 }}>សម្រាប់ឆ្នាំសិក្សា ២០២៦ - ២០២៧</div>
-        <div className="font-moul" style={{ fontSize: 13 }}>ក្រុងកំពង់ចាម</div>
+        <div style={{ width: '50%', textAlign: 'center', lineHeight: 1.5 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>
+            ព្រះរាជាណាចក្រកម្ពុជា
+          </div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>
+            ជាតិ សាសនា ព្រះមហាក្សត្រ
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 2 }}>
+            <KhmerRoyalDivider width={108} height={8} color="#000000" />
+          </div>
+        </div>
       </div>
 
-      <table style={{ width: '100%', marginTop: 10, tableLayout: 'fixed' }}>
+      {/* Centered Document Title */}
+      <div style={{ textAlign: 'center', marginBottom: 6, lineHeight: 1.55, color: '#000000' }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>
+          {header.docTitle}
+        </div>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>
+          {header.academicYearLine}
+        </div>
+      </div>
+
+      <div
+        style={{
+          fontFamily: MOUL_FONT,
+          fontWeight: 400,
+          fontSize: 12,
+          marginBottom: 5,
+          color: '#000000'
+        }}
+      >
+        {header.districtLabel}
+      </div>
+
+      <table
+        className={`official-grid official-grid-compact${canInline ? ' has-inline-action-col' : ''}`}
+        style={{ width: '100%', tableLayout: 'fixed' }}
+      >
         <colgroup>
-          <col style={{ width: '5%' }} />
+          <col style={{ width: '4.5%' }} />
           <col style={{ width: '17%' }} />
-          <col style={{ width: '9%' }} />
-          <col style={{ width: '5%' }} />
           <col style={{ width: '8%' }} />
-          <col style={{ width: '6%' }} />
-          <col style={{ width: '11%' }} />
-          <col style={{ width: '11%' }} />
-          <col style={{ width: '9%' }} />
-          <col style={{ width: '19%' }} />
+          <col style={{ width: '4.5%' }} />
+          <col style={{ width: '8%' }} />
+          <col style={{ width: '6.5%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: '12.5%' }} />
+          <col style={{ width: '10%' }} />
+          <col style={{ width: '17%' }} />
+          <InlineActionCol show={canInline} width={30} />
         </colgroup>
         <thead>
           <tr>
-            <th rowSpan={2} style={th}>ល.រ</th>
-            <th rowSpan={2} style={th}>គោត្តនាម-នាម</th>
-            <th rowSpan={2} style={th}>ភេទ</th>
-            <th colSpan={3} style={th}>ថ្ងៃខែឆ្នាំកំណើត</th>
-            <th colSpan={3} style={th}>ទីកន្លែងកំណើត</th>
-            <th rowSpan={2} style={th}>គ្រឹស្ថានសិក្សា</th>
+            <th rowSpan={2} style={thStyle}>ល.រ</th>
+            <th rowSpan={2} style={thStyle}>គោត្តនាម-នាម</th>
+            <th rowSpan={2} style={thStyle}>ភេទ</th>
+            <th colSpan={3} style={thStyle}>ថ្ងៃខែឆ្នាំកំណើត</th>
+            <th colSpan={3} style={thStyle}>ទីកន្លែងកំណើត</th>
+            <th rowSpan={2} style={thStyle}>គ្រឹស្ថានសិក្សា</th>
+            <InlineActionTh show={canInline} rowSpan={2} width={30} />
           </tr>
           <tr>
-            <th style={th}>ថ្ងៃ</th>
-            <th style={th}>ខែ</th>
-            <th style={th}>ឆ្នាំ</th>
-            <th style={th}>ឃុំ/សង្កាត់</th>
-            <th style={th}>ស្រុក/ក្រុង</th>
-            <th style={th}>ខេត្ត</th>
+            <th className="official-subth" style={thSubStyle}>ថ្ងៃ</th>
+            <th className="official-subth" style={thSubStyle}>ខែ</th>
+            <th className="official-subth" style={thSubStyle}>ឆ្នាំ</th>
+            <th className="official-subth" style={thSubStyle}>ឃុំ/សង្កាត់</th>
+            <th className="official-subth" style={thSubStyle}>ស្រុក/ក្រុង</th>
+            <th className="official-subth" style={thSubStyle}>ខេត្ត</th>
           </tr>
         </thead>
         <tbody>
-          {PALI_EXAM_LIST.map((p) => (
-            <tr key={p.no}>
-              <td style={td}>{toKhmerDigits(p.no)}</td>
-              <td style={tdLeft}>{p.name}</td>
-              <td style={td}>{p.gender}</td>
-              <td style={td}>{toKhmerDigits(p.day)}</td>
-              <td style={td}>{p.month}</td>
-              <td style={td}>{toKhmerDigits(p.year)}</td>
-              <td style={td}>{p.commune}</td>
-              <td style={td}>{p.district}</td>
-              <td style={td}>{p.province}</td>
-              <td style={td}>{p.school}</td>
+          {rows.length === 0 ? (
+            <tr>
+              <td colSpan={canInline ? 11 : 10} style={{ ...tdStyle, textAlign: 'center', padding: '16px 8px', color: '#64748b' }}>
+                មិនទាន់មានទិន្នន័យបេក្ខជនប្រឡងសាលាបាលីរងសម្រាប់ឆ្នាំនេះនៅឡើយទេ
+              </td>
             </tr>
-          ))}
+          ) : (
+            rows.map((p) => {
+              const isEditing = canInline && activeEditingId === p.id;
+              const startEdit = (focus = 'name') => {
+                if (!canInline || isEditing) return;
+                setEditingRowId(p.id);
+                setRowDraft({
+                  rowId: p.id,
+                  focus,
+                  values: {
+                    name: p.name || '',
+                    gender: p.gender || 'បព្វជិត',
+                    day: p.day || '',
+                    month: p.month || '',
+                    year: p.year || '',
+                    commune: p.commune || '',
+                    district: p.district || '',
+                    province: p.province || '',
+                    school: p.school || ''
+                  }
+                });
+              };
+              const setVal = (field, val) =>
+                setRowDraft((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
+              const renderCell = (field, text, align = 'center', kind = 'text') => (
+                <td style={{ ...tdStyle, textAlign: align, padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                  {isEditing && activeDraft ? (
+                    kind === 'gender' ? (
+                      <InlineCellSelect
+                        compact
+                        align="center"
+                        value={activeDraft.values[field]}
+                        options={EXAM_GENDERS}
+                        onChange={(v) => setVal(field, v)}
+                        onEnter={commitEdit}
+                        onEscape={closeEdit}
+                        autoFocus={activeDraft.focus === field}
+                      />
+                    ) : kind === 'month' ? (
+                      <InlineCellSelect
+                        compact
+                        align="center"
+                        value={activeDraft.values[field]}
+                        options={EXAM_MONTH_OPTIONS}
+                        includeEmptyOption
+                        onChange={(v) => setVal(field, v)}
+                        onEnter={commitEdit}
+                        onEscape={closeEdit}
+                        autoFocus={activeDraft.focus === field}
+                      />
+                    ) : (
+                      <InlineCellInput
+                        compact
+                        align={align}
+                        value={activeDraft.values[field]}
+                        onChange={(v) => setVal(field, v)}
+                        onEnter={commitEdit}
+                        onEscape={closeEdit}
+                        autoFocus={activeDraft.focus === field}
+                      />
+                    )
+                  ) : (
+                    text
+                  )}
+                </td>
+              );
+              return (
+                <tr
+                  key={p.id}
+                  onDoubleClick={
+                    canInline && !isEditing
+                      ? (e) => {
+                          const td = e.target.closest ? e.target.closest('td') : null;
+                          const idx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
+                          const fields = ['no', 'name', 'gender', 'day', 'month', 'year', 'commune', 'district', 'province', 'school'];
+                          const focus = fields[idx] && fields[idx] !== 'no' ? fields[idx] : 'name';
+                          startEdit(focus);
+                        }
+                      : canEdit && onEditRow && !canInline
+                        ? () => onEditRow(p)
+                        : undefined
+                  }
+                  title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែបេក្ខជននេះ' : undefined}
+                  style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
+                >
+                  <td style={{ ...tdStyle, textAlign: 'center' }}>{p.noText}</td>
+                  {renderCell('name', p.name, 'left')}
+                  {renderCell('gender', p.gender, 'center', 'gender')}
+                  {renderCell('day', p.dayText, 'center')}
+                  {renderCell('month', p.month, 'center', 'month')}
+                  {renderCell('year', p.yearText, 'center')}
+                  {renderCell('commune', p.commune, 'center')}
+                  {renderCell('district', p.district, 'center')}
+                  {renderCell('province', p.province, 'center')}
+                  {renderCell('school', p.school, 'center')}
+                  <InlineActionTd
+                    show={canInline}
+                    isEditing={isEditing}
+                    onDone={commitEdit}
+                    onDelete={onDeleteRow ? () => onDeleteRow(p) : null}
+                  />
+                </tr>
+              );
+            })
+          )}
         </tbody>
       </table>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14, fontSize: 12, lineHeight: 1.8 }}>
-        <div style={{ textAlign: 'center' }}>
-          <div className="font-moul">បានឃើញ និងឯកភាព</div>
-          <div>ថ្ងៃចន្ទ ៩រោច ខែភទ្របទ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០</div>
-          <div>ធ្វើនៅថ្ងៃទី៥ ខែតុលា ឆ្នាំ២០២៦</div>
-          <div className="font-moul">ព្រះគ្រូអនុគណក្រុងកំពង់ចាម</div>
+      <div
+        className="signature-block avoid-break"
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          marginTop: 18,
+          fontSize: 12,
+          lineHeight: 1.65,
+          color: '#000000',
+          pageBreakInside: 'avoid',
+          breakInside: 'avoid'
+        }}
+      >
+        <div style={{ width: '48%', textAlign: 'center', paddingTop: 16 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>
+            {signatures.approverSeenLine}
+          </div>
+          <div>{signatures.approverLunarDate}</div>
+          <div>{signatures.approverSolarDate}</div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5, marginTop: 4 }}>
+            {signatures.approverTitle}
+          </div>
         </div>
-        <div style={{ textAlign: 'center' }}>
-          <div>ថ្ងៃចន្ទ ៩រោច ខែភទ្របទ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០</div>
-          <div>ធ្វើនៅថ្ងៃទី៥ ខែតុលា ឆ្នាំ២០២៦</div>
-          <div className="font-moul">អ្នកធ្វើតារាង</div>
+        <div style={{ width: '46%', textAlign: 'center' }}>
+          <div>{signatures.preparerLunarDate}</div>
+          <div>{signatures.preparerSolarDate}</div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5, marginTop: 4 }}>
+            {signatures.preparerTitle}
+          </div>
         </div>
       </div>
     </div>

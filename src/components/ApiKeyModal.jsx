@@ -32,18 +32,23 @@ import {
   sendTelegramTestMessage
 } from '../utils/telegramService';
 
-export default function ApiKeyModal({
-  isOpen,
+export default function ApiKeyModal(props) {
+  if (!props.isOpen) return null;
+  return <ApiKeyModalInner {...props} />;
+}
+
+function ApiKeyModalInner({
   onClose,
   onKeySaved,
   onTelegramConfigSaved
 }) {
   const [apiKey, setApiKey] = useState(() => getStoredApiKey());
-  const [botToken, setBotToken] = useState('');
-  const [chatId, setChatId] = useState('');
-  const [chatTitle, setChatTitle] = useState('');
-  const [botUsername, setBotUsername] = useState('');
-  const [detectedChats, setDetectedChats] = useState([]);
+  const [initialTg] = useState(() => getTelegramConfig());
+  const [botToken, setBotToken] = useState(() => initialTg.botToken || '');
+  const [chatId, setChatId] = useState(() => initialTg.chatId || 'ALL');
+  const [chatTitle, setChatTitle] = useState(() => initialTg.chatTitle || '');
+  const [botUsername, setBotUsername] = useState(() => initialTg.botUsername || '');
+  const [detectedChats, setDetectedChats] = useState(() => (Array.isArray(initialTg.subscribers) ? initialTg.subscribers : []));
   const [isDetectingChat, setIsDetectingChat] = useState(false);
   const [isTestingBot, setIsTestingBot] = useState(false);
   const [keyHealth, setKeyHealth] = useState(() => getGeminiKeyHealthSnapshot());
@@ -51,23 +56,11 @@ export default function ApiKeyModal({
   const [saveStatus, setSaveStatus] = useState(null); // { type: 'success' | 'error' | 'info', text: string }
 
   useEffect(() => {
-    if (!isOpen) return undefined;
-    setApiKey(getStoredApiKey());
-    const tg = getTelegramConfig();
-    setBotToken(tg.botToken || '');
-    setChatId(tg.chatId || 'ALL');
-    setChatTitle(tg.chatTitle || '');
-    setBotUsername(tg.botUsername || '');
-    setDetectedChats(Array.isArray(tg.subscribers) ? tg.subscribers : []);
-    setSaveStatus(null);
-    setKeyHealth(getGeminiKeyHealthSnapshot());
     const unsub = subscribeGeminiKeyHealth(() => {
       setKeyHealth(getGeminiKeyHealthSnapshot());
     });
     return () => unsub();
-  }, [isOpen]);
-
-  if (!isOpen) return null;
+  }, []);
 
   const handleDetectChats = async () => {
     setSaveStatus(null);

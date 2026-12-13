@@ -7,7 +7,13 @@ import CurrencyToggle from './CurrencyToggle';
 import OcrNameReviewHint from './OcrNameReviewHint';
 import MobileCustomSelect from './mobile/MobileCustomSelect';
 
-export default function ReviewModal({
+export default function ReviewModal(props) {
+  if (!props.isOpen || !props.queueItem) return null;
+  const itemKey = `${props.queueItem.id || 'item'}::${props.queueItem.status || ''}`;
+  return <ReviewModalInner key={itemKey} {...props} />;
+}
+
+function ReviewModalInner({
   isOpen,
   isMobile = false,
   currentMonthKey = '',
@@ -28,7 +34,7 @@ export default function ReviewModal({
 }) {
   const [focusedField, setFocusedField] = useState(null); // 'name' | 'reason' | 'duration' | null
   const [isImageExpanded, setIsImageExpanded] = useState(false);
-  const [armedConfirm, setArmedConfirm] = useState(false);
+  const [armedConfirmKey, setArmedConfirmKey] = useState(null);
   const armConfirmTimerRef = useRef(null);
   const touchStartRef = useRef(null);
 
@@ -41,7 +47,7 @@ export default function ReviewModal({
   const clearArmedConfirm = () => {
     if (armConfirmTimerRef.current) clearTimeout(armConfirmTimerRef.current);
     armConfirmTimerRef.current = null;
-    setArmedConfirm(false);
+    setArmedConfirmKey(null);
   };
   const queueItemId = queueItem?.id || '';
   const trainingDataset = useMemo(() => {
@@ -51,14 +57,26 @@ export default function ReviewModal({
 
   const initialExtracted = queueItem?.processedData?.result || queueItem?.processedData || {};
   const resolveDocType = (rawType) => (!rawType || rawType === 'auto') ? 'leave' : rawType;
-  const [docType, setDocType] = useState(resolveDocType(queueItem?.processedData?.detectedType || initialExtracted.detectedType || queueItem?.docTypeHint));
+  const [docType, setDocType] = useState(() =>
+    resolveDocType(queueItem?.processedData?.detectedType || initialExtracted.detectedType || queueItem?.docTypeHint)
+  );
 
-  // Helper to sanitize leave date to single start date in 2026
+  // Helper to sanitize leave date to single start date (handles ISO YYYY-MM-DD before splitting ranges)
   const sanitizeLeaveDate = (rawDate) => {
     let clean = String(rawDate || '').trim();
     clean = clean.replace(/2024/g, '2026').replace(/២០២៤/g, '២០២៦');
+    const isoArabic = clean.replace(/[០-៩]/g, (c) => String('០១២៣៤៥៦៧៨៩'.indexOf(c)));
+    const isoMatch = isoArabic.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:\b|\s|T|ដល់|$)/);
+    if (isoMatch) {
+      const m = parseInt(isoMatch[2], 10);
+      const d = parseInt(isoMatch[3], 10);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        const y = parseInt(isoMatch[1], 10) >= 2026 ? isoMatch[1] : '2026';
+        return toKhmerDigits(`${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`);
+      }
+    }
     if (clean.includes('ដល់') || clean.includes('-') || clean.toLowerCase().includes('to')) {
-      const parts = clean.split(/ដល់|-|\/to\//i);
+      const parts = clean.split(/ដល់|\s+-\s+|-(?!\d{1,2}-)|\/to\/|\s+to\s+/i);
       if (parts[0] && parts[0].trim().length >= 6) {
         clean = parts[0].trim();
       }
@@ -67,59 +85,33 @@ export default function ReviewModal({
   };
 
   const rawInitLeave = queueItem?.processedData?.leaveItems?.[0] || initialExtracted.leaveItems?.[0] || {};
-  const defaultLeaveItem = {
+  const [leaveItem, setLeaveItem] = useState(() => ({
     name: rawInitLeave.name || '',
     grade: rawInitLeave.grade || '៣',
     reason: rawInitLeave.reason || 'ការងារផ្ទាល់ខ្លួន',
     duration: rawInitLeave.duration || '១ថ្ងៃ',
     date: sanitizeLeaveDate(rawInitLeave.date),
     note: rawInitLeave.note || ''
-  };
-  const [leaveItem, setLeaveItem] = useState(defaultLeaveItem);
+  }));
 
-  const defaultFinanceItem = queueItem?.processedData?.financeItems?.[0] || initialExtracted.financeItems?.[0] || {
-    category: 'expense',
-    desc: '',
-    qty: '1',
-    unitPrice: 0,
-    total: 0,
-    currency: 'KHR',
-    note: ''
-  };
-  const [financeItem, setFinanceItem] = useState(defaultFinanceItem);
+  const rawInitFinance = queueItem?.processedData?.financeItems?.[0] || initialExtracted.financeItems?.[0] || {};
+  const [financeItem, setFinanceItem] = useState(() => ({
+    category: rawInitFinance.category || 'expense',
+    desc: rawInitFinance.desc || '',
+    qty: rawInitFinance.qty || '1',
+    unitPrice: rawInitFinance.unitPrice || 0,
+    total: rawInitFinance.total || 0,
+    currency: normalizeCurrency(rawInitFinance.currency),
+    note: rawInitFinance.note || ''
+  }));
 
   // Image viewer transform state
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
 
-  // Reset state whenever queueItem changes (e.g. user clicks Previous/Next or swipes)
-  useEffect(() => {
-    if (!queueItem) return;
-    const extracted = queueItem.processedData?.result || queueItem.processedData || {};
-    setDocType(resolveDocType(queueItem.processedData?.detectedType || extracted.detectedType || queueItem.docTypeHint));
-    const rawLeave = queueItem.processedData?.leaveItems?.[0] || extracted.leaveItems?.[0] || {};
-    setLeaveItem({
-      name: rawLeave.name || '',
-      grade: rawLeave.grade || '៣',
-      reason: rawLeave.reason || 'ការងារផ្ទាល់ខ្លួន',
-      duration: rawLeave.duration || '១ថ្ងៃ',
-      date: sanitizeLeaveDate(rawLeave.date),
-      note: rawLeave.note || ''
-    });
-    const rawFin = queueItem.processedData?.financeItems?.[0] || extracted.financeItems?.[0] || {};
-    setFinanceItem({
-      category: rawFin.category || 'expense',
-      desc: rawFin.desc || '',
-      qty: rawFin.qty || '1',
-      unitPrice: rawFin.unitPrice || 0,
-      total: rawFin.total || 0,
-      currency: normalizeCurrency(rawFin.currency),
-      note: rawFin.note || ''
-    });
-    setZoom(1);
-    setRotation(0);
-    setFocusedField(null);
-  }, [queueItem]);
+  // Derived armed-confirm state automatically disarms whenever item, date, or docType changes
+  const currentArmKey = `${queueItemId}|${leaveItem.date}|${docType}`;
+  const armedConfirm = armedConfirmKey === currentArmKey;
 
   // Keyboard shortcut listener: Left/Right arrows for document navigation
   useEffect(() => {
@@ -137,10 +129,6 @@ export default function ReviewModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, queueItem, hasPrev, hasNext, onNavigatePrev, onNavigateNext, onClose]);
-
-  useEffect(() => {
-    clearArmedConfirm();
-  }, [queueItemId, leaveItem.date, docType]);
 
   if (!isOpen || !queueItem) return null;
 
@@ -258,9 +246,9 @@ export default function ReviewModal({
     if (docType === 'leave' && leaveDateCheck.requiresDoubleClick) {
       if (!armedConfirm) {
         if (armConfirmTimerRef.current) clearTimeout(armConfirmTimerRef.current);
-        setArmedConfirm(true);
+        setArmedConfirmKey(currentArmKey);
         armConfirmTimerRef.current = setTimeout(() => {
-          setArmedConfirm(false);
+          setArmedConfirmKey(null);
           armConfirmTimerRef.current = null;
         }, 3000);
         return;

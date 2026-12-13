@@ -3,7 +3,7 @@ import { DEFAULT_STUDENT_MASTER, matchStudentName, normalizeStudentGrade } from 
 import { supabase } from './supabaseClient';
 import { INITIAL_ADMIN_REPORTS } from './adminReportBuilder';
 import { extractAwardCeremonyMonthlyLinks } from './awardCeremonyBuilder.js';
-import { normalizeRecordDateStr, sortRecordsByDateAsc, normalizeCurrency } from './khmerNumerals';
+import { normalizeRecordDateStr, sortRecordsByDateAsc, normalizeCurrency, parseKhmerNumber } from './khmerNumerals';
 
 // Helper to parse comma/newline/whitespace-separated API key strings or arrays into clean unique keys
 export function parseApiKeyList(raw) {
@@ -294,11 +294,12 @@ export function sanitizeLeaveState(rawLeaves = {}) {
     }
   });
 
-  // Guarantee baseline official leave records (June - October 2026) when a month has not been populated yet
+  // Guarantee baseline official leave records ONLY when the month key is completely absent
+  // (never resurrect deleted records if the user intentionally cleared a month to [])
   Object.keys(INITIAL_LEAVE_DATA).forEach(mKey => {
     const official = INITIAL_LEAVE_DATA[mKey];
     if (Array.isArray(official) && official.length > 0) {
-      if (!Array.isArray(result[mKey]) || result[mKey].length === 0) {
+      if (!Object.prototype.hasOwnProperty.call(result, mKey) || !Array.isArray(result[mKey])) {
         result[mKey] = sortRecordsByDateAsc(
           official.map(item => ({ ...item, date: normalizeRecordDateStr(item.date) }))
         );
@@ -475,17 +476,12 @@ export function sanitizeFinanceState(rawFinance = {}) {
     }
   });
 
-  // 2. Guarantee the 5 official DOCX months (2026-05 .. 2026-09) have authentic baseline data
+  // 2. Guarantee the 5 official DOCX months (2026-05 .. 2026-09) have authentic baseline data ONLY when missing
+  //    (Never overwrite user-modified months based on array length, or deleting 1 row would wipe all edits!)
   Object.keys(INITIAL_FINANCE_DATA).forEach(mKey => {
     const official = INITIAL_FINANCE_DATA[mKey];
     const current = result[mKey];
-    if (
-      !current ||
-      !Array.isArray(current.income) ||
-      current.income.length < official.income.length ||
-      !Array.isArray(current.expense) ||
-      current.expense.length < official.expense.length
-    ) {
+    if (!current || !Array.isArray(current.income) || !Array.isArray(current.expense)) {
       result[mKey] = {
         income: [...official.income],
         expense: [...official.expense]
@@ -642,18 +638,26 @@ export function recomputeLinkedFinance(
       }
 
       // Dedicated USD carryover row ONLY when previous month had non-zero USD balance
-      const effectiveCarryUsd = isCrossingIntoNewYear
-        ? (prevNetUsd > 0 ? prevNetUsd : 0)
-        : (prevNetUsd || 0);
+      // Preserve user's manual USD opening balance when crossing into a new academic year (mirrors KHR guard)
       const latestCarryUsdIdx = income.findIndex(it => it && (
         it.autoChannel === 'carryover_usd' ||
         (isCarryDesc(it) && normalizeCurrency(it.currency) === 'USD')
       ));
+      const hasManualUsdOpeningInNewYear =
+        isCrossingIntoNewYear &&
+        latestCarryUsdIdx >= 0 &&
+        income[latestCarryUsdIdx].autoChannel !== 'carryover_usd' &&
+        parseKhmerNumber(income[latestCarryUsdIdx].total) > 0;
+      const effectiveCarryUsd = hasManualUsdOpeningInNewYear
+        ? parseKhmerNumber(income[latestCarryUsdIdx].total)
+        : isCrossingIntoNewYear
+          ? (prevNetUsd > 0 ? prevNetUsd : 0)
+          : (prevNetUsd || 0);
       if (Math.abs(effectiveCarryUsd) > 0.0001) {
         if (latestCarryUsdIdx >= 0) {
           income[latestCarryUsdIdx] = {
             ...income[latestCarryUsdIdx],
-            autoChannel: 'carryover_usd',
+            ...(hasManualUsdOpeningInNewYear ? {} : { autoChannel: 'carryover_usd' }),
             desc: carryDesc,
             currency: 'USD',
             total: effectiveCarryUsd
@@ -882,10 +886,10 @@ export function recomputeLinkedFinance(
       expense
     };
 
-    const monthKhrIn = income.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s : s + (Number(it?.total) || 0)), 0);
-    const monthKhrOut = expense.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s : s + (Number(it?.total) || 0)), 0);
-    const monthUsdIn = income.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s + (Number(it?.total) || 0) : s), 0);
-    const monthUsdOut = expense.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s + (Number(it?.total) || 0) : s), 0);
+    const monthKhrIn = income.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s : s + (parseKhmerNumber(it?.total) || 0)), 0);
+    const monthKhrOut = expense.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s : s + (parseKhmerNumber(it?.total) || 0)), 0);
+    const monthUsdIn = income.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s + (parseKhmerNumber(it?.total) || 0) : s), 0);
+    const monthUsdOut = expense.reduce((s, it) => (normalizeCurrency(it?.currency) === 'USD' ? s + (parseKhmerNumber(it?.total) || 0) : s), 0);
     prevNetKhr = monthKhrIn - monthKhrOut;
     prevNetUsd = Math.round((monthUsdIn - monthUsdOut) * 100) / 100;
     prevMonthKey = mKey;
@@ -970,23 +974,40 @@ function isValidAcademicMonthKey(mk) {
   return m >= 1 && m <= 12 && m !== 3 && m !== 4;
 }
 
+/**
+ * Convert an academic monthKey (e.g. "2026-01" = Jan 2027 in Academic Year 2026–2027)
+ * to its true Gregorian calendar year & month.
+ */
+export function academicMonthKeyToCalendarYearMonth(monthKey) {
+  const parts = String(monthKey || '').trim().split('-');
+  if (parts.length !== 2) return null;
+  const acadYear = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  if (!acadYear || !m || m < 1 || m > 12) return null;
+  return { calYear: m <= 2 ? acadYear + 1 : acadYear, calMonth: m };
+}
+
 export function getRealCurrentAcademicMonthKey(now = new Date()) {
   const curY = now.getFullYear();
   const curM = now.getMonth() + 1;
-  const curKey = `${curY}-${String(curM).padStart(2, '0')}`;
+  if (curM === 3 || curM === 4) return '';
+  // Calendar Jan/Feb belong to Semester 2 of the academic year that started in May of (curY - 1)
+  const acadY = curM <= 2 ? curY - 1 : curY;
+  const curKey = `${acadY}-${String(curM).padStart(2, '0')}`;
   return isValidAcademicMonthKey(curKey) ? curKey : '';
 }
 
 /**
  * Returns the present active academic month key year-round:
- * - May..Dec and Jan..Feb -> exact real calendar month (e.g. "2026-12")
- * - March/April vacation  -> latest completed academic month of that year (e.g. "2027-02")
+ * - May..Dec -> `${curY}-MM` (e.g. Dec 2026 -> "2026-12")
+ * - Jan..Feb -> `${curY - 1}-01` / `${curY - 1}-02` (Semester 2 of Academic Year curY-1..curY)
+ * - Mar..Apr vacation -> latest completed academic month `${curY - 1}-02`
  */
 export function getPresentAcademicMonthKey(now = new Date()) {
   const realKey = getRealCurrentAcademicMonthKey(now);
   if (realKey) return realKey;
   const curY = now.getFullYear();
-  return `${curY}-02`;
+  return `${curY - 1}-02`;
 }
 
 /**
@@ -1231,25 +1252,29 @@ export function getStoredApiKey() {
 }
 
 export function setStoredApiKey(key, { isManual = false } = {}) {
-  const list = parseApiKeyList(key);
-  if (list.length > 0) {
-    localStorage.setItem(STORAGE_KEYS.API_KEY, list[0]);
-    if (list.length > 1) {
-      setStoredApiKeyPool(list);
-    }
-    if (isManual) {
-      const isAlreadyInDefault = list.every(k => DEFAULT_GEMINI_KEYS.includes(k));
-      if (isAlreadyInDefault) {
+  try {
+    const list = parseApiKeyList(key);
+    if (list.length > 0) {
+      localStorage.setItem(STORAGE_KEYS.API_KEY, list[0]);
+      if (list.length > 1) {
+        setStoredApiKeyPool(list);
+      }
+      if (isManual) {
+        const isAlreadyInDefault = list.every(k => DEFAULT_GEMINI_KEYS.includes(k));
+        if (isAlreadyInDefault) {
+          localStorage.removeItem(CUSTOM_API_KEY_STORAGE_KEY);
+        } else {
+          localStorage.setItem(CUSTOM_API_KEY_STORAGE_KEY, list.join(','));
+        }
+      }
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.API_KEY);
+      if (isManual) {
         localStorage.removeItem(CUSTOM_API_KEY_STORAGE_KEY);
-      } else {
-        localStorage.setItem(CUSTOM_API_KEY_STORAGE_KEY, list.join(','));
       }
     }
-  } else {
-    localStorage.removeItem(STORAGE_KEYS.API_KEY);
-    if (isManual) {
-      localStorage.removeItem(CUSTOM_API_KEY_STORAGE_KEY);
-    }
+  } catch (err) {
+    console.warn('setStoredApiKey localStorage write failed:', err);
   }
 }
 
@@ -1313,8 +1338,20 @@ export function getOfflineQueue() {
         return items.map(l => {
           let cleanDate = String(l.date || '').trim();
           cleanDate = cleanDate.replace(/2024/g, '2026').replace(/២០២៤/g, '២០២៦');
-          if (cleanDate.includes('ដល់') || cleanDate.includes('-') || cleanDate.toLowerCase().includes('to')) {
-            const parts = cleanDate.split(/ដល់|-|\/to\//i);
+          const isoArabic = cleanDate.replace(/[០-៩]/g, (c) => String('០១២៣៤៥៦៧៨៩'.indexOf(c)));
+          const isoMatch = isoArabic.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:\b|\s|T|ដល់|$)/);
+          if (isoMatch) {
+            const m = parseInt(isoMatch[2], 10);
+            const d = parseInt(isoMatch[3], 10);
+            if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+              const y = parseInt(isoMatch[1], 10) >= 2026 ? isoMatch[1] : '2026';
+              cleanDate = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`.replace(
+                /[0-9]/g,
+                (dig) => '០១២៣៤៥៦៧៨៩'[Number(dig)]
+              );
+            }
+          } else if (cleanDate.includes('ដល់') || cleanDate.includes('-') || cleanDate.toLowerCase().includes('to')) {
+            const parts = cleanDate.split(/ដល់|\s+-\s+|-(?!\d{1,2}-)|\/to\/|\s+to\s+/i);
             if (parts[0] && parts[0].trim().length >= 6) {
               cleanDate = parts[0].trim();
             }
@@ -1380,17 +1417,19 @@ export function saveOfflineQueue(queue) {
  * Export full backup as JSON file
  */
 export function exportBackup(state) {
-  const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(state, null, 2));
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
   const downloadAnchor = document.createElement('a');
-  downloadAnchor.setAttribute('href', dataStr);
+  downloadAnchor.setAttribute('href', url);
   downloadAnchor.setAttribute('download', `Monastic_Admin_Backup_${new Date().toISOString().slice(0, 10)}.json`);
   document.body.appendChild(downloadAnchor);
   downloadAnchor.click();
   downloadAnchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 /**
- * Import backup from JSON file
+ * Import backup from JSON file (with full schema merge & sanitization so partial backups never crash the app)
  */
 export function importBackup(file) {
   return new Promise((resolve, reject) => {
@@ -1398,9 +1437,28 @@ export function importBackup(file) {
     reader.onload = (e) => {
       try {
         const json = JSON.parse(e.target.result);
-        if (json.leaves && json.finance) {
-          saveAppState(json);
-          resolve(json);
+        if (json && typeof json === 'object' && json.leaves && json.finance) {
+          const cleanLeaves = sanitizeLeaveState(json.leaves);
+          const cleanIdCards = { ...INITIAL_ID_CARD_DATA, ...(json.idCards || {}) };
+          const cleanAdminReports = sanitizeAdminReportsState(json.adminReports);
+          const cleanStudents = Array.isArray(json.studentMaster) && json.studentMaster.length > 0
+            ? enrichStudentMasterAliases(json.studentMaster)
+            : DEFAULT_STUDENT_MASTER;
+          const merged = {
+            ...json,
+            meta: {
+              ...INITIAL_METADATA,
+              ...(json.meta || {}),
+              updatedAt: new Date().toISOString()
+            },
+            leaves: cleanLeaves,
+            idCards: cleanIdCards,
+            adminReports: cleanAdminReports,
+            studentMaster: cleanStudents,
+            finance: recomputeLinkedFinance(json.finance, cleanLeaves, cleanIdCards, cleanAdminReports)
+          };
+          saveAppState(merged);
+          resolve(merged);
         } else {
           reject(new Error('Invalid backup file structure'));
         }
@@ -1807,7 +1865,7 @@ export function saveTrainingBatch(samples = []) {
     return current;
   } catch (e) {
     console.error('Failed to save training batch:', e);
-    return [];
+    return getStoredTrainingDataset();
   }
 }
 
@@ -1907,7 +1965,11 @@ export function subscribeToCloudTraining(onRemoteTrainingUpdate) {
         (payload) => {
           if (payload.new && Array.isArray(payload.new.data)) {
             const cleaned = payload.new.data.map(sanitizeTrainingSample);
-            localStorage.setItem(STORAGE_KEYS.TRAINING_DATASET, JSON.stringify(cleaned));
+            try {
+              localStorage.setItem(STORAGE_KEYS.TRAINING_DATASET, JSON.stringify(cleaned));
+            } catch (e) {
+              console.warn('Training realtime localStorage save failed:', e);
+            }
             if (onRemoteTrainingUpdate) onRemoteTrainingUpdate(cleaned);
           }
         }
@@ -1929,13 +1991,15 @@ export function exportTrainingDataset() {
     alert('មិនទាន់មានទិន្នន័យបង្វឹកនៅឡើយទេ។ ពេលបងស្កេន និងផ្ទៀងផ្ទាត់ក្រដាសច្បាប់ ឬប៉ុងលុយ ប្រព័ន្ធនឹងរក្សាទុកស្វ័យប្រវត្តិ!');
     return;
   }
-  const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(dataset, null, 2));
+  const blob = new Blob([JSON.stringify(dataset, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
   const downloadAnchor = document.createElement('a');
-  downloadAnchor.setAttribute('href', dataStr);
+  downloadAnchor.setAttribute('href', url);
   downloadAnchor.setAttribute('download', `AI_Handwriting_Dataset_${dataset.length}_samples_${new Date().toISOString().slice(0, 10)}.json`);
   document.body.appendChild(downloadAnchor);
   downloadAnchor.click();
   downloadAnchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 function enrichStudentMasterAliases(rawStudents) {
