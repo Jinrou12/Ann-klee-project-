@@ -6,7 +6,7 @@
 
 ---
 
-## គោលការណ៍ស្នូលទាំង ១៧ (Core Engineering & Administrative Document Principles)
+## គោលការណ៍ស្នូលទាំង ១៨ (Core Engineering & Administrative Document Principles)
 
 ### ១. កុំយល់ស្របជាមួយអ្នកប្រើប្រាស់ដោយស្វ័យប្រវត្តិ (Do Not Blindly Agree)
 - ប្រសិនបើវិធីសាស្ត្រដែលអ្នកប្រើប្រាស់ស្នើឡើងខុសបច្ចេកទេស មានហានិភ័យ ឬបង្ក Regressions ធ្ងន់ធ្ងរ AI ត្រូវតែពន្យល់ និងផ្តល់អនុសាសន៍សមហេតុផលជាមុនសិន មិនត្រូវងក់ក្បាលធ្វើតាមទាំងងងឹតងងុលឡើយ។
@@ -60,6 +60,7 @@
 ### ១១. ខែលការពារ WYSIWYG — ឃើញក្នុង App បែបណា ចេញ PDF បែបនោះ (Screen === Export Guard)
 - **ហាមដាច់ខាត**ប្រើ `border-collapse: collapse` ជាមួយ `border: 1px solid #000` ក្នុងឯកសារព្រីន/PDF (`.printable-document` / `.admin-a4-page-sheet`) ទាំងបច្ចុប្បន្ន និងអនាគត ព្រោះ `html2canvas` គូសខ្សែជាន់គ្នាធ្វើឱ្យតារាងចេញដិតក្រាស់ខុសពីអេក្រង់។
 - គ្រប់តារាងឯកសារព្រីន/PDF ត្រូវប្រើខ្សែតែ ១ ជ្រុង (`0.55px solid #4b5563`, `border-collapse: separate`, `top/left` លើ `<table>` និង `right/bottom` លើ `th/td`) ដូចគ្នា ១០០% ទាំងក្នុង Preview (`src/index.css`) និង Runtime Guard (`enforceWysiwygTableHairlines` ក្នុង `src/utils/pdfExporter.js`)។
+- **ខែលការពារបាត់ខ្សែតារាងពេល Print (`/LEARN`)**: ក្នុង `@media print` និង `#agy-unified-print-stage` (ទាំង PC និង Mobile `/mp`) **ហាមដាច់ខាត**ដាក់ផ្ទៃសតាន់ `background: #ffffff` លើ `table, thead, tbody, tfoot, tr, th, td` — ត្រូវដាក់ `background: transparent !important` ជានិច្ច (ទុកផ្ទៃស `#ffffff` តែលើសន្លឹកក្រដាស `.printable-document` / `.admin-a4-page-sheet` ប៉ុណ្ណោះ) ដើម្បីកុំឱ្យប្រឡោះជាប់គ្នាគូសពណ៌សជាន់លុបខ្សែ `0.55px` ពេលបើក Chrome Print Preview (~50% zoom) ឬ Microsoft Print to PDF។ រាល់ការតេស្ត Print ត្រូវផ្ទៀងផ្ទាត់ផ្ទាល់លើ Chrome PDF Viewer បង្រួម ~50% (មិនមែនមើលតែ High-DPI ទំហំពេញឡើយ)។
 - រាល់ប្រអប់ offscreen សម្រាប់ Export PDF ត្រូវមានទទឹងពិតដូចក្រដាស Preview (`794px` បញ្ឈរ / `1123px` ផ្ដេក) ដើម្បីធានាភាពដូចគ្នា ១០០% មិនក្លែងបន្លំ។
 
 ### ១២. ខែលការពារពុម្ពអក្សរខ្មែរ អក្សរដិត និងការតម្រឹមជួរ (Khmer Typography & Font-Synthesis Guard)
@@ -88,6 +89,17 @@
 - ប្រព័ន្ធ Sync រវាងឧបករណ៍ (`localStorage`) និង Cloud (`Supabase`) ត្រូវមានខែលការពារការបាញ់ទិន្នន័យជាន់គ្នា (`isHydratedRef` និង `isRemoteUpdateRef`) និងប្រៀបធៀប `updatedAt` ជានិច្ច ដើម្បីកុំឱ្យទិន្នន័យចាស់ជាន់លើទិន្នន័យថ្មី។
 - ទិន្នន័យខែចាស់ៗត្រូវចាក់សោការពារស្វ័យប្រវត្តិ (Read-Only Lock) លុះត្រាតែអ្នកគ្រប់គ្រងចុចប៊ូតុងដោះសោ (`🔓 បើកសិទ្ធិកែ`) ជាមុនសិន។
 
+### ១៨. ខែលការពារ និងចាក់សោឯកសារចាស់ទាំង ៣ (Protected Legacy Modules Freeze Guard — `/LEARN`)
+- **⚠️ ពិធីការ Alert ជាកាតព្វកិច្ចគ្រប់ពេល (Mandatory Pre-Edit Alert — ហាមខ្ជិល ហាមរំលងដាច់ខាត)**:
+  - រាល់ពេលការកែណាមួយ (ដោយផ្ទាល់ ឬតាមរយៈ Shared CSS/Exporters/Print/State) **អាចប៉ះពាល់ដល់ឯកសារចាស់ទាំង ៣** (**ប្រចាំថ្ងៃ**, **របាយការណ៍**, **ចែកបណ្ណសរសើរ**), AI **ត្រូវតែឈប់ហើយផ្ញើ `⚠️ ALERT`** ប្រាប់អ្នកប្រើប្រាស់យ៉ាងច្បាស់លាស់ជាមុនជានិច្ច៖ (១) ប៉ះឯកសារចាស់ណាខ្លះ (២) កែចំណុចណា និងមូលហេតុអ្វី (៣) ហានិភ័យ/ការការពារ — ហើយ **រង់ចាំការអនុញ្ញាតផ្ទាល់ពីអ្នកប្រើប្រាស់មុនកែ ១ បន្ទាត់ណាក៏ដោយ**។
+- **ហាមដាច់ខាតកែ ឬប៉ះពាល់ឯកសារចាស់ទាំង ៣** (ដែលបាន Fix រួចរាល់ហើយ) នៅពេលធ្វើការ ឬ Fix លើឯកសារថ្មីទាំង ៧ លុះត្រាតែបាន Alert និងទទួលការអនុញ្ញាតច្បាស់លាស់ពីអ្នកប្រើប្រាស់៖
+  1. **ប្រចាំថ្ងៃ (Daily)**: `OfficialLeaveDocument`, `LeaveTableView`, `LeaveMobileView`, `OfficialIdCardDocument`, `IdCardTableView`, `IdCardMobileView`, `OfficialFinanceDocument`, `OfficialFinanceSummaryDocument`, `FinanceTableView`, `FinanceMobileView`, `SummaryTableView`, `SummaryMobileView`, `financeSummaryBuilder`.
+  2. **របាយការណ៍ (Reports)**: `AdminReportView`, `OfficialAdminReportDocument`, `OfficialMinistryReportDocument`, `OfficialMinistrySummaryDocument`, `OfficialSchoolHistoryDocument`, `adminReportBuilder`, `ministryReportBuilder`, `schoolHistoryBuilder`, `ReportSectionEditors`.
+  3. **ចែកបណ្ណសរសើរ (Award Ceremony)**: `AwardCeremonyView`, `AwardCeremonyEditors`, `AwardCeremonyMobileCards`, `OfficialWelcomeSpeechDocument`, `OfficialAwardReportDocument`, `OfficialAwardFinanceDocument`, `awardCeremonyBuilder`, `welcomeSpeechBuilder`.
+- **ច្បាប់បំបែកដែន (Strict Isolation for Shared CSS / Exporters / Print)**:
+  - ពេលកែ `src/index.css`, `wordExporter.js`, `excelExporter.js`, `pdfExporter.js`, `mobilePrintPaginator.js`, ឬ `A4SheetScaler.jsx` សម្រាប់ **ឯកសារថ្មីទាំង ៧** (`ជូនដំណឹង/លិខិតនិមន្ត`, `រដ្ឋបាលសាលា/ថ្នាក់រៀន`, `វត្តមានប្រជុំ/កំណត់ហេតុ`, `ប្រវត្តិសិស្ស/សាលា`, `របាយការណ៍គ្រូប្រាក់ម៉ោង`, `ដាក់ពាក្យប្រឡង`, `សុំបម្រើការងារ/ពាក្យសុំច្បាប់គ្រូ`) ត្រូវបង្កើត CSS class ថ្មី, function ថ្មី, ឬ guard ដាច់ដោយឡែក — **ហាមកែប្រែ rule, padding, font-size, border, table layout ឬ function ចាស់ដែលឯកសារចាស់ទាំង ៣ កំពុងប្រើ!**
+  - មុន Commit រាល់ការកែលើឯកសារថ្មី ត្រូវ `git diff --stat` ផ្ទៀងផ្ទាត់ថា **គ្មាន file ណាមួយក្នុងបញ្ជីឯកសារចាស់ទាំង ៣ ត្រូវបានប៉ះពាល់ឡើយ**។
+
 ---
 
 ## កិច្ចព្រមព្រៀងពាក្យបញ្ជាកាត់ (Slash Commands Agreement)
@@ -111,5 +123,5 @@
 * **គោលការណ៍ Rolling Snapshot**: ផ្នែកនេះត្រូវតែប្រើប្រព័ន្ធ **In-Place Overwrite** រក្សាត្រឹមតែ ៣-៤ បន្ទាត់សង្ខេបចុងក្រោយ (ហាម append logs នាំឱ្យឯកសាររីកធំ)។
 * **កាលបរិច្ឆេទ**: 2026-12-14
 * **គម្រោង**: Ann Klee Project (ប្រព័ន្ធគ្រប់គ្រងច្បាប់សមណសិស្ស និងចំណូលចំណាយ)
-* **ស្ថានភាព**: បានលុបរបារពណ៌លឿង (`ReportEditModeBar`) លើគ្រប់ឯកសារទាំង ៨ ផ្ទាំង និងបំពាក់មុខងារ **ចុច ១ click លើផ្ទៃទទេខាងក្រៅ/គែមសលើ A4** (មិនទាន់កែ → Cancel/បិទ Edit Mode, បានកែ/បន្ថែមរួច → **Auto-Save** + បិទ Edit Mode ភ្លាមៗ) រួមជាមួយ Bookmark Ribbon ខាងស្ដាំ (`+ ក្រដាសថ្មី` នៅលើគេ, ក្រដាសទទេគ្មានចំណុច `....` ក្នុងប្រអប់វាយ) សម្រាប់ទាំង Mobile & PC (`/mp`) — `oxlint` 0 errors, `vite build` ជោគជ័យ ១០០%។
-* **ការងារបន្ទាប់**: រួចរាល់សម្រាប់អ្នកប្រើប្រាស់សាកល្បងលើ Browser (`localhost:5174` / `localhost:5173`) និង Push ឡើង GitHub។
+* **ស្ថានភាព**: បានកត់ត្រា **គោលការណ៍ទី ១៨** និង **ខែលការពារបាត់ខ្សែតារាងពេល Print (`/LEARN` ក្នុងគោលការណ៍ទី ១១)** ព្រមទាំង Fix បញ្ហា Download & Print ទាំងអស់លើឯកសារចាស់ទាំង ៣ (`ប្រចាំថ្ងៃ`, `របាយការណ៍`, `ចែកបណ្ណសរសើរ`) ទាំង PC & Mobile (`/mp`) ដោយផ្ទៀងផ្ទាត់ផ្ទាល់លើ Chrome Print Preview 50% zoom ជាប់ 100% (`oxlint` 0 errors, `vite build` ជោគជ័យ, មិនប៉ះឯកសារថ្មីទាំង ៧)។
+* **ការងារបន្ទាប់**: រង់ចាំបងពិនិត្យ Print ផ្ទាល់ រួច Commit & Push ឡើង GitHub ឬបន្ត Fix ឯកសារថ្មីទាំង ៧ (ដោយរក្សាឯកសារចាស់ទាំង ៣ ចាក់សោការពារតាម Rule 18)។

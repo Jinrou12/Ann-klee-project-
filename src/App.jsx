@@ -2405,12 +2405,15 @@ export default function App() {
       '@top-left { content: ""; } @top-center { content: ""; } @top-right { content: ""; } ' +
       '@bottom-left { content: ""; } @bottom-center { content: ""; } @bottom-right { content: ""; }';
 
+    const stageEl = document.getElementById('agy-unified-print-stage');
     const activeSheets = Array.from(document.querySelectorAll('.admin-a4-page-sheet')).filter(isPrintableActive);
     // Use @page { margin: 0 } universally so Edge/Chrome NEVER stamp Date/Title/URL headers & footers;
     // real 14mm/12mm (Portrait) & 15mm (Landscape) repeating margins are supplied by .print-margin-frame in A4SheetScaler
     let pageCss = `@page { size: A4 portrait; margin: 0; ${hideBrowserMarginBoxes} }`;
 
-    if (activeSheets.length > 0) {
+    if (stageEl && stageEl.classList.contains('is-landscape-stage')) {
+      pageCss = `@page { size: A4 landscape; margin: 0; ${hideBrowserMarginBoxes} }`;
+    } else if (activeSheets.length > 0) {
       const isLetter = activeSheets.some(el => el.dataset?.pageFormat === 'letter');
       pageCss = isLetter
         ? `@page { size: letter portrait; margin: 0; ${hideBrowserMarginBoxes} }`
@@ -2433,7 +2436,8 @@ export default function App() {
     const namedPagesCss =
       `@page agy-portrait { size: A4 portrait; margin: 0; ${hideBrowserMarginBoxes} } ` +
       `@page agy-landscape { size: A4 landscape; margin: 0; ${hideBrowserMarginBoxes} } `;
-    styleEl.textContent = `@media print { ${namedPagesCss}${pageCss} }`;
+    // Top-level @page rules (CSS Paged Media standard — works across Chrome, Edge, Safari/iOS & Firefox)
+    styleEl.textContent = `${namedPagesCss}${pageCss}`;
   }, []);
 
   useEffect(() => {
@@ -2722,6 +2726,7 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
+            onResetSynthesizedReport={mutateResetAdminReport}
           />
         ) : appMode === 'admin_report' ? (
           <AdminReportView

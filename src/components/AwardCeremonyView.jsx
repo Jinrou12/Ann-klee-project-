@@ -450,7 +450,8 @@ export default function AwardCeremonyView({
   canDownloadPdf = true,
   canExportOffice = true,
   onPrint,
-  onUpdateAdminReport
+  onUpdateAdminReport,
+  onResetSynthesizedReport
 }) {
   // 3 Papers inside [ចែកបណ្ណសរសើរ]:
   // 1. 'welcome' -> [កិច្ចស្វាគមន៍]
@@ -877,176 +878,6 @@ export default function AwardCeremonyView({
     ]
   );
 
-  const applyInstantReportPatch = useCallback(
-    (patchDraftFn, toastMessage) => {
-      if (!canEdit || !onUpdateAdminReport) return;
-      const persistedDraft = makeReportDraftFromModel(awardReportModel);
-      const nextPersistedDraft = patchDraftFn(persistedDraft);
-      const payload = serializeReportDraftToStorage(nextPersistedDraft);
-      onUpdateAdminReport(awardReportModel.storageKey, payload);
-
-      if (activeDocTab === 'report' && isEditing && editDraft) {
-        setEditDraft((prev) => (prev ? patchDraftFn(prev) : prev));
-        setBaselineDraftJson((prevJson) => {
-          if (!prevJson) return prevJson;
-          try {
-            return JSON.stringify(patchDraftFn(JSON.parse(prevJson)));
-          } catch {
-            return prevJson;
-          }
-        });
-      }
-      if (toastMessage) showSavedToast(toastMessage);
-    },
-    [
-      canEdit,
-      onUpdateAdminReport,
-      awardReportModel,
-      makeReportDraftFromModel,
-      serializeReportDraftToStorage,
-      activeDocTab,
-      isEditing,
-      editDraft,
-      showSavedToast
-    ]
-  );
-
-  const handleInlineSaveStaffRow = useCallback(
-    (groupId, rowId, values) => {
-      if (!values?.name) {
-        showSavedToast('ឈ្មោះមិនអាចទទេបានទេ');
-        return;
-      }
-      applyInstantReportPatch(
-        (d) => ({
-          ...d,
-          staffGroups: (d.staffGroups || []).map((g) =>
-            g.id !== groupId
-              ? g
-              : {
-                  ...g,
-                  rows: (g.rows || []).map((r) => (r.id === rowId ? { ...r, ...values } : r))
-                }
-          )
-        }),
-        'បានរក្សាទុកជួរគណៈគ្រប់គ្រង/គ្រូ!'
-      );
-    },
-    [applyInstantReportPatch, showSavedToast]
-  );
-
-  const handleInlineDeleteStaffRow = useCallback(
-    (groupId, row) => {
-      if (!window.confirm(`លុបឈ្មោះ «${row.name}» ចេញពីតារាង?`)) return;
-      applyInstantReportPatch(
-        (d) => ({
-          ...d,
-          staffGroups: (d.staffGroups || []).map((g) =>
-            g.id !== groupId
-              ? g
-              : { ...g, rows: (g.rows || []).filter((r) => r.id !== row.id) }
-          )
-        }),
-        `បានលុប «${row.name}»`
-      );
-    },
-    [applyInstantReportPatch]
-  );
-
-  const handleInlineSaveWinnerRow = useCallback(
-    (rowId, values) => {
-      applyInstantReportPatch(
-        (d) => ({
-          ...d,
-          winnerRows: (d.winnerRows || []).map((w) => (w.id === rowId ? { ...w, ...values } : w))
-        }),
-        'បានរក្សាទុកជួរសិស្សជ័យលាភី!'
-      );
-    },
-    [applyInstantReportPatch]
-  );
-
-  const handleInlineDeleteWinnerRow = useCallback(
-    (row) => {
-      if (!window.confirm(`លុបជួរ «${row.label}» ចេញពីតារាងសិស្សជ័យលាភី?`)) return;
-      applyInstantReportPatch(
-        (d) => ({
-          ...d,
-          winnerRows: (d.winnerRows || []).filter((w) => w.id !== row.id)
-        }),
-        `បានលុប «${row.label}»`
-      );
-    },
-    [applyInstantReportPatch]
-  );
-
-  const handleInlineSaveNonWinners = useCallback(
-    (values) => {
-      applyInstantReportPatch(
-        (d) => ({
-          ...d,
-          nonWinners: { ...(d.nonWinners || {}), ...values }
-        }),
-        'បានរក្សាទុកជួរសិស្សមិនជាប់ជ័យលាភី!'
-      );
-    },
-    [applyInstantReportPatch]
-  );
-
-  const handleInlineSaveFinanceIncomeRow = useCallback(
-    (rowId, values) => {
-      applyInstantFinancePatch(
-        (d) => ({
-          ...d,
-          income: (d.income || []).map((r) => (r.id === rowId ? { ...r, ...values } : r))
-        }),
-        'បានរក្សាទុកជួរចំណូល!'
-      );
-    },
-    [applyInstantFinancePatch]
-  );
-
-  const handleInlineDeleteFinanceIncomeRow = useCallback(
-    (row) => {
-      if (!window.confirm(`លុបជួរចំណូល «${row.donor}»?`)) return;
-      applyInstantFinancePatch(
-        (d) => ({
-          ...d,
-          income: (d.income || []).filter((r) => r.id !== row.id)
-        }),
-        'បានលុបជួរចំណូល!'
-      );
-    },
-    [applyInstantFinancePatch]
-  );
-
-  const handleInlineSaveFinanceExpenseRow = useCallback(
-    (rowId, values) => {
-      applyInstantFinancePatch(
-        (d) => ({
-          ...d,
-          expense: (d.expense || []).map((r) => (r.id === rowId ? { ...r, ...values } : r))
-        }),
-        'បានរក្សាទុកជួរចំណាយ!'
-      );
-    },
-    [applyInstantFinancePatch]
-  );
-
-  const handleInlineDeleteFinanceExpenseRow = useCallback(
-    (row) => {
-      if (!window.confirm(`លុបជួរចំណាយ «${row.desc}»?`)) return;
-      applyInstantFinancePatch(
-        (d) => ({
-          ...d,
-          expense: (d.expense || []).filter((r) => r.id !== row.id)
-        }),
-        'បានលុបជួរចំណាយ!'
-      );
-    },
-    [applyInstantFinancePatch]
-  );
-
   const handleToggleAwardSchoolExpense = useCallback(
     (rowId) => {
       if (!canEdit || !rowId) return;
@@ -1123,6 +954,13 @@ export default function AwardCeremonyView({
     if (activeDocTab === 'finance') return FINANCE_EDIT_SECTIONS;
     return WELCOME_EDIT_SECTIONS;
   }, [activeDocTab]);
+
+  const activeHasCustomOverride =
+    activeDocTab === 'report'
+      ? awardReportModel.hasCustomOverride
+      : activeDocTab === 'finance'
+        ? awardFinanceModel.hasCustomOverride
+        : welcomeModel.hasCustomOverride;
 
   const handleOpenEditor = (initialSection = null) => {
     const fresh = makeDraftForActiveTab(activeDocTab);
@@ -1226,6 +1064,35 @@ export default function AwardCeremonyView({
     setActiveEditSection(null);
   };
 
+  const handleResetActiveDocToAuto = () => {
+    const labelMap = {
+      welcome: 'កិច្ចស្វាគមន៍',
+      report: 'របាយការណ៍បែងចែកទេយ្យទាន',
+      finance: 'ចំណូលចំណាយចែកបណ្ណសរសើរ'
+    };
+    const docLabel = labelMap[activeDocTab] || 'ឯកសារនេះ';
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`តើបងពិតជាចង់ស្ដារទិន្នន័យ «${docLabel}» ត្រឡប់ទៅទម្រង់ដើមវិញមែនទេ?`)
+    ) {
+      return;
+    }
+    const targetKey =
+      activeDocTab === 'report'
+        ? awardReportModel.storageKey
+        : activeDocTab === 'finance'
+          ? awardFinanceModel.storageKey
+          : welcomeModel.storageKey;
+    if (onResetSynthesizedReport) {
+      onResetSynthesizedReport(targetKey);
+    }
+    setIsEditing(false);
+    setActiveEditSection(null);
+    setEditDraft(null);
+    setBaselineDraftJson('');
+    showSavedToast(`បានស្ដារទិន្នន័យ «${docLabel}» ដើមវិញ!`);
+  };
+
   // Viewport-aware PC Docked Side-by-Side Layout (respects Left Lotus Rail + Right Drawer)
   const pcDockedLayout = useMemo(
     () =>
@@ -1257,6 +1124,8 @@ export default function AwardCeremonyView({
   const handleDownloadPdf = async () => {
     if (isExportingPdf) return;
     setIsExportingPdf(true);
+    // Let React flush isExportingPdf=true (stripping edit overlays & .no-print) before html2canvas captures
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     try {
       if (activeDocTab === 'report') {
         const targetId = isMobile
@@ -1612,19 +1481,92 @@ export default function AwardCeremonyView({
                     </button>
                   </>
                 )}
+                {canEdit && activeHasCustomOverride && typeof onResetSynthesizedReport === 'function' && (
+                  <button
+                    type="button"
+                    onClick={handleResetActiveDocToAuto}
+                    style={{
+                      gridColumn: '1 / -1',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 5,
+                      background: '#fffbeb',
+                      border: '1px solid #fcd34d',
+                      color: '#b45309',
+                      padding: '7px 10px',
+                      borderRadius: 8,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      width: '100%'
+                    }}
+                  >
+                    <RotateCcw size={13} />
+                    <span>ស្ដារទិន្នន័យដើមវិញ</span>
+                  </button>
+                )}
               </div>
             )
           ) : (
-            (canExportOffice || canDownloadPdf) && (
+            (canEdit || canExportOffice || canDownloadPdf) && (
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center',
+                  justifyContent: 'space-between',
                   flexWrap: 'wrap',
-                  gap: 12
+                  gap: 10
                 }}
               >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => (isEditing ? handleCloseEditMode() : handleOpenEditor())}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        background: isEditing ? '#b45309' : '#f1f5f9',
+                        border: isEditing ? '1px solid #92400e' : '1px solid #cbd5e1',
+                        color: isEditing ? '#ffffff' : '#1e293b',
+                        padding: '8px 14px',
+                        borderRadius: 8,
+                        fontSize: 13,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Edit3 size={15} />
+                      <span>{isEditing ? 'បិទ Edit Mode' : 'របៀបកែប្រែ (Edit Mode)'}</span>
+                    </button>
+                  )}
+
+                  {canEdit && activeHasCustomOverride && typeof onResetSynthesizedReport === 'function' && (
+                    <button
+                      type="button"
+                      onClick={handleResetActiveDocToAuto}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        background: '#fffbeb',
+                        border: '1px solid #fcd34d',
+                        color: '#b45309',
+                        padding: '8px 12px',
+                        borderRadius: 8,
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <RotateCcw size={14} />
+                      <span>ស្ដារទិន្នន័យដើមវិញ</span>
+                    </button>
+                  )}
+                </div>
+
                 <JoinedExportBar
                   isMobile={false}
                   canExportOffice={canExportOffice}
@@ -1839,11 +1781,6 @@ export default function AwardCeremonyView({
                   canEdit={canEdit && !isExportingPdf}
                   activeEditSection={activeEditSection}
                   onSelectEditSection={handleSelectEditSectionStable}
-                  onInlineSaveStaffRow={handleInlineSaveStaffRow}
-                  onInlineDeleteStaffRow={handleInlineDeleteStaffRow}
-                  onInlineSaveWinnerRow={handleInlineSaveWinnerRow}
-                  onInlineDeleteWinnerRow={handleInlineDeleteWinnerRow}
-                  onInlineSaveNonWinners={handleInlineSaveNonWinners}
                   isMobile={false}
                 />
               ) : activeDocTab === 'finance' ? (
@@ -1856,10 +1793,6 @@ export default function AwardCeremonyView({
                   onSelectEditSection={handleSelectEditSectionStable}
                   onToggleSchoolIncome={handleToggleAwardSchoolIncome}
                   onToggleSchoolExpense={handleToggleAwardSchoolExpense}
-                  onInlineSaveIncomeRow={handleInlineSaveFinanceIncomeRow}
-                  onInlineDeleteIncomeRow={handleInlineDeleteFinanceIncomeRow}
-                  onInlineSaveExpenseRow={handleInlineSaveFinanceExpenseRow}
-                  onInlineDeleteExpenseRow={handleInlineDeleteFinanceExpenseRow}
                   isMobile={false}
                 />
               ) : (
@@ -1926,11 +1859,6 @@ export default function AwardCeremonyView({
                   canEdit={canEdit && !isExportingPdf}
                   activeEditSection={activeEditSection}
                   onSelectEditSection={handleSelectEditSectionStable}
-                  onInlineSaveStaffRow={handleInlineSaveStaffRow}
-                  onInlineDeleteStaffRow={handleInlineDeleteStaffRow}
-                  onInlineSaveWinnerRow={handleInlineSaveWinnerRow}
-                  onInlineDeleteWinnerRow={handleInlineDeleteWinnerRow}
-                  onInlineSaveNonWinners={handleInlineSaveNonWinners}
                   isMobile
                 />
               ) : activeDocTab === 'finance' ? (
@@ -1943,10 +1871,6 @@ export default function AwardCeremonyView({
                   onSelectEditSection={handleSelectEditSectionStable}
                   onToggleSchoolIncome={handleToggleAwardSchoolIncome}
                   onToggleSchoolExpense={handleToggleAwardSchoolExpense}
-                  onInlineSaveIncomeRow={handleInlineSaveFinanceIncomeRow}
-                  onInlineDeleteIncomeRow={handleInlineDeleteFinanceIncomeRow}
-                  onInlineSaveExpenseRow={handleInlineSaveFinanceExpenseRow}
-                  onInlineDeleteExpenseRow={handleInlineDeleteFinanceExpenseRow}
                   isMobile
                 />
               ) : (

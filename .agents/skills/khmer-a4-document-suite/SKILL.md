@@ -29,6 +29,7 @@ Battle-tested engineering engine for Cambodian web apps that generate official A
    - **NEVER** use `border-collapse: collapse` with `1px solid #000` on printable tables (`html2canvas` double-draws shared edges into thick muddy bars).
    - Always use `border-collapse: separate; border-spacing: 0;` with **single-edge `0.55px solid #4b5563` hairlines**: `top` & `left` on `<table>`, `right` & `bottom` on `th`/`td`. Mirror this in both CSS and the runtime PDF clone guard (`enforceWysiwygTableHairlines`).
    - For stacked tables joined directly underneath another table, drop `border-top` on the lower table (`.official-grid-joined-below`) to prevent a double seam.
+   - **Native Print Transparent-Cell Guard**: In `@media print` and `#agy-unified-print-stage` (both PC and Mobile), **NEVER** paint opaque `background: #ffffff` on `table, thead, tbody, tfoot, tr, th, td` — always force `background: transparent !important` (let the A4 paper container provide the white background). Otherwise adjacent white cell fills overpaint and erase `0.55px` hairline borders in Chrome Print Preview (~50% zoom) and Windows print drivers.
 2. **Khmer Typography & Single-Weight Bold Synthesis Guard**:
    - Bundle authentic TTF fonts (`Khmer OS Siemreap`, `Khmer OS Battambang`, `Khmer OS Muol Light`, `Tacteing`) in `/public/fonts/` so Mobile renders identically to PC.
    - Single-weight body fonts (`Khmer OS Siemreap`, `Khmer OS Battambang`) MUST declare `font-weight: 400;` (NEVER `100 900`, which disables browser faux-bold) and enable `font-synthesis: weight style;`.
@@ -81,6 +82,6 @@ When asked to build or upgrade a Khmer A4 administrative or financial document s
 4. **Verify Before Declaring Done**:
    - **Desktop & Mobile Viewport Check**: confirm A4 sheet fits cleanly on narrow screens (`375px`) via `A4SheetScaler` with smooth pinch-to-zoom and zero horizontal clipping.
    - **PDF Parity Check**: export PDF and verify single-edge thin borders (no double thick seams), crisp Khmer bold on body text, non-bold Muol Light headings, zero split Khmer subscripts, and closed borders across page breaks.
-   - **Print Check**: verify PC Print Preview has zero browser URL/date headers/footers and matching page breaks; verify Mobile Print builds clean A4 PDF via Share/AirPrint.
+   - **Print Check**: verify PC Print Preview has zero browser URL/date headers/footers, matching page breaks, and **all horizontal/vertical `0.55px` table borders survive Chrome's PDFium viewer scaled down to ~50% zoom** (matching real Print Preview, not only High-DPI 100% inspection); verify Mobile Print builds clean A4 PDF via Share/AirPrint.
    - **Word & Excel Check**: open generated `.docx` and `.xlsx` (confirm zero XML corruption warnings, Khmer fonts applied, comma thousands separators match screen, ornaments render cleanly).
    - **Build Check**: run production build (`npm run build` / `npm.cmd run build`) and confirm exit code `0`.

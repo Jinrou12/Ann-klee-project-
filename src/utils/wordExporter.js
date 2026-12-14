@@ -3218,7 +3218,7 @@ export async function exportAwardReportToWord(reportModel, options = {}) {
 
   staffGroups.forEach((grp, gIdx) => {
     staffRowsXml.push(
-      `<w:tr>${gIdx === 0 ? '<w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>' : ''}${wCell(
+      `<w:tr>${wCell(
         wParagraph(grp.title, { font: FONT_MOUL, sizePt: 11, align: 'center' }),
         { widthDxa: contentW, gridSpan: 6 }
       )}</w:tr>`
@@ -3284,7 +3284,7 @@ export async function exportAwardReportToWord(reportModel, options = {}) {
   // 4. Page 2 Table: Winners (Ranks 1-5) + Non-Winners
   const studentRowsXml = [];
   studentRowsXml.push(
-    `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${wCell(
+    `<w:tr>${wCell(
       wParagraph(reportModel.winnersSectionTitle, { font: FONT_MOUL, sizePt: 11, align: 'center' }),
       { widthDxa: contentW, gridSpan: 6 }
     )}</w:tr>`

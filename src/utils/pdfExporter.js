@@ -329,8 +329,9 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
               clonedEl.style.zIndex = '99999';
               clonedEl.style.webkitTextSizeAdjust = '100%';
               clonedEl.style.textSizeAdjust = '100%';
+              // Always strip .no-print buttons/pills & Edit Mode outlines on BOTH PC & Mobile (/mp)
+              cleanMobileEditZonesAndNoPrint(clonedEl);
               if (isMobileMode) {
-                cleanMobileEditZonesAndNoPrint(clonedEl);
                 enforceMobileCanvasBoldness(clonedDoc, clonedEl);
               }
               stripFinanceScreenColorsForExport(clonedEl);

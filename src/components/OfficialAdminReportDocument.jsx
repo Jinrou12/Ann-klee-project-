@@ -1236,9 +1236,11 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
     if (!el || !flowBlocks.length) return;
 
     const measureNow = () => {
+      if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('print').matches) return;
       const children = Array.from(el.children);
       if (children.length !== flowBlocks.length) return;
       const elRect = el.getBoundingClientRect();
+      if (el.offsetWidth <= 0 || elRect.width <= 0) return;
       const scaleFactor =
         el.offsetWidth > 0 && elRect.width > 0 ? elRect.width / el.offsetWidth : 1;
       const getH = (node) => {

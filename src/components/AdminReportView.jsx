@@ -8,7 +8,8 @@ import {
   AlertTriangle,
   Compass,
   Landmark,
-  Printer
+  Printer,
+  RotateCcw
 } from 'lucide-react';
 import OfficialAdminReportDocument from './OfficialAdminReportDocument';
 import OfficialMinistryReportDocument from './OfficialMinistryReportDocument';
@@ -34,6 +35,7 @@ import {
   buildAdminReportDisplayModel,
   buildAutoStudentStatLines,
   buildAutoAdminDocLines,
+  synthesizeMultiMonthAdminReport,
   importAdminReportFile,
   syncMonthlyDropoutChallengeLine,
   reorderKeyList,
@@ -237,6 +239,17 @@ export default function AdminReportView({
       }),
     [activeYear, adminReports, studentMaster, allFinance, useKhmerNumerals]
   );
+
+  const hasCustomMultiMonthOverride = isMinistryActive
+    ? Boolean(adminReports && adminReports[ministryModel.storageKey])
+    : isHistoryOnly
+      ? Boolean(schoolHistoryModel.hasCustomOverride)
+      : periodType !== 'month' &&
+        Boolean(
+          adminReports &&
+            (adminReports[displayModel.storageKey] ||
+              (isSem1Combined && adminReports[SCHOOL_HISTORY_STORAGE_KEY]))
+        );
 
   const preserveLineSpaces = (str = '') =>
     String(str ?? '')
@@ -1482,51 +1495,6 @@ export default function AdminReportView({
     showSavedToast('បានរក្សាទុក! (Ctrl+Z ត្រឡប់ក្រោយ)');
   };
 
-  const handleInlineSaveSchoolHistoryRow = (rowIdx, updatedRow) => {
-    if (!canEdit || !onUpdateAdminReport) return;
-    pushUndoSnapshot();
-    const saved = (adminReports && adminReports[SCHOOL_HISTORY_STORAGE_KEY]) || {};
-    const baseRows = (liveSchoolHistoryModel.rows || []).map((r) => ({
-      academicYear: r.academicYear,
-      gradeKindergarten: r.gradeKindergarten,
-      grade1: r.grade1,
-      grade2: r.grade2,
-      grade3: r.grade3,
-      note: r.note || ''
-    }));
-    if (rowIdx < 0 || rowIdx >= baseRows.length) return;
-    baseRows[rowIdx] = { ...baseRows[rowIdx], ...updatedRow };
-    onUpdateAdminReport(SCHOOL_HISTORY_STORAGE_KEY, {
-      ...saved,
-      id: `admin-${SCHOOL_HISTORY_STORAGE_KEY}`,
-      rows: baseRows,
-      updatedAt: new Date().toISOString()
-    });
-    showSavedToast('បានរក្សាទុកជួរតារាងប្រវត្តិសាលា!');
-  };
-
-  const handleInlineDeleteSchoolHistoryRow = (rowIdx, row) => {
-    if (!canEdit || !onUpdateAdminReport) return;
-    if (!window.confirm(`លុបជួរឆ្នាំសិក្សា «${row?.academicYearDisplay || row?.academicYear || ''}» ចេញពីប្រវត្តិសាលា?`)) return;
-    pushUndoSnapshot();
-    const saved = (adminReports && adminReports[SCHOOL_HISTORY_STORAGE_KEY]) || {};
-    const baseRows = (liveSchoolHistoryModel.rows || []).map((r) => ({
-      academicYear: r.academicYear,
-      gradeKindergarten: r.gradeKindergarten,
-      grade1: r.grade1,
-      grade2: r.grade2,
-      grade3: r.grade3,
-      note: r.note || ''
-    }));
-    onUpdateAdminReport(SCHOOL_HISTORY_STORAGE_KEY, {
-      ...saved,
-      id: `admin-${SCHOOL_HISTORY_STORAGE_KEY}`,
-      rows: baseRows.filter((_, i) => i !== rowIdx),
-      updatedAt: new Date().toISOString()
-    });
-    showSavedToast('បានលុបជួរចេញពីប្រវត្តិសាលា!');
-  };
-
   const handleSaveMinistryEditor = (e) => {
     if (e?.preventDefault) e.preventDefault();
     if (!ministryEditDraft || !onUpdateAdminReport) return;
@@ -1541,6 +1509,8 @@ export default function AdminReportView({
   const handleDownloadPdf = async () => {
     if (isExportingPdf) return;
     setIsExportingPdf(true);
+    // Let React flush isExportingPdf=true (stripping edit overlays & .no-print) before html2canvas captures
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const pdfOpts = isMobile ? { isMobile: true } : {};
     try {
       if (isHistoryOnly) {
@@ -1637,6 +1607,48 @@ export default function AdminReportView({
     } finally {
       setIsImporting(false);
     }
+  };
+
+  const handleResetToAutoSynthesis = () => {
+    if (periodType === 'month') return;
+    const confirmMsg = isHistoryOnly
+      ? 'តើបងពិតជាចង់ស្ដារឯកសារប្រវត្តិសាលាត្រឡប់ទៅទិន្នន័យដើមវិញមែនទេ? (បងអាចចុច Ctrl+Z ដើម្បីត្រឡប់ក្រោយបាន)'
+      : isSem1Combined && adminReports && adminReports[SCHOOL_HISTORY_STORAGE_KEY]
+        ? 'តើបងពិតជាចង់បូកសរុបរបាយការណ៍ឆមាសទី១ + ប្រវត្តិសាលាស្វ័យប្រវត្តិឡើងវិញ (លុបការកែប្រែដោយដៃ) មែនទេ? (បងអាចចុច Ctrl+Z ដើម្បីត្រឡប់ក្រោយបាន)'
+        : 'តើបងពិតជាចង់បូកសរុបរបាយការណ៍នេះស្វ័យប្រវត្តិឡើងវិញ (លុបការកែប្រែដោយដៃ) មែនទេ? (បងអាចចុច Ctrl+Z ដើម្បីត្រឡប់ក្រោយបាន)';
+    if (typeof window !== 'undefined' && !window.confirm(confirmMsg)) return;
+
+    pushUndoSnapshot();
+
+    if (isHistoryOnly) {
+      if (onResetSynthesizedReport) {
+        onResetSynthesizedReport(SCHOOL_HISTORY_STORAGE_KEY);
+      }
+    } else {
+      const keyToReset = isMinistryActive ? ministryModel.storageKey : displayModel.storageKey;
+      if (onResetSynthesizedReport) {
+        onResetSynthesizedReport(keyToReset);
+        if (isSem1Combined && adminReports && adminReports[SCHOOL_HISTORY_STORAGE_KEY]) {
+          onResetSynthesizedReport(SCHOOL_HISTORY_STORAGE_KEY);
+        }
+      } else if (onUpdateAdminReport && !isMinistryActive) {
+        const fresh = synthesizeMultiMonthAdminReport({
+          periodType,
+          year: activeYear,
+          adminReports,
+          studentMaster
+        });
+        onUpdateAdminReport(displayModel.storageKey, fresh);
+      }
+    }
+
+    setActiveEditSection(null);
+    clearAllDraftStates();
+    showSavedToast(
+      isHistoryOnly
+        ? 'បានស្ដារប្រវត្តិសាលាដើមវិញ! (Ctrl+Z ត្រឡប់ក្រោយ)'
+        : 'បានបូកសរុបស្វ័យប្រវត្តិឡើងវិញ! (Ctrl+Z ត្រឡប់ក្រោយ)'
+    );
   };
 
   const periodTabs = [
@@ -1934,22 +1946,93 @@ export default function AdminReportView({
                   </button>
                 </>
               )}
+              {canEdit && hasCustomMultiMonthOverride && (
+                <button
+                  type="button"
+                  onClick={handleResetToAutoSynthesis}
+                  style={{
+                    gridColumn: '1 / -1',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 5,
+                    background: '#fffbeb',
+                    border: '1px solid #fcd34d',
+                    color: '#b45309',
+                    padding: '7px 10px',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    width: '100%'
+                  }}
+                >
+                  <RotateCcw size={13} />
+                  <span>{isHistoryOnly ? 'ស្ដារប្រវត្តិសាលាដើមវិញ' : 'បូកសរុបស្វ័យប្រវត្តិឡើងវិញ'}</span>
+                </button>
+              )}
             </div>
           )
         ) : (
-          (canExportOffice || canDownloadPdf) && (
+          (canEdit || canExportOffice || canDownloadPdf) && (
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'center',
+                justifyContent: 'space-between',
                 flexWrap: 'wrap',
-                gap: 12
+                gap: 10
               }}
             >
-              {/* Left group (PC uses double-click on A4 directly to open Edit Mode): Import Word/Excel */}
-              {canEdit && canExportOffice && !isHistoryOnly && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              {/* Left group: Edit Mode + Reset Auto-Synthesis + Import Word/Excel */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => (isEditing ? handleCloseEditMode() : handleOpenEditor())}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      background: isEditing ? '#b45309' : '#f1f5f9',
+                      border: isEditing ? '1px solid #92400e' : '1px solid #cbd5e1',
+                      color: isEditing ? '#ffffff' : '#1e293b',
+                      padding: '8px 14px',
+                      borderRadius: 8,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Edit3 size={15} />
+                    <span>{isEditing ? 'បិទ Edit Mode' : 'របៀបកែប្រែ (Edit Mode)'}</span>
+                  </button>
+                )}
+
+                {canEdit && hasCustomMultiMonthOverride && (
+                  <button
+                    type="button"
+                    onClick={handleResetToAutoSynthesis}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      background: '#fffbeb',
+                      border: '1px solid #fcd34d',
+                      color: '#b45309',
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <RotateCcw size={14} />
+                    <span>{isHistoryOnly ? 'ស្ដារប្រវត្តិសាលាដើមវិញ' : 'បូកសរុបស្វ័យប្រវត្តិឡើងវិញ'}</span>
+                  </button>
+                )}
+
+                {canEdit && canExportOffice && !isHistoryOnly && (
                   <button
                     type="button"
                     onClick={handleTriggerImport}
@@ -1973,8 +2056,8 @@ export default function AdminReportView({
                     <Upload size={14} />
                     <span>{isImporting ? 'កំពុងអាន...' : 'Import Word / Excel'}</span>
                   </button>
-                </div>
-              )}
+                )}
+              </div>
 
               {/* Right group: Unified Joined Export Pill Strip */}
               <JoinedExportBar
@@ -2215,8 +2298,6 @@ export default function AdminReportView({
                   canEdit={canEdit && !isExportingPdf}
                   activeEditSection={activeEditSection}
                   onSelectEditSection={handleSelectEditSectionStable}
-                  onInlineSaveRow={handleInlineSaveSchoolHistoryRow}
-                  onInlineDeleteRow={handleInlineDeleteSchoolHistoryRow}
                 />
               ) : isMinistryActive ? (
                 ministryDocType === 'summary' ? (
@@ -2333,8 +2414,6 @@ export default function AdminReportView({
                 canEdit={canEdit && !isExportingPdf}
                 activeEditSection={activeEditSection}
                 onSelectEditSection={handleSelectEditSectionStable}
-                onInlineSaveRow={handleInlineSaveSchoolHistoryRow}
-                onInlineDeleteRow={handleInlineDeleteSchoolHistoryRow}
               />
             ) : isMinistryActive ? (
               ministryDocType === 'summary' ? (

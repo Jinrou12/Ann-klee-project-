@@ -159,13 +159,24 @@ input:focus, select:focus, textarea:focus {
    so mobile PDF renders at the exact same font sizes as PC PDF */
 .printable-document,
 .admin-a4-page-sheet,
-.admin-a4-measure-probe {
+.admin-a4-measure-probe,
+#agy-unified-print-stage {
   -webkit-text-size-adjust: 100% !important;
   -moz-text-size-adjust: 100% !important;
   text-size-adjust: 100% !important;
+  font-synthesis: weight style;
   /* Official documents use the authentic template fonts (scoped: UI fonts elsewhere stay unchanged) */
   --font-moul: 'Khmer OS Muol Light', 'Moul', 'Kantumruy Pro', cursive;
   --font-content: 'Khmer OS Siemreap', 'Siemreap', 'Battambang', 'Kantumruy Pro', sans-serif;
+}
+
+.printable-document strong,
+.printable-document b,
+.admin-a4-page-sheet strong,
+.admin-a4-page-sheet b,
+#agy-unified-print-stage strong,
+#agy-unified-print-stage b {
+  font-synthesis: weight style;
 }
 
 /* Muol Light is a display face: never apply faux-bold (it makes PDFs look dark & heavy) */
@@ -261,7 +272,8 @@ input:focus, select:focus, textarea:focus {
 
 @media print {
   tr.student-profile-removed-row > td {
-    background-color: #ffffff !important;
+    background: transparent !important;
+    background-color: transparent !important;
     color: #000000 !important;
   }
 }
@@ -646,6 +658,18 @@ html[data-theme="dark"] .admin-a4-page-sheet .inline-a4-cell-input {
   display: none !important;
 }
 
+/* Top-level @page rule (CSS Paged Media standard — never nested inside @media print) */
+@page {
+  size: A4 portrait;
+  margin: 0;
+  @top-left { content: ""; }
+  @top-center { content: ""; }
+  @top-right { content: ""; }
+  @bottom-left { content: ""; }
+  @bottom-center { content: ""; }
+  @bottom-right { content: ""; }
+}
+
 /* Official Print Layout (Rule 11: Screen === Export === Native Print Guard) */
 @media print {
   html,
@@ -861,17 +885,6 @@ html[data-theme="dark"] .admin-a4-page-sheet .inline-a4-cell-input {
     page-break-after: auto !important;
   }
 
-  @page {
-    size: A4 portrait;
-    margin: 0;
-    @top-left { content: ""; }
-    @top-center { content: ""; }
-    @top-right { content: ""; }
-    @bottom-left { content: ""; }
-    @bottom-center { content: ""; }
-    @bottom-right { content: ""; }
-  }
-
   /* Print-only repeating page margins (14mm top/bottom, 12mm left/right for Portrait; 15mm all sides for Landscape)
      Combined with @page { margin: 0 }, this 100% eliminates browser Date/Title/URL headers & footers on every page */
   .print-margin-frame {
@@ -929,14 +942,21 @@ html[data-theme="dark"] .admin-a4-page-sheet .inline-a4-cell-input {
     padding: 0 15mm !important;
   }
 
-  /* Discrete full-bleed A4/Letter sheets already carry their own internal margins */
+  /* Discrete full-bleed A4/Letter sheets already carry their own internal margins —
+     unwrap .print-margin-frame back to display: block so break-after: page never sits inside a table-cell */
+  .print-margin-frame:has(.admin-a4-page-sheet),
+  .print-margin-frame:has(.admin-a4-page-sheet) > .print-margin-tbody,
+  .print-margin-frame:has(.admin-a4-page-sheet) > .print-margin-tbody > tr,
+  .print-margin-frame:has(.admin-a4-page-sheet) > .print-margin-tbody > tr > .print-margin-cell {
+    display: block !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
   .print-margin-frame:has(.admin-a4-page-sheet) > .print-only-thead,
   .print-margin-frame:has(.admin-a4-page-sheet) > .print-only-tfoot {
     display: none !important;
-  }
-
-  .print-margin-frame:has(.admin-a4-page-sheet) > .print-margin-tbody > tr > .print-margin-cell {
-    padding: 0 !important;
   }
 
   /* Fallback print border rules for non-staged printable documents */
@@ -971,18 +991,18 @@ html[data-theme="dark"] .admin-a4-page-sheet .inline-a4-cell-input {
 
   #agy-unified-print-stage {
     display: block !important;
-    width: 794px !important;
-    min-width: 794px !important;
-    max-width: 794px !important;
+    width: 210mm !important;
+    min-width: 210mm !important;
+    max-width: 210mm !important;
     margin: 0 auto !important;
     padding: 0 !important;
     background: #ffffff !important;
   }
 
   #agy-unified-print-stage.is-landscape-stage {
-    width: 1123px !important;
-    min-width: 1123px !important;
-    max-width: 1123px !important;
+    width: 297mm !important;
+    min-width: 297mm !important;
+    max-width: 297mm !important;
   }
 
   #agy-unified-print-stage.is-mixed-stage {
@@ -993,17 +1013,17 @@ html[data-theme="dark"] .admin-a4-page-sheet .inline-a4-cell-input {
 
   #agy-unified-print-stage.is-mixed-stage .agy-sheet-portrait {
     page: agy-portrait;
-    width: 794px !important;
-    min-width: 794px !important;
-    max-width: 794px !important;
+    width: 210mm !important;
+    min-width: 210mm !important;
+    max-width: 210mm !important;
     max-height: 296.5mm !important;
   }
 
   #agy-unified-print-stage.is-mixed-stage .agy-sheet-landscape {
     page: agy-landscape;
-    width: 1123px !important;
-    min-width: 1123px !important;
-    max-width: 1123px !important;
+    width: 297mm !important;
+    min-width: 297mm !important;
+    max-width: 297mm !important;
     max-height: 209.5mm !important;
   }
 
@@ -1022,9 +1042,9 @@ html[data-theme="dark"] .admin-a4-page-sheet .inline-a4-cell-input {
   }
 
   #agy-unified-print-stage .printable-document.agy-print-page-sheet {
-    width: 794px !important;
-    min-width: 794px !important;
-    max-width: 794px !important;
+    width: 210mm !important;
+    min-width: 210mm !important;
+    max-width: 210mm !important;
     min-height: 0 !important;
     height: auto !important;
     margin: 0 auto !important;
@@ -1059,9 +1079,9 @@ html[data-theme="dark"] .admin-a4-page-sheet .inline-a4-cell-input {
   }
 
   #agy-unified-print-stage.is-landscape-stage .printable-document.agy-print-page-sheet {
-    width: 1123px !important;
-    min-width: 1123px !important;
-    max-width: 1123px !important;
+    width: 297mm !important;
+    min-width: 297mm !important;
+    max-width: 297mm !important;
   }
 
   #agy-unified-print-stage.is-landscape-stage:not(.is-ios-stage) .printable-document.agy-print-page-sheet {
@@ -2484,16 +2504,34 @@ body.lotus-bud-pulling-active * {
     cursor: default !important;
   }
 
-  /* Native Print B&W Guard for all 3 finance A4 documents (preserve Logo & red deficit text only) */
+  /* Native Print B&W Guard for all 3 finance A4 documents (preserve Logo & red deficit text only).
+     Use transparent cell backgrounds (never #ffffff) so adjacent cell fills never overpaint
+     0.55px single-edge borders in Chrome Print Preview (~50% zoom) or Windows print drivers (/LEARN). */
   .finance-color-sheet .fin-doc-title {
     color: #000000 !important;
   }
+  .finance-color-sheet table.official-grid,
+  .finance-color-sheet.finance-export-bw table.official-grid,
   .finance-color-sheet table.official-grid tr,
+  .finance-color-sheet.finance-export-bw table.official-grid tr,
   .finance-color-sheet table.official-grid th:not(.no-print),
-  .finance-color-sheet table.official-grid td:not(.no-print) {
-    background: #ffffff !important;
-    background-color: #ffffff !important;
+  .finance-color-sheet.finance-export-bw table.official-grid th:not(.no-print),
+  .finance-color-sheet table.official-grid td:not(.no-print),
+  .finance-color-sheet.finance-export-bw table.official-grid td:not(.no-print) {
+    background: transparent !important;
+    background-color: transparent !important;
     color: #000000 !important;
+  }
+  /* Native Print Transparent-Cell Guard (/LEARN): prevent opaque white table/row/cell fills
+     from erasing adjacent 0.55px single-edge hairlines across all printed sheets (PC & Mobile). */
+  .printable-document table:not(.borderless-table),
+  .printable-document table:not(.borderless-table) :is(thead, tbody, tfoot, tr, th, td),
+  .admin-a4-page-sheet table:not(.borderless-table),
+  .admin-a4-page-sheet table:not(.borderless-table) :is(thead, tbody, tfoot, tr, th, td),
+  #agy-unified-print-stage table:not(.borderless-table),
+  #agy-unified-print-stage table:not(.borderless-table) :is(thead, tbody, tfoot, tr, th, td) {
+    background: transparent !important;
+    background-color: transparent !important;
   }
   .finance-color-sheet table.official-grid tr.fin-deficit-row td:not(.no-print):not(.fin-inkind-note) {
     color: #b91c1c !important;

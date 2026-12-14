@@ -12,6 +12,7 @@
 
 const STAGE_ID = 'agy-unified-print-stage';
 const BODY_STAGE_CLASS = 'has-unified-print-stage';
+let lastStageBuiltAt = 0;
 
 function isIOSDevice() {
   if (typeof navigator === 'undefined') return false;
@@ -75,16 +76,27 @@ function enforceChunkTableHairlines(
 ) {
   if (!tableEl) return;
 
-  // PC path: preserve 100% untouched table-level hairline logic
+  // PC path: single-edge 0.55px hairlines with transparent table/row/cell backgrounds (/LEARN)
+  // so opaque white cell fills never overpaint adjacent borders in Chrome Print Preview (~50% zoom)
+  // or Microsoft Print to PDF / Windows raster print drivers.
   if (!isMobileSource) {
     tableEl.style.setProperty('border-collapse', 'separate', 'important');
     tableEl.style.setProperty('border-spacing', '0', 'important');
+    tableEl.style.setProperty('background', 'transparent', 'important');
+    tableEl.style.setProperty('background-color', 'transparent', 'important');
     tableEl.style.setProperty('border-top', hasTopBorder ? '0.55px solid #4b5563' : 'none', 'important');
     tableEl.style.setProperty('border-left', '0.55px solid #4b5563', 'important');
     tableEl.style.setProperty('border-right', 'none', 'important');
     tableEl.style.setProperty('border-bottom', 'none', 'important');
 
+    tableEl.querySelectorAll('thead, tbody, tfoot, tr').forEach(node => {
+      node.style.setProperty('background', 'transparent', 'important');
+      node.style.setProperty('background-color', 'transparent', 'important');
+    });
+
     tableEl.querySelectorAll('th, td').forEach(cell => {
+      cell.style.setProperty('background', 'transparent', 'important');
+      cell.style.setProperty('background-color', 'transparent', 'important');
       cell.style.setProperty('border-top', 'none', 'important');
       cell.style.setProperty('border-left', 'none', 'important');
       cell.style.setProperty('border-right', '0.55px solid #4b5563', 'important');
@@ -99,11 +111,18 @@ function enforceChunkTableHairlines(
   const borderCss = isIOS ? '0.75px solid #4b5563' : '0.65px solid #4b5563';
   tableEl.style.setProperty('border-collapse', 'separate', 'important');
   tableEl.style.setProperty('border-spacing', '0', 'important');
+  tableEl.style.setProperty('background', 'transparent', 'important');
+  tableEl.style.setProperty('background-color', 'transparent', 'important');
   tableEl.style.setProperty('border', 'none', 'important');
   tableEl.style.setProperty('border-top', 'none', 'important');
   tableEl.style.setProperty('border-left', 'none', 'important');
   tableEl.style.setProperty('border-right', 'none', 'important');
   tableEl.style.setProperty('border-bottom', 'none', 'important');
+
+  tableEl.querySelectorAll('thead, tbody, tfoot').forEach(sec => {
+    sec.style.setProperty('background', 'transparent', 'important');
+    sec.style.setProperty('background-color', 'transparent', 'important');
+  });
 
   const allRows = [
     ...Array.from(tableEl.querySelectorAll(':scope > thead > tr')),
@@ -113,6 +132,7 @@ function enforceChunkTableHairlines(
 
   allRows.forEach((row, rIdx) => {
     row.style.setProperty('background', 'transparent', 'important');
+    row.style.setProperty('background-color', 'transparent', 'important');
     const cells = Array.from(row.children).filter(
       c => c.tagName === 'TH' || c.tagName === 'TD'
     );
@@ -128,6 +148,7 @@ function enforceChunkTableHairlines(
       const needTop = isTopRow && hasTopBorder;
       const needLeft = cIdx === 0 && rowHasOwnLeftCell;
       cell.style.setProperty('background', 'transparent', 'important');
+      cell.style.setProperty('background-color', 'transparent', 'important');
       cell.style.setProperty('border-top', needTop ? borderCss : 'none', 'important');
       cell.style.setProperty('border-left', needLeft ? borderCss : 'none', 'important');
       cell.style.setProperty('border-right', borderCss, 'important');
@@ -250,10 +271,28 @@ export function clearMobilePaginatedPrintStage() {
   if (document.body) {
     document.body.classList.remove(BODY_STAGE_CLASS);
   }
+  lastStageBuiltAt = 0;
 }
 
 export function syncMobilePaginatedPrintStage() {
   if (typeof document === 'undefined' || typeof window === 'undefined') return false;
+
+  // Guard against double-invocation when handlePrint() builds the stage right before window.print()
+  // enters @media print and fires `beforeprint`: preserve the freshly built stage instead of
+  // scanning a hidden `.monastic-app` and accidentally deleting `#agy-unified-print-stage`.
+  const existingStage = document.getElementById(STAGE_ID);
+  if (
+    existingStage &&
+    existingStage.children.length > 0 &&
+    document.body?.classList.contains(BODY_STAGE_CLASS) &&
+    Date.now() - lastStageBuiltAt < 1500
+  ) {
+    return true;
+  }
+
+  // Always clear any stale print stage BEFORE querying `.monastic-app` so live documents
+  // remain visible (never hidden by `body.has-unified-print-stage`) during Ctrl+P / AirPrint scans.
+  clearMobilePaginatedPrintStage();
 
   const isIOS = isIOSDevice();
 
@@ -303,6 +342,7 @@ export function syncMobilePaginatedPrintStage() {
 
     document.body.appendChild(stage);
     document.body.classList.add(BODY_STAGE_CLASS);
+    lastStageBuiltAt = Date.now();
     return true;
   }
 
@@ -334,12 +374,12 @@ export function syncMobilePaginatedPrintStage() {
     stripDuplicateIds(measureDoc);
     removeNoPrintNodes(measureDoc);
     measureDoc.classList.add('pdf-rendering-active');
-    measureDoc.style.padding = '0px';
-    measureDoc.style.width = `${targetCapturePx}px`;
-    measureDoc.style.minWidth = `${targetCapturePx}px`;
-    measureDoc.style.maxWidth = `${targetCapturePx}px`;
-    measureDoc.style.minHeight = '0px';
-    measureDoc.style.boxSizing = 'border-box';
+    measureDoc.style.setProperty('padding', '0px', 'important');
+    measureDoc.style.setProperty('width', `${targetCapturePx}px`, 'important');
+    measureDoc.style.setProperty('min-width', `${targetCapturePx}px`, 'important');
+    measureDoc.style.setProperty('max-width', `${targetCapturePx}px`, 'important');
+    measureDoc.style.setProperty('min-height', '0px', 'important');
+    measureDoc.style.setProperty('box-sizing', 'border-box', 'important');
     measureHost.appendChild(measureDoc);
     document.body.appendChild(measureHost);
 
@@ -620,6 +660,7 @@ export function syncMobilePaginatedPrintStage() {
   allBuiltSheets.forEach(({ sheet }) => stage.appendChild(sheet));
   document.body.appendChild(stage);
   document.body.classList.add(BODY_STAGE_CLASS);
+  lastStageBuiltAt = Date.now();
   return true;
 }
 

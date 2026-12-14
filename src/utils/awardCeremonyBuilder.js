@@ -18,6 +18,11 @@ import {
   CURRENCY_USD
 } from './khmerNumerals.js';
 import { getKhmerZodiac, getKhmerSak, getBuddhistEra } from './khmerCalendar.js';
+import { formatOfficialDocNo, isBlankOrDotPlaceholder } from './fillableFieldHelpers.js';
+
+function pickNonEmpty(val, fallback) {
+  return val === undefined || val === null || String(val).trim() === '' ? fallback : val;
+}
 
 export const AWARD_REPORT_STORAGE_PREFIX = 'award-report-';
 export const AWARD_FINANCE_STORAGE_PREFIX = 'award-finance-';
@@ -757,10 +762,20 @@ export function buildAwardReportModel({
         directorTitle: 'ព្រះនាយក'
       };
 
+  const rawDocNo = saved.header?.docNo;
+  const resolvedDocNo =
+    rawDocNo === undefined || rawDocNo === null || isBlankOrDotPlaceholder(rawDocNo)
+      ? DEFAULT_AWARD_REPORT_HEADER.docNo
+      : formatOfficialDocNo(rawDocNo, {
+          prefix: 'លេខ ',
+          suffix: ' ព.ប.ហ.ណ',
+          fallbackDots: '....................'
+        });
+
   const header = {
     ministry: saved.header?.ministry ?? DEFAULT_AWARD_REPORT_HEADER.ministry,
     school: saved.header?.school ?? DEFAULT_AWARD_REPORT_HEADER.school,
-    docNo: saved.header?.docNo ?? DEFAULT_AWARD_REPORT_HEADER.docNo,
+    docNo: resolvedDocNo,
     titleLine1: saved.header?.titleLine1 ?? DEFAULT_AWARD_REPORT_HEADER.titleLine1,
     titleLine2: saved.header?.titleLine2 ?? DEFAULT_AWARD_REPORT_HEADER.titleLine2,
     titleLine3: saved.header?.titleLine3 ?? defaultTitle3
@@ -907,12 +922,12 @@ export function buildAwardReportModel({
   };
 
   const signatures = {
-    reporterLunarDate: saved.signatures?.reporterLunarDate ?? defaultSigs.reporterLunarDate,
-    reporterSolarDate: saved.signatures?.reporterSolarDate ?? defaultSigs.reporterSolarDate,
+    reporterLunarDate: pickNonEmpty(saved.signatures?.reporterLunarDate, defaultSigs.reporterLunarDate),
+    reporterSolarDate: pickNonEmpty(saved.signatures?.reporterSolarDate, defaultSigs.reporterSolarDate),
     reporterTitle: saved.signatures?.reporterTitle ?? defaultSigs.reporterTitle,
     directorSeenLine: saved.signatures?.directorSeenLine ?? defaultSigs.directorSeenLine,
-    directorLunarDate: saved.signatures?.directorLunarDate ?? defaultSigs.directorLunarDate,
-    directorSolarDate: saved.signatures?.directorSolarDate ?? defaultSigs.directorSolarDate,
+    directorLunarDate: pickNonEmpty(saved.signatures?.directorLunarDate, defaultSigs.directorLunarDate),
+    directorSolarDate: pickNonEmpty(saved.signatures?.directorSolarDate, defaultSigs.directorSolarDate),
     directorTitle: saved.signatures?.directorTitle ?? defaultSigs.directorTitle
   };
 
@@ -1115,12 +1130,12 @@ export function buildAwardFinanceModel({
   const isDeficit = isFinanceDeficit(balanceTotals);
 
   const signatures = {
-    reporterLunarDate: saved.signatures?.reporterLunarDate ?? defaultSigs.reporterLunarDate,
-    reporterSolarDate: saved.signatures?.reporterSolarDate ?? defaultSigs.reporterSolarDate,
+    reporterLunarDate: pickNonEmpty(saved.signatures?.reporterLunarDate, defaultSigs.reporterLunarDate),
+    reporterSolarDate: pickNonEmpty(saved.signatures?.reporterSolarDate, defaultSigs.reporterSolarDate),
     reporterTitle: saved.signatures?.reporterTitle ?? defaultSigs.reporterTitle,
     directorSeenLine: saved.signatures?.directorSeenLine ?? defaultSigs.directorSeenLine,
-    directorLunarDate: saved.signatures?.directorLunarDate ?? defaultSigs.directorLunarDate,
-    directorSolarDate: saved.signatures?.directorSolarDate ?? defaultSigs.directorSolarDate,
+    directorLunarDate: pickNonEmpty(saved.signatures?.directorLunarDate, defaultSigs.directorLunarDate),
+    directorSolarDate: pickNonEmpty(saved.signatures?.directorSolarDate, defaultSigs.directorSolarDate),
     directorTitle: saved.signatures?.directorTitle ?? defaultSigs.directorTitle
   };
 
