@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, startTransition } from 'react';
 import Header from './components/Header';
 import MonthSelector from './components/MonthSelector';
 import TabNavigation from './components/TabNavigation';
@@ -121,10 +121,32 @@ export default function App() {
   const [queue, setQueue] = useState(() => getOfflineQueue());
   const [trainingCount, setTrainingCount] = useState(() => getStoredTrainingDataset().length);
 
-  // Active view states
+  // Active view states (split urgent visual highlight from transition-deferred heavy view render for instant switching)
   const [appMode, setAppMode] = useState('main'); // 'main' | 'admin_report' | 'award_ceremony'
+  const [visualAppMode, setVisualAppMode] = useState('main');
+  const visualAppModeRef = useRef('main');
   const [historyTabRequest, setHistoryTabRequest] = useState(null);
   const [activeTab, setActiveTab] = useState('leave'); // 'leave' | 'idcard' | 'finance' | 'upload' | 'summary'
+  const [visualActiveTab, setVisualActiveTab] = useState('leave');
+
+  const switchAppMode = useCallback((nextOrUpdater) => {
+    const next = typeof nextOrUpdater === 'function'
+      ? nextOrUpdater(visualAppModeRef.current)
+      : nextOrUpdater;
+    if (next === visualAppModeRef.current) return;
+    visualAppModeRef.current = next;
+    setVisualAppMode(next);
+    startTransition(() => {
+      setAppMode(next);
+    });
+  }, []);
+
+  const switchActiveTab = useCallback((nextTab) => {
+    setVisualActiveTab(nextTab);
+    startTransition(() => {
+      setActiveTab(nextTab);
+    });
+  }, []);
   const [summaryPeriodMode, setSummaryPeriodMode] = useState('month'); // 'month' | 'semester1' | 'semester2' | 'year'
   const [summarySectionMode, setSummarySectionMode] = useState('students'); // 'students' | 'idcards' | 'finance'
   const [mobilePreviewA4, setMobilePreviewA4] = useState(false); // false = Mobile Card (📱), true = Official A4 Preview (🖥️)
@@ -834,68 +856,73 @@ export default function App() {
     ? rawCurrentMonthKey
     : `${activeYear}-05`;
 
-  const calendarNow = new Date(calendarTick);
-  const autoAcademicMonths = getAutoAcademicMonthsForDate(calendarNow);
-  const realCalendarYearNum = calendarNow.getFullYear();
-  const activeYearNum = parseInt(activeYear, 10) || realCalendarYearNum;
-  // For future/custom years beyond the current calendar year (e.g. 2027, 2028), expose all 10 academic months (May..Feb)
-  // so users can freely navigate & enter data for every month without affecting current-year (2026) auto-roll behavior
-  const futureYearAcademicMonths =
-    activeYearNum > realCalendarYearNum
-      ? ACADEMIC_MONTH_NUMS.map(m => `${activeYear}-${m}`)
-      : [];
+  const presentMonthKey = useMemo(() => getPresentAcademicMonthKey(new Date(calendarTick)), [calendarTick]);
 
   // Scoped available months for the currently selected activeYear (excluding March 03 & April 04)
-  const availableMonths = Array.from(new Set([
-    ...Object.keys(appState.leaves).filter(k => k.startsWith(`${activeYear}-`) && isAcademicMonthKey(k)),
-    ...Object.keys(appState.finance).filter(k => k.startsWith(`${activeYear}-`) && isAcademicMonthKey(k)),
-    ...Object.keys(appState.idCards || {}).filter(k => k.startsWith(`${activeYear}-`) && isAcademicMonthKey(k)),
-    ...autoAcademicMonths.filter(k => k.startsWith(`${activeYear}-`)),
-    ...futureYearAcademicMonths,
-    currentMonthKey
-  ])).sort((a, b) => {
-    // Keep latest -> earliest in exact academic order (02, 01, 12, 11, 10..05)
-    const idxA = ACADEMIC_MONTH_NUMS.indexOf(String(a).split('-')[1]);
-    const idxB = ACADEMIC_MONTH_NUMS.indexOf(String(b).split('-')[1]);
-    if (idxA >= 0 && idxB >= 0) return idxB - idxA;
-    return b.localeCompare(a);
-  });
+  const availableMonths = useMemo(() => {
+    const calNow = new Date(calendarTick);
+    const autoAcademic = getAutoAcademicMonthsForDate(calNow);
+    const realCalYr = calNow.getFullYear();
+    const activeYrNum = parseInt(activeYear, 10) || realCalYr;
+    const futureYrMonths =
+      activeYrNum > realCalYr
+        ? ACADEMIC_MONTH_NUMS.map(m => `${activeYear}-${m}`)
+        : [];
+    return Array.from(new Set([
+      ...Object.keys(appState.leaves).filter(k => k.startsWith(`${activeYear}-`) && isAcademicMonthKey(k)),
+      ...Object.keys(appState.finance).filter(k => k.startsWith(`${activeYear}-`) && isAcademicMonthKey(k)),
+      ...Object.keys(appState.idCards || {}).filter(k => k.startsWith(`${activeYear}-`) && isAcademicMonthKey(k)),
+      ...autoAcademic.filter(k => k.startsWith(`${activeYear}-`)),
+      ...futureYrMonths,
+      currentMonthKey
+    ])).sort((a, b) => {
+      // Keep latest -> earliest in exact academic order (02, 01, 12, 11, 10..05)
+      const idxA = ACADEMIC_MONTH_NUMS.indexOf(String(a).split('-')[1]);
+      const idxB = ACADEMIC_MONTH_NUMS.indexOf(String(b).split('-')[1]);
+      if (idxA >= 0 && idxB >= 0) return idxB - idxA;
+      return b.localeCompare(a);
+    });
+  }, [calendarTick, getAutoAcademicMonthsForDate, activeYear, appState.leaves, appState.finance, appState.idCards, currentMonthKey]);
 
   // Compute Year Stats List for the Left School Logo Drawer (2027, 2026 + any custom year, excluding 2025)
-  const allYearKeys = Array.from(new Set([
-    '2027',
-    '2026',
-    ...(appState.meta.availableYears || []),
-    ...Object.keys(appState.leaves).map(k => k.split('-')[0]).filter(Boolean),
-    ...Object.keys(appState.finance).map(k => k.split('-')[0]).filter(Boolean),
-    ...Object.keys(appState.idCards || {}).map(k => k.split('-')[0]).filter(Boolean),
-    activeYear
-  ])).filter(yr => yr !== '2025').sort().reverse();
+  const yearStatsList = useMemo(() => {
+    const allYearKeys = Array.from(new Set([
+      '2027',
+      '2026',
+      ...(appState.meta.availableYears || []),
+      ...Object.keys(appState.leaves).map(k => k.split('-')[0]).filter(Boolean),
+      ...Object.keys(appState.finance).map(k => k.split('-')[0]).filter(Boolean),
+      ...Object.keys(appState.idCards || {}).map(k => k.split('-')[0]).filter(Boolean),
+      activeYear
+    ])).filter(yr => yr !== '2025').sort().reverse();
 
-  const yearStatsList = allYearKeys.map(yr => {
-    const monthKeysInYear = Array.from(new Set([
-      ...Object.keys(appState.leaves).filter(k => k.startsWith(`${yr}-`) && isAcademicMonthKey(k)),
-      ...Object.keys(appState.finance).filter(k => k.startsWith(`${yr}-`) && isAcademicMonthKey(k)),
-      ...Object.keys(appState.idCards || {}).filter(k => k.startsWith(`${yr}-`) && isAcademicMonthKey(k))
-    ]));
-    let leaveCount = 0;
-    let financeCount = 0;
-    let activeMonthsCount = 0;
-    monthKeysInYear.forEach(mk => {
-      const l = appState.leaves[mk]?.length || 0;
-      const f = (appState.finance[mk]?.income?.length || 0) + (appState.finance[mk]?.expense?.length || 0);
-      const idc = (appState.idCards && appState.idCards[mk]?.length) || 0;
-      leaveCount += l;
-      financeCount += f;
-      if (l > 0 || f > 0 || idc > 0) activeMonthsCount += 1;
+    return allYearKeys.map(yr => {
+      const monthKeysInYear = Array.from(new Set([
+        ...Object.keys(appState.leaves).filter(k => k.startsWith(`${yr}-`) && isAcademicMonthKey(k)),
+        ...Object.keys(appState.finance).filter(k => k.startsWith(`${yr}-`) && isAcademicMonthKey(k)),
+        ...Object.keys(appState.idCards || {}).filter(k => k.startsWith(`${yr}-`) && isAcademicMonthKey(k))
+      ]));
+      let leaveCount = 0;
+      let financeCount = 0;
+      let activeMonthsCount = 0;
+      monthKeysInYear.forEach(mk => {
+        const l = appState.leaves[mk]?.length || 0;
+        const f = (appState.finance[mk]?.income?.length || 0) + (appState.finance[mk]?.expense?.length || 0);
+        const idc = (appState.idCards && appState.idCards[mk]?.length) || 0;
+        leaveCount += l;
+        financeCount += f;
+        if (l > 0 || f > 0 || idc > 0) activeMonthsCount += 1;
+      });
+      return {
+        year: yr,
+        activeMonthsCount,
+        leaveCount,
+        financeCount
+      };
     });
-    return {
-      year: yr,
-      activeMonthsCount,
-      leaveCount,
-      financeCount
-    };
-  });
+  }, [appState.meta.availableYears, appState.leaves, appState.finance, appState.idCards, activeYear]);
+
+  const pendingQueueCount = useMemo(() => queue.filter(q => q.status === 'pending').length, [queue]);
 
   const currentLeaves = appState.leaves[currentMonthKey] || [];
   const currentFinance = appState.finance[currentMonthKey] || { income: [], expense: [] };
@@ -1019,6 +1046,7 @@ export default function App() {
 
   // Derive visible tab safely so View-Only / locked-month users never stay on OCR upload tab (avoids setState-in-effect)
   const effectiveActiveTab = !canUploadOcr && activeTab === 'upload' ? 'leave' : activeTab;
+  const effectiveVisualActiveTab = !canUploadOcr && visualActiveTab === 'upload' ? 'leave' : visualActiveTab;
 
   const handleLoginSubmit = useCallback((username, pin) => {
     const res = authenticateUser(username, pin);
@@ -1228,14 +1256,14 @@ export default function App() {
         const makeProfileRow = (student, targetBKey, baseRow = null, markAsOld = false) => ({
           id: baseRow?.id || `prof-${targetBKey}-sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           name: student.name,
-          gender: baseRow?.gender || (student.gender === 'សមណសិស្ស' ? 'បព្វជិត' : (student.gender || 'បព្វជិត')),
+          gender: student.officialGender || (student.gender && student.gender !== 'សមណសិស្ស' ? student.gender : (baseRow?.gender || 'បព្វជិត')),
           status: markAsOld ? 'ចាស់' : (baseRow?.status || 'ថ្មី'),
-          dob: baseRow?.dob || '',
-          age: baseRow?.age || '',
+          dob: student.dob !== undefined ? student.dob : (baseRow?.dob || ''),
+          age: student.age !== undefined ? student.age : (baseRow?.age || ''),
           village: baseRow?.village || '',
-          commune: baseRow?.commune || '',
-          district: baseRow?.district || '',
-          province: baseRow?.province || '',
+          commune: student.commune !== undefined ? student.commune : (baseRow?.commune || ''),
+          district: student.district !== undefined ? student.district : (baseRow?.district || ''),
+          province: student.province !== undefined ? student.province : (baseRow?.province || ''),
           fatherName: student.fatherName !== undefined ? student.fatherName : (baseRow?.fatherName || ''),
           motherName: student.motherName !== undefined ? student.motherName : (baseRow?.motherName || ''),
           guardianPhone: student.guardianPhone !== undefined ? student.guardianPhone : (baseRow?.guardianPhone || ''),
@@ -1903,7 +1931,7 @@ export default function App() {
   }, [apiKey, appState.studentMaster, appState.leaves, isMobile, updateQueueSafe]);
 
   const handleAddToQueue = useCallback((files, docTypeHint) => {
-    setActiveTab('upload');
+    switchActiveTab('upload');
 
     // Instantly enroll all files into queue with object URLs and pending status
     const newItems = files.map((file, idx) => ({
@@ -2193,9 +2221,9 @@ export default function App() {
       // 4. If all items in queue are approved, navigate to table tab
       if (remainingQueue.length === 0) {
         if (type === 'leave') {
-          setActiveTab('leave');
+          switchActiveTab('leave');
         } else {
-          setActiveTab('finance');
+          switchActiveTab('finance');
         }
       }
       return remainingQueue;
@@ -2361,17 +2389,17 @@ export default function App() {
       return prev.filter(q => !approvedIds.has(q.id));
     });
     if (readyItems.length === queue.length) {
-      setActiveTab(addedLeavesCount === 0 && addedFinCount > 0 ? 'finance' : 'leave');
+      switchActiveTab(addedLeavesCount === 0 && addedFinCount > 0 ? 'finance' : 'leave');
     }
   };
 
   // 4. Backup & Restore
-  const handleExportBackup = () => {
-    exportBackup(appState);
-  };
+  const handleExportBackup = useCallback(() => {
+    exportBackup(appStateRef.current);
+  }, []);
 
-  const handleImportBackup = async (file) => {
-    if (!isOwner) {
+  const handleImportBackup = useCallback(async (file) => {
+    if (!permRef.current?.isOwner) {
       alert('មានតែ Owner ប៉ុណ្ណោះដែលអាចបញ្ចូលទិន្នន័យបម្រុងទុក (Backup) បាន។');
       return;
     }
@@ -2387,7 +2415,7 @@ export default function App() {
     } catch (err) {
       alert('មានបញ្ហាក្នុងការអាន File Backup: ' + err.message);
     }
-  };
+  }, []);
 
   const syncDynamicPrintPageRule = useCallback(() => {
     if (typeof document === 'undefined') return;
@@ -2600,14 +2628,36 @@ export default function App() {
     });
   }, [mobilePrintSheet?.status, closeMobilePrintSheet, syncDynamicPrintPageRule, triggerMobileSharePrint]);
 
-  const handlePrint = () => {
+  const handlePrint = useCallback(() => {
     if (isMobile) {
       handleMobilePdfPrint();
       return;
     }
     syncDynamicPrintPageRule();
     window.print();
-  };
+  }, [isMobile, handleMobilePdfPrint, syncDynamicPrintPageRule]);
+
+  // Stable navigation & modal callbacks so memoized Header / MonthSelector never re-render needlessly
+  const handleOpenStudentMaster = useCallback(() => setIsStudentModalOpen(true), []);
+  const handleOpenSettingsModal = useCallback(() => setIsApiKeyModalOpen(true), []);
+  const handleGoHome = useCallback(() => switchAppMode('main'), [switchAppMode]);
+  const handleSelectAppMode = useCallback(
+    (modeId) => switchAppMode(prev => (prev === modeId ? 'main' : modeId)),
+    [switchAppMode]
+  );
+  const handleToggleAppMode = useCallback(
+    () => switchAppMode(prev => (prev === 'admin_report' ? 'main' : 'admin_report')),
+    [switchAppMode]
+  );
+  const handleToggleAwardMode = useCallback(
+    () => switchAppMode(prev => (prev === 'award_ceremony' ? 'main' : 'award_ceremony')),
+    [switchAppMode]
+  );
+  const handleToggleMobilePreviewA4 = useCallback(() => setMobilePreviewA4(prev => !prev), []);
+  const handleMobileNavSelectTab = useCallback((tab) => {
+    switchAppMode('main');
+    switchActiveTab(tab);
+  }, [switchAppMode, switchActiveTab]);
 
   return (
     <div className="monastic-app" data-theme={themeMode}>
@@ -2627,8 +2677,8 @@ export default function App() {
         onLoginSubmit={handleLoginSubmit}
         onLogout={handleLogout}
         onExportTrainingDataset={exportTrainingDataset}
-        onOpenStudentMaster={() => setIsStudentModalOpen(true)}
-        onOpenSettings={isOwner ? () => setIsApiKeyModalOpen(true) : undefined}
+        onOpenStudentMaster={handleOpenStudentMaster}
+        onOpenSettings={isOwner ? handleOpenSettingsModal : undefined}
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}
         onPrint={handlePrint}
@@ -2636,21 +2686,21 @@ export default function App() {
         onToggleThemeMode={handleToggleThemeMode}
         isMobile={isMobile}
         currentMonth={currentMonthKey}
-        presentMonthKey={getPresentAcademicMonthKey(new Date(calendarTick))}
+        presentMonthKey={presentMonthKey}
         availableMonths={availableMonths}
         onSelectMonth={mutateMonth}
         isOldLockedMonth={isOldLockedMonth}
-        isMonthLocked={(mKey) => isMonthLockedByRule(mKey)}
+        isMonthLocked={isMonthLockedByRule}
         onToggleMonthLock={mutateToggleMonthLock}
-        enableMultiPeriod={appMode === 'main' && effectiveActiveTab === 'summary'}
-        periodMode={appMode === 'main' && effectiveActiveTab === 'summary' ? summaryPeriodMode : 'month'}
+        enableMultiPeriod={visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'}
+        periodMode={visualAppMode === 'main' && effectiveVisualActiveTab === 'summary' ? summaryPeriodMode : 'month'}
         onSelectPeriodMode={setSummaryPeriodMode}
         sectionMode={
-          appMode === 'main' && effectiveActiveTab === 'summary'
+          visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'
             ? summarySectionMode
-            : effectiveActiveTab === 'finance'
+            : effectiveVisualActiveTab === 'finance'
               ? 'finance'
-              : effectiveActiveTab === 'idcard'
+              : effectiveVisualActiveTab === 'idcard'
                 ? 'idcards'
                 : 'students'
         }
@@ -2666,14 +2716,14 @@ export default function App() {
           useKhmerNumerals={appState.meta.useKhmerNumerals}
           isMobile={isMobile}
           mobilePreviewA4={mobilePreviewA4}
-          onToggleMobilePreviewA4={() => setMobilePreviewA4(prev => !prev)}
-          appMode={appMode}
-          onGoHome={() => setAppMode('main')}
-          onSelectAppMode={(modeId) => setAppMode(prev => (prev === modeId ? 'main' : modeId))}
-          onToggleAppMode={() => setAppMode(prev => (prev === 'admin_report' ? 'main' : 'admin_report'))}
-          onToggleAwardMode={() => setAppMode(prev => (prev === 'award_ceremony' ? 'main' : 'award_ceremony'))}
-          enableMultiPeriod={appMode === 'main' && effectiveActiveTab === 'summary'}
-          periodMode={appMode === 'main' && effectiveActiveTab === 'summary' ? summaryPeriodMode : 'month'}
+          onToggleMobilePreviewA4={handleToggleMobilePreviewA4}
+          appMode={visualAppMode}
+          onGoHome={handleGoHome}
+          onSelectAppMode={handleSelectAppMode}
+          onToggleAppMode={handleToggleAppMode}
+          onToggleAwardMode={handleToggleAwardMode}
+          enableMultiPeriod={visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'}
+          periodMode={visualAppMode === 'main' && effectiveVisualActiveTab === 'summary' ? summaryPeriodMode : 'month'}
         />
 
         {/* View Switcher Banner for Mobile users who manually forced PC view */}
@@ -2761,7 +2811,7 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={() => setAppMode('main')}
+            onBackToMain={handleGoHome}
           />
         ) : appMode === 'hourly_teacher_report' ? (
           <HourlyTeacherReportView
@@ -2776,7 +2826,7 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={() => setAppMode('main')}
+            onBackToMain={handleGoHome}
           />
         ) : appMode === 'notice_invitation' ? (
           <NoticeInvitationView
@@ -2791,7 +2841,7 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={() => setAppMode('main')}
+            onBackToMain={handleGoHome}
           />
         ) : appMode === 'meeting_minutes' ? (
           <MeetingMinutesView
@@ -2806,7 +2856,7 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={() => setAppMode('main')}
+            onBackToMain={handleGoHome}
           />
         ) : appMode === 'teacher_hr_leave' ? (
           <TeacherHrLeaveView
@@ -2821,7 +2871,7 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={() => setAppMode('main')}
+            onBackToMain={handleGoHome}
           />
         ) : appMode === 'history_profile' ? (
           <StudentHistoryView
@@ -2839,7 +2889,7 @@ export default function App() {
             onUpdateAdminReport={mutateAdminReport}
             onSyncScannedToMaster={mutateSyncScannedProfilesToMaster}
             initialTabRequest={historyTabRequest}
-            onBackToMain={() => setAppMode('main')}
+            onBackToMain={handleGoHome}
           />
         ) : appMode === 'school_classroom_admin' ? (
           <SchoolClassroomAdminView
@@ -2854,7 +2904,7 @@ export default function App() {
             canExportOffice={canExportOffice}
             onPrint={handlePrint}
             onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={() => setAppMode('main')}
+            onBackToMain={handleGoHome}
           />
         ) : findExtraAdminModule(appMode) ? (
           <AdminModulePlaceholderView
@@ -2864,17 +2914,17 @@ export default function App() {
             metadata={appState.meta}
             useKhmerNumerals={appState.meta.useKhmerNumerals}
             isMobile={isMobile}
-            onBackToMain={() => setAppMode('main')}
+            onBackToMain={handleGoHome}
           />
         ) : (
           <>
             {/* Desktop Tab Navigation (Hidden on Mobile since Mobile has bottom nav) */}
             {!isMobile && (
               <TabNavigation
-                activeTab={effectiveActiveTab}
-                onSelectTab={setActiveTab}
+                activeTab={effectiveVisualActiveTab}
+                onSelectTab={switchActiveTab}
                 leaveCount={currentLeaves.length}
-                queueCount={queue.filter(q => q.status === 'pending').length}
+                queueCount={pendingQueueCount}
                 useKhmerNumerals={appState.meta.useKhmerNumerals}
                 canUploadOcr={canUploadOcr}
               />
@@ -3051,13 +3101,10 @@ export default function App() {
       {/* Mobile Fixed Bottom Navigation Bar */}
       {isMobile && (
         <MobileBottomNav
-          activeTab={effectiveActiveTab}
-          onSelectTab={(tab) => {
-            setAppMode('main');
-            setActiveTab(tab);
-          }}
+          activeTab={effectiveVisualActiveTab}
+          onSelectTab={handleMobileNavSelectTab}
           leaveCount={currentLeaves.length}
-          queueCount={queue.filter(q => q.status === 'pending').length}
+          queueCount={pendingQueueCount}
           useKhmerNumerals={appState.meta.useKhmerNumerals}
           isForcedDesktop={overrideMode === 'desktop'}
           onToggleViewMode={() => setViewMode(overrideMode === 'desktop' ? 'mobile' : 'desktop')}
@@ -3290,13 +3337,14 @@ export default function App() {
         onClose={() => setIsStudentModalOpen(false)}
         students={appState.studentMaster}
         graduatedStudents={appState.adminReports?.[STUDENT_GRADUATED_REPORT_KEY]?.students || []}
+        adminReports={appState.adminReports}
         activeYear={activeYear}
         isMobile={isMobile}
         onUpdateStudents={mutateStudents}
         onOpenBirthCertScan={() => {
           setIsStudentModalOpen(false);
           setHistoryTabRequest((prev) => ({ tab: 'scan', seq: (prev?.seq || 0) + 1 }));
-          setAppMode('history_profile');
+          switchAppMode('history_profile');
         }}
         canEdit={canEditStudentMaster}
         canUploadExcel={canExportOffice}

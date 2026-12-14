@@ -24,7 +24,7 @@ import { toKhmerDigits } from '../utils/khmerNumerals';
 import { isAcademicMonthKey } from '../utils/summaryAnalytics';
 import PeriodDropdown from './PeriodDropdown';
 
-export default function Header({
+function Header({
   metadata,
   activeYear = '2026',
   yearStatsList = [],
@@ -244,11 +244,10 @@ export default function Header({
                 alignItems: 'center',
                 justifyContent: isMobile ? 'space-between' : 'center',
                 gap: isMobile ? 8 : 10,
-                background: 'rgba(255, 255, 255, 0.14)',
+                background: 'rgba(255, 255, 255, 0.18)',
                 border: '1px solid rgba(255, 255, 255, 0.28)',
                 borderRadius: isMobile ? 12 : 14,
                 padding: isMobile ? '5px 8px 5px 12px' : '4px 6px 4px 13px',
-                backdropFilter: 'blur(6px)',
                 boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 8px rgba(0, 0, 0, 0.12)',
                 flexShrink: 0
               }}
@@ -1243,3 +1242,5 @@ export default function Header({
     </>
   );
 }
+
+export default React.memo(Header);

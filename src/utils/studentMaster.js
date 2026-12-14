@@ -34,7 +34,7 @@ export const DEFAULT_STUDENT_MASTER = [
   { id: 'g1-11', name: 'ស្រឿន សុខខា', grade: '១', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
   { id: 'g1-12', name: 'ហ៊ាង ដារ៉ូ', grade: '១', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
   { id: 'g1-13', name: 'ហុង វិច្ឆិកា', grade: '១', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
-  { id: 'g1-14', name: 'ហ៊ុំ រ៉ានុ', grade: '១', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
+  { id: 'g1-14', name: 'ហ៊ុំ រ៉ានុ', aliases: ['ហ៊ី រ៉ានុ'], grade: '១', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
 
   // ថ្នាក់ទី២ (30 នាក់)
   { id: 'g2-1', name: 'ឃិន ស៊ិវម៉ិញ', aliases: ['ឃិន សៀវម៉ិញ', 'ឃិន សៀវមិញ', 'ឃិន សៀវម៉ីញ', 'គិន ស៊ិវម៉ិញ', 'ឃិន ស៊ីវម៉ិញ'], grade: '២', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
@@ -44,6 +44,7 @@ export const DEFAULT_STUDENT_MASTER = [
     id: 'g2-4',
     name: 'ឆេងអាន ឈាងហេង',
     aliases: [
+      'ឆេងអាន ឈងហេង',
       'ឆេង អានឈាងហេង',
       'ឆេងអាន ឈាងហេង',
       'ឆេង អានលាងហេង',
@@ -61,7 +62,7 @@ export const DEFAULT_STUDENT_MASTER = [
   { id: 'g2-6', name: 'ឈុនហ៊ាង គីមហុង', aliases: ['ឈុន ហ៊ាងគីមហុង', 'ឈុនហ៊ាង គឹមហុង', 'ឆុនហ៊ាង គីមហុង', 'ហ៊ាង គឹមហុង', 'ហ៊ាង គីមហុង'], grade: '២', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
   { id: 'g2-7', name: 'ណុន តាវ៉ាន់', aliases: ['ណុន តាវ៉ាន', 'ណាត តាវ៉ាន់', 'ណាត តាវ៉ាន', 'ណាត ភាវ័ន', 'ណុន ភាវ័ន'], grade: '២', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
   { id: 'g2-8', name: 'ប៉ុនធឿន ឧត្តម', aliases: ['ប៊ិន ធឿនឧត្តម', 'ប៊ិនធឿន ឧត្តម', 'ប៊ុន ធឿនឧត្តម', 'ប៊ុនធឿន ឧត្តម'], grade: '២', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
-  { id: 'g2-9', name: 'ថេង សុខលីន', grade: '២', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
+  { id: 'g2-9', name: 'ថេង សុខលីន', aliases: ['ផេង សុខលីន'], grade: '២', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
   { id: 'g2-10', name: 'ពិសិដ្ធ សុបញ្ញា', aliases: ['ពិសិដ្ឋ សុបញ្ញា'], grade: '២', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
   { id: 'g2-11', name: 'ភាក់ សុភាព', grade: '២', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },
   { id: 'g2-12', name: 'ម៉េង ទិត្យ', grade: '២', gender: 'សមណសិស្ស', monkStatus: 'សាមណេរ' },

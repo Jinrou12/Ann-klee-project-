@@ -887,11 +887,14 @@ export default function StudentHistoryView({
     if (!el) return;
     setIsExportingPdf(true);
     try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await exportElementToPdf(
         el,
         isProfilesTab ? `ប្រវត្តិរូបសមណសិស្ស_${activeGradeLabel}_${activeYear}.pdf` : `ប្រវត្តិសង្ខេបសាលា_${activeYear}.pdf`,
         { isMobile }
       );
+    } catch (err) {
+      alert(err?.message || 'មិនអាចបង្កើតឯកសារ PDF បានទេ!');
     } finally {
       setIsExportingPdf(false);
     }
@@ -902,17 +905,39 @@ export default function StudentHistoryView({
       await exportSchoolHistoryToWord(liveSchoolHistoryModel, { mobileWysiwyg: isMobile });
       return;
     }
+    const exportRows = searchQuery || statusFilter !== 'all' ? filteredRows : activeRows;
     await exportGenericAdminDocToWord({
       fileName: `ប្រវត្តិរូបសមណសិស្ស_${activeGradeLabel}_${activeYear}.docx`,
       orientation: 'landscape',
       centeredKingdomHeader: false,
       hideRoyalHeader: true,
       mobileWysiwyg: isMobile,
-      titleLines: [`ប្រវត្តិរូបសមណសិស្ស ${activeGradeLabel} ឆ្នាំសិក្សា ${academicYearRange}`],
+      titleBlocks: [
+        { text: `ប្រវត្តិរូបសមណសិស្ស ${activeGradeLabel} ឆ្នាំសិក្សា ${academicYearRange}`, sizePt: 12.5, moul: true },
+        { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម', sizePt: 10.5, moul: false }
+      ],
       table: {
         colPercents: [3.5, 13.5, 5.5, 4.5, 8.5, 4, 9.5, 9, 9, 9, 13.5, 10.5],
-        headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'សិស្ស', 'ថ្ងៃកំណើត', 'អាយុ', 'ភូមិ', 'ឃុំ/សង្កាត់', 'ស្រុក/ខណ្ឌ', 'ខេត្ត', 'ឪពុក / ម្ដាយ', 'លេខទូរស័ព្ទ'],
-        rows: activeRows.map((r, i) => [
+        headerRows: [
+          [
+            { text: 'ល.រ', rowSpan: 2 },
+            { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+            { text: 'ភេទ', rowSpan: 2 },
+            { text: 'សិស្ស', rowSpan: 2 },
+            { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
+            { text: 'អាយុ', rowSpan: 2 },
+            { text: 'ទីកន្លែងកំណើត', colSpan: 4 },
+            { text: 'ឪពុក / ម្ដាយ', rowSpan: 2 },
+            { text: 'លេខទូរស័ព្ទ', rowSpan: 2 }
+          ],
+          [
+            { text: 'ភូមិ', sub: true },
+            { text: 'ឃុំ/សង្កាត់', sub: true },
+            { text: 'ស្រុក/ខណ្ឌ', sub: true },
+            { text: 'រាជធានី/ខេត្ត', sub: true }
+          ]
+        ],
+        rows: exportRows.map((r, i) => [
           { text: fmtNum(i + 1), align: 'center' },
           { text: r.name, align: 'left' },
           { text: r.gender, align: 'center' },
@@ -929,7 +954,15 @@ export default function StudentHistoryView({
           },
           { text: fmtNum(r.guardianPhone), align: 'center' }
         ])
-      }
+      },
+      afterTableParagraphs: [
+        {
+          text: `សរុបសមណសិស្ស${activeGradeLabel}៖ ${fmtNum(exportRows.length)} អង្គ/នាក់`,
+          bold: true,
+          sizePt: 10.5,
+          align: 'left'
+        }
+      ]
     });
   };
 
@@ -943,29 +976,55 @@ export default function StudentHistoryView({
       ['g1', 'ថ្នាក់ទី១'],
       ['g2', 'ថ្នាក់ទី២'],
       ['g3', 'ថ្នាក់ទី៣']
-    ].map(([gKey, label]) => ({
-      sheetName: label,
-      orientation: 'landscape',
-      titleLines: [`ប្រវត្តិរូបសមណសិស្ស ${label} ឆ្នាំសិក្សា ${academicYearRange}`],
-      colWidths: [6, 20, 9, 8, 13, 7, 14, 13, 13, 13, 18, 18, 16],
-      headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'សិស្ស', 'ថ្ងៃខែឆ្នាំកំណើត', 'អាយុ', 'ភូមិ', 'ឃុំ/សង្កាត់', 'ស្រុក/ខណ្ឌ', 'រាជធានី/ខេត្ត', 'ឈ្មោះឪពុក', 'ឈ្មោះម្ដាយ', 'ទូរស័ព្ទអាណាព្យាបាល'],
-      colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'left', 'left', 'center'],
-      rows: (gradesData[gKey] || []).map((r, i) => [
-        fmtNum(i + 1),
-        r.name,
-        r.gender,
-        r.status,
-        fmtNum(r.dob),
-        fmtNum(r.age),
-        r.village,
-        r.commune,
-        r.district,
-        r.province,
-        r.fatherName || '',
-        r.motherName || '',
-        fmtNum(r.guardianPhone)
-      ])
-    }));
+    ].map(([gKey, label]) => {
+      const gRows = gradesData[gKey] || [];
+      return {
+        sheetName: label,
+        orientation: 'landscape',
+        titleLines: [
+          `ប្រវត្តិរូបសមណសិស្ស ${label} ឆ្នាំសិក្សា ${academicYearRange}`,
+          'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម'
+        ],
+        colWidths: [6, 20, 9, 8, 13, 7, 14, 13, 13, 13, 18, 18, 16],
+        headerRows: [
+          [
+            { text: 'ល.រ', rowSpan: 2 },
+            { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+            { text: 'ភេទ', rowSpan: 2 },
+            { text: 'សិស្ស', rowSpan: 2 },
+            { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
+            { text: 'អាយុ', rowSpan: 2 },
+            { text: 'ទីកន្លែងកំណើត', colSpan: 4 },
+            { text: 'ឈ្មោះឪពុក', rowSpan: 2 },
+            { text: 'ឈ្មោះម្ដាយ', rowSpan: 2 },
+            { text: 'ទូរស័ព្ទអាណាព្យាបាល', rowSpan: 2 }
+          ],
+          [
+            { text: 'ភូមិ', sub: true },
+            { text: 'ឃុំ/សង្កាត់', sub: true },
+            { text: 'ស្រុក/ខណ្ឌ', sub: true },
+            { text: 'រាជធានី/ខេត្ត', sub: true }
+          ]
+        ],
+        colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'left', 'left', 'center'],
+        rows: gRows.map((r, i) => [
+          fmtNum(i + 1),
+          r.name,
+          r.gender,
+          r.status,
+          fmtNum(r.dob),
+          fmtNum(r.age),
+          r.village,
+          r.commune,
+          r.district,
+          r.province,
+          r.fatherName || '',
+          r.motherName || '',
+          fmtNum(r.guardianPhone)
+        ]),
+        afterTableLines: [`សរុបសមណសិស្ស${label}៖ ${fmtNum(gRows.length)} អង្គ/នាក់`]
+      };
+    });
     await exportMultiSheetAdminExcel(sheets, `ប្រវត្តិរូបសមណសិស្ស៤ថ្នាក់_${activeYear}.xlsx`);
   };
 
@@ -1413,7 +1472,15 @@ export default function StudentHistoryView({
             })}
           </div>
           <div className="offscreen-print-container" aria-hidden="true">
-            <OfficialStudentProfilesDoc id={offId} gradeLabel={activeGradeLabel} academicYearRange={academicYearRange} rows={activeRows} useKhmerNumerals={useKhmerNumerals} isExportingPdf />
+            <OfficialStudentProfilesDoc
+              id={offId}
+              gradeLabel={activeGradeLabel}
+              academicYearRange={academicYearRange}
+              rows={searchQuery || statusFilter !== 'all' ? filteredRows : activeRows}
+              useKhmerNumerals={useKhmerNumerals}
+              activeMasterNameSet={activeMasterNameSet}
+              isExportingPdf
+            />
           </div>
         </>
       ) : (

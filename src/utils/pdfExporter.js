@@ -208,7 +208,9 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
   // Special High-Precision Multi-Page A4 Sheet Exporter (for OfficialAdminReportDocument)
   // Renders each discrete 794x1123 `.admin-a4-page-sheet` onto its own 210x297mm A4 PDF page
   // preserving full-bleed background watermarks, bottom page numbers, and 0% cut-off text.
-  const discreteSheets = Array.from(element.querySelectorAll('.admin-a4-page-sheet'));
+  const discreteSheets = element.classList?.contains('admin-a4-page-sheet')
+    ? [element]
+    : Array.from(element.querySelectorAll('.admin-a4-page-sheet'));
   if (discreteSheets.length > 0) {
     const finalFilename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
 
@@ -549,7 +551,11 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
       letterRendering: false,
       logging: false,
       backgroundColor: '#ffffff',
-      ...(isMobileMode ? { windowWidth: 1200, windowHeight: 1200, scrollX: 0, scrollY: 0 } : {}),
+      ...(isMobileMode
+        ? { windowWidth: 1200, windowHeight: 1200, scrollX: 0, scrollY: 0 }
+        : isLandscape
+          ? { windowWidth: Math.max((typeof window !== 'undefined' && window.innerWidth) || 1200, targetCapturePx + 120) }
+          : {}),
       onclone: (clonedDoc, clonedEl) => {
         if (!clonedEl) return;
 
@@ -573,6 +579,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         }
 
         // 1. Neutralize any ancestor CSS transforms/clipping (e.g. A4SheetScaler on mobile/narrow viewports or offscreen containers)
+        cleanMobileEditZonesAndNoPrint(clonedEl);
         stripFinanceScreenColorsForExport(clonedEl);
         enforceWysiwygTableHairlines(clonedEl);
         let curr = clonedEl.parentElement;

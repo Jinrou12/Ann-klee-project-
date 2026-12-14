@@ -164,7 +164,13 @@ function OfficialMeetingMinutesDocument({
     isMobile
   };
   return (
-    <div id={id} className="printable-document" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000' }}>
+    <div
+      id={id}
+      className="printable-document"
+      data-orientation="portrait"
+      data-print-unwrap-zones="true"
+      style={{ background: '#ffffff', color: '#000000', fontFamily: SIEMREAP_FONT, fontSize: 12.8, lineHeight: 1.85 }}
+    >
         {/* Letterhead & Title */}
         <ReportEditableZone {...zoneProps} sectionId="title" label="ប្រធានបទ">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
@@ -191,7 +197,7 @@ function OfficialMeetingMinutesDocument({
         </ReportEditableZone>
 
         {/* Body */}
-        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.8, lineHeight: 1.85 }}>
+        <div data-print-unwrap="true" style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.8, lineHeight: 1.85 }}>
           <ReportEditableZone {...zoneProps} sectionId="opening" label="សេចក្ដីផ្ដើម">
             <p style={{ textIndent: '34px', margin: '0 0 8px' }}>
               <KhmerInlineFormatted text={m.openingParagraph} />
@@ -293,7 +299,13 @@ function OfficialMeetingAttendanceDocument({
   const attSignerTitle = m.attendanceSignerTitle || 'អ្នកយកវត្តមាន';
 
   return (
-    <div id={id} className="printable-document" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000' }}>
+    <div
+      id={id}
+      className="printable-document"
+      data-orientation="portrait"
+      data-print-unwrap-zones="true"
+      style={{ background: '#ffffff', color: '#000000', fontFamily: SIEMREAP_FONT, fontSize: 12.8, lineHeight: 1.85 }}
+    >
         {/* Authentic Top-Centered Kingdom + Left-Below Ministry/School (Source 03. តារាងវត្តមានចុះវត្តមានប្រជុំ.xlsx) */}
         <div style={{ textAlign: 'center', lineHeight: 1.5, marginBottom: 4 }}>
           <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
@@ -316,7 +328,7 @@ function OfficialMeetingAttendanceDocument({
         </div>
 
         <table
-          className={`official-grid${canInline ? ' has-inline-action-col' : ''}`}
+          className={`official-grid new-module-print-table${canInline ? ' has-inline-action-col' : ''}`}
           style={{ width: '100%', tableLayout: 'fixed' }}
         >
           <colgroup>
@@ -680,18 +692,21 @@ export default function MeetingMinutesView({
     if (!el) return;
     setIsExportingPdf(true);
     try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await exportElementToPdf(
         el,
         `${subTab === 'minutes' ? 'កំណត់ហេតុប្រជុំ' : 'បញ្ជីវត្តមានប្រជុំ'}_${currentMonthKey}.pdf`,
         { isMobile }
       );
+    } catch (err) {
+      alert(err?.message || 'មិនអាចបង្កើតឯកសារ PDF បានទេ!');
     } finally {
       setIsExportingPdf(false);
     }
   };
 
   const handleDownloadWord = async () => {
-    const m = data.minutes;
+    const m = liveData.minutes;
     if (subTab === 'minutes') {
       await exportGenericAdminDocToWord({
         fileName: `កំណត់ហេតុប្រជុំ_${currentMonthKey}.docx`,
@@ -700,16 +715,27 @@ export default function MeetingMinutesView({
         logoPath: '/logo-red.png',
         logoWidthPx: 68,
         logoHeightPx: 68,
+        bodySizePt: 11.5,
         mobileWysiwyg: isMobile,
         leftHeaderLines: [m.leftLine1, m.leftLine2],
         titleLines: [m.titleLine1, m.titleLine2, m.subject, m.schoolSubtitle],
-        paragraphs: [
-          m.openingParagraph,
-          ...(m.agendaItems || []),
-          m.prefaceParagraph,
-          ...(m.discussions || []),
-          m.closingParagraph,
-          m.endTimeParagraph
+        richParagraphs: [
+          m.openingParagraph ? { text: m.openingParagraph, indent: true, align: 'both' } : null,
+          ...(m.agendaItems || []).filter(Boolean).map((item) => ({
+            text: item,
+            bold: true,
+            align: 'left',
+            leftIndentTwips: 540,
+            spaceAfter: 30
+          })),
+          m.prefaceParagraph ? { text: m.prefaceParagraph, indent: true, align: 'both', spaceBefore: 40 } : null,
+          ...(m.discussions || []).filter(Boolean).map((disc) => ({
+            text: disc,
+            indent: true,
+            align: 'both'
+          })),
+          m.closingParagraph ? { text: m.closingParagraph, indent: true, align: 'both' } : null,
+          m.endTimeParagraph ? { text: m.endTimeParagraph, indent: true, align: 'both' } : null
         ].filter(Boolean),
         signatures: {
           leftLines: [
@@ -764,7 +790,7 @@ export default function MeetingMinutesView({
   };
 
   const handleDownloadExcel = async () => {
-    const m = data.minutes;
+    const m = liveData.minutes;
     const attLeft1 = m.attendanceLeftLine1 || 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម';
     const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម';
     const attSigner = m.attendanceSignerTitle || 'អ្នកយកវត្តមាន';

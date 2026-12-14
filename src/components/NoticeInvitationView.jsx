@@ -15,6 +15,7 @@ import ReportEditableZone from './ReportEditableZone';
 import KhmerRichTextarea from './KhmerRichTextarea';
 import KhmerInlineFormatted from './KhmerInlineFormatted';
 import KhmerJustifiedText from './KhmerJustifiedText';
+import DraggableOfficialStampBlock from './DraggableOfficialStampBlock';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import { toKhmerDigits } from '../utils/khmerNumerals';
@@ -52,6 +53,70 @@ const DEFAULT_FOOTER_ADDRESS =
   'វត្តខេមវ័ន(បឹងស្នាយ) ភូមិបឹងបាសាក់ សង្កាត់សំបួរមាស ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម';
 const DEFAULT_FOOTER_SOCIAL = 'Facebook Page: https://www.facebook.com/hnbps.edu.kc';
 const DEFAULT_SIGNER_NAME = 'ព្រះបុណ្ណមេធា វ៉ាន់ សុក';
+const DEFAULT_VASSA_REFERENCE =
+  '-អនុក្រឹត្យលេខ១៦៧ អនក្រ.បក ចុះថ្ងៃទី៥ ខែកញ្ញា ឆ្នាំ២០២៥ ស្ដីពីប្រតិទិនឈប់សម្រាកការងាររបស់មន្ត្រីរាជការ និយោជិក កម្មករ ប្រចាំឆ្នាំ២០២៦ របស់រាជរដ្ឋាភិបាល។\n-សេចក្ដីណែនាំ របស់អគ្គាធិការដ្ឋានពុទ្ធិកសិក្សាជាតិ លេខ២៥៨/២៦ ចុះថ្ងៃទី២២ ខែឧសភា ឆ្នាំ២០២៦។';
+
+function renderFooterSocialLine(text = '') {
+  const str = String(text || '');
+  if (!str) return null;
+  const parts = str.split(/(https?:\/\/\S+|www\.\S+)/gi);
+  return parts.map((part, idx) =>
+    /^(https?:\/\/|www\.)/i.test(part) ? (
+      <span
+        key={idx}
+        style={{
+          color: '#0563C1',
+          textDecoration: 'underline',
+          textUnderlineOffset: '2px'
+        }}
+      >
+        {part}
+      </span>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
+function getShortNoticeBookmarkLabel(item, mode = 'notice') {
+  if (!item) return 'លិខិតទទេ';
+  if (mode !== 'notice') {
+    const rec = cleanFillableInput(item.recipientsText || '').replace(/==|\*\*/g, '').trim();
+    if (item.variant === 'anukon') {
+      if (/សមុហ៍/.test(rec)) return 'ព្រះគ្រូសមុហ៍អនុគណ';
+      if (/ធម្មធរ/.test(rec)) return 'ព្រះធម្មធរអនុគណ';
+      if (/វិន័យធរ/.test(rec)) return 'ព្រះគ្រូវិន័យធរអនុគណ';
+      if (rec) return rec.slice(0, 22);
+      return 'និមន្តព្រះអនុគណ';
+    }
+    if (/លិខិតនិមន្ត\s*និងអញ្ជើញ/.test(item.titleMain || '')) return 'និមន្ត និងអញ្ជើញ';
+    return getBookmarkItemLabel([item.subject, item.titleMain, item.inviterLine], 'លិខិតទទេ');
+  }
+  const subj = cleanFillableInput(item.subject || '').trim();
+  if (!subj) {
+    return getBookmarkItemLabel([item.titleMain], 'លិខិតទទេ');
+  }
+  if (/អកអំបុក|អុំទូក/.test(subj)) return 'អកអំបុក';
+  if (/ចូលព្រះវស្សា|ចូលវស្សា/.test(subj)) return 'ចូលវស្សា';
+  if (/ចេញព្រះវស្សា|ចេញវស្សា/.test(subj)) return 'ចេញវស្សា';
+  if (/ឯករាជ្យជាតិ|ឯករាជជាតិ/.test(subj)) return 'ឯករាជ្យជាតិ';
+  if (/រដ្ឋធម្មនុញ្ញ/.test(subj)) {
+    return item.variant === 'constitution' ? 'រដ្ឋធម្មនុញ្ញ (ស-ខ្មៅ)' : 'រដ្ឋធម្មនុញ្ញ';
+  }
+  if (/ចូលឆ្នាំ/.test(subj)) return 'ចូលឆ្នាំថ្មី';
+  if (/ភ្ជុំបិណ្ឌ/.test(subj)) return 'ភ្ជុំបិណ្ឌ';
+  if (/វិសាខបូជា/.test(subj)) return 'វិសាខបូជា';
+  if (/មាឃបូជា/.test(subj)) return 'មាឃបូជា';
+  if (/កឋិន/.test(subj)) return 'បុណ្យកឋិន';
+
+  const shortened = subj
+    .replace(/^(?:ការឈប់សម្រាក|ឈប់សម្រាក|សេចក្ដីប្រគេន-ជូនដំណឹង|លិខិតជូនដំណឹង)\s*/u, '')
+    .replace(/^(?:ស្ដីពី[៖ៈ:]?|ស្តីពី[៖ៈ:]?)\s*/u, '')
+    .replace(/^(?:ក្នុងឱកាស|ព្រះរាជពិធីបុណ្យ|ពិធីបុណ្យ|បុណ្យ|ទិវាប្រកាស|ទិវា)\s*/u, '')
+    .replace(/\s*(?:ខួប)?លើកទី[០-៩0-9]+.*$/u, '')
+    .trim();
+  return shortened || subj;
+}
 
 function getNoticeInvitationStorageKey(year = '2026') {
   const y = String(year || '2026').replace(/[^0-9]/g, '') || '2026';
@@ -63,6 +128,9 @@ function buildDefaultNoticeInvitationState(year = '2026') {
     id: `admin-${getNoticeInvitationStorageKey(year)}`,
     noticeInvitationV1: true,
     noticeInvitationV2: true,
+    noticeInvitationV3: true,
+    noticeInvitationV4: true,
+    noticeInvitationV5: true,
     year: String(year || '2026'),
     notices: [
       {
@@ -76,7 +144,7 @@ function buildDefaultNoticeInvitationState(year = '2026') {
         titleMain: 'សេចក្ដីប្រគេន-ជូនដំណឹង',
         titleSub: 'ស្ដីពីៈ',
         subject: 'ការឈប់សម្រាកព្រះរាជពិធីបុណ្យអុំទូក បណ្ដែតប្រទីប និងសំពះព្រះខែ អកអំបុក',
-        subjectSizePt: 15.5,
+        subjectSizePt: 11.6,
         reference:
           'អនុក្រឹត្យលេខ១៦៧ អនក្រ.បក ចុះថ្ងៃទី៥ ខែកញ្ញា ឆ្នាំ២០២៥ ស្ដីពីប្រតិទិនឈប់សម្រាកការងារ របស់មន្ត្រីរាជការ និយោជិក កម្មករ ប្រចាំឆ្នាំ២០២៦ របស់រាជរដ្ឋាភិបាល។',
         body:
@@ -94,7 +162,7 @@ function buildDefaultNoticeInvitationState(year = '2026') {
         footerSocial: DEFAULT_FOOTER_SOCIAL,
         showLogo: true,
         showWatermark: true,
-        showStampAndSignature: false
+        showStampAndSignature: true
       },
       {
         id: 'notice-2',
@@ -107,8 +175,8 @@ function buildDefaultNoticeInvitationState(year = '2026') {
         titleMain: 'សេចក្ដីប្រគេន-ជូនដំណឹង',
         titleSub: 'ស្ដីពីៈ',
         subject: 'ការឈប់សម្រាកក្នុងឱកាសចូលព្រះវស្សា',
-        subjectSizePt: 14,
-        reference: '-',
+        subjectSizePt: 13,
+        reference: DEFAULT_VASSA_REFERENCE,
         body:
           'គណៈគ្រប់គ្រងសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម សូមប្រគេន-ជូនដំណឹងដល់ មន្ត្រី គ្រូ និងសមណសិស្សទាំងអស់ឱ្យបានជ្រាបថា៖ សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ត្រូវឈប់សម្រាកចំនួន**០៦**ថ្ងៃ គឺនៅថ្ងៃ**ព្រហស្បតិ៍ ០៩កើត** ខែ**ទុតិយាសាឍ** ឆ្នាំ**មមី អដ្ឋស័ក ព.ស.២៥៧០** ត្រូវនឹងថ្ងៃទី**២៣ ដល់ ២៩ ខែកក្កដា ឆ្នាំ២០២៦** ==ដើម្បីចូលរួមកិច្ចអធិដ្ឋានចូលព្រះវស្សា ដែលជាប្រពៃណីដ៏ឧត្ដុង្គឧត្តមក្នុងព្រះពុទ្ធសាសនា ។ (វិស្សមកាលតូចមុនចូលព្រះវស្សា)។==',
         bulletLines: [],
@@ -124,7 +192,7 @@ function buildDefaultNoticeInvitationState(year = '2026') {
         footerSocial: DEFAULT_FOOTER_SOCIAL,
         showLogo: true,
         showWatermark: true,
-        showStampAndSignature: false
+        showStampAndSignature: true
       },
       {
         id: 'notice-3',
@@ -137,8 +205,8 @@ function buildDefaultNoticeInvitationState(year = '2026') {
         titleMain: 'សេចក្ដីប្រគេន-ជូនដំណឹង',
         titleSub: 'ស្ដីពីៈ',
         subject: 'ការឈប់សម្រាកក្នុងឱកាសចេញព្រះវស្សា',
-        subjectSizePt: 14,
-        reference: '-',
+        subjectSizePt: 13,
+        reference: DEFAULT_VASSA_REFERENCE,
         body:
           'គណៈគ្រប់គ្រងសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម សូមប្រគេន-ជូនដំណឹងដល់ មន្ត្រី គ្រូ និងសមណសិស្សទាំងអស់ឱ្យបានជ្រាបថា៖ សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ត្រូវឈប់សម្រាកចំនួន**០៧**ថ្ងៃ គឺនៅថ្ងៃ**អង្គារ ១-៧រោច** ខែ**អស្សុជ** ឆ្នាំ**មមី អដ្ឋស័ក ព.ស.២៥៧០** ត្រូវនឹងថ្ងៃទី**២៧ តុលា ដល់ ២ វិច្ឆិកា ឆ្នាំ២០២៦** ==ដើម្បីចូលរួមកិច្ចអធិដ្ឋានចេញព្រះវស្សា ដែលជាប្រពៃណីដ៏ឧត្ដុង្គឧត្តមក្នុងព្រះពុទ្ធសាសនា។ (វិស្សមកាលតូចក្រោយចេញព្រះវស្សា)។==',
         bulletLines: [],
@@ -154,7 +222,7 @@ function buildDefaultNoticeInvitationState(year = '2026') {
         footerSocial: DEFAULT_FOOTER_SOCIAL,
         showLogo: true,
         showWatermark: true,
-        showStampAndSignature: false
+        showStampAndSignature: true
       },
       {
         id: 'notice-4',
@@ -162,12 +230,12 @@ function buildDefaultNoticeInvitationState(year = '2026') {
         ministryLine: '',
         schoolLine1: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
         schoolLine2: 'ក្រុងកំពង់ចាម',
-        docNo: '..../២៦',
+        docNo: '០២៣/២៦',
         docSuffix: 'ព.ប.ហ.ណ',
         titleMain: 'សេចក្ដីប្រគេន-ជូនដំណឹង',
         titleSub: 'ស្ដីពីៈ',
         subject: 'ការឈប់សម្រាកពិធីបុណ្យឯករាជ្យជាតិ ខួបលើកទី៧៣',
-        subjectSizePt: 13.5,
+        subjectSizePt: 12.4,
         reference:
           'អនុក្រឹត្យលេខ១៦៧ អនក្រ.បក ចុះថ្ងៃទី៥ ខែកញ្ញា ឆ្នាំ២០២៥ ស្ដីពីប្រតិទិនឈប់សម្រាកការងារ របស់មន្ត្រីរាជការ និយោជិក កម្មករ ប្រចាំឆ្នាំ២០២៦ របស់រាជរដ្ឋាភិបាល។',
         body:
@@ -185,7 +253,38 @@ function buildDefaultNoticeInvitationState(year = '2026') {
         footerSocial: DEFAULT_FOOTER_SOCIAL,
         showLogo: true,
         showWatermark: true,
-        showStampAndSignature: false
+        showStampAndSignature: true
+      },
+      {
+        id: 'notice-6',
+        variant: 'standard',
+        ministryLine: '',
+        schoolLine1: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+        schoolLine2: 'ក្រុងកំពង់ចាម',
+        docNo: '២២/២៦',
+        docSuffix: 'ព.ប.ហ.ណ',
+        titleMain: 'សេចក្ដីប្រគេន-ជូនដំណឹង',
+        titleSub: 'ស្ដីពីៈ',
+        subject: 'ការឈប់សម្រាកក្នុងឱកាស ទិវាប្រកាសរដ្ឋធម្មនុញ្ញ លើកទី៣៣',
+        subjectSizePt: 12.2,
+        reference:
+          'តាមប្រតិទិនឈប់សម្រាកការងារ របស់មន្ត្រីរាជការ និយោជិក កម្មករ ប្រចាំឆ្នាំ២០២៦ របស់រាជរដ្ឋាភិបាល។',
+        body:
+          'គណៈគ្រប់គ្រងសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម សូមប្រគេន-ជូនដំណឹងដល់ មន្ត្រី គ្រូ និងសមណសិស្សទាំងអស់ឱ្យបានជ្រាបថា៖ សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ត្រូវឈប់សម្រាកចំនួន**០១**ថ្ងៃ គឺនៅ **ថ្ងៃព្រហស្បតិ៍ ១៣កើត ខែភទ្របទ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០** ត្រូវនឹង**ថ្ងៃទី២៤ ខែកញ្ញា ឆ្នាំ២០២៦** ==ដើម្បីអបអរសាទរទិវាប្រកាសរដ្ឋធម្មនុញ្ញ ខួបលើកទី៣៣។==',
+        bulletLines: [],
+        noteLine:
+          'សូមមន្ត្រី គ្រូ និងសមណសិស្ស ចូលបម្រើការងារ និងសិក្សាធម្មតាវិញ នៅ**ថ្ងៃសុក្រ ១៤កើត ខែភទ្របទ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០** ត្រូវនឹង**ថ្ងៃទី២៥ ខែកញ្ញា ឆ្នាំ២០២៦** ជាកំណត់។',
+        closing:
+          'អាស្រ័យដូចបានប្រគេន ជម្រាបជូនដូចខាងលើ សូមមន្ត្រី គ្រូ និងសមណសិស្ស ទាំងអស់ជ្រាបជាព័ត៌មាន។',
+        lunarDate: 'ថ្ងៃពុធ ១២កើត ខែភទ្របទ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
+        solarDate: 'វត្តខេមវ័ន ថ្ងៃទី២៣ ខែកញ្ញា ឆ្នាំ២០២៦',
+        signerTitle: 'នាយកសាលា',
+        signerName: DEFAULT_SIGNER_NAME,
+        footerAddress: DEFAULT_FOOTER_ADDRESS,
+        footerSocial: DEFAULT_FOOTER_SOCIAL,
+        showLogo: true,
+        showWatermark: true,
+        showStampAndSignature: true
       },
       {
         id: 'notice-5',
@@ -218,33 +317,125 @@ function buildDefaultNoticeInvitationState(year = '2026') {
         footerSocial: '',
         showLogo: false,
         showWatermark: false,
-        showStampAndSignature: false
+        showStampAndSignature: true
       }
     ],
     invitations: [
       {
         id: 'inv-1',
+        variant: 'school',
+        logoType: 'school',
         ministryLine: 'មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម',
-        schoolLine: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+        schoolLine: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រងហ៊ុន ណេង',
         docNo: '០២១/២៦',
         docSuffix: 'ព.ប.ហ.ណ',
         docNoLine: 'លេខ ០២១/២៦ ព.ប.ហ.ណ',
         titleMain: 'លិខិតនិមន្ត និងអញ្ជើញ',
-        inviterLine: 'ព្រះនាយក ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+        inviterLine: '==ព្រះនាយក== ពុទ្ធិកបឋមសិក្សាកម្រង ==ហ៊ុន ណេង==',
+        inviterSubLine: '',
+        underlineInviter: false,
         salutation: 'សូមគោរពនិមន្ត និងអញ្ជើញ',
         recipientsText:
-          '- ព្រះមេកុដិ ឬតំណាងមេកុដិគ្រប់កុដិ (អាណាព្យាបាលសមណសិស្ស)\n- លោកគ្រូទទួលបន្ទុកទាំង៤ថ្នាក់',
+          '- ព្រះមេកុដិ ឬតំណាងមេកុដិគ្រប់កុដិ(អាណាព្យាបាលសមណសិស្ស)\n- លោកគ្រូទទួលបន្ទុកទាំង៤ថ្នាក់',
         subject: '',
         purpose: 'និមន្តនិងអញ្ជើញចូលរួមប្រជុំជាមួយគណៈគ្រប់គ្រងសាលា ស្ដីពីការសិក្សារបស់សមណសិស្ស។',
-        dateLine: 'ថ្ងៃព្រហស្បតិ៍ ៦កើត ខែភទ្របទ ឆ្នាំមមី អដ្ឋស័ក ពុទ្ធសករាជ ២៥៧០ ត្រូវនឹងថ្ងៃទី១៧ ខែកញ្ញា ឆ្នាំ២០២៦',
-        timeLine: 'វេលាម៉ោង ៤:០០ នាទីល្ងាច។',
+        dateLine: 'ថ្ងៃព្រហស្បតិ៍ ៦កើត ខែភទ្របទឆ្នាំមមី អដ្ឋស័ក ពុទ្ធសករាជ ២៥៧០ ត្រូវនឹងថ្ងៃទី១៧ ខែកញ្ញាឆ្នាំ២០២៦',
+        timeLine: 'វេលាម៉ោង៤:០០នាទីល្ងាច។',
         location: 'ទីចាត់ការសាលាពុទ្ធិកបឋមសិក្សាកម្រង ==ហ៊ុន ណេង== ។',
+        addressLine: '',
         closing:
-          'សូមព្រះមេកុដិ (ដែលជាអាណាព្យាបាលសមណសិស្ស) និងលោកគ្រូបន្ទុកថ្នាក់ និមន្តនិងអញ្ជើញចូលរួមប្រជុំកុំបីអាក់ខាន។',
+          'សូមព្រះមេកុដិ(ដែលជាអាណាព្យាបាលសមណសិស្ស)និងលោកគ្រូបន្ទុកថ្នាក់ និមន្តនិងអញ្ជើញចូលរួមប្រជុំកុំបីអាក់ខាន។',
         lunarDate: 'ថ្ងៃពុធ ៥កើត ខែភទ្របទ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-        solarDate: 'កំពង់ចាម ថ្ងៃទី១៦ ខែកញ្ញា ឆ្នាំ២០២៦',
+        solarDate: 'កំពង់ចាម ថ្ងៃទី១៦ ខែកញ្ញាឆ្នាំ២០២៦',
         signerTitle: 'ព្រះនាយក',
         signerName: DEFAULT_SIGNER_NAME,
+        showLogo: true,
+        showStampAndSignature: true
+      },
+      {
+        id: 'inv-2',
+        variant: 'anukon',
+        logoType: 'wat',
+        ministryLine: 'សាលាអនុគណ ក្រុងកំពង់ចាម',
+        schoolLine: 'វត្តខេមវ័ន បឹងស្នាយ',
+        docNo: '',
+        docSuffix: 'វ.ខ.វ.',
+        docNoLine: 'លេខ........................វ.ខ.វ.',
+        titleMain: 'លិខិតនិមន្ត',
+        inviterLine: 'ព្រះធម្មសាលវង្ស សា វីរៈ ព្រះចៅអធិការ វត្តខេមវ័នបឹងស្នាយ',
+        inviterSubLine: 'សង្កាត់សំបួរមាស ក្រុងកំពង់ចាម',
+        underlineInviter: false,
+        salutation: 'សូមនិមន្ត',
+        recipientsText: 'ព្រះសិរីកិត្តិកមុនី ==ញ៉ សាវី== ព្រះគ្រូសមុហ៍អនុគណ ក្រុងកំពង់ចាម ជាទីសក្ការៈ!',
+        subject: '',
+        purpose: 'ជាព្រះអធិបតីក្នុងពិធីជ្រើសតាំង អាចារ្យ-គណៈកម្មការវត្តខេមវ័នបឹងស្នាយ',
+        dateLine: 'អង្គារ ៥រោច ខែមិគសិរ ឆ្នាំខាល ចត្វាស័ក ព.ស.២៥៦៦',
+        timeLine: 'ត្រូវនឹងថ្ងៃទី១៣ ខែធ្នូ ឆ្នាំ២០២២ វេលាម៉ោង ៧:៣០ នាទីព្រឹក។',
+        location: 'នៅសាលាឆាន់ វត្តខេមវ័នបឹងស្នាយ។',
+        addressLine: 'វត្តខេមវ័ន ភូមិបឹងបាសាក់ សង្កាត់សំបួរមាស ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម។',
+        closing: '',
+        lunarDate: 'ថ្ងៃសុក្រ ១រោច ខែមិគសិរ ឆ្នាំខាល ចត្វាស័ក ព.ស.២៥៦៦',
+        solarDate: 'វត្តខេមវ័នបឹងស្នាយ ថ្ងៃទី០៩ ខែធ្នូ ឆ្នាំ២០២២',
+        signerTitle: 'ព្រះចៅអធិការវត្ត',
+        signerName: '',
+        showLogo: true,
+        showStampAndSignature: false
+      },
+      {
+        id: 'inv-3',
+        variant: 'anukon',
+        logoType: 'wat',
+        ministryLine: 'សាលាអនុគណ ក្រុងកំពង់ចាម',
+        schoolLine: 'វត្តខេមវ័ន បឹងស្នាយ',
+        docNo: '',
+        docSuffix: 'វ.ខ.វ.',
+        docNoLine: 'លេខ........................វ.ខ.វ.',
+        titleMain: 'លិខិតនិមន្ត',
+        inviterLine: 'ព្រះធម្មសាលវង្ស សា វីរៈ ព្រះចៅអធិការ វត្តខេមវ័នបឹងស្នាយ',
+        inviterSubLine: 'សង្កាត់សំបួរមាស ក្រុងកំពង់ចាម',
+        underlineInviter: false,
+        salutation: 'សូមនិមន្ត',
+        recipientsText: 'ព្រះលិខិតរង្សីបណ្ឌិត ==ខាន់ ខាត់== ព្រះធម្មធរអនុគណក្រុងកំពង់ចាម ជាទីសក្ការៈ!',
+        subject: '',
+        purpose: 'ជាព្រះអធិបតីក្នុងពិធីជ្រើសតាំង អាចារ្យ-គណៈកម្មការវត្តខេមវ័នបឹងស្នាយ',
+        dateLine: 'អង្គារ ៥រោច ខែមិគសិរ ឆ្នាំខាល ចត្វាស័ក ព.ស.២៥៦៦',
+        timeLine: 'ត្រូវនឹងថ្ងៃទី១៣ ខែធ្នូ ឆ្នាំ២០២២ វេលាម៉ោង ៧:៣០ នាទីព្រឹក។',
+        location: 'នៅសាលាឆាន់ វត្តខេមវ័នបឹងស្នាយ។',
+        addressLine: 'វត្តខេមវ័ន ភូមិបឹងបាសាក់ សង្កាត់សំបួរមាស ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម។',
+        closing: '',
+        lunarDate: 'ថ្ងៃសុក្រ ១រោច ខែមិគសិរ ឆ្នាំខាល ចត្វាស័ក ព.ស.២៥៦៦',
+        solarDate: 'វត្តខេមវ័នបឹងស្នាយ ថ្ងៃទី០៩ ខែធ្នូ ឆ្នាំ២០២២',
+        signerTitle: 'ព្រះចៅអធិការវត្ត',
+        signerName: '',
+        showLogo: true,
+        showStampAndSignature: false
+      },
+      {
+        id: 'inv-4',
+        variant: 'anukon',
+        logoType: 'wat',
+        ministryLine: 'សាលាអនុគណ ក្រុងកំពង់ចាម',
+        schoolLine: 'វត្តខេមវ័ន បឹងស្នាយ',
+        docNo: '',
+        docSuffix: 'វ.ខ.វ.',
+        docNoLine: 'លេខ........................វ.ខ.វ.',
+        titleMain: 'លិខិតនិមន្ត',
+        inviterLine: 'ព្រះធម្មសាលវង្ស សា វីរៈ ព្រះចៅអធិការ វត្តខេមវ័នបឹងស្នាយ',
+        inviterSubLine: 'សង្កាត់សំបួរមាស ក្រុងកំពង់ចាម',
+        underlineInviter: false,
+        salutation: 'សូមនិមន្ត',
+        recipientsText: 'ព្រះចិត្តវិមុត្តិ ==សេខ ឧត្តមបញ្ញា== ព្រះគ្រូវិន័យធរអនុគណក្រុង ជាទីសក្ការៈ!',
+        subject: '',
+        purpose: 'ជាព្រះអធិបតីក្នុងពិធីជ្រើសតាំង អាចារ្យ-គណៈកម្មការវត្តខេមវ័នបឹងស្នាយ',
+        dateLine: 'អង្គារ ៥រោច ខែមិគសិរ ឆ្នាំខាល ចត្វាស័ក ព.ស.២៥៦៦',
+        timeLine: 'ត្រូវនឹងថ្ងៃទី១៣ ខែធ្នូ ឆ្នាំ២០២២ វេលាម៉ោង ៧:៣០ នាទីព្រឹក។',
+        location: 'នៅសាលាឆាន់ វត្តខេមវ័នបឹងស្នាយ។',
+        addressLine: 'វត្តខេមវ័ន ភូមិបឹងបាសាក់ សង្កាត់សំបួរមាស ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម។',
+        closing: '',
+        lunarDate: 'ថ្ងៃសុក្រ ១រោច ខែមិគសិរ ឆ្នាំខាល ចត្វាស័ក ព.ស.២៥៦៦',
+        solarDate: 'វត្តខេមវ័នបឹងស្នាយ ថ្ងៃទី០៩ ខែធ្នូ ឆ្នាំ២០២២',
+        signerTitle: 'ព្រះចៅអធិការវត្ត',
+        signerName: '',
         showLogo: true,
         showStampAndSignature: false
       }
@@ -260,25 +451,45 @@ function hydrateNoticesList(rawSaved, defaults) {
   if (!Array.isArray(rawSaved?.notices) || rawSaved.notices.length === 0) {
     return defaults.notices;
   }
-  if (rawSaved.noticeInvitationV2) {
+  if (rawSaved.noticeInvitationV4) {
     return rawSaved.notices;
   }
+  const defaultById = new Map(defaults.notices.map((tpl) => [tpl.id, tpl]));
   const upgraded = rawSaved.notices.map((item) => {
-    if (item.id === 'notice-1' && String(item.body || '').includes('១៤-១៦កើត')) {
-      return { ...defaults.notices[0], showStampAndSignature: Boolean(item.showStampAndSignature) };
-    }
-    return {
+    const base = {
       variant: 'standard',
-      showLogo: true,
+      showLogo: item.variant !== 'constitution',
       signerName: DEFAULT_SIGNER_NAME,
       bulletLines: [],
       ...item
     };
+    if (!rawSaved.noticeInvitationV2 && base.id === 'notice-1' && String(base.body || '').includes('១៤-១៦កើត')) {
+      return { ...defaults.notices[0] };
+    }
+    const tpl = defaultById.get(base.id);
+    if (!tpl) return base;
+    return {
+      ...base,
+      subjectSizePt: tpl.subjectSizePt,
+      reference:
+        !String(base.reference || '').trim() || String(base.reference || '').trim() === '-'
+          ? tpl.reference
+          : base.reference,
+      docNo:
+        base.id === 'notice-4' && (!String(base.docNo || '').trim() || String(base.docNo || '').includes('....'))
+          ? tpl.docNo
+          : base.docNo,
+      showStampAndSignature: rawSaved.noticeInvitationV3 ? Boolean(base.showStampAndSignature) : true
+    };
   });
   const existingIds = new Set(upgraded.map((n) => n.id));
-  for (const tpl of defaults.notices) {
-    if (!existingIds.has(tpl.id)) {
-      upgraded.push(tpl);
+  const missingTpls = defaults.notices.filter((tpl) => !existingIds.has(tpl.id));
+  if (missingTpls.length > 0) {
+    const constIdx = upgraded.findIndex((n) => n.id === 'notice-5');
+    if (constIdx >= 0) {
+      upgraded.splice(constIdx, 0, ...missingTpls);
+    } else {
+      upgraded.push(...missingTpls);
     }
   }
   return upgraded;
@@ -288,109 +499,36 @@ function hydrateInvitationsList(rawSaved, defaults) {
   if (!Array.isArray(rawSaved?.invitations) || rawSaved.invitations.length === 0) {
     return defaults.invitations;
   }
-  if (rawSaved.noticeInvitationV2) {
+  if (rawSaved.noticeInvitationV5) {
     return rawSaved.invitations;
   }
-  return rawSaved.invitations.map((item) => {
+  const schoolTpl = defaults.invitations[0];
+  const upgraded = rawSaved.invitations.map((item) => {
     if (
       item.id === 'inv-1' &&
-      (String(item.recipient || '').includes('.........') || String(item.salutation || '') === 'សូមថ្វាយបង្គំ')
+      (String(item.recipient || '').includes('.........') ||
+        String(item.salutation || '') === 'សូមថ្វាយបង្គំ' ||
+        String(item.inviterLine || '') === 'ព្រះនាយក ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង')
     ) {
-      return { ...defaults.invitations[0] };
+      return {
+        ...schoolTpl,
+        ...(item.stampOffsets ? { stampOffsets: item.stampOffsets } : {})
+      };
     }
     return {
-      ...defaults.invitations[0],
+      ...schoolTpl,
+      variant: item.variant || 'school',
+      logoType: item.logoType || (item.variant === 'anukon' ? 'wat' : 'school'),
       ...item,
-      recipientsText: item.recipientsText || (item.recipient ? `- ${item.recipient}` : defaults.invitations[0].recipientsText)
+      recipientsText: item.recipientsText || (item.recipient ? `- ${item.recipient}` : schoolTpl.recipientsText)
     };
   });
-}
-
-function OfficialStampAndSignatureBlock({
-  signerTitle,
-  signerName = DEFAULT_SIGNER_NAME,
-  signerNameColor = '#FF0000',
-  titleFontSize = 16,
-  showStampAndSignature = false,
-  titleColor = '#000000'
-}) {
-  return (
-    <div style={{ position: 'relative', marginTop: 6, minHeight: 108 }}>
-      <div
-        style={{
-          fontFamily: MOUL_FONT,
-          fontWeight: 400,
-          fontSize: titleFontSize,
-          color: titleColor,
-          lineHeight: 1.55,
-          position: 'relative',
-          zIndex: 2
-        }}
-      >
-        {signerTitle}
-      </div>
-
-      {showStampAndSignature ? (
-        <div
-          style={{
-            position: 'relative',
-            height: 76,
-            marginTop: -6,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          <img
-            src="/official-stamp.png"
-            alt="ត្រាផ្លូវការ"
-            style={{
-              position: 'absolute',
-              left: '20%',
-              top: -8,
-              width: 112,
-              height: 112,
-              objectFit: 'contain',
-              pointerEvents: 'none',
-              zIndex: 1
-            }}
-          />
-          <img
-            src="/official-signature.png"
-            alt="ហត្ថលេខា"
-            style={{
-              position: 'relative',
-              marginLeft: 26,
-              marginTop: 6,
-              width: 146,
-              height: 68,
-              objectFit: 'contain',
-              pointerEvents: 'none',
-              zIndex: 2
-            }}
-          />
-        </div>
-      ) : (
-        <div style={{ height: 68 }} />
-      )}
-
-      {signerName && (
-        <div
-          style={{
-            fontFamily: MOUL_FONT,
-            fontWeight: 400,
-            fontSize: 16,
-            color: signerNameColor,
-            lineHeight: 1.45,
-            position: 'relative',
-            zIndex: 3
-          }}
-        >
-          {signerName}
-        </div>
-      )}
-    </div>
-  );
+  const existingIds = new Set(upgraded.map((inv) => inv.id));
+  const missingTpls = defaults.invitations.filter((tpl) => !existingIds.has(tpl.id));
+  if (missingTpls.length > 0) {
+    upgraded.push(...missingTpls);
+  }
+  return upgraded;
 }
 
 function OfficialNoticeDocument({
@@ -400,13 +538,14 @@ function OfficialNoticeDocument({
   canEdit = false,
   activeEditSection = null,
   onSelectEditSection = null,
+  onChangeStampOffsets = null,
   isMobile = false
 }) {
   if (!notice) return null;
   const isConstitution = notice.variant === 'constitution';
   const showWatermark = !isConstitution && notice.showWatermark !== false;
   const showLogo = !isConstitution && notice.showLogo !== false;
-  const watermarkRows = Array.from({ length: 44 });
+  const watermarkRows = Array.from({ length: 56 });
   const zoneProps = {
     editMode,
     canEdit,
@@ -415,19 +554,21 @@ function OfficialNoticeDocument({
     isMobile
   };
 
-  // Exact margins from source .docx (22.86mm top/left, 18mm right, 16mm bottom -> 86px / 68px -> 640px inner width)
-  const padTop = isConstitution ? 68 : 56;
-  const padLeft = 82;
-  const padRight = 68;
-  const padBottom = 46;
-  const contentWidthPx = 794 - padLeft - padRight; // 644px
+  // Authentic margins matching reference PDFs 1:1 (tight top + balanced bottom footer band + wider plain B&W flow)
+  const padTop = isConstitution ? 38 : 18;
+  const padLeft = isConstitution ? 54 : 74;
+  const padRight = isConstitution ? 42 : 48;
+  const padBottom = isConstitution ? 46 : 108;
+  const contentWidthPx = 794 - padLeft - padRight; // 698px constitution / 672px standard
+  const bodyFontSize = isConstitution ? 15.2 : 15.6;
+  const bodyLineHeight = isConstitution ? 1.78 : 1.74;
 
   const rawAddress = String(notice.footerAddress || '').replace(/^អាសយដ្ឋាន[៖ៈ]?\s*/, '').trim();
   const hasFooter = Boolean(rawAddress || notice.footerSocial);
   const bullets = Array.isArray(notice.bulletLines) ? notice.bulletLines.filter(Boolean) : [];
   const docNoDisplay = String(notice.docNo || '').trim();
   const titleColor = isConstitution ? '#000000' : '#0070C0';
-  const subjectSizePx = Math.round(((Number(notice.subjectSizePt) || (isConstitution ? 13 : 14.5)) * 4) / 3 * 10) / 10;
+  const subjectSizePx = Math.round(((Number(notice.subjectSizePt) || (isConstitution ? 13 : 13.5)) * 4) / 3 * 10) / 10;
 
   return (
     <div id={id} className="admin-multi-page-wrapper" data-orientation="portrait">
@@ -448,21 +589,24 @@ function OfficialNoticeDocument({
           borderRadius: 2
         }}
       >
-        {/* 2-Layer Official School Watermark matching source .docx 1:1 (visible on Screen, Print & PDF!) */}
+        {/* 2-Layer Official School Watermark matching source PDFs 1:1 (visible on Screen, Print & PDF!) */}
         {showWatermark && (
           <>
-            {/* Layer 1: Pale-blue #DAEEF3 Muol repeated school name grid across the full page */}
+            {/* Layer 1: Pale-blue #DAEEF3 Muol repeated school name grid bleeding full edge-to-edge top to bottom */}
             <div
               aria-hidden="true"
               style={{
                 position: 'absolute',
-                inset: '14px 10px',
+                top: 2,
+                bottom: 0,
+                left: -24,
+                right: -24,
                 overflow: 'hidden',
                 pointerEvents: 'none',
                 fontFamily: MOUL_FONT,
                 fontWeight: 400,
-                fontSize: 9.3,
-                lineHeight: 2.35,
+                fontSize: 9.5,
+                lineHeight: 2.18,
                 color: '#DAEEF3',
                 userSelect: 'none',
                 zIndex: 0
@@ -470,12 +614,12 @@ function OfficialNoticeDocument({
             >
               {watermarkRows.map((_, i) => (
                 <div key={i} style={{ whiteSpace: 'nowrap' }}>
-                  សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង{'\u00A0\u00A0\u00A0'}សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង{'\u00A0\u00A0\u00A0'}សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង{'\u00A0\u00A0\u00A0'}សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
+                  សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង{'\u00A0\u00A0\u00A0'}សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង{'\u00A0\u00A0\u00A0'}សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង{'\u00A0\u00A0\u00A0'}សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង{'\u00A0\u00A0\u00A0'}សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
                 </div>
               ))}
             </div>
 
-            {/* Layer 2: Centered large washed-out red emblem (464.6pt ≈ 619×619px in source Word header) */}
+            {/* Layer 2: Centered large washed-out red school emblem matching reference PDFs 1:1 */}
             <img
               src="/logo-red-watermark.png"
               alt=""
@@ -483,10 +627,10 @@ function OfficialNoticeDocument({
               style={{
                 position: 'absolute',
                 left: '50%',
-                top: '51%',
+                top: '49.5%',
                 transform: 'translate(-50%, -50%)',
-                width: 618,
-                height: 618,
+                width: 650,
+                height: 650,
                 objectFit: 'contain',
                 pointerEvents: 'none',
                 userSelect: 'none',
@@ -498,14 +642,14 @@ function OfficialNoticeDocument({
 
         {/* Foreground Content (zIndex 2 above both watermark layers) */}
         <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', flex: 1 }}>
-          {/* Authentic Top-Centered Kingdom + Left-Below Red Logo & School Header */}
+          {/* Authentic Top-Centered Kingdom + Left-Pulled Red Logo & School Header */}
           <ReportEditableZone {...zoneProps} sectionId="header" label="ក្បាល & លេខលិខិត">
-            <div style={{ textAlign: 'center', lineHeight: 1.5, marginBottom: isConstitution ? 8 : 2 }}>
+            <div style={{ textAlign: 'center', lineHeight: 1.48, marginBottom: isConstitution ? 2 : 0 }}>
               <div
                 style={{
                   fontFamily: MOUL_FONT,
                   fontWeight: 400,
-                  fontSize: isConstitution ? 16 : 21.3,
+                  fontSize: isConstitution ? 18.2 : 21.3,
                   color: '#000000'
                 }}
               >
@@ -515,7 +659,7 @@ function OfficialNoticeDocument({
                 style={{
                   fontFamily: MOUL_FONT,
                   fontWeight: 400,
-                  fontSize: isConstitution ? 16 : 18.7,
+                  fontSize: isConstitution ? 17 : 18.7,
                   color: '#000000'
                 }}
               >
@@ -530,26 +674,27 @@ function OfficialNoticeDocument({
               style={{
                 display: 'flex',
                 justifyContent: 'flex-start',
-                marginTop: isConstitution ? -4 : -18,
-                marginBottom: isConstitution ? 14 : 10
+                marginLeft: -(padLeft - (isConstitution ? 14 : 10)),
+                marginTop: isConstitution ? -4 : -34,
+                marginBottom: isConstitution ? 2 : 4
               }}
             >
-              <div style={{ width: isConstitution ? 336 : 330, textAlign: 'center', lineHeight: 1.48 }}>
+              <div style={{ width: isConstitution ? 316 : 326, textAlign: 'center', lineHeight: 1.46 }}>
                 {showLogo && (
                   <img
                     src="/logo-red.png"
                     alt="Logo សាលា"
                     style={{
-                      width: 96,
-                      height: 87,
+                      width: 74,
+                      height: 94,
                       objectFit: 'contain',
                       display: 'block',
-                      margin: '0 auto 4px'
+                      margin: '0 auto 2px'
                     }}
                   />
                 )}
                 {notice.ministryLine && (
-                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.7, color: '#000000' }}>
+                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2, color: '#000000' }}>
                     {notice.ministryLine}
                   </div>
                 )}
@@ -557,7 +702,7 @@ function OfficialNoticeDocument({
                   style={{
                     fontFamily: MOUL_FONT,
                     fontWeight: 400,
-                    fontSize: isConstitution ? 14.7 : 16,
+                    fontSize: isConstitution ? 14.2 : 16,
                     color: '#000000'
                   }}
                 >
@@ -568,7 +713,7 @@ function OfficialNoticeDocument({
                     style={{
                       fontFamily: MOUL_FONT,
                       fontWeight: 400,
-                      fontSize: isConstitution ? 14.7 : 16,
+                      fontSize: isConstitution ? 14.2 : 16,
                       color: '#000000'
                     }}
                   >
@@ -578,34 +723,38 @@ function OfficialNoticeDocument({
                 <div
                   style={{
                     fontFamily: BATTAMBANG_FONT,
-                    fontSize: isConstitution ? 13.3 : 16,
+                    fontSize: isConstitution ? 13.5 : 16,
                     marginTop: 2,
                     color: '#000000',
-                    position: 'relative',
-                    display: 'inline-block'
+                    display: 'inline-flex',
+                    alignItems: 'baseline',
+                    justifyContent: 'center'
                   }}
                 >
-                  <span>{isConstitution ? 'លេខ៖ ' : 'លេខ : '}</span>
-                  <span style={{ position: 'relative', display: 'inline-block', minWidth: 112, textAlign: 'center' }}>
-                    <span style={{ letterSpacing: '0.5px', color: '#000000' }}>.....................</span>
-                    {docNoDisplay && (
-                      <span
-                        style={{
-                          position: 'absolute',
-                          left: 0,
-                          right: 0,
-                          top: isConstitution ? -2 : -3,
-                          fontFamily: isConstitution ? BATTAMBANG_FONT : MOUL_FONT,
-                          fontWeight: 400,
-                          fontSize: isConstitution ? 15 : 15.2,
-                          color: isConstitution ? '#1F497D' : '#0070C0',
-                          textAlign: 'center'
-                        }}
-                      >
-                        {docNoDisplay}
-                      </span>
-                    )}
-                  </span>
+                  <span>{isConstitution ? 'លេខ៖\u00A0' : 'លេខ :\u00A0'}</span>
+                  {docNoDisplay ? (
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        minWidth: 108,
+                        borderBottom: '1.5px dotted #1e293b',
+                        lineHeight: 1.12,
+                        padding: '0 8px 1px',
+                        margin: '0 3px',
+                        fontFamily: isConstitution ? BATTAMBANG_FONT : MOUL_FONT,
+                        fontWeight: 400,
+                        fontSize: isConstitution ? 15.2 : 15.2,
+                        color: isConstitution ? '#1F497D' : '#0070C0',
+                        textAlign: 'center'
+                      }}
+                    >
+                      {docNoDisplay}
+                    </span>
+                  ) : (
+                    <span style={{ letterSpacing: '0.5px', color: '#000000', padding: '0 3px' }}>
+                      ...................
+                    </span>
+                  )}
                   <span>{notice.docSuffix || 'ព.ប.ហ.ណ'}</span>
                 </div>
               </div>
@@ -614,12 +763,21 @@ function OfficialNoticeDocument({
 
           {/* Centered Title Block (Blue #0070C0 + Single Underline for Standard; Black for Constitution) */}
           <ReportEditableZone {...zoneProps} sectionId="title" label="ចំណងជើង">
-            <div style={{ textAlign: 'center', marginBottom: 14, lineHeight: 1.62 }}>
+            <div
+              style={{
+                textAlign: 'center',
+                marginLeft: 0,
+                marginRight: 0,
+                marginTop: isConstitution ? -46 : -2,
+                marginBottom: isConstitution ? 14 : 10,
+                lineHeight: 1.56
+              }}
+            >
               <div
                 style={{
                   fontFamily: MOUL_FONT,
                   fontWeight: 400,
-                  fontSize: isConstitution ? 18.7 : 21.3,
+                  fontSize: isConstitution ? 20 : 19.3,
                   color: titleColor,
                   textDecoration: isConstitution ? 'none' : 'underline',
                   textUnderlineOffset: '4px'
@@ -632,7 +790,7 @@ function OfficialNoticeDocument({
                   style={{
                     fontFamily: MOUL_FONT,
                     fontWeight: 400,
-                    fontSize: isConstitution ? 16 : 21.3,
+                    fontSize: isConstitution ? 15.5 : 19.3,
                     color: titleColor,
                     textDecoration: isConstitution ? 'none' : 'underline',
                     textUnderlineOffset: '4px',
@@ -663,32 +821,33 @@ function OfficialNoticeDocument({
                 style={{
                   display: 'flex',
                   alignItems: 'flex-start',
-                  gap: 10,
-                  marginBottom: 10,
+                  gap: 8,
+                  marginBottom: 8,
                   fontFamily: BATTAMBANG_FONT,
-                  fontSize: 16,
-                  lineHeight: 1.78,
+                  fontSize: isConstitution ? 14.8 : 15.6,
+                  lineHeight: 1.72,
                   color: '#000000',
+                  textAlign: 'left',
                   minHeight: editMode ? 26 : undefined
                 }}
               >
                 <span style={{ fontFamily: MOUL_FONT, fontWeight: 400, whiteSpace: 'nowrap' }}>យោង៖</span>
-                <div style={{ flex: 1 }}>
+                <div style={{ flex: 1, textAlign: 'left' }}>
                   <KhmerInlineFormatted text={notice.reference || ''} />
                 </div>
               </div>
             </ReportEditableZone>
           )}
 
-          {/* Main Body (True Khmer Word-Level Justified 12pt=16px Battambang with inline Bold & Moul) */}
+          {/* Main Body (True Khmer Word-Level Justified Battambang with inline Bold & Moul) */}
           <ReportEditableZone {...zoneProps} sectionId="body" label="ខ្លឹមសារ">
-            <div style={{ marginBottom: bullets.length > 0 ? 10 : 12 }}>
+            <div style={{ marginBottom: bullets.length > 0 ? 10 : 8 }}>
               <KhmerJustifiedText
                 text={notice.body || ''}
                 maxWidthPx={contentWidthPx}
-                firstLineIndent={48}
-                fontSize={16}
-                lineHeight={1.82}
+                firstLineIndent={42}
+                fontSize={bodyFontSize}
+                lineHeight={bodyLineHeight}
                 fontFamily={BATTAMBANG_FONT}
                 moulFontFamily={MOUL_FONT}
                 style={{ color: '#000000' }}
@@ -705,13 +864,14 @@ function OfficialNoticeDocument({
                       alignItems: 'flex-start',
                       gap: 10,
                       fontFamily: BATTAMBANG_FONT,
-                      fontSize: 16,
-                      lineHeight: 1.78,
-                      color: '#000000'
+                      fontSize: bodyFontSize,
+                      lineHeight: bodyLineHeight,
+                      color: '#000000',
+                      textAlign: 'left'
                     }}
                   >
                     <span style={{ flexShrink: 0, fontWeight: 700 }}>•</span>
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, textAlign: 'left' }}>
                       <KhmerInlineFormatted text={line} />
                     </div>
                   </div>
@@ -727,10 +887,10 @@ function OfficialNoticeDocument({
                 <div
                   style={{
                     fontFamily: BATTAMBANG_FONT,
-                    fontSize: 16,
-                    lineHeight: 1.82,
+                    fontSize: bodyFontSize,
+                    lineHeight: bodyLineHeight,
                     color: '#000000',
-                    marginBottom: 12,
+                    marginBottom: 8,
                     textAlign: 'left'
                   }}
                 >
@@ -748,13 +908,13 @@ function OfficialNoticeDocument({
                 </div>
               )}
               {notice.closing && (
-                <div style={{ marginBottom: 14 }}>
+                <div style={{ marginBottom: 10 }}>
                   <KhmerJustifiedText
                     text={notice.closing}
                     maxWidthPx={contentWidthPx}
-                    firstLineIndent={48}
-                    fontSize={16}
-                    lineHeight={1.82}
+                    firstLineIndent={42}
+                    fontSize={bodyFontSize}
+                    lineHeight={bodyLineHeight}
                     fontFamily={BATTAMBANG_FONT}
                     moulFontFamily={MOUL_FONT}
                     style={{ color: '#000000' }}
@@ -764,47 +924,62 @@ function OfficialNoticeDocument({
             </ReportEditableZone>
           )}
 
-          {/* Right Signature Block + Optional Official Stamp & Signature */}
+          {/* Right Signature Block + Red Circular Stamp, Blue Signature & Red Signer Name (Matches all 5 PDFs 1:1) */}
           <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា & ជើងទំព័រ">
             <div
               className="signature-block avoid-break"
-              style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}
+              style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4, marginRight: -10 }}
             >
-              <div style={{ width: '58%', textAlign: 'center', lineHeight: 1.65 }}>
-                <div style={{ fontFamily: BATTAMBANG_FONT, fontSize: 15.5, color: '#000000' }}>
+              <div style={{ width: '63%', textAlign: 'center', lineHeight: 1.62 }}>
+                <div style={{ fontFamily: BATTAMBANG_FONT, fontSize: 15.5, color: '#000000', position: 'relative', zIndex: 2 }}>
                   {notice.lunarDate}
                 </div>
-                <div style={{ fontFamily: BATTAMBANG_FONT, fontSize: 15.5, color: '#000000' }}>
+                <div style={{ fontFamily: BATTAMBANG_FONT, fontSize: 15.5, color: '#000000', position: 'relative', zIndex: 2 }}>
                   {notice.solarDate}
                 </div>
-                <OfficialStampAndSignatureBlock
+                <DraggableOfficialStampBlock
+                  variant="notice"
                   signerTitle={notice.signerTitle}
                   signerName={notice.showStampAndSignature ? (notice.signerName || DEFAULT_SIGNER_NAME) : ''}
-                  signerNameColor="#000000"
+                  signerNameColor="#FF0000"
+                  signerNameFontSize={16}
                   titleFontSize={16}
                   showStampAndSignature={Boolean(notice.showStampAndSignature)}
+                  offsets={notice.stampOffsets}
+                  canDrag={Boolean(canEdit && onChangeStampOffsets)}
+                  onChangeOffsets={onChangeStampOffsets}
                 />
               </div>
             </div>
           </ReportEditableZone>
 
-          {/* Bottom-Pinned Official School Footer (Matches source Text Box 6 + Straight Connector 7) */}
+          {/* Bottom-Pinned Official School Footer (Full-Width Blue Divider + Bold Italic Label + Blue Facebook Link) */}
           {hasFooter && (
             <div
               style={{
                 marginTop: 'auto',
-                paddingTop: 8,
-                marginLeft: -padLeft + 18,
-                marginRight: -padRight + 18,
-                borderTop: '1px solid #1e293b',
+                marginLeft: -padLeft,
+                marginRight: -padRight,
+                paddingTop: 7,
+                paddingLeft: 18,
+                paddingRight: 18,
+                borderTop: '2px solid #2E75B6',
                 textAlign: 'center',
-                lineHeight: 1.55,
+                lineHeight: 1.52,
                 color: '#000000'
               }}
             >
               {rawAddress && (
-                <div style={{ fontFamily: BATTAMBANG_FONT, fontSize: 13.3 }}>
-                  <span style={{ fontStyle: 'italic', textDecoration: 'underline', textUnderlineOffset: '2px' }}>
+                <div style={{ fontFamily: BATTAMBANG_FONT, fontSize: 13.5 }}>
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      fontStyle: 'italic',
+                      textDecoration: 'underline',
+                      textUnderlineOffset: '2px',
+                      fontSynthesis: 'weight style'
+                    }}
+                  >
                     អាសយដ្ឋានៈ
                   </span>
                   {'  '}
@@ -812,8 +987,8 @@ function OfficialNoticeDocument({
                 </div>
               )}
               {notice.footerSocial && (
-                <div style={{ fontFamily: "'Times New Roman', Times, serif", fontSize: 13.3 }}>
-                  {notice.footerSocial}
+                <div style={{ fontFamily: "'Times New Roman', Times, serif", fontSize: 13.5 }}>
+                  {renderFooterSocialLine(notice.footerSocial)}
                 </div>
               )}
             </div>
@@ -824,6 +999,47 @@ function OfficialNoticeDocument({
   );
 }
 
+function DoubleUnderlinedSpan({ enabled = true, color = '#000000', children, style = null }) {
+  if (!enabled) {
+    return <span style={style}>{children}</span>;
+  }
+  return (
+    <span
+      style={{
+        display: 'inline-block',
+        borderBottom: `1px solid ${color}`,
+        paddingBottom: 1.5,
+        lineHeight: 1.25
+      }}
+    >
+      <span
+        style={{
+          display: 'inline-block',
+          borderBottom: `1px solid ${color}`,
+          paddingBottom: 3,
+          lineHeight: 1.25,
+          ...style
+        }}
+      >
+        {children}
+      </span>
+    </span>
+  );
+}
+
+function renderSchoolRecipientLine(line = '') {
+  const parts = String(line || '').split(/([()\-–—])/g);
+  return parts.map((part, idx) =>
+    /^[()\-–—]$/.test(part) ? (
+      <span key={idx} style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400 }}>
+        {part}
+      </span>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 function OfficialInvitationDocument({
   id = 'printable-invitation-document',
   inv,
@@ -831,9 +1047,12 @@ function OfficialInvitationDocument({
   canEdit = false,
   activeEditSection = null,
   onSelectEditSection = null,
+  onChangeStampOffsets = null,
   isMobile = false
 }) {
   if (!inv) return null;
+  const isAnukon = inv.variant === 'anukon';
+  const INK = '#000000';
   const NAVY = '#002060';
   const zoneProps = {
     editMode,
@@ -843,6 +1062,226 @@ function OfficialInvitationDocument({
     isMobile
   };
 
+  // Variant B: លិខិតនិមន្តព្រះអនុគណ (វត្តខេមវ័ន បឹងស្នាយ — 1:1 with លិខិតនិមន្តព្រះអនុគណ.pdf)
+  if (isAnukon) {
+    const logoSrc = inv.logoType === 'school' ? '/logo-red.png' : '/logo-wat-khemavan.png';
+    const docNoDisplay = String(inv.docNo || '').trim();
+    const anukonRowStyle = {
+      display: 'flex',
+      alignItems: 'baseline',
+      fontFamily: SIEMREAP_FONT,
+      fontWeight: 400,
+      fontSize: 16,
+      lineHeight: 1.9,
+      color: INK,
+      marginBottom: 8
+    };
+    const anukonLabelStyle = {
+      fontFamily: MOUL_FONT,
+      fontWeight: 400,
+      fontSize: 16,
+      color: INK,
+      width: 108,
+      flexShrink: 0
+    };
+    const anukonColonStyle = {
+      fontFamily: MOUL_FONT,
+      fontWeight: 400,
+      fontSize: 14,
+      color: INK,
+      width: 18,
+      flexShrink: 0
+    };
+
+    return (
+      <div id={id} className="admin-multi-page-wrapper" data-orientation="portrait">
+        <div
+          className="admin-a4-page-sheet"
+          style={{
+            width: 794,
+            height: 1123,
+            background: '#ffffff',
+            color: INK,
+            position: 'relative',
+            overflow: 'hidden',
+            boxSizing: 'border-box',
+            padding: '56px 52px 52px 75px',
+            display: 'flex',
+            flexDirection: 'column',
+            boxShadow: '0 14px 38px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.05)',
+            borderRadius: 2
+          }}
+        >
+          {/* Top-Centered Kingdom + Left Wat Khemavan Logo & Header */}
+          <ReportEditableZone {...zoneProps} sectionId="header" label="ក្បាល & លេខលិខិត">
+            <div style={{ textAlign: 'center', marginLeft: -23, lineHeight: 1.54, color: INK }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 18.7, color: INK }}>
+                ព្រះរាជាណាចក្រកម្ពុជា
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 17.3, color: INK }}>
+                ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+              </div>
+              <div style={{ marginTop: 4 }}>
+                <KhmerRoyalDivider width={94} height={9} color={INK} />
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-start', marginLeft: -42, marginTop: -24, marginBottom: 6 }}>
+              <div style={{ width: 256, textAlign: 'center', lineHeight: 1.56, color: INK }}>
+                {inv.showLogo !== false && (
+                  <img
+                    src={logoSrc}
+                    alt="Logo វត្ត"
+                    style={{
+                      width: 72,
+                      height: 74,
+                      objectFit: 'contain',
+                      display: 'block',
+                      margin: '0 auto 5px'
+                    }}
+                  />
+                )}
+                {inv.ministryLine && (
+                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16, color: INK, whiteSpace: 'nowrap' }}>
+                    {inv.ministryLine}
+                  </div>
+                )}
+                {inv.schoolLine && (
+                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16, color: INK }}>
+                    {inv.schoolLine}
+                  </div>
+                )}
+                <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400, fontSize: 16, color: INK, marginTop: 1 }}>
+                  {docNoDisplay ? (
+                    <>
+                      លេខ{' '}
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          minWidth: 96,
+                          borderBottom: '1.5px dotted #1e293b',
+                          lineHeight: 1.12,
+                          padding: '0 6px 1px',
+                          textAlign: 'center'
+                        }}
+                      >
+                        {docNoDisplay}
+                      </span>
+                      {inv.docSuffix || 'វ.ខ.វ.'}
+                    </>
+                  ) : (
+                    <>លេខ........................{inv.docSuffix || 'វ.ខ.វ.'}</>
+                  )}
+                </div>
+              </div>
+            </div>
+          </ReportEditableZone>
+
+          {/* Center Title + Abbot Inviter + Sangkat/Krong + 2nd Tacteing Divider */}
+          <ReportEditableZone {...zoneProps} sectionId="recipient" label="ចំណងជើង & អ្នកទទួល">
+            <div style={{ textAlign: 'center', marginLeft: -23, marginTop: 2, marginBottom: 18, lineHeight: 1.72, color: INK }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 18.7, color: INK }}>
+                {inv.titleMain || 'លិខិតនិមន្ត'}
+              </div>
+              {inv.inviterLine && (
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 17.3, color: INK, marginTop: 4 }}>
+                  <KhmerInlineFormatted text={inv.inviterLine} moulFontFamily={MOUL_FONT} />
+                </div>
+              )}
+              {inv.inviterSubLine && (
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 17.3, color: INK, marginTop: 2 }}>
+                  {inv.inviterSubLine}
+                </div>
+              )}
+              <div style={{ marginTop: 16 }}>
+                <KhmerRoyalDivider width={94} height={9} color={INK} />
+              </div>
+            </div>
+
+            {/* Row 1: សូមនិមន្ត */}
+            <div style={anukonRowStyle}>
+              <span style={anukonLabelStyle}>{inv.salutation || 'សូមនិមន្ត'}</span>
+              <span style={anukonColonStyle}>៖</span>
+              <span style={{ flex: 1 }}>
+                <KhmerInlineFormatted text={inv.recipientsText || ''} moulFontFamily={MOUL_FONT} />
+              </span>
+            </div>
+          </ReportEditableZone>
+
+          {/* Row 2: ដើម្បីចូលរួម */}
+          <ReportEditableZone {...zoneProps} sectionId="content" label="ដើម្បី & បញ្ចប់">
+            <div style={anukonRowStyle}>
+              <span style={anukonLabelStyle}>ដើម្បីចូលរួម</span>
+              <span style={anukonColonStyle}>៖</span>
+              <span style={{ flex: 1 }}>
+                <KhmerInlineFormatted text={inv.purpose || ''} moulFontFamily={MOUL_FONT} />
+              </span>
+            </div>
+          </ReportEditableZone>
+
+          {/* Rows 3-5: កាលបរិច្ឆេទ / ទីកន្លែង / អាសយដ្ឋាន */}
+          <ReportEditableZone {...zoneProps} sectionId="schedule" label="កាលបរិច្ឆេទ & ទីកន្លែង">
+            <div style={anukonRowStyle}>
+              <span style={anukonLabelStyle}>កាលបរិច្ឆេទ</span>
+              <span style={anukonColonStyle}>៖</span>
+              <div style={{ flex: 1 }}>
+                <div>{inv.dateLine}</div>
+                {inv.timeLine && <div style={{ marginTop: 6 }}>{inv.timeLine}</div>}
+              </div>
+            </div>
+            <div style={anukonRowStyle}>
+              <span style={anukonLabelStyle}>ទីកន្លែង</span>
+              <span style={anukonColonStyle}>៖</span>
+              <span style={{ flex: 1 }}>
+                <KhmerInlineFormatted text={inv.location || ''} moulFontFamily={MOUL_FONT} />
+              </span>
+            </div>
+            {inv.addressLine && (
+              <div style={anukonRowStyle}>
+                <span style={anukonLabelStyle}>អាសយដ្ឋាន</span>
+                <span style={anukonColonStyle}>៖</span>
+                <span style={{ flex: 1 }}>
+                  <KhmerInlineFormatted text={inv.addressLine} moulFontFamily={MOUL_FONT} />
+                </span>
+              </div>
+            )}
+          </ReportEditableZone>
+
+          {/* Right Signature Block */}
+          <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា & ត្រា">
+            <div
+              className="signature-block avoid-break"
+              style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 34, marginRight: 6 }}
+            >
+              <div style={{ width: 392, textAlign: 'center', lineHeight: 1.88, color: INK }}>
+                <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400, fontSize: 16, color: INK, position: 'relative', zIndex: 2 }}>
+                  {inv.lunarDate}
+                </div>
+                <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400, fontSize: 16, color: INK, position: 'relative', zIndex: 2 }}>
+                  {inv.solarDate}
+                </div>
+                <DraggableOfficialStampBlock
+                  variant="invitation"
+                  signerTitle={inv.signerTitle}
+                  signerName={inv.signerName || ''}
+                  signerNameColor="#FF0000"
+                  signerNameFontSize={16}
+                  titleFontSize={16}
+                  titleColor={INK}
+                  showStampAndSignature={Boolean(inv.showStampAndSignature)}
+                  offsets={inv.stampOffsets}
+                  canDrag={Boolean(canEdit && onChangeStampOffsets)}
+                  onChangeOffsets={onChangeStampOffsets}
+                />
+              </div>
+            </div>
+          </ReportEditableZone>
+        </div>
+      </div>
+    );
+  }
+
+  // Variant A: លិខិតនិមន្ត និងអញ្ជើញ (សាលា — 1:1 with លិខិតនិមន្ត_អញ្ជើញ_២០២៦_១.pdf / ២០២៦.pdf)
   const recipientLines = String(inv.recipientsText || '')
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -851,21 +1290,27 @@ function OfficialInvitationDocument({
   const rowStyle = {
     display: 'flex',
     alignItems: 'baseline',
-    gap: 12,
     fontFamily: SIEMREAP_FONT,
-    fontWeight: 700,
-    fontSize: 18.5,
-    lineHeight: 1.72,
-    color: NAVY,
-    marginBottom: 8,
-    fontSynthesis: 'weight'
+    fontWeight: 400,
+    fontSize: 14.3,
+    lineHeight: 1.84,
+    color: INK,
+    marginBottom: 4
   };
   const labelColStyle = {
     fontFamily: MOUL_FONT,
     fontWeight: 400,
-    fontSize: 15.5,
-    color: NAVY,
-    width: 118,
+    fontSize: 14.5,
+    color: INK,
+    width: 96,
+    flexShrink: 0
+  };
+  const colonColStyle = {
+    fontFamily: MOUL_FONT,
+    fontWeight: 400,
+    fontSize: 14.5,
+    color: INK,
+    width: 20,
     flexShrink: 0
   };
 
@@ -877,129 +1322,112 @@ function OfficialInvitationDocument({
           width: 794,
           height: 1123,
           background: '#ffffff',
-          color: NAVY,
+          color: INK,
           position: 'relative',
           overflow: 'hidden',
           boxSizing: 'border-box',
-          padding: '48px 46px 46px 56px',
+          padding: '58px 44px 46px 84px',
           display: 'flex',
           flexDirection: 'column',
           boxShadow: '0 14px 38px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.05)',
           borderRadius: 2
         }}
       >
-        {/* Top-Centered Kingdom + Left-Below Red Logo & School Header (100% Navy #002060) */}
+        {/* Top-Centered Kingdom + Left-Pulled Red Logo & School Header */}
         <ReportEditableZone {...zoneProps} sectionId="header" label="ក្បាល & លេខលិខិត">
-          <div style={{ textAlign: 'center', lineHeight: 1.5, color: NAVY }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 17, color: NAVY }}>
+          <div style={{ textAlign: 'center', marginLeft: -20, lineHeight: 1.54, color: INK }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16, color: INK }}>
               ព្រះរាជាណាចក្រកម្ពុជា
             </div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15, color: NAVY }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.7, color: INK }}>
               ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
             </div>
             <div style={{ marginTop: 2 }}>
-              <KhmerRoyalDivider width={126} height={11} color={NAVY} />
+              <KhmerRoyalDivider width={94} height={9} color={NAVY} />
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-start', marginTop: -8, marginBottom: 14 }}>
-            <div style={{ width: 320, textAlign: 'center', lineHeight: 1.48, color: NAVY }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-start', marginLeft: -66, marginTop: -44, marginBottom: 0 }}>
+            <div style={{ width: 294, textAlign: 'center', lineHeight: 1.54, color: INK }}>
               {inv.showLogo !== false && (
                 <img
-                  src="/logo-red.png"
+                  src={inv.logoType === 'wat' ? '/logo-wat-khemavan.png' : '/logo-red.png'}
                   alt="Logo សាលា"
                   style={{
-                    width: 73,
-                    height: 66,
+                    width: 72,
+                    height: 65,
                     objectFit: 'contain',
                     display: 'block',
-                    margin: '0 auto 4px'
+                    margin: '0 auto 3px'
                   }}
                 />
               )}
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.7, color: NAVY }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, color: INK, whiteSpace: 'nowrap' }}>
                 {inv.ministryLine}
               </div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.7, color: NAVY }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, color: INK, whiteSpace: 'nowrap' }}>
                 {inv.schoolLine}
               </div>
               <div
                 style={{
                   fontFamily: SIEMREAP_FONT,
-                  fontWeight: 700,
-                  fontSize: 14.7,
-                  color: NAVY,
-                  marginTop: 2,
-                  fontSynthesis: 'weight'
+                  fontWeight: 400,
+                  fontSize: 14.5,
+                  color: INK,
+                  marginTop: 2
                 }}
               >
                 {inv.docNo ? (
-                  <>
-                    លេខ <span style={{ fontSize: 18 }}>{inv.docNo}</span> {inv.docSuffix || 'ព.ប.ហ.ណ'}
-                  </>
+                  <>លេខ {inv.docNo} {inv.docSuffix || 'ព.ប.ហ.ណ'}</>
                 ) : (
-                  inv.docNoLine
+                  inv.docNoLine || `លេខ........ ${inv.docSuffix || 'ព.ប.ហ.ណ'}`
                 )}
               </div>
             </div>
           </div>
         </ReportEditableZone>
 
-        {/* Double-Underlined Title, Inviter, Double-Underlined Salutation & Recipient List */}
+        {/* Double-Underlined Title, Mixed-Font Inviter, Double-Underlined Salutation & Single-Line Recipients */}
         <ReportEditableZone {...zoneProps} sectionId="recipient" label="ចំណងជើង & អ្នកទទួល">
-          <div style={{ textAlign: 'center', marginBottom: 16, lineHeight: 1.62, color: NAVY }}>
+          <div style={{ textAlign: 'center', marginLeft: -20, marginTop: -12, marginBottom: 18, lineHeight: 1.62, color: INK }}>
             <div>
-              <span
-                style={{
-                  fontFamily: MOUL_FONT,
-                  fontWeight: 400,
-                  fontSize: 25.5,
-                  color: NAVY,
-                  borderBottom: `3px double ${NAVY}`,
-                  display: 'inline-block',
-                  paddingBottom: 2
-                }}
+              <DoubleUnderlinedSpan
+                enabled
+                color={INK}
+                style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16, color: INK }}
               >
                 {inv.titleMain || 'លិខិតនិមន្ត និងអញ្ជើញ'}
-              </span>
+              </DoubleUnderlinedSpan>
             </div>
             {inv.inviterLine && (
-              <div
-                style={{
-                  fontFamily: MOUL_FONT,
-                  fontWeight: 400,
-                  fontSize: 22.5,
-                  color: NAVY,
-                  marginTop: 8
-                }}
-              >
-                {inv.inviterLine}
+              <div style={{ marginTop: 10 }}>
+                <DoubleUnderlinedSpan
+                  enabled={Boolean(inv.underlineInviter)}
+                  color={INK}
+                  style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400, fontSize: 16, color: INK }}
+                >
+                  <KhmerInlineFormatted text={inv.inviterLine} moulFontFamily={MOUL_FONT} />
+                </DoubleUnderlinedSpan>
               </div>
             )}
-            <div style={{ marginTop: 8 }}>
-              <span
-                style={{
-                  fontFamily: MOUL_FONT,
-                  fontWeight: 400,
-                  fontSize: 25,
-                  color: NAVY,
-                  borderBottom: `3px double ${NAVY}`,
-                  display: 'inline-block',
-                  paddingBottom: 2
-                }}
+            <div style={{ marginTop: 32 }}>
+              <DoubleUnderlinedSpan
+                enabled
+                color={INK}
+                style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16, color: INK }}
               >
                 {inv.salutation}
-              </span>
+              </DoubleUnderlinedSpan>
             </div>
           </div>
 
           <div
             style={{
-              paddingLeft: 32,
+              paddingLeft: 26,
               marginBottom: 16,
               display: 'flex',
               flexDirection: 'column',
-              gap: 6
+              gap: 11
             }}
           >
             {recipientLines.map((line, i) => (
@@ -1008,12 +1436,12 @@ function OfficialInvitationDocument({
                 style={{
                   fontFamily: MOUL_FONT,
                   fontWeight: 400,
-                  fontSize: 20.5,
-                  lineHeight: 1.62,
-                  color: NAVY
+                  fontSize: 14.5,
+                  lineHeight: 1.65,
+                  color: INK
                 }}
               >
-                {line}
+                {renderSchoolRecipientLine(line)}
               </div>
             ))}
           </div>
@@ -1025,17 +1453,17 @@ function OfficialInvitationDocument({
             {inv.subject && (
               <div style={rowStyle}>
                 <span style={labelColStyle}>កម្មវត្ថុ</span>
+                <span style={colonColStyle}>៖</span>
                 <span style={{ flex: 1 }}>
-                  <span style={{ fontFamily: MOUL_FONT, fontWeight: 400 }}>៖</span>{' '}
-                  <KhmerInlineFormatted text={inv.subject} />
+                  <KhmerInlineFormatted text={inv.subject} moulFontFamily={MOUL_FONT} />
                 </span>
               </div>
             )}
             <div style={rowStyle}>
               <span style={labelColStyle}>ដើម្បី</span>
-              <span style={{ flex: 1 }}>
-                <span style={{ fontFamily: MOUL_FONT, fontWeight: 400 }}>៖</span>{' '}
-                <KhmerInlineFormatted text={inv.purpose || ''} />
+              <span style={colonColStyle}>៖</span>
+              <span style={{ flex: 1, fontSize: 13.8 }}>
+                <KhmerInlineFormatted text={inv.purpose || ''} moulFontFamily={MOUL_FONT} />
               </span>
             </div>
           </ReportEditableZone>
@@ -1043,17 +1471,17 @@ function OfficialInvitationDocument({
           <ReportEditableZone {...zoneProps} sectionId="schedule" label="កាលបរិច្ឆេទ & ទីកន្លែង">
             <div style={rowStyle}>
               <span style={labelColStyle}>កាលបរិច្ឆេទ</span>
-              <div style={{ flex: 1 }}>
-                <span style={{ fontFamily: MOUL_FONT, fontWeight: 400 }}>៖</span>{' '}
+              <span style={colonColStyle}>៖</span>
+              <div style={{ flex: 1, maxWidth: 464 }}>
                 <span>{inv.dateLine}</span>
                 {inv.timeLine && <span> {inv.timeLine}</span>}
               </div>
             </div>
             <div style={rowStyle}>
               <span style={labelColStyle}>ទីកន្លែងប្រជុំ</span>
+              <span style={colonColStyle}>៖</span>
               <span style={{ flex: 1 }}>
-                <span style={{ fontFamily: MOUL_FONT, fontWeight: 400 }}>៖</span>{' '}
-                <KhmerInlineFormatted text={inv.location || ''} />
+                <KhmerInlineFormatted text={inv.location || ''} moulFontFamily={MOUL_FONT} />
               </span>
             </div>
           </ReportEditableZone>
@@ -1063,34 +1491,36 @@ function OfficialInvitationDocument({
               <div
                 style={{
                   fontFamily: SIEMREAP_FONT,
-                  fontWeight: 700,
-                  fontSize: 18.5,
-                  lineHeight: 1.72,
-                  color: NAVY,
-                  marginTop: 8,
-                  fontSynthesis: 'weight'
+                  fontWeight: 400,
+                  fontSize: 14.3,
+                  lineHeight: 1.84,
+                  color: INK,
+                  marginTop: 4,
+                  marginRight: -16
                 }}
               >
-                <KhmerInlineFormatted text={inv.closing} />
+                <KhmerInlineFormatted text={inv.closing} moulFontFamily={MOUL_FONT} />
               </div>
             </ReportEditableZone>
           )}
         </div>
 
-        {/* Right Signature Block + Red Signer Name (#FF0000) + Optional Stamp/Signature */}
+        {/* Right Signature Block + Red Stamp, Blue Signature & Red Signer Name */}
         <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា & ត្រា">
           <div
             className="signature-block avoid-break"
-            style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 24 }}
+            style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 62, marginRight: 10 }}
           >
-            <div style={{ width: '62%', textAlign: 'center', lineHeight: 1.62, color: NAVY }}>
+            <div style={{ width: 344, textAlign: 'center', lineHeight: 1.82, color: INK }}>
               <div
                 style={{
                   fontFamily: SIEMREAP_FONT,
-                  fontWeight: 700,
-                  fontSize: 16.5,
-                  color: NAVY,
-                  fontSynthesis: 'weight'
+                  fontWeight: 400,
+                  fontSize: 14.5,
+                  color: INK,
+                  whiteSpace: 'nowrap',
+                  position: 'relative',
+                  zIndex: 2
                 }}
               >
                 {inv.lunarDate}
@@ -1098,21 +1528,27 @@ function OfficialInvitationDocument({
               <div
                 style={{
                   fontFamily: SIEMREAP_FONT,
-                  fontWeight: 700,
-                  fontSize: 16.5,
-                  color: NAVY,
-                  fontSynthesis: 'weight'
+                  fontWeight: 400,
+                  fontSize: 14.5,
+                  color: INK,
+                  position: 'relative',
+                  zIndex: 2
                 }}
               >
                 {inv.solarDate}
               </div>
-              <OfficialStampAndSignatureBlock
+              <DraggableOfficialStampBlock
+                variant="invitation"
                 signerTitle={inv.signerTitle}
                 signerName={inv.signerName || DEFAULT_SIGNER_NAME}
                 signerNameColor="#FF0000"
-                titleFontSize={20}
-                titleColor={NAVY}
+                signerNameFontSize={16}
+                titleFontSize={14.7}
+                titleColor={INK}
                 showStampAndSignature={Boolean(inv.showStampAndSignature)}
+                offsets={inv.stampOffsets}
+                canDrag={Boolean(canEdit && onChangeStampOffsets)}
+                onChangeOffsets={onChangeStampOffsets}
               />
             </div>
           </div>
@@ -1194,6 +1630,14 @@ export default function NoticeInvitationView({
 
   const notices = useMemo(() => hydrateNoticesList(rawSaved, defaults), [rawSaved, defaults]);
   const invitations = useMemo(() => hydrateInvitationsList(rawSaved, defaults), [rawSaved, defaults]);
+  const schoolInvitations = useMemo(
+    () => invitations.filter((item) => item?.variant !== 'anukon'),
+    [invitations]
+  );
+  const anukonInvitations = useMemo(
+    () => invitations.filter((item) => item?.variant === 'anukon'),
+    [invitations]
+  );
 
   const activeNotice = notices.find((n) => n.id === selectedNoticeId) || notices[0];
   const activeInv = invitations.find((i) => i.id === selectedInvId) || invitations[0];
@@ -1205,6 +1649,9 @@ export default function NoticeInvitationView({
         ...defaults,
         ...(rawSaved || {}),
         noticeInvitationV2: true,
+        noticeInvitationV3: true,
+        noticeInvitationV4: true,
+        noticeInvitationV5: true,
         notices: nextNotices,
         invitations: nextInvs
       });
@@ -1261,7 +1708,7 @@ export default function NoticeInvitationView({
     [subTab, defaults, activeNotice, activeInv]
   );
 
-  const handleCreateNewSheetFromBookmark = useCallback(() => {
+  const handleCreateNewSheetFromBookmark = useCallback((forcedVariant = null) => {
     if (subTab === 'notice') {
       const fresh = {
         ...defaults.notices[0],
@@ -1277,21 +1724,37 @@ export default function NoticeInvitationView({
       setIsEditing(true);
       setActiveEditSection(null);
     } else {
+      const targetVariant =
+        forcedVariant === 'anukon' || forcedVariant === 'school'
+          ? forcedVariant
+          : activeInv?.variant === 'anukon'
+            ? 'anukon'
+            : 'school';
+      const baseTpl =
+        targetVariant === 'anukon'
+          ? defaults.invitations[1] || defaults.invitations[0]
+          : defaults.invitations[0];
       const fresh = {
-        ...defaults.invitations[0],
+        ...baseTpl,
         id: `inv-${Date.now()}`,
         docNo: '',
         docNoLine: ''
       };
       const next = [fresh, ...invitations];
-      commitState(notices, next, 'បានបង្កើតក្រដាសលិខិតនិមន្ត/អញ្ជើញថ្មី');
+      commitState(
+        notices,
+        next,
+        targetVariant === 'anukon'
+          ? 'បានបង្កើតលិខិតនិមន្តវត្ត/ព្រះអនុគណថ្មី'
+          : 'បានបង្កើតលិខិតនិមន្តមន្ទីរ/សាលាថ្មី'
+      );
       setSelectedInvId(fresh.id);
       setEditorDraft({ type: 'invitation', isNew: false, form: fresh });
       setDraftBaselineJson(JSON.stringify(fresh));
       setIsEditing(true);
       setActiveEditSection(null);
     }
-  }, [subTab, defaults, notices, invitations, commitState]);
+  }, [subTab, defaults, activeInv, notices, invitations, commitState]);
 
   const selectEditSection = useCallback(
     (sectionId) => {
@@ -1363,6 +1826,29 @@ export default function NoticeInvitationView({
     }
   };
 
+  const handleChangeStampOffsets = useCallback(
+    (nextOffsets) => {
+      if (isEditing && editorDraft) {
+        setEditorDraft((p) =>
+          p ? { ...p, form: { ...p.form, stampOffsets: nextOffsets } } : p
+        );
+        return;
+      }
+      if (subTab === 'notice') {
+        const next = notices.map((n) =>
+          n.id === activeNotice.id ? { ...n, stampOffsets: nextOffsets } : n
+        );
+        commitState(next, invitations, 'បានរក្សាទុកទីតាំងត្រា/ហត្ថលេខា');
+      } else {
+        const next = invitations.map((i) =>
+          i.id === activeInv.id ? { ...i, stampOffsets: nextOffsets } : i
+        );
+        commitState(notices, next, 'បានរក្សាទុកទីតាំងត្រា/ហត្ថលេខា');
+      }
+    },
+    [isEditing, editorDraft, subTab, notices, invitations, activeNotice, activeInv, commitState]
+  );
+
   const isDrawerOpen = Boolean(canEdit && isEditing && activeEditSection && editorDraft && !isExportingPdf);
   const pcDockedLayout = useMemo(
     () =>
@@ -1417,7 +1903,10 @@ export default function NoticeInvitationView({
     if (!el) return;
     setIsExportingPdf(true);
     try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await exportElementToPdf(el, `${activeFileBase}.pdf`, { isMobile });
+    } catch (err) {
+      alert(err?.message || 'មិនអាចបង្កើតឯកសារ PDF បានទេ!');
     } finally {
       setIsExportingPdf(false);
     }
@@ -1451,7 +1940,7 @@ export default function NoticeInvitationView({
         titleBlocks: [
           {
             text: liveNotice.titleMain,
-            sizePt: isConstitution ? 14 : 16,
+            sizePt: isConstitution ? 14 : 14.5,
             color: isConstitution ? '000000' : '0070C0',
             underline: isConstitution ? '' : 'single',
             moul: true
@@ -1459,7 +1948,7 @@ export default function NoticeInvitationView({
           liveNotice.titleSub
             ? {
                 text: liveNotice.titleSub,
-                sizePt: isConstitution ? 12 : 16,
+                sizePt: isConstitution ? 12 : 14.5,
                 color: isConstitution ? '000000' : '0070C0',
                 underline: isConstitution ? '' : 'single',
                 moul: true
@@ -1467,7 +1956,7 @@ export default function NoticeInvitationView({
             : null,
           {
             text: liveNotice.subject,
-            sizePt: Number(liveNotice.subjectSizePt) || (isConstitution ? 13 : 14.5),
+            sizePt: Number(liveNotice.subjectSizePt) || (isConstitution ? 13 : 12.2),
             color: isConstitution ? '000000' : '0070C0',
             moul: true
           }
@@ -1488,102 +1977,172 @@ export default function NoticeInvitationView({
             { text: liveNotice.solarDate, sizePt: 12 },
             { text: liveNotice.signerTitle, moul: true, sizePt: 12, spaceBefore: 80 },
             liveNotice.showStampAndSignature && (liveNotice.signerName || DEFAULT_SIGNER_NAME)
-              ? { text: liveNotice.signerName || DEFAULT_SIGNER_NAME, moul: true, sizePt: 12, spaceBefore: 720 }
+              ? { text: liveNotice.signerName || DEFAULT_SIGNER_NAME, moul: true, sizePt: 12, color: 'FF0000', spaceBefore: 720 }
               : null
           ].filter(Boolean)
         },
         footerLines: [
-          rawAddress ? `អាសយដ្ឋានៈ  ${rawAddress}` : '',
-          liveNotice.footerSocial || ''
+          rawAddress ? { text: `អាសយដ្ឋានៈ  ${rawAddress}`, sizePt: 10, color: '000000' } : null,
+          liveNotice.footerSocial ? { text: liveNotice.footerSocial, sizePt: 10, color: '0563C1', underline: true } : null
         ].filter(Boolean)
       });
     } else {
-      const NAVY = '002060';
-      const recipientLines = String(liveInv.recipientsText || '')
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-      await exportGenericAdminDocToWord({
-        fileName: `${activeFileBase}.docx`,
-        orientation: 'portrait',
-        headerLayout: 'kingdom_center_org_left',
-        defaultColor: NAVY,
-        kingdomSizePt: 13,
-        mottoSizePt: 11.5,
-        showLogo: liveInv.showLogo !== false,
-        logoPath: '/logo-red.png',
-        logoWidthPx: 73,
-        logoHeightPx: 66,
-        bodyFont: 'Khmer OS Siemreap',
-        bodySizePt: 14,
-        mobileWysiwyg: isMobile,
-        leftHeaderLines: [
-          liveInv.ministryLine,
-          liveInv.schoolLine,
-          liveInv.docNo ? `លេខ ${liveInv.docNo} ${liveInv.docSuffix || 'ព.ប.ហ.ណ'}` : liveInv.docNoLine
-        ].filter(Boolean),
-        titleBlocks: [
-          {
-            text: liveInv.titleMain || 'លិខិតនិមន្ត និងអញ្ជើញ',
-            sizePt: 20,
-            color: NAVY,
-            underline: 'double',
-            moul: true
-          },
-          liveInv.inviterLine
-            ? { text: liveInv.inviterLine, sizePt: 18, color: NAVY, moul: true }
-            : null,
-          {
-            text: liveInv.salutation,
-            sizePt: 20,
-            color: NAVY,
-            underline: 'double',
-            moul: true
-          }
-        ].filter(Boolean),
-        richParagraphs: [
-          ...recipientLines.map((line) => ({
-            text: line,
-            moul: true,
-            sizePt: 16,
-            color: NAVY,
-            indent: false,
-            leftIndentTwips: 420,
-            align: 'left'
-          })),
-          liveInv.subject
-            ? { labelMoul: 'កម្មវត្ថុ ៖ ', text: liveInv.subject, bold: true, sizePt: 14, color: NAVY, align: 'both' }
-            : null,
-          { labelMoul: 'ដើម្បី ៖ ', text: liveInv.purpose || '', bold: true, sizePt: 14, color: NAVY, align: 'both' },
-          {
-            labelMoul: 'កាលបរិច្ឆេទ ៖ ',
-            text: `${liveInv.dateLine || ''} ${liveInv.timeLine || ''}`.trim(),
-            bold: true,
-            sizePt: 14,
-            color: NAVY,
-            align: 'both'
-          },
-          { labelMoul: 'ទីកន្លែងប្រជុំ ៖ ', text: liveInv.location || '', bold: true, sizePt: 14, color: NAVY, align: 'both' },
-          liveInv.closing
-            ? { text: liveInv.closing, bold: true, sizePt: 14, color: NAVY, indent: false, align: 'both' }
-            : null
-        ].filter(Boolean),
-        signatures: {
-          leftLines: [],
-          rightLines: [
-            { text: liveInv.lunarDate, bold: true, sizePt: 12.5, color: NAVY },
-            { text: liveInv.solarDate, bold: true, sizePt: 12.5, color: NAVY },
-            { text: liveInv.signerTitle, moul: true, sizePt: 16, color: NAVY, spaceBefore: 80 },
+      const isAnukon = liveInv.variant === 'anukon';
+      const INK = '000000';
+      const stripFmt = (s) => String(s || '').replace(/==|\*\*/g, '');
+      if (isAnukon) {
+        await exportGenericAdminDocToWord({
+          fileName: `${activeFileBase}.docx`,
+          orientation: 'portrait',
+          headerLayout: 'kingdom_center_org_left',
+          defaultColor: INK,
+          headerColor: INK,
+          bodyColor: INK,
+          kingdomSizePt: 14,
+          mottoSizePt: 13,
+          showLogo: liveInv.showLogo !== false,
+          logoPath: liveInv.logoType === 'school' ? '/logo-red.png' : '/logo-wat-khemavan.png',
+          logoWidthPx: 72,
+          logoHeightPx: 74,
+          bodyFont: 'Khmer OS Siemreap',
+          bodySizePt: 12,
+          mobileWysiwyg: isMobile,
+          leftHeaderLines: [
+            liveInv.ministryLine,
+            liveInv.schoolLine,
+            liveInv.docNo
+              ? `លេខ ${liveInv.docNo} ${liveInv.docSuffix || 'វ.ខ.វ.'}`
+              : `លេខ........................${liveInv.docSuffix || 'វ.ខ.វ.'}`
+          ].filter(Boolean),
+          titleBlocks: [
+            { text: liveInv.titleMain || 'លិខិតនិមន្ត', sizePt: 14, color: INK, moul: true },
+            liveInv.inviterLine ? { text: stripFmt(liveInv.inviterLine), sizePt: 13, color: INK, moul: true } : null,
+            liveInv.inviterSubLine ? { text: liveInv.inviterSubLine, sizePt: 13, color: INK, moul: true } : null
+          ].filter(Boolean),
+          richParagraphs: [
+            { labelMoul: `${liveInv.salutation || 'សូមនិមន្ត'} ៖ `, text: liveInv.recipientsText || '', sizePt: 12, color: INK, align: 'left' },
+            { labelMoul: 'ដើម្បីចូលរួម ៖ ', text: liveInv.purpose || '', sizePt: 12, color: INK, align: 'left' },
             {
-              text: liveInv.signerName || DEFAULT_SIGNER_NAME,
-              moul: true,
+              labelMoul: 'កាលបរិច្ឆេទ ៖ ',
+              text: [liveInv.dateLine, liveInv.timeLine].filter(Boolean).join('\n'),
               sizePt: 12,
-              color: 'FF0000',
-              spaceBefore: 720
+              color: INK,
+              align: 'left'
+            },
+            { labelMoul: 'ទីកន្លែង ៖ ', text: liveInv.location || '', sizePt: 12, color: INK, align: 'left' },
+            liveInv.addressLine
+              ? { labelMoul: 'អាសយដ្ឋាន ៖ ', text: liveInv.addressLine, sizePt: 12, color: INK, align: 'left' }
+              : null
+          ].filter(Boolean),
+          signatures: {
+            leftLines: [],
+            rightLines: [
+              { text: liveInv.lunarDate, sizePt: 12, color: INK },
+              { text: liveInv.solarDate, sizePt: 12, color: INK },
+              { text: liveInv.signerTitle, moul: true, sizePt: 12, color: INK, spaceBefore: 80 },
+              liveInv.signerName
+                ? { text: liveInv.signerName, moul: true, sizePt: 12, color: 'FF0000', spaceBefore: 640 }
+                : null
+            ].filter(Boolean)
+          }
+        });
+      } else {
+        const recipientLines = String(liveInv.recipientsText || '')
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        await exportGenericAdminDocToWord({
+          fileName: `${activeFileBase}.docx`,
+          orientation: 'portrait',
+          headerLayout: 'kingdom_center_org_left',
+          defaultColor: INK,
+          headerColor: INK,
+          bodyColor: INK,
+          kingdomSizePt: 12,
+          mottoSizePt: 11,
+          showLogo: liveInv.showLogo !== false,
+          logoPath: liveInv.logoType === 'wat' ? '/logo-wat-khemavan.png' : '/logo-red.png',
+          logoWidthPx: 72,
+          logoHeightPx: 65,
+          bodyFont: 'Khmer OS Siemreap',
+          bodySizePt: 11,
+          mobileWysiwyg: isMobile,
+          leftHeaderLines: [
+            liveInv.ministryLine,
+            liveInv.schoolLine,
+            liveInv.docNo ? `លេខ ${liveInv.docNo} ${liveInv.docSuffix || 'ព.ប.ហ.ណ'}` : liveInv.docNoLine
+          ].filter(Boolean),
+          titleBlocks: [
+            {
+              text: liveInv.titleMain || 'លិខិតនិមន្ត និងអញ្ជើញ',
+              sizePt: 12,
+              color: INK,
+              underline: 'double',
+              moul: true
+            },
+            liveInv.inviterLine
+              ? {
+                  text: stripFmt(liveInv.inviterLine),
+                  sizePt: 12,
+                  color: INK,
+                  underline: liveInv.underlineInviter ? 'double' : '',
+                  moul: true
+                }
+              : null,
+            {
+              text: liveInv.salutation,
+              sizePt: 12,
+              color: INK,
+              underline: 'double',
+              moul: true,
+              spaceBefore: 160
             }
-          ]
-        }
-      });
+          ].filter(Boolean),
+          richParagraphs: [
+            ...recipientLines.map((line) => ({
+              text: line,
+              moul: true,
+              sizePt: 11,
+              color: INK,
+              indent: false,
+              leftIndentTwips: 360,
+              align: 'left'
+            })),
+            liveInv.subject
+              ? { labelMoul: 'កម្មវត្ថុ ៖ ', text: liveInv.subject, sizePt: 11, color: INK, align: 'left' }
+              : null,
+            { labelMoul: 'ដើម្បី ៖ ', text: liveInv.purpose || '', sizePt: 11, color: INK, align: 'left' },
+            {
+              labelMoul: 'កាលបរិច្ឆេទ ៖ ',
+              text: `${liveInv.dateLine || ''} ${liveInv.timeLine || ''}`.trim(),
+              sizePt: 11,
+              color: INK,
+              align: 'left'
+            },
+            { labelMoul: 'ទីកន្លែងប្រជុំ ៖ ', text: liveInv.location || '', sizePt: 11, color: INK, align: 'left' },
+            liveInv.closing
+              ? { text: liveInv.closing, sizePt: 11, color: INK, indent: false, align: 'left' }
+              : null
+          ].filter(Boolean),
+          signatures: {
+            leftLines: [],
+            rightLines: [
+              { text: liveInv.lunarDate, sizePt: 11, color: INK },
+              { text: liveInv.solarDate, sizePt: 11, color: INK },
+              { text: liveInv.signerTitle, moul: true, sizePt: 11, color: INK, spaceBefore: 80 },
+              liveInv.signerName
+                ? {
+                    text: liveInv.signerName,
+                    moul: true,
+                    sizePt: 12,
+                    color: 'FF0000',
+                    spaceBefore: 640
+                  }
+                : null
+            ].filter(Boolean)
+          }
+        });
+      }
     }
   };
 
@@ -2000,17 +2559,38 @@ export default function NoticeInvitationView({
             {editorDraft?.type === 'invitation' && activeEditSection === 'header' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
-                  <label style={labelStyle}>មន្ទីរ / ស្ថាប័ន (បន្ទាត់ទី ១)</label>
+                  <label style={labelStyle}>ទម្រង់លិខិតនិមន្ត</label>
+                  <select
+                    value={editorDraft.form.variant || 'school'}
+                    onChange={(e) => {
+                      const nextVar = e.target.value;
+                      setEditorDraft((p) => ({
+                        ...p,
+                        form: {
+                          ...p.form,
+                          variant: nextVar,
+                          logoType: nextVar === 'anukon' ? 'wat' : 'school'
+                        }
+                      }));
+                    }}
+                    style={inputStyle}
+                  >
+                    <option value="school">ទម្រង់លិខិតនិមន្ត និងអញ្ជើញ (សាលា — Logo ក្រហម)</option>
+                    <option value="anukon">ទម្រង់លិខិតនិមន្តព្រះអនុគណ (វត្តខេមវ័ន — Logo វត្ត)</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={labelStyle}>មន្ទីរ / សាលាអនុគណ (បន្ទាត់ទី ១)</label>
                   <input type="text" value={editorDraft.form.ministryLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, ministryLine: e.target.value } }))} style={inputStyle} />
                 </div>
                 <div>
-                  <label style={labelStyle}>ឈ្មោះសាលា (បន្ទាត់ទី ២)</label>
+                  <label style={labelStyle}>ឈ្មោះសាលា / វត្ត (បន្ទាត់ទី ២)</label>
                   <input type="text" value={editorDraft.form.schoolLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, schoolLine: e.target.value } }))} style={inputStyle} />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div>
                     <label style={labelStyle}>លេខលិខិត</label>
-                    <input type="text" placeholder="ឧ. ០១៦/២៦ (ទុកទទេ = ចេញចំណុច....)" value={editorDraft.form.docNo || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, docNo: e.target.value } }))} style={inputStyle} />
+                    <input type="text" placeholder="ឧ. ០២១/២៦ (ទុកទទេ = ចេញចំណុច....)" value={editorDraft.form.docNo || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, docNo: e.target.value } }))} style={inputStyle} />
                   </div>
                   <div>
                     <label style={labelStyle}>អក្សរកាត់ស្ថាប័ន</label>
@@ -2023,7 +2603,7 @@ export default function NoticeInvitationView({
                     checked={editorDraft.form.showLogo !== false}
                     onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, showLogo: e.target.checked } }))}
                   />
-                  បង្ហាញ Logo សាលាក្រហម
+                  {editorDraft.form.variant === 'anukon' ? 'បង្ហាញ Logo វត្តខេមវ័ន' : 'បង្ហាញ Logo សាលាក្រហម'}
                 </label>
               </div>
             )}
@@ -2035,45 +2615,80 @@ export default function NoticeInvitationView({
                 </div>
                 <div>
                   <label style={labelStyle}>អ្នកនិមន្ត / អញ្ជើញ</label>
-                  <input type="text" value={editorDraft.form.inviterLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, inviterLine: e.target.value } }))} style={inputStyle} />
+                  <KhmerRichTextarea
+                    rows={2}
+                    value={editorDraft.form.inviterLine || ''}
+                    onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, inviterLine: val } }))}
+                  />
                 </div>
+                {editorDraft.form.variant === 'anukon' ? (
+                  <div>
+                    <label style={labelStyle}>ទីតាំងក្រោមអ្នកនិមន្ត (ឧ. សង្កាត់សំបួរមាស ក្រុងកំពង់ចាម)</label>
+                    <input type="text" value={editorDraft.form.inviterSubLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, inviterSubLine: e.target.value } }))} style={inputStyle} />
+                  </div>
+                ) : (
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editorDraft.form.underlineInviter)}
+                      onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, underlineInviter: e.target.checked } }))}
+                    />
+                    គូសបន្ទាត់ ២ ជាន់ក្រោមជួរអ្នកនិមន្ត (ដូចគំរូ ២០២៦.pdf)
+                  </label>
+                )}
                 <div>
-                  <label style={labelStyle}>ពាក្យគោរព (គូសបន្ទាត់ ២ ជាន់)</label>
+                  <label style={labelStyle}>{editorDraft.form.variant === 'anukon' ? 'ស្លាកជួរទី ១ (សូមនិមន្ត)' : 'ពាក្យគោរព (គូសបន្ទាត់ ២ ជាន់)'}</label>
                   <input type="text" value={editorDraft.form.salutation || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, salutation: e.target.value } }))} style={inputStyle} />
                 </div>
                 <div>
-                  <label style={labelStyle}>បញ្ជីអ្នកទទួលនិមន្ត/អញ្ជើញ (១ បន្ទាត់ = ១ ជួរ)</label>
-                  <textarea
-                    rows={4}
-                    value={editorDraft.form.recipientsText || ''}
-                    onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, recipientsText: e.target.value } }))}
-                    style={textareaStyle}
-                  />
+                  <label style={labelStyle}>
+                    {editorDraft.form.variant === 'anukon'
+                      ? 'ព្រះនាម និងតួនាទីអ្នកទទួលនិមន្ត'
+                      : 'បញ្ជីអ្នកទទួលនិមន្ត/អញ្ជើញ (១ បន្ទាត់ = ១ ជួរ)'}
+                  </label>
+                  {editorDraft.form.variant === 'anukon' ? (
+                    <KhmerRichTextarea
+                      rows={3}
+                      value={editorDraft.form.recipientsText || ''}
+                      onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, recipientsText: val } }))}
+                    />
+                  ) : (
+                    <textarea
+                      rows={4}
+                      value={editorDraft.form.recipientsText || ''}
+                      onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, recipientsText: e.target.value } }))}
+                      style={textareaStyle}
+                    />
+                  )}
                 </div>
               </div>
             )}
             {editorDraft?.type === 'invitation' && activeEditSection === 'content' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div>
-                  <label style={labelStyle}>ដើម្បី ៖</label>
+                  <label style={labelStyle}>{editorDraft.form.variant === 'anukon' ? 'ដើម្បីចូលរួម ៖' : 'ដើម្បី ៖'}</label>
                   <KhmerRichTextarea
                     rows={4}
                     value={editorDraft.form.purpose || ''}
                     onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, purpose: val } }))}
                   />
                 </div>
-                <div>
-                  <label style={labelStyle}>កថាខណ្ឌបញ្ចប់</label>
-                  <KhmerRichTextarea
-                    rows={3}
-                    value={editorDraft.form.closing || ''}
-                    onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, closing: val } }))}
-                  />
-                </div>
-                <div>
-                  <label style={labelStyle}>កម្មវត្ថុ (ទុកទទេបើមិនប្រើ)</label>
-                  <input type="text" value={editorDraft.form.subject || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, subject: e.target.value } }))} style={inputStyle} />
-                </div>
+                {editorDraft.form.variant !== 'anukon' && (
+                  <>
+                    <div>
+                      <label style={labelStyle}>កថាខណ្ឌបញ្ចប់</label>
+                      <KhmerRichTextarea
+                        rows={3}
+                        value={editorDraft.form.closing || ''}
+                        onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, closing: val } }))}
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>កម្មវត្ថុ (ទុកទទេបើមិនប្រើ)</label>
+                      <input type="text" value={editorDraft.form.subject || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, subject: e.target.value } }))} style={inputStyle} />
+                    </div>
+                  </>
+                )}
               </div>
             )}
             {editorDraft?.type === 'invitation' && activeEditSection === 'schedule' && (
@@ -2083,17 +2698,27 @@ export default function NoticeInvitationView({
                   <input type="text" value={editorDraft.form.dateLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, dateLine: e.target.value } }))} style={inputStyle} />
                 </div>
                 <div>
-                  <label style={labelStyle}>វេលាម៉ោង</label>
+                  <label style={labelStyle}>{editorDraft.form.variant === 'anukon' ? 'កាលបរិច្ឆេទសុរិយគតិ & វេលាម៉ោង (បន្ទាត់ទី ២)' : 'វេលាម៉ោង'}</label>
                   <input type="text" value={editorDraft.form.timeLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, timeLine: e.target.value } }))} style={inputStyle} />
                 </div>
                 <div>
-                  <label style={labelStyle}>ទីកន្លែងប្រជុំ ៖</label>
+                  <label style={labelStyle}>{editorDraft.form.variant === 'anukon' ? 'ទីកន្លែង ៖' : 'ទីកន្លែងប្រជុំ ៖'}</label>
                   <KhmerRichTextarea
                     rows={2}
                     value={editorDraft.form.location || ''}
                     onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, location: val } }))}
                   />
                 </div>
+                {editorDraft.form.variant === 'anukon' && (
+                  <div>
+                    <label style={labelStyle}>អាសយដ្ឋាន ៖</label>
+                    <KhmerRichTextarea
+                      rows={2}
+                      value={editorDraft.form.addressLine || ''}
+                      onChange={(val) => setEditorDraft((p) => ({ ...p, form: { ...p.form, addressLine: val } }))}
+                    />
+                  </div>
+                )}
               </div>
             )}
             {editorDraft?.type === 'invitation' && activeEditSection === 'signatures' && (
@@ -2131,24 +2756,63 @@ export default function NoticeInvitationView({
       )}
 
       {/* Mobile Bookmark Strip (Horizontal ribbon tabs above Cards / A4 Preview) */}
-      {isMobile && (
+      {isMobile && subTab === 'notice' && (
         <RightPaperBookmarkRail
           isMobile
-          items={subTab === 'notice' ? notices : invitations}
-          activeId={(subTab === 'notice' ? activeNotice : activeInv)?.id || ''}
+          items={notices}
+          activeId={activeNotice?.id || ''}
           onSelect={(id) => {
             closeEditMode(true);
-            if (subTab === 'notice') setSelectedNoticeId(id);
-            else setSelectedInvId(id);
+            setSelectedNoticeId(id);
           }}
-          onAddNew={canEdit ? handleCreateNewSheetFromBookmark : null}
+          onAddNew={canEdit ? () => handleCreateNewSheetFromBookmark() : null}
           onDelete={canEdit ? handleDeleteArchiveItem : null}
           canEdit={canEdit}
           useKhmerNumerals={useKhmerNumerals}
           accent="violet"
           addLabel="+ ក្រដាសថ្មី"
-          getLabel={(item) => getBookmarkItemLabel([item.subject, item.titleMain, item.inviterLine], 'លិខិតទទេ')}
+          getLabel={(item) => getShortNoticeBookmarkLabel(item, 'notice')}
         />
+      )}
+      {isMobile && subTab === 'invitation' && (
+        <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <RightPaperBookmarkRail
+            isMobile
+            items={schoolInvitations}
+            activeId={activeInv?.id || ''}
+            onSelect={(id) => {
+              closeEditMode(true);
+              setSelectedInvId(id);
+            }}
+            onAddNew={canEdit ? () => handleCreateNewSheetFromBookmark('school') : null}
+            onDelete={canEdit && invitations.length > 1 ? handleDeleteArchiveItem : null}
+            allowDeleteSingle={invitations.length > 1}
+            canEdit={canEdit}
+            useKhmerNumerals={useKhmerNumerals}
+            accent="sky"
+            groupLabel="មន្ទីរ/សាលា"
+            addLabel="+ ថ្មី"
+            getLabel={(item) => getShortNoticeBookmarkLabel(item, 'invitation')}
+          />
+          <RightPaperBookmarkRail
+            isMobile
+            items={anukonInvitations}
+            activeId={activeInv?.id || ''}
+            onSelect={(id) => {
+              closeEditMode(true);
+              setSelectedInvId(id);
+            }}
+            onAddNew={canEdit ? () => handleCreateNewSheetFromBookmark('anukon') : null}
+            onDelete={canEdit && invitations.length > 1 ? handleDeleteArchiveItem : null}
+            allowDeleteSingle={invitations.length > 1}
+            canEdit={canEdit}
+            useKhmerNumerals={useKhmerNumerals}
+            accent="violet"
+            groupLabel="វត្ត/ព្រះអនុគណ"
+            addLabel="+ ថ្មី"
+            getLabel={(item) => getShortNoticeBookmarkLabel(item, 'invitation')}
+          />
+        </div>
       )}
 
       {/* Main Preview */}
@@ -2197,37 +2861,72 @@ export default function NoticeInvitationView({
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="signatures" label="ហត្ថលេខា" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ fontSize: 12, color: '#64748b', textAlign: 'right' }}>
                     {liveNotice.lunarDate}<br />{liveNotice.solarDate} • <strong>{liveNotice.signerTitle}</strong>
+                    {liveNotice.showStampAndSignature && (liveNotice.signerName || DEFAULT_SIGNER_NAME) && (
+                      <div style={{ color: '#dc2626', fontWeight: 700, marginTop: 2 }}>
+                        {liveNotice.signerName || DEFAULT_SIGNER_NAME}
+                      </div>
+                    )}
                   </div>
                 </ReportEditableZone>
               </>
             ) : (
               <>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="recipient" label="ចំណងជើង & អ្នកទទួល" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
-                  <div style={{ fontFamily: MOUL_FONT, fontSize: 15.5, color: '#002060', textAlign: 'center', textDecoration: 'underline' }}>
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: 15, color: '#0f172a', textAlign: 'center', textDecoration: liveInv.variant === 'anukon' ? 'none' : 'underline' }}>
                     {liveInv.titleMain}
                   </div>
-                  <div style={{ fontFamily: MOUL_FONT, fontSize: 13.5, color: '#002060', textAlign: 'center', marginTop: 4 }}>
-                    {liveInv.salutation}
-                  </div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#002060', marginTop: 6, whiteSpace: 'pre-line' }}>
-                    {liveInv.recipientsText}
+                  {liveInv.inviterLine && (
+                    <div
+                      style={{
+                        fontFamily: liveInv.variant === 'anukon' ? MOUL_FONT : 'inherit',
+                        fontSize: 13,
+                        color: '#0f172a',
+                        textAlign: 'center',
+                        marginTop: 3
+                      }}
+                    >
+                      <KhmerInlineFormatted text={liveInv.inviterLine} moulFontFamily={MOUL_FONT} />
+                    </div>
+                  )}
+                  {liveInv.variant === 'anukon' && liveInv.inviterSubLine && (
+                    <div style={{ fontFamily: MOUL_FONT, fontSize: 12.5, color: '#334155', textAlign: 'center', marginTop: 2 }}>
+                      {liveInv.inviterSubLine}
+                    </div>
+                  )}
+                  {liveInv.variant !== 'anukon' && (
+                    <div style={{ fontFamily: MOUL_FONT, fontSize: 13.5, color: '#0f172a', textAlign: 'center', marginTop: 5 }}>
+                      {liveInv.salutation}
+                    </div>
+                  )}
+                  <div style={{ fontSize: 13, color: '#0f172a', marginTop: 6, lineHeight: 1.75 }}>
+                    {liveInv.variant === 'anukon' && <strong>{liveInv.salutation || 'សូមនិមន្ត'} ៖ </strong>}
+                    <KhmerInlineFormatted text={liveInv.recipientsText} moulFontFamily={MOUL_FONT} />
                   </div>
                 </ReportEditableZone>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="content" label="ដើម្បី & បញ្ចប់" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
-                  <div style={{ fontSize: 13.2, color: '#002060', lineHeight: 1.8 }}>
-                    {liveInv.subject && <div><strong>កម្មវត្ថុ៖</strong> <KhmerInlineFormatted text={liveInv.subject} /></div>}
-                    <div><strong>ដើម្បី ៖</strong> <KhmerInlineFormatted text={liveInv.purpose} /></div>
+                  <div style={{ fontSize: 13.2, color: '#0f172a', lineHeight: 1.8 }}>
+                    {liveInv.subject && <div><strong>កម្មវត្ថុ៖</strong> <KhmerInlineFormatted text={liveInv.subject} moulFontFamily={MOUL_FONT} /></div>}
+                    <div>
+                      <strong>{liveInv.variant === 'anukon' ? 'ដើម្បីចូលរួម ៖' : 'ដើម្បី ៖'}</strong>{' '}
+                      <KhmerInlineFormatted text={liveInv.purpose} moulFontFamily={MOUL_FONT} />
+                    </div>
                   </div>
                 </ReportEditableZone>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="schedule" label="កាលបរិច្ឆេទ & ទីកន្លែង" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
-                  <div style={{ fontSize: 13.2, color: '#002060', lineHeight: 1.8 }}>
+                  <div style={{ fontSize: 13.2, color: '#0f172a', lineHeight: 1.8 }}>
                     <div><strong>កាលបរិច្ឆេទ ៖</strong> {liveInv.dateLine} {liveInv.timeLine}</div>
-                    <div><strong>ទីកន្លែងប្រជុំ ៖</strong> <KhmerInlineFormatted text={liveInv.location} /></div>
-                    {liveInv.closing && <div style={{ marginTop: 4 }}><KhmerInlineFormatted text={liveInv.closing} /></div>}
+                    <div>
+                      <strong>{liveInv.variant === 'anukon' ? 'ទីកន្លែង ៖' : 'ទីកន្លែងប្រជុំ ៖'}</strong>{' '}
+                      <KhmerInlineFormatted text={liveInv.location} moulFontFamily={MOUL_FONT} />
+                    </div>
+                    {liveInv.variant === 'anukon' && liveInv.addressLine && (
+                      <div><strong>អាសយដ្ឋាន ៖</strong> <KhmerInlineFormatted text={liveInv.addressLine} moulFontFamily={MOUL_FONT} /></div>
+                    )}
+                    {liveInv.closing && <div style={{ marginTop: 4 }}><KhmerInlineFormatted text={liveInv.closing} moulFontFamily={MOUL_FONT} /></div>}
                   </div>
                 </ReportEditableZone>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="signatures" label="ហត្ថលេខា & ត្រា" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
-                  <div style={{ fontSize: 12, color: '#002060', textAlign: 'right' }}>
+                  <div style={{ fontSize: 12, color: '#334155', textAlign: 'right' }}>
                     {liveInv.lunarDate}<br />{liveInv.solarDate} • <strong>{liveInv.signerTitle}</strong>
                     {liveInv.signerName && <div style={{ color: '#dc2626', fontWeight: 700 }}>{liveInv.signerName}</div>}
                   </div>
@@ -2256,23 +2955,67 @@ export default function NoticeInvitationView({
             orientation="portrait"
             rightOverlay={
               !isMobile && !isExportingPdf ? (
-                <RightPaperBookmarkRail
-                  items={subTab === 'notice' ? notices : invitations}
-                  activeId={(subTab === 'notice' ? activeNotice : activeInv)?.id || ''}
-                  onSelect={(id) => {
-                    closeEditMode(true);
-                    if (subTab === 'notice') setSelectedNoticeId(id);
-                    else setSelectedInvId(id);
-                  }}
-                  onAddNew={canEdit ? handleCreateNewSheetFromBookmark : null}
-                  onDelete={canEdit ? handleDeleteArchiveItem : null}
-                  canEdit={canEdit}
-                  isDrawerOpen={isDrawerOpen}
-                  useKhmerNumerals={useKhmerNumerals}
-                  accent="violet"
-                  addLabel="+ ក្រដាសថ្មី"
-                  getLabel={(item) => getBookmarkItemLabel([item.subject, item.titleMain, item.inviterLine], 'លិខិតទទេ')}
-                />
+                subTab === 'notice' ? (
+                  <RightPaperBookmarkRail
+                    items={notices}
+                    activeId={activeNotice?.id || ''}
+                    onSelect={(id) => {
+                      closeEditMode(true);
+                      setSelectedNoticeId(id);
+                    }}
+                    onAddNew={canEdit ? () => handleCreateNewSheetFromBookmark() : null}
+                    onDelete={canEdit ? handleDeleteArchiveItem : null}
+                    canEdit={canEdit}
+                    isDrawerOpen={isDrawerOpen}
+                    useKhmerNumerals={useKhmerNumerals}
+                    accent="violet"
+                    addLabel="+ ក្រដាសថ្មី"
+                    getLabel={(item) => getShortNoticeBookmarkLabel(item, 'notice')}
+                  />
+                ) : (
+                  <>
+                    {/* LEFT Rail (Ocean-Blue / Sky): មន្ទីរ/សាលា */}
+                    <RightPaperBookmarkRail
+                      side="left"
+                      items={schoolInvitations}
+                      activeId={activeInv?.id || ''}
+                      onSelect={(id) => {
+                        closeEditMode(true);
+                        setSelectedInvId(id);
+                      }}
+                      onAddNew={canEdit ? () => handleCreateNewSheetFromBookmark('school') : null}
+                      onDelete={canEdit && invitations.length > 1 ? handleDeleteArchiveItem : null}
+                      allowDeleteSingle={invitations.length > 1}
+                      canEdit={canEdit}
+                      isDrawerOpen={isDrawerOpen}
+                      useKhmerNumerals={useKhmerNumerals}
+                      accent="sky"
+                      groupLabel="មន្ទីរ / សាលា"
+                      addLabel="+ ក្រដាសមន្ទីរ"
+                      getLabel={(item) => getShortNoticeBookmarkLabel(item, 'invitation')}
+                    />
+                    {/* RIGHT Rail (Violet): វត្ត/ព្រះអនុគណ */}
+                    <RightPaperBookmarkRail
+                      side="right"
+                      items={anukonInvitations}
+                      activeId={activeInv?.id || ''}
+                      onSelect={(id) => {
+                        closeEditMode(true);
+                        setSelectedInvId(id);
+                      }}
+                      onAddNew={canEdit ? () => handleCreateNewSheetFromBookmark('anukon') : null}
+                      onDelete={canEdit && invitations.length > 1 ? handleDeleteArchiveItem : null}
+                      allowDeleteSingle={invitations.length > 1}
+                      canEdit={canEdit}
+                      isDrawerOpen={isDrawerOpen}
+                      useKhmerNumerals={useKhmerNumerals}
+                      accent="violet"
+                      groupLabel="វត្ត / ព្រះអនុគណ"
+                      addLabel="+ ក្រដាសវត្ត"
+                      getLabel={(item) => getShortNoticeBookmarkLabel(item, 'invitation')}
+                    />
+                  </>
+                )
               ) : null
             }
           >
@@ -2284,6 +3027,7 @@ export default function NoticeInvitationView({
                 canEdit={canEdit && !isExportingPdf}
                 activeEditSection={activeEditSection}
                 onSelectEditSection={selectEditSection}
+                onChangeStampOffsets={canEdit && !isExportingPdf ? handleChangeStampOffsets : null}
                 isMobile={isMobile}
               />
             ) : (
@@ -2294,6 +3038,7 @@ export default function NoticeInvitationView({
                 canEdit={canEdit && !isExportingPdf}
                 activeEditSection={activeEditSection}
                 onSelectEditSection={selectEditSection}
+                onChangeStampOffsets={canEdit && !isExportingPdf ? handleChangeStampOffsets : null}
                 isMobile={isMobile}
               />
             )}

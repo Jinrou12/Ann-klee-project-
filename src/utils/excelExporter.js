@@ -4153,6 +4153,12 @@ export async function exportExamApplicationToExcel(examModel) {
   downloadMultiSheetStyledXlsx(sheets, `បញ្ជីប្រឡងធម្មវិន័យ_${examModel.year}.xlsx`);
 }
 
+function stripGenericExcelMarkers(val) {
+  return String(val ?? '')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/==(.+?)==/g, '$1');
+}
+
 function buildGenericAdminWorksheetSpec(spec, dividerPng) {
   const colWidths = spec.colWidths || (spec.headers || []).map(() => 15);
   const numCols = Math.max(2, colWidths.length);
@@ -4170,7 +4176,7 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
     rows.push({
       height: 22,
       cells: mkRow({
-        0: { v: spec.leftHeaderLines[0] || '', s: 1 },
+        0: { v: stripGenericExcelMarkers(spec.leftHeaderLines[0] || ''), s: 1 },
         [rightStart]: { v: 'ជាតិ   សាសនា   ព្រះមហាក្សត្រ', s: 25 }
       })
     });
@@ -4180,7 +4186,7 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
     rows.push({
       height: 22,
       cells: mkRow({
-        0: { v: spec.leftHeaderLines[1] || '', s: 1 },
+        0: { v: stripGenericExcelMarkers(spec.leftHeaderLines[1] || ''), s: 1 },
         [rightStart]: { v: dividerPng ? '' : '3', s: dividerPng ? 0 : 24 }
       })
     });
@@ -4204,7 +4210,7 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
       const rn = rows.length + 1;
       rows.push({
         height: 20,
-        cells: mkRow({ 0: { v: extraLine, s: 1 } })
+        cells: mkRow({ 0: { v: stripGenericExcelMarkers(extraLine), s: 1 } })
       });
       if (leftEnd > 0) merges.push(`${cellRef(rn, 0)}:${cellRef(rn, leftEnd)}`);
     });
@@ -4212,21 +4218,63 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
 
   (spec.titleLines || []).forEach((line, idx) => {
     const rn = rows.length + 1;
-    rows.push({ height: idx === 0 ? 25 : 22, cells: [{ v: line, s: idx === 0 ? 2 : 1 }] });
+    rows.push({ height: idx === 0 ? 25 : 22, cells: [{ v: stripGenericExcelMarkers(line), s: idx === 0 ? 2 : 1 }] });
     merges.push(`${cellRef(rn, 0)}:${cellRef(rn, numCols - 1)}`);
   });
 
-  if (Array.isArray(spec.headers) && spec.headers.length > 0) {
-    rows.push({ height: 24, cells: spec.headers.map((h) => ({ v: h, s: 4 })) });
+  if (Array.isArray(spec.headerRows) && spec.headerRows.length > 0) {
+    const startRowNum = rows.length + 1;
+    const numHRows = spec.headerRows.length;
+    const grid = Array.from({ length: numHRows }, () =>
+      Array.from({ length: numCols }, () => null)
+    );
+    spec.headerRows.forEach((hRow, rIdx) => {
+      let colCursor = 0;
+      (hRow || []).forEach((rawCell) => {
+        while (colCursor < numCols && grid[rIdx][colCursor] !== null) colCursor++;
+        if (colCursor >= numCols) return;
+        const cellSpec = typeof rawCell === 'object' && rawCell !== null ? rawCell : { text: String(rawCell ?? '') };
+        const cSpan = Math.max(1, Number(cellSpec.colSpan) || 1);
+        const rSpan = Math.max(1, Number(cellSpec.rowSpan) || 1);
+        const styleIdx = cellSpec.sub ? 17 : 4;
+        for (let dr = 0; dr < rSpan; dr++) {
+          for (let dc = 0; dc < cSpan; dc++) {
+            const rr = rIdx + dr;
+            const cc = colCursor + dc;
+            if (rr < numHRows && cc < numCols) {
+              grid[rr][cc] = {
+                v: dr === 0 && dc === 0 ? stripGenericExcelMarkers(cellSpec.text ?? '') : '',
+                s: styleIdx
+              };
+            }
+          }
+        }
+        if (cSpan > 1 || rSpan > 1) {
+          const rEnd = Math.min(numHRows - 1, rIdx + rSpan - 1);
+          const cEnd = Math.min(numCols - 1, colCursor + cSpan - 1);
+          merges.push(`${cellRef(startRowNum + rIdx, colCursor)}:${cellRef(startRowNum + rEnd, cEnd)}`);
+        }
+        colCursor += cSpan;
+      });
+    });
+    grid.forEach((gRow, rIdx) => {
+      rows.push({
+        height: rIdx === 0 ? 24 : 22,
+        cells: gRow.map((c) => c || { v: '', s: 4 })
+      });
+    });
+  } else if (Array.isArray(spec.headers) && spec.headers.length > 0) {
+    rows.push({ height: 24, cells: spec.headers.map((h) => ({ v: stripGenericExcelMarkers(h), s: 4 })) });
   }
 
   const alignStyleMap = { left: 6, center: 5, right: 7 };
   (spec.rows || []).forEach((r) => {
+    const cleanedRow = r.map((val) => stripGenericExcelMarkers(val));
     rows.push({
-      height: estimateTableRowHeight(r, colWidths, 22),
-      cells: r.map((val, cIdx) => {
+      height: estimateTableRowHeight(cleanedRow, colWidths, 22),
+      cells: cleanedRow.map((val, cIdx) => {
         const a = (spec.colAligns && spec.colAligns[cIdx]) || 'center';
-        return { v: String(val ?? ''), s: alignStyleMap[a] ?? 5 };
+        return { v: val, s: alignStyleMap[a] ?? 5 };
       })
     });
   });
@@ -4237,13 +4285,21 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
       height: 25,
       cells: spec.footerRow.map((val, cIdx) => {
         const a = (spec.colAligns && spec.colAligns[cIdx]) || 'center';
-        return { v: String(val ?? ''), s: a === 'right' ? 10 : 17 };
+        return { v: stripGenericExcelMarkers(val), s: a === 'right' ? 10 : 17 };
       })
     });
     if (Array.isArray(spec.footerMergeCols) && spec.footerMergeCols.length === 2) {
       merges.push(`${cellRef(rn, spec.footerMergeCols[0])}:${cellRef(rn, spec.footerMergeCols[1])}`);
     }
   }
+
+  (spec.afterTableLines || []).forEach((line) => {
+    const txt = stripGenericExcelMarkers(line);
+    if (!txt.trim()) return;
+    const rn = rows.length + 1;
+    rows.push({ height: 22, cells: [{ v: txt, s: 12 }] });
+    merges.push(`${cellRef(rn, 0)}:${cellRef(rn, numCols - 1)}`);
+  });
 
   if (spec.signatures) {
     const sig = spec.signatures;

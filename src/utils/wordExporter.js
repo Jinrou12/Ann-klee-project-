@@ -4036,6 +4036,7 @@ export async function exportGenericAdminDocToWord({
   table = null,
   afterTableParagraphs = [],
   signatures = null,
+  afterSignaturesParagraphs = [],
   footerLines = []
 } = {}) {
   const isLandscape = orientation === 'landscape';
@@ -4315,27 +4316,86 @@ export async function exportGenericAdminDocToWord({
     );
   });
 
-  if (table && Array.isArray(table.headers) && table.headers.length > 0) {
+  if (table && ((Array.isArray(table.headers) && table.headers.length > 0) || (Array.isArray(table.headerRows) && table.headerRows.length > 0))) {
     const rawWeights = Array.isArray(table.colPercents)
       ? table.colPercents
       : Array.isArray(table.colWeights)
         ? table.colWeights
         : null;
+    const colCount =
+      (rawWeights && rawWeights.length) ||
+      (Array.isArray(table.headers) && table.headers.length) ||
+      (Array.isArray(table.rows) && table.rows[0] ? table.rows[0].length : 1);
     const weights =
-      rawWeights && rawWeights.length === table.headers.length
+      rawWeights && rawWeights.length === colCount
         ? rawWeights
-        : table.headers.map(() => 10);
+        : Array(colCount).fill(10);
     const colAligns = Array.isArray(table.colAligns) ? table.colAligns : [];
     const colWidths = fitColumns(weights, contentW);
     const cellPt = Number(table.fontSizePt) || (isLandscape ? 9.2 : 10.2);
     const hdrPt = Number(table.headerFontSizePt) || (isLandscape ? 9 : Math.min(cellPt, 10.5));
 
     const rowsXml = [];
-    rowsXml.push(
-      `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${table.headers
-        .map((h, i) => wCell(wParagraph(h, { font: FONT_MOUL, sizePt: hdrPt, align: 'center' }), { widthDxa: colWidths[i] }))
-        .join('')}</w:tr>`
-    );
+    if (Array.isArray(table.headerRows) && table.headerRows.length > 0) {
+      const activeVSpans = new Array(colWidths.length).fill(0);
+      const activeVGridSpan = new Array(colWidths.length).fill(1);
+      table.headerRows.forEach((hRow) => {
+        let specIdx = 0;
+        let colCursor = 0;
+        const cellsXml = [];
+        while (colCursor < colWidths.length) {
+          if (activeVSpans[colCursor] > 0) {
+            const gSpan = activeVGridSpan[colCursor] || 1;
+            let spanW = 0;
+            for (let k = 0; k < gSpan; k++) spanW += colWidths[colCursor + k] || 0;
+            cellsXml.push(
+              wCell(wParagraph('', { sizePt: 8 }), {
+                widthDxa: spanW || 600,
+                gridSpan: gSpan,
+                vMerge: 'continue'
+              })
+            );
+            activeVSpans[colCursor] -= 1;
+            colCursor += gSpan;
+            continue;
+          }
+          const rawSpec = hRow[specIdx++];
+          const spec = typeof rawSpec === 'object' && rawSpec !== null ? rawSpec : { text: String(rawSpec ?? '') };
+          const cSpan = Math.max(1, Number(spec.colSpan) || 1);
+          const rSpan = Math.max(1, Number(spec.rowSpan) || 1);
+          let spanW = 0;
+          for (let k = 0; k < cSpan; k++) spanW += colWidths[colCursor + k] || 0;
+          const useMoul = spec.moul !== false && !spec.sub;
+          cellsXml.push(
+            wCell(
+              wParagraph(spec.text ?? '', {
+                font: useMoul ? FONT_MOUL : FONT_SIEMREAP,
+                sizePt: spec.sizePt || hdrPt,
+                bold: useMoul ? false : spec.bold !== false,
+                align: spec.align || 'center'
+              }),
+              {
+                widthDxa: spanW || 600,
+                gridSpan: cSpan,
+                vMerge: rSpan > 1 ? 'restart' : ''
+              }
+            )
+          );
+          if (rSpan > 1) {
+            activeVSpans[colCursor] = rSpan - 1;
+            activeVGridSpan[colCursor] = cSpan;
+          }
+          colCursor += cSpan;
+        }
+        rowsXml.push(`<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${cellsXml.join('')}</w:tr>`);
+      });
+    } else {
+      rowsXml.push(
+        `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>${table.headers
+          .map((h, i) => wCell(wParagraph(h, { font: FONT_MOUL, sizePt: hdrPt, align: 'center' }), { widthDxa: colWidths[i] }))
+          .join('')}</w:tr>`
+      );
+    }
 
     (table.rows || []).forEach((row) => {
       const cells = row
@@ -4426,42 +4486,89 @@ export async function exportGenericAdminDocToWord({
   });
 
   // 5. Dual Signatures
-  if (signatures && ((signatures.leftLines || []).length > 0 || (signatures.rightLines || []).length > 0)) {
+  if (
+    signatures &&
+    ((signatures.centerDateLines || []).length > 0 ||
+      (signatures.leftLines || []).length > 0 ||
+      (signatures.rightLines || []).length > 0)
+  ) {
     parts.push(wParagraph('', { sizePt: 8, spaceAfter: 100 }));
+    (signatures.centerDateLines || []).forEach((item, idx, arr) => {
+      const obj = typeof item === 'object' && item !== null ? item : { text: String(item || '') };
+      if (!String(obj.text || '').trim()) return;
+      parts.push(
+        wParagraph(obj.text, {
+          font: obj.moul ? FONT_MOUL : resolvedBodyFont,
+          sizePt: obj.sizePt || 10.5,
+          bold: Boolean(obj.bold),
+          color: normWordHexColor(obj.color, bodyHex),
+          align: 'center',
+          spaceAfter: idx === arr.length - 1 ? 100 : 20
+        })
+      );
+    });
     const hasLeft = (signatures.leftLines || []).length > 0;
-    const leftW = hasLeft ? Math.round(contentW / 2) : Math.round(contentW * 0.42);
-    const rightW = contentW - leftW;
-    const renderSigCol = (lines = [], padTop = false) => {
-      const list = padTop && lines.length > 0 ? [wParagraph('', { sizePt: 8, spaceAfter: 80 })] : [];
-      lines.forEach((item) => {
-        const obj = typeof item === 'object' ? item : { text: String(item || '') };
-        list.push(
-          wParagraph(obj.text || '', {
-            font: obj.moul ? FONT_MOUL : resolvedBodyFont,
-            sizePt: obj.sizePt || (obj.moul ? 10.5 : 10),
-            bold: Boolean(obj.bold),
-            italic: Boolean(obj.italic),
-            underline: obj.underline || false,
-            color: normWordHexColor(obj.color, bodyHex),
-            align: obj.align || 'center',
-            spaceBefore: obj.spaceBefore || 0
-          })
-        );
-      });
-      return list.length > 0 ? list.join('') : wParagraph('', { sizePt: 8 });
-    };
-    parts.push(
-      wTable(
-        [leftW, rightW],
-        [
-          `<w:tr>
-            ${wCell(renderSigCol(signatures.leftLines, hasLeft), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
-            ${wCell(renderSigCol(signatures.rightLines, false), { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
-          </w:tr>`
-        ],
-        { bordered: false }
-      )
-    );
+    const hasRight = (signatures.rightLines || []).length > 0;
+    if (hasLeft || hasRight) {
+      const leftW = hasLeft ? Math.round(contentW / 2) : Math.round(contentW * 0.42);
+      const rightW = contentW - leftW;
+      const renderSigCol = (lines = [], padTop = false) => {
+        const list = padTop && lines.length > 0 ? [wParagraph('', { sizePt: 8, spaceAfter: 80 })] : [];
+        lines.forEach((item) => {
+          const obj = typeof item === 'object' ? item : { text: String(item || '') };
+          list.push(
+            wParagraph(obj.text || '', {
+              font: obj.moul ? FONT_MOUL : resolvedBodyFont,
+              sizePt: obj.sizePt || (obj.moul ? 10.5 : 10),
+              bold: Boolean(obj.bold),
+              italic: Boolean(obj.italic),
+              underline: obj.underline || false,
+              color: normWordHexColor(obj.color, bodyHex),
+              align: obj.align || 'center',
+              spaceBefore: obj.spaceBefore || 0
+            })
+          );
+        });
+        return list.length > 0 ? list.join('') : wParagraph('', { sizePt: 8 });
+      };
+      parts.push(
+        wTable(
+          [leftW, rightW],
+          [
+            `<w:tr>
+              ${wCell(renderSigCol(signatures.leftLines, hasLeft && !signatures.noLeftPadTop), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+              ${wCell(renderSigCol(signatures.rightLines, false), { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+            </w:tr>`
+          ],
+          { bordered: false }
+        )
+      );
+    }
+  }
+
+  // 5b. Optional After-Signatures Paragraphs (e.g. ចម្លងប្រគេន-ជូន below signature block)
+  if (Array.isArray(afterSignaturesParagraphs) && afterSignaturesParagraphs.length > 0) {
+    afterSignaturesParagraphs.forEach((p) => {
+      if (!p) return;
+      const obj = typeof p === 'string' ? { text: p } : p;
+      const text = String(obj.text ?? '');
+      if (!text.trim()) return;
+      parts.push(
+        wParagraph(text, {
+          font: obj.moul ? FONT_MOUL : resolvedBodyFont,
+          sizePt: obj.sizePt || 10,
+          bold: Boolean(obj.bold),
+          italic: Boolean(obj.italic),
+          underline: obj.underline || false,
+          color: normWordHexColor(obj.color, bodyHex),
+          align: obj.align || 'left',
+          indentLeft: Number(obj.leftIndentTwips) || 0,
+          spaceBefore: obj.spaceBefore ?? 20,
+          spaceAfter: obj.spaceAfter ?? 20,
+          lineSpacing: 260
+        })
+      );
+    });
   }
 
   // 6. Optional Footer Lines (e.g. School Address & Facebook Page)

@@ -730,6 +730,32 @@ export default function ExamApplicationView({
     ? `បញ្ជីប្រឡងសាលាបាលីរង ${paliModel.header.academicYearLine}`
     : `ដាក់ពាក្យប្រឡង (${activeTabLabel}) ឆ្នាំសិក្សា ${examModel.academicYearRange}`;
 
+  const liveExamModel = useMemo(() => {
+    if (!metaModalOpen || !metaDraft) return examModel;
+    const snap = buildStorageSnapshot();
+    snap.header = { ...snap.header, ...metaDraft.header };
+    snap.signatures = { ...snap.signatures, ...metaDraft.signatures };
+    return buildExamApplicationModel({
+      year: activeYear,
+      adminReports: { ...(adminReports || {}), [examModel.storageKey]: snap },
+      livePaliCount: paliModel.rows.length,
+      useKhmerNumerals
+    });
+  }, [metaModalOpen, metaDraft, examModel, buildStorageSnapshot, activeYear, adminReports, paliModel.rows.length, useKhmerNumerals]);
+
+  const livePaliModel = useMemo(() => {
+    if (!paliMetaOpen || !paliMetaDraft) return paliModel;
+    const snap = buildPaliSnapshot();
+    snap.header = { ...snap.header, ...paliMetaDraft.header };
+    snap.signatures = { ...snap.signatures, ...paliMetaDraft.signatures };
+    return buildPaliExamModel({
+      year: activeYear,
+      adminReports: { ...(adminReports || {}), [paliModel.storageKey]: snap },
+      studentMaster,
+      useKhmerNumerals
+    });
+  }, [paliMetaOpen, paliMetaDraft, paliModel, buildPaliSnapshot, activeYear, adminReports, studentMaster, useKhmerNumerals]);
+
   const handleDownloadPdf = useCallback(async () => {
     const target = isPaliTrack
       ? document.getElementById('printable-pali-exam-list') ||
@@ -756,36 +782,42 @@ export default function ExamApplicationView({
     try {
       if (isPaliTrack) {
         await exportGenericAdminDocToWord({
-          fileName: `បញ្ជីប្រឡងសាលាបាលីរង_${paliModel.year}.docx`,
+          fileName: `បញ្ជីប្រឡងសាលាបាលីរង_${livePaliModel.year}.docx`,
           orientation: 'portrait',
           mobileWysiwyg: isMobile,
           leftHeaderLines: [
-            paliModel.header.ministry,
-            paliModel.header.department,
-            paliModel.header.provinceLine
+            livePaliModel.header.ministry,
+            livePaliModel.header.department,
+            livePaliModel.header.provinceLine
           ],
           titleLines: [
-            paliModel.header.docTitle,
-            paliModel.header.academicYearLine,
-            paliModel.header.districtLabel
+            livePaliModel.header.docTitle,
+            livePaliModel.header.academicYearLine,
+            livePaliModel.header.districtLabel
           ],
           table: {
-            headers: [
-              'ល.រ',
-              'គោត្តនាម-នាម',
-              'ភេទ',
-              'ថ្ងៃ',
-              'ខែ',
-              'ឆ្នាំ',
-              'ឃុំ/សង្កាត់',
-              'ស្រុក/ក្រុង',
-              'ខេត្ត',
-              'គ្រឹស្ថានសិក្សា',
-              'ផ្សេងៗ'
+            headerRows: [
+              [
+                { text: 'ល.រ', rowSpan: 2 },
+                { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+                { text: 'ភេទ', rowSpan: 2 },
+                { text: 'ថ្ងៃខែឆ្នាំកំណើត', colSpan: 3 },
+                { text: 'ទីកន្លែងកំណើត', colSpan: 3 },
+                { text: 'គ្រឹស្ថានសិក្សា', rowSpan: 2 },
+                { text: 'ផ្សេងៗ', rowSpan: 2 }
+              ],
+              [
+                { text: 'ថ្ងៃ', sub: true },
+                { text: 'ខែ', sub: true },
+                { text: 'ឆ្នាំ', sub: true },
+                { text: 'ឃុំ/សង្កាត់', sub: true },
+                { text: 'ស្រុក/ក្រុង', sub: true },
+                { text: 'ខេត្ត', sub: true }
+              ]
             ],
             colPercents: [4.5, 16, 8, 4.5, 7.5, 6, 10.5, 10.5, 9, 16.5, 7],
             colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
-            rows: paliModel.rows.map((r) => [
+            rows: livePaliModel.rows.map((r) => [
               r.noText,
               { text: r.name, align: 'left' },
               r.gender,
@@ -801,59 +833,65 @@ export default function ExamApplicationView({
           },
           signatures: {
             leftLines: [
-              { text: paliModel.signatures.approverSeenLine, moul: false },
-              { text: paliModel.signatures.approverLunarDate },
-              { text: paliModel.signatures.approverSolarDate },
-              { text: paliModel.signatures.approverTitle, moul: true, spaceBefore: 60 }
+              { text: livePaliModel.signatures.approverSeenLine, moul: false },
+              { text: livePaliModel.signatures.approverLunarDate },
+              { text: livePaliModel.signatures.approverSolarDate },
+              { text: livePaliModel.signatures.approverTitle, moul: true, spaceBefore: 60 }
             ].filter((l) => String(l.text || '').trim()),
             rightLines: [
-              { text: paliModel.signatures.preparerLunarDate },
-              { text: paliModel.signatures.preparerSolarDate },
-              { text: paliModel.signatures.preparerTitle, moul: true, spaceBefore: 60 }
+              { text: livePaliModel.signatures.preparerLunarDate },
+              { text: livePaliModel.signatures.preparerSolarDate },
+              { text: livePaliModel.signatures.preparerTitle, moul: true, spaceBefore: 60 }
             ].filter((l) => String(l.text || '').trim())
           }
         });
         return;
       }
-      await exportExamApplicationToWord(examModel, effectiveSubTab, { mobileWysiwyg: isMobile });
+      await exportExamApplicationToWord(liveExamModel, effectiveSubTab, { mobileWysiwyg: isMobile });
     } catch (err) {
       alert(err?.message || 'មិនអាចបង្កើតឯកសារ Word បានទេ!');
     }
-  }, [isPaliTrack, paliModel, examModel, effectiveSubTab, isMobile]);
+  }, [isPaliTrack, livePaliModel, liveExamModel, effectiveSubTab, isMobile]);
 
   const handleDownloadExcel = useCallback(async () => {
     try {
       if (isPaliTrack) {
         await exportGenericAdminSheetToExcel({
-          fileName: `បញ្ជីប្រឡងសាលាបាលីរង_${paliModel.year}.xlsx`,
-          sheetName: `បាលីរង_${paliModel.year}`,
+          fileName: `បញ្ជីប្រឡងសាលាបាលីរង_${livePaliModel.year}.xlsx`,
+          sheetName: `បាលីរង_${livePaliModel.year}`,
           orientation: 'portrait',
           leftHeaderLines: [
-            paliModel.header.ministry,
-            paliModel.header.department,
-            paliModel.header.provinceLine
+            livePaliModel.header.ministry,
+            livePaliModel.header.department,
+            livePaliModel.header.provinceLine
           ],
           titleLines: [
-            paliModel.header.docTitle,
-            paliModel.header.academicYearLine,
-            paliModel.header.districtLabel
+            livePaliModel.header.docTitle,
+            livePaliModel.header.academicYearLine,
+            livePaliModel.header.districtLabel
           ],
-          headers: [
-            'ល.រ',
-            'គោត្តនាម-នាម',
-            'ភេទ',
-            'ថ្ងៃ',
-            'ខែ',
-            'ឆ្នាំ',
-            'ឃុំ/សង្កាត់',
-            'ស្រុក/ក្រុង',
-            'ខេត្ត',
-            'គ្រឹស្ថានសិក្សា',
-            'ផ្សេងៗ'
+          headerRows: [
+            [
+              { text: 'ល.រ', rowSpan: 2 },
+              { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+              { text: 'ភេទ', rowSpan: 2 },
+              { text: 'ថ្ងៃខែឆ្នាំកំណើត', colSpan: 3 },
+              { text: 'ទីកន្លែងកំណើត', colSpan: 3 },
+              { text: 'គ្រឹស្ថានសិក្សា', rowSpan: 2 },
+              { text: 'ផ្សេងៗ', rowSpan: 2 }
+            ],
+            [
+              { text: 'ថ្ងៃ', sub: true },
+              { text: 'ខែ', sub: true },
+              { text: 'ឆ្នាំ', sub: true },
+              { text: 'ឃុំ/សង្កាត់', sub: true },
+              { text: 'ស្រុក/ក្រុង', sub: true },
+              { text: 'ខេត្ត', sub: true }
+            ]
           ],
           colWidths: [6, 22, 10, 6, 10, 8, 14, 14, 12, 22, 12],
           colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
-          rows: paliModel.rows.map((r) => [
+          rows: livePaliModel.rows.map((r) => [
             r.noText,
             r.name,
             r.gender,
@@ -867,22 +905,22 @@ export default function ExamApplicationView({
             r.note || ''
           ]),
           signatures: {
-            leftSeen: paliModel.signatures.approverSeenLine,
-            leftLunar: paliModel.signatures.approverLunarDate,
-            leftSolar: paliModel.signatures.approverSolarDate,
-            leftTitle: paliModel.signatures.approverTitle,
-            rightLunar: paliModel.signatures.preparerLunarDate,
-            rightSolar: paliModel.signatures.preparerSolarDate,
-            rightTitle: paliModel.signatures.preparerTitle
+            leftSeen: livePaliModel.signatures.approverSeenLine,
+            leftLunar: livePaliModel.signatures.approverLunarDate,
+            leftSolar: livePaliModel.signatures.approverSolarDate,
+            leftTitle: livePaliModel.signatures.approverTitle,
+            rightLunar: livePaliModel.signatures.preparerLunarDate,
+            rightSolar: livePaliModel.signatures.preparerSolarDate,
+            rightTitle: livePaliModel.signatures.preparerTitle
           }
         });
         return;
       }
-      await exportExamApplicationToExcel(examModel);
+      await exportExamApplicationToExcel(liveExamModel);
     } catch (err) {
       alert(err?.message || 'មិនអាចបង្កើតឯកសារ Excel បានទេ!');
     }
-  }, [isPaliTrack, paliModel, examModel]);
+  }, [isPaliTrack, livePaliModel, liveExamModel]);
 
   // PC filtered search matches (quick lookup above A4 sheet)
   const pcQuickMatches = useMemo(() => {
@@ -1101,30 +1139,6 @@ export default function ExamApplicationView({
       </div>
     );
   };
-
-  const liveExamModel = useMemo(() => {
-    if (!metaModalOpen || !metaDraft) return examModel;
-    const snap = buildStorageSnapshot();
-    snap.header = { ...snap.header, ...metaDraft.header };
-    snap.signatures = { ...snap.signatures, ...metaDraft.signatures };
-    return buildExamApplicationModel({
-      year: activeYear,
-      adminReports: { ...(adminReports || {}), [examModel.storageKey]: snap },
-      useKhmerNumerals
-    });
-  }, [metaModalOpen, metaDraft, examModel, buildStorageSnapshot, activeYear, adminReports, useKhmerNumerals]);
-
-  const livePaliModel = useMemo(() => {
-    if (!paliMetaOpen || !paliMetaDraft) return paliModel;
-    const snap = buildPaliSnapshot();
-    snap.header = { ...snap.header, ...paliMetaDraft.header };
-    snap.signatures = { ...snap.signatures, ...paliMetaDraft.signatures };
-    return buildPaliExamModel({
-      year: activeYear,
-      adminReports: { ...(adminReports || {}), [paliModel.storageKey]: snap },
-      useKhmerNumerals
-    });
-  }, [paliMetaOpen, paliMetaDraft, paliModel, buildPaliSnapshot, activeYear, adminReports, useKhmerNumerals]);
 
   const isAnyDrawerOpen = Boolean(
     canEdit &&

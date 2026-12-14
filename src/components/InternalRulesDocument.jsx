@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import KhmerJustifiedText from './KhmerJustifiedText';
+import DraggableOfficialStampBlock from './DraggableOfficialStampBlock';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { formatOfficialDocNo } from '../utils/fillableFieldHelpers';
 
@@ -386,7 +387,7 @@ function RulesPageHeaderAndPreamble({ rules }) {
   );
 }
 
-function RulesClosingSignatureAndCc({ rules }) {
+function RulesClosingSignatureAndCc({ rules, canDragStamp = false, onChangeStampOffsets = null }) {
   return (
     <div style={{ marginTop: 14 }}>
       {/* Right Signature Block */}
@@ -404,56 +405,19 @@ function RulesClosingSignatureAndCc({ rules }) {
         >
           <div>{rules.signatureLunar}</div>
           <div>{rules.signatureSolar}</div>
-          <div
-            style={{
-              fontFamily: MOUL_FONT,
-              fontWeight: 400,
-              fontSize: 15,
-              marginTop: 3
-            }}
-          >
-            {rules.signatureRole || 'ព្រះនាយក'}
-          </div>
-          {rules.showOfficialStamp ? (
-            <div style={{ position: 'relative', height: 96, marginTop: 2 }}>
-              <img
-                src="/official-stamp.png"
-                alt="ត្រាផ្លូវការ"
-                style={{
-                  position: 'absolute',
-                  left: '50%',
-                  top: -6,
-                  transform: 'translateX(-78%)',
-                  width: 108,
-                  height: 112,
-                  objectFit: 'contain',
-                  pointerEvents: 'none',
-                  opacity: 0.92
-                }}
-              />
-              <img
-                src="/official-signature.png"
-                alt="ហត្ថលេខា"
-                style={{
-                  position: 'absolute',
-                  left: '50%',
-                  top: 22,
-                  transform: 'translateX(-18%)',
-                  width: 118,
-                  height: 54,
-                  objectFit: 'contain',
-                  pointerEvents: 'none'
-                }}
-              />
-            </div>
-          ) : (
-            <div style={{ height: 68 }} />
-          )}
-          {rules.signatureName ? (
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15 }}>
-              {rules.signatureName}
-            </div>
-          ) : null}
+          <DraggableOfficialStampBlock
+            variant="rules"
+            signerTitle={rules.signatureRole || 'ព្រះនាយក'}
+            titleFontSize={15}
+            titleColor="#000000"
+            signerName={rules.signatureName || ''}
+            signerNameColor={rules.showOfficialStamp ? '#FF0000' : '#000000'}
+            signerNameFontSize={15}
+            showStampAndSignature={Boolean(rules.showOfficialStamp)}
+            offsets={rules.stampOffsets}
+            canDrag={canDragStamp}
+            onChangeOffsets={onChangeStampOffsets}
+          />
         </div>
       </div>
 
@@ -494,7 +458,8 @@ export default function InternalRulesDocument({
   rules,
   useKhmerNumerals = true,
   canEdit = false,
-  onEditBlock = null
+  onEditBlock = null,
+  onChangeStampOffsets = null
 }) {
   const probeRef = useRef(null);
   const [fontTick, setFontTick] = useState(0);
@@ -688,7 +653,13 @@ export default function InternalRulesDocument({
                     onEditBlock={onEditBlock}
                   />
                 ))}
-                {page.showClosing && <RulesClosingSignatureAndCc rules={rules} />}
+                {page.showClosing && (
+                  <RulesClosingSignatureAndCc
+                    rules={rules}
+                    canDragStamp={Boolean(canEdit && onChangeStampOffsets)}
+                    onChangeStampOffsets={onChangeStampOffsets}
+                  />
+                )}
               </div>
 
               {/* Page Footer: School Address on Last Page + Blue Page Number matching Doc 06 */}

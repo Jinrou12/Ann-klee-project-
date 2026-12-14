@@ -333,7 +333,7 @@ function OfficialHourlyTeacherDocument({
 
         {/* 5-Column Official Table */}
         <table
-          className={`official-grid${canInline ? ' has-inline-action-col' : ''}`}
+          className={`official-grid new-module-print-table${canInline ? ' has-inline-action-col' : ''}`}
           style={{ width: '100%', tableLayout: 'fixed' }}
         >
           <colgroup>
@@ -773,7 +773,10 @@ export default function HourlyTeacherReportView({
     if (!el) return;
     setIsExportingPdf(true);
     try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await exportElementToPdf(el, `របាយការណ៍គ្រូប្រាក់ម៉ោង_${currentMonthKey}.pdf`, { isMobile });
+    } catch (err) {
+      alert(err?.message || 'មិនអាចបង្កើតឯកសារ PDF បានទេ!');
     } finally {
       setIsExportingPdf(false);
     }
@@ -792,19 +795,19 @@ export default function HourlyTeacherReportView({
       bodyFont: 'Khmer OS Battambang',
       bodySizePt: 12,
       mobileWysiwyg: isMobile,
-      leftHeaderLines: [model.header.ministry, model.header.school],
+      leftHeaderLines: [liveModel.header.ministry, liveModel.header.school],
       titleBlocks: [
-        { text: model.header.titleLine1, sizePt: 14, moul: true },
-        { text: model.header.titleLine2, sizePt: 12, moul: true },
-        { text: model.header.titleLine3, sizePt: 12, moul: true }
+        { text: liveModel.header.titleLine1, sizePt: 14, moul: true },
+        { text: liveModel.header.titleLine2, sizePt: 12, moul: true },
+        { text: liveModel.header.titleLine3, sizePt: 12, moul: true }
       ],
-      richParagraphs: [{ text: model.header.introText, indent: true, align: 'both' }],
+      richParagraphs: [{ text: liveModel.header.introText, indent: true, align: 'both' }],
       tableTitleLines: ['តារាង', 'របាយការណ៍'],
       table: {
         colPercents: [9, 26, 26, 25, 14],
         fontSizePt: 12,
         headers: ['ល.រ', 'គោត្តនាម-នាម', 'ម៉ោងបង្រៀន', 'ទឹកប្រាក់សរុប', 'ផ្សេងៗ'],
-        rows: model.rows.map((r) => [
+        rows: liveModel.rows.map((r) => [
           { text: r.noText, align: 'center' },
           { text: r.name, align: 'left' },
           { text: r.hoursText, align: 'center' },
@@ -813,22 +816,22 @@ export default function HourlyTeacherReportView({
         ]),
         footerRow: [
           { text: 'សរុប', colSpan: 2, align: 'center', bold: true },
-          { text: model.totalHoursText, align: 'center', bold: true },
-          { text: model.totalAmountText, align: 'center', bold: true },
+          { text: liveModel.totalHoursText, align: 'center', bold: true },
+          { text: liveModel.totalAmountText, align: 'center', bold: true },
           { text: '', align: 'center' }
         ]
       },
       signatures: {
         leftLines: [
-          { text: model.signatures.approverSeenLine, bold: true, sizePt: 12 },
-          { text: model.signatures.approverLunarDate, sizePt: 12 },
-          { text: model.signatures.approverSolarDate, sizePt: 12 },
-          { text: model.signatures.approverTitle, moul: true, sizePt: 12, spaceBefore: 40 }
+          { text: liveModel.signatures.approverSeenLine, bold: true, sizePt: 12 },
+          { text: liveModel.signatures.approverLunarDate, sizePt: 12 },
+          { text: liveModel.signatures.approverSolarDate, sizePt: 12 },
+          { text: liveModel.signatures.approverTitle, moul: true, sizePt: 12, spaceBefore: 40 }
         ],
         rightLines: [
-          { text: model.signatures.reporterLunarDate, sizePt: 12 },
-          { text: model.signatures.reporterSolarDate, sizePt: 12 },
-          { text: model.signatures.reporterTitle, moul: true, sizePt: 12, spaceBefore: 40 }
+          { text: liveModel.signatures.reporterLunarDate, sizePt: 12 },
+          { text: liveModel.signatures.reporterSolarDate, sizePt: 12 },
+          { text: liveModel.signatures.reporterTitle, moul: true, sizePt: 12, spaceBefore: 40 }
         ]
       }
     });
@@ -839,22 +842,22 @@ export default function HourlyTeacherReportView({
       fileName: `របាយការណ៍គ្រូប្រាក់ម៉ោង_${currentMonthKey}.xlsx`,
       sheetName: 'គ្រូប្រាក់ម៉ោង',
       orientation: 'portrait',
-      leftHeaderLines: [model.header.ministry, model.header.school],
-      titleLines: [model.header.titleLine1, `${model.header.titleLine2} ${model.header.titleLine3}`],
+      leftHeaderLines: [liveModel.header.ministry, liveModel.header.school],
+      titleLines: [liveModel.header.titleLine1, `${liveModel.header.titleLine2} ${liveModel.header.titleLine3}`],
       colWidths: [8, 28, 16, 20, 16],
       headers: ['ល.រ', 'គោត្តនាម-នាម', 'ម៉ោងបង្រៀន', 'ទឹកប្រាក់សរុប', 'ផ្សេងៗ'],
-      rows: model.rows.map((r) => [r.noText, r.name, r.hoursText, r.amountText, r.note]),
+      rows: liveModel.rows.map((r) => [r.noText, r.name, r.hoursText, r.amountText, r.note]),
       colAligns: ['center', 'left', 'center', 'right', 'center'],
-      footerRow: ['សរុប', '', model.totalHoursText, model.totalAmountText, ''],
+      footerRow: ['សរុប', '', liveModel.totalHoursText, liveModel.totalAmountText, ''],
       footerMergeCols: [0, 1],
       signatures: {
-        leftSeen: model.signatures.approverSeenLine,
-        leftLunar: model.signatures.approverLunarDate,
-        leftSolar: model.signatures.approverSolarDate,
-        leftTitle: model.signatures.approverTitle,
-        rightLunar: model.signatures.reporterLunarDate,
-        rightSolar: model.signatures.reporterSolarDate,
-        rightTitle: model.signatures.reporterTitle
+        leftSeen: liveModel.signatures.approverSeenLine,
+        leftLunar: liveModel.signatures.approverLunarDate,
+        leftSolar: liveModel.signatures.approverSolarDate,
+        leftTitle: liveModel.signatures.approverTitle,
+        rightLunar: liveModel.signatures.reporterLunarDate,
+        rightSolar: liveModel.signatures.reporterSolarDate,
+        rightTitle: liveModel.signatures.reporterTitle
       }
     });
   };

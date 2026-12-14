@@ -237,7 +237,13 @@ function OfficialTeacherAppDoc({
   };
 
   return (
-    <div id={id} className="printable-document" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000' }}>
+    <div
+      id={id}
+      className="printable-document"
+      data-orientation="portrait"
+      data-print-unwrap-zones="true"
+      style={{ background: '#ffffff', color: '#000000', fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.88 }}
+    >
         {/* Kingdom & Motto Center Header (Matches original .doc) */}
         <div style={{ textAlign: 'center', lineHeight: 1.5, marginBottom: 10 }}>
           <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
@@ -251,7 +257,7 @@ function OfficialTeacherAppDoc({
 
         {/* PART 1: ពាក្យសុំបម្រើការងារ */}
         {formPart === 'request' && (
-          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.85 }}>
+          <div data-print-unwrap="true" style={{ fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.85 }}>
             <ReportEditableZone {...zoneProps} sectionId="personal" label="ព័ត៌មានផ្ទាល់ខ្លួន">
               <div style={{ textAlign: 'center', marginBottom: 14, lineHeight: 1.65 }}>
                 <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>ពាក្យសុំបម្រើការងារ</div>
@@ -288,7 +294,7 @@ function OfficialTeacherAppDoc({
             </div>
 
             <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 24, lineHeight: 1.65 }}>
+              <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 24, lineHeight: 1.65 }}>
                 <div style={{ width: '48%', textAlign: 'center', paddingTop: 24 }}>
                   <div style={{ fontSize: 12 }}>លេខ............................</div>
                   <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>បានឃើញ និងឯកភាព</div>
@@ -308,7 +314,7 @@ function OfficialTeacherAppDoc({
 
         {/* PART 2: ប្រវត្តិរូបសង្ខេប (CV) */}
         {formPart === 'cv' && (
-          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.88 }}>
+          <div data-print-unwrap="true" style={{ fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.88 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
               <div style={{ lineHeight: 1.55 }}>
                 <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម</div>
@@ -364,7 +370,7 @@ function OfficialTeacherAppDoc({
             </p>
 
             <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <div style={{ width: '50%', textAlign: 'center', lineHeight: 1.65 }}>
                   <div style={{ fontSize: 12 }}>{fLunar}</div>
                   <div style={{ fontSize: 12 }}>{fSolar}</div>
@@ -377,7 +383,7 @@ function OfficialTeacherAppDoc({
 
         {/* PART 3: កិច្ចសន្យាបម្រើការងារ */}
         {formPart === 'contract' && (
-          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.9 }}>
+          <div data-print-unwrap="true" style={{ fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.9 }}>
             <div style={{ textAlign: 'center', marginBottom: 14, lineHeight: 1.65 }}>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>កិច្ចសន្យាបម្រើការងារ</div>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>
@@ -406,19 +412,21 @@ function OfficialTeacherAppDoc({
             </p>
 
             <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
-              <div style={{ textAlign: 'center', fontSize: 12.2, lineHeight: 1.65, marginBottom: 14 }}>
-                <div>{fLunar}</div>
-                <div>{fSolar}</div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', marginTop: 10 }}>
-                <div style={{ width: '46%' }}>
-                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>ភាគី «ក»</div>
-                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5, marginTop: 4 }}>ព្រះនាយកសាលា</div>
+              <div className="signature-block avoid-break">
+                <div style={{ textAlign: 'center', fontSize: 12.2, lineHeight: 1.65, marginBottom: 14 }}>
+                  <div>{fLunar}</div>
+                  <div>{fSolar}</div>
                 </div>
-                <div style={{ width: '46%' }}>
-                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>ភាគី «ខ»</div>
-                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5, marginTop: 4 }}>សាមីខ្លួន</div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', marginTop: 10 }}>
+                  <div style={{ width: '46%' }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>ភាគី «ក»</div>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5, marginTop: 4 }}>ព្រះនាយកសាលា</div>
+                  </div>
+                  <div style={{ width: '46%' }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>ភាគី «ខ»</div>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5, marginTop: 4 }}>សាមីខ្លួន</div>
+                  </div>
                 </div>
               </div>
             </ReportEditableZone>
@@ -461,7 +469,7 @@ function OfficialAdminCertificateDoc({
   };
 
   return (
-    <div id={id} className="printable-document" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000' }}>
+    <div id={id} className="printable-document" data-orientation="portrait" data-print-unwrap-zones="true" style={{ background: '#ffffff', color: '#000000' }}>
         <ReportEditableZone {...zoneProps} sectionId="header" label="ក្បាល & លេខលិខិត">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
             <div style={{ width: '50%', textAlign: 'center', paddingTop: 22, lineHeight: 1.55 }}>
@@ -574,7 +582,7 @@ function OfficialTeacherLeaveDoc({
   const fSolar = displayFillable(leave.solarDate, 'កំពង់ចាម ថ្ងៃទី.......... ខែ.......... ឆ្នាំ២០២៦');
 
   return (
-    <div id={id} className="printable-document" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000' }}>
+    <div id={id} className="printable-document" data-orientation="portrait" data-print-unwrap-zones="true" style={{ background: '#ffffff', color: '#000000' }}>
         {/* Authentic 2-Column Letterhead matching source 08. ពាក្យសុំច្បាប់ គ្រូ.docx */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
           <div style={{ width: '54%', textAlign: 'center', paddingTop: 20, lineHeight: 1.55 }}>
@@ -911,7 +919,10 @@ export default function TeacherHrLeaveView({
     if (!el) return;
     setIsExportingPdf(true);
     try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await exportElementToPdf(el, `${fileBase}.pdf`, { isMobile });
+    } catch (err) {
+      alert(err?.message || 'មិនអាចបង្កើតឯកសារ PDF បានទេ!');
     } finally {
       setIsExportingPdf(false);
     }
@@ -919,102 +930,204 @@ export default function TeacherHrLeaveView({
 
   const handleDownloadWord = async () => {
     if (subTab === 'certificate') {
-      const fDocNo = formatOfficialDocNo(activeCert.docNoLine, { prefix: 'លេខ៖ ', suffix: ' ព.ប.ហ.ណ', fallbackDots: '.....................' });
+      const fDocNo = formatOfficialDocNo(liveCert.docNoLine, { prefix: 'លេខ៖ ', suffix: ' ព.ប.ហ.ណ', fallbackDots: '.....................' });
       await exportGenericAdminDocToWord({
         fileName: `${fileBase}.docx`,
         orientation: 'portrait',
+        bodySizePt: 11.5,
         mobileWysiwyg: isMobile,
-        leftHeaderLines: [activeCert.ministryLine, activeCert.schoolLine, activeCert.districtLine, fDocNo],
-        titleLines: ['វិញ្ញាបនបត្ររដ្ឋបាល', activeCert.certifierLine, 'សូមបញ្ជាក់ថា៖'],
-        paragraphs: [
-          `នាមត្រកូលនិងនាមខ្លួន ៖ ${displayFillable(activeCert.nameKh, '..............................')} ជាអក្សរឡាតាំង ${displayFillable(activeCert.nameLatin, '..............................')} ភេទ ${displayFillable(activeCert.gender, '..........')}`,
-          `ថ្ងៃខែឆ្នាំកំណើត ៖ ${displayFillable(activeCert.dob, '.........-.........-.............')}`,
-          `ទីកន្លែងកំណើត ៖ ${displayFillable(activeCert.birthPlace, '............................................................')}`,
-          `អាសយដ្ឋានបច្ចុប្បន្ន ៖ ${displayFillable(activeCert.currentAddress, '............................................................')}`,
-          `មុខតំណែង ៖ ${displayFillable(activeCert.position, '........................................')}`,
-          `អង្គភាពបម្រើការងារ ៖ ${activeCert.workUnitLine1} ${activeCert.workUnitLine2}`,
-          displayFillable(activeCert.confirmParagraph, '...............................................................................................................................។'),
-          displayFillable(activeCert.usageParagraph, '...............................................................................................................................។'),
-          activeCert.validityParagraph
-        ],
+        leftHeaderLines: [liveCert.ministryLine, liveCert.schoolLine, liveCert.districtLine, fDocNo],
+        titleLines: ['វិញ្ញាបនបត្ររដ្ឋបាល', liveCert.certifierLine, 'សូមបញ្ជាក់ថា៖'],
+        richParagraphs: [
+          {
+            text: `នាមត្រកូលនិងនាមខ្លួន ៖ **${displayFillable(liveCert.nameKh, '..............................')}** ជាអក្សរឡាតាំង ${displayFillable(liveCert.nameLatin, '..............................')} ភេទ ${displayFillable(liveCert.gender, '..........')}`,
+            align: 'left',
+            leftIndentTwips: 240
+          },
+          { text: `ថ្ងៃខែឆ្នាំកំណើត ៖ ${displayFillable(liveCert.dob, '.........-.........-.............')}`, align: 'left', leftIndentTwips: 240 },
+          { text: `ទីកន្លែងកំណើត ៖ ${displayFillable(liveCert.birthPlace, '............................................................')}`, align: 'left', leftIndentTwips: 240 },
+          { text: `អាសយដ្ឋានបច្ចុប្បន្ន ៖ ${displayFillable(liveCert.currentAddress, '............................................................')}`, align: 'left', leftIndentTwips: 240 },
+          { text: `មុខតំណែង ៖ ${displayFillable(liveCert.position, '........................................')}`, align: 'left', leftIndentTwips: 240 },
+          { text: `អង្គភាពបម្រើការងារ ៖ ${liveCert.workUnitLine1} ${liveCert.workUnitLine2}`, align: 'left', leftIndentTwips: 240 },
+          { text: displayFillable(liveCert.confirmParagraph, '...............................................................................................................................។'), indent: true, align: 'both', spaceBefore: 80 },
+          { text: displayFillable(liveCert.usageParagraph, '...............................................................................................................................។'), indent: true, align: 'both' },
+          { text: liveCert.validityParagraph || '', indent: true, align: 'both' }
+        ].filter((p) => String(p.text || '').trim()),
         signatures: {
           leftLines: [],
           rightLines: [
-            { text: displayFillable(activeCert.lunarDate, 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០') },
-            { text: displayFillable(activeCert.solarDate, `កំពង់ចាម ថ្ងៃទី.......... ខែ.......... ឆ្នាំ${toKhmerDigits(activeYear || '2026')}`) },
-            { text: activeCert.signerTitle, moul: true, spaceBefore: 60 }
+            { text: displayFillable(liveCert.lunarDate, 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០') },
+            { text: displayFillable(liveCert.solarDate, `កំពង់ចាម ថ្ងៃទី.......... ខែ.......... ឆ្នាំ${toKhmerDigits(activeYear || '2026')}`) },
+            { text: liveCert.signerTitle, moul: true, spaceBefore: 60 }
           ]
         }
       });
     } else if (subTab === 'application') {
-      const yKh = activeApp.yearText || toKhmerDigits(activeYear || '2026');
-      const fNameKh = displayFillable(activeApp.nameKh, '........................................');
-      const fNameLatin = displayFillable(activeApp.nameLatin, '........................................');
-      const fGender = displayFillable(activeApp.gender, '............');
-      const fAge = displayFillable(activeApp.age, '........');
-      const fNat = displayFillable(activeApp.nationality, 'ខ្មែរ');
-      const fDob = displayFillable(activeApp.dob, '......... / ......... / .................');
-      const fAddr = displayFillable(activeApp.currentAddress, 'ភូមិ.................. ឃុំ/សង្កាត់.................. ស្រុក/ក្រុង.................. ខេត្តកំពង់ចាម');
-      const fLunar = displayFillable(activeApp.lunarDate, 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
-      const fSolar = displayFillable(activeApp.solarDate, `ធ្វើនៅថ្ងៃទី.......... ខែ......... ឆ្នាំ${yKh}`);
-      const titleMap = {
-        request: ['ពាក្យសុំបម្រើការងារ', `ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${yKh}`],
-        cv: ['ប្រវត្តិរូបសង្ខេប'],
-        contract: ['កិច្ចសន្យាបម្រើការងារ', `ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${yKh}`]
-      };
-      const paraMap = {
-        request: [
-          `ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ ${fNameKh} ភេទ ${fGender} សញ្ជាតិ${fNat} ថ្ងៃខែឆ្នាំកំណើត៖ ${fDob} បច្ចុប្បន្នស្នាក់នៅ ${fAddr}។`,
-          'សូមក្រាបថ្វាយបង្គំចូលមក ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
-          `កម្មវត្ថុ៖ សំណើសុំចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្តប្រចាំឆ្នាំ${yKh} ក្នុងក្រុមគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម។`,
-          'សូមជូនភ្ជាប់មកជាមួយនូវ៖ ប្រវត្តិរូបសង្ខេប ០២ ច្បាប់, កិច្ចសន្យា ០២ ច្បាប់, អត្តសញ្ញាណប័ណ្ណ ០២ ច្បាប់, រូបថត ៤×៦ ០២ សន្លឹក, រូបថត Digital ០១ file។'
-        ],
-        cv: [
-          'ក. ព័ត៌មានផ្ទាល់ខ្លួន',
-          `- គោត្តនាម និងនាម៖ ${fNameKh} ភេទ៖ ${fGender} សញ្ជាតិ៖ ${fNat}`,
-          `- អក្សរពុម្ពឡាតាំង៖ ${fNameLatin}`,
-          `- ថ្ងៃខែឆ្នាំកំណើត៖ ${fDob}`,
-          `- ទីកន្លែងកំណើត៖ ភូមិ${displayFillable(activeApp.birthVillage, '..................')} ឃុំ/សង្កាត់${displayFillable(activeApp.birthCommune, '..................')} ស្រុក/ក្រុង${displayFillable(activeApp.birthDistrict, '..................')} ខេត្ត${displayFillable(activeApp.birthProvince, '..................')}`,
-          `- កម្រិតវប្បធម៌៖ ${displayFillable(activeApp.education, '........................................')}`,
-          `- លេខអត្តសញ្ញាណប័ណ្ណ/ឆាយា៖ ${displayFillable(activeApp.idCardNo, '........................................')}`,
-          `- អង្គភាពបំពេញការងារ៖ ${activeApp.workUnit}`,
-          'ខ. ព័ត៌មានទំនាក់ទំនង',
-          `- អាសយដ្ឋានបច្ចុប្បន្ន៖ ${fAddr}`,
-          `- លេខទូរស័ព្ទ៖ ${displayFillable(activeApp.phone, '........................................')} | អ៊ីម៉ែល៖ ${displayFillable(activeApp.email, '........................................')}`,
-          'ខ្ញុំបាទ/នាងខ្ញុំសូមអះអាងថា ព័ត៌មានខាងលើនេះពិតជាត្រឹមត្រូវប្រាកដមែន បើខុសការពិតខ្ញុំបាទ/នាងខ្ញុំសូមទទួលខុសត្រូវចំពោះមុខច្បាប់។'
-        ],
-        contract: [
-          'ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ត្រូវបានទទួលស្គាល់ថាជា ភាគី «ក» ។',
-          `ឈ្មោះ ${fNameKh} ភេទ ${fGender} អាយុ ${fAge} ឆ្នាំ សញ្ជាតិ${fNat} មានអាសយដ្ឋានបច្ចុប្បន្ននៅ ${fAddr} ត្រូវបានទទួលស្គាល់ថាជា ភាគី «ខ» ។`,
-          `ប្រការ ១៖ ភាគី «ក» បានយល់ព្រមឱ្យភាគី «ខ» ចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្ត សម្រាប់ឆ្នាំសិក្សា ${yKh} ។`,
-          'ប្រការ ២៖ ភាគី «ខ» ត្រូវអនុវត្តភារកិច្ចរបស់ខ្លួន ក្នុងមុខងារជាគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដោយគោរពវិន័យ បទបញ្ជាផ្ទៃក្នុង និងកម្មវិធីសិក្សារបស់សាលាឱ្យបានខ្ជាប់ខ្ជួន។',
-          'ប្រការ ៣៖ កិច្ចសន្យានេះធ្វើឡើងជា ០២ ច្បាប់មានតម្លៃស្មើគ្នា ដោយភាគី «ក» រក្សាទុក ០១ ច្បាប់ និងភាគី «ខ» រក្សាទុក ០១ ច្បាប់ ហើយមានប្រសិទ្ធភាពចាប់ពីថ្ងៃចុះហត្ថលេខានេះតទៅ។'
-        ]
-      };
-      await exportGenericAdminDocToWord({
-        fileName: `${fileBase}.docx`,
-        orientation: 'portrait',
-        centeredKingdomHeader: true,
-        mobileWysiwyg: isMobile,
-        titleLines: titleMap[appPart],
-        paragraphs: paraMap[appPart],
-        signatures: {
-          leftLines: appPart === 'cv' ? [] : [{ text: appPart === 'contract' ? 'ភាគី «ក»' : 'បានឃើញ និងឯកភាព', moul: true }, { text: 'ព្រះនាយកសាលា', moul: true, spaceBefore: 50 }],
-          rightLines: [{ text: fLunar }, { text: fSolar }, { text: appPart === 'contract' ? 'ភាគី «ខ» សាមីខ្លួន' : 'ហត្ថលេខាសាមីខ្លួន', moul: true, spaceBefore: 50 }]
-        }
-      });
+      const yKh = liveApp.yearText || toKhmerDigits(activeYear || '2026');
+      const fNameKh = displayFillable(liveApp.nameKh, '........................................');
+      const fNameLatin = displayFillable(liveApp.nameLatin, '........................................');
+      const fGender = displayFillable(liveApp.gender, '............');
+      const fAge = displayFillable(liveApp.age, '........');
+      const fNat = displayFillable(liveApp.nationality, 'ខ្មែរ');
+      const fDob = displayFillable(liveApp.dob, '......... / ......... / .................');
+      const fAddr = displayFillable(liveApp.currentAddress, 'ភូមិ.................. ឃុំ/សង្កាត់.................. ស្រុក/ក្រុង.................. ខេត្តកំពង់ចាម');
+      const fLunar = displayFillable(liveApp.lunarDate, 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
+      const fSolar = displayFillable(liveApp.solarDate, `ធ្វើនៅថ្ងៃទី.......... ខែ......... ឆ្នាំ${yKh}`);
+      const fDirLunar = displayFillable(liveApp.directorLunarDate, 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
+      const fDirSolar = displayFillable(liveApp.directorSolarDate, `ធ្វើនៅថ្ងៃទី.......... ខែ......... ឆ្នាំ${yKh}`);
+
+      if (appPart === 'request') {
+        await exportGenericAdminDocToWord({
+          fileName: `${fileBase}.docx`,
+          orientation: 'portrait',
+          centeredKingdomHeader: true,
+          bodySizePt: 11.5,
+          mobileWysiwyg: isMobile,
+          titleLines: ['ពាក្យសុំបម្រើការងារ', `ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${yKh}`],
+          richParagraphs: [
+            {
+              text: `ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ **${fNameKh}** ភេទ ${fGender} សញ្ជាតិ${fNat} ថ្ងៃខែឆ្នាំកំណើត៖ ${fDob} បច្ចុប្បន្នស្នាក់នៅ ${fAddr}។`,
+              indent: true,
+              align: 'both'
+            },
+            { text: 'សូមក្រាបថ្វាយបង្គំចូលមក', moul: true, align: 'center', spaceBefore: 60, spaceAfter: 20 },
+            { text: 'ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', moul: true, align: 'center', spaceAfter: 80 },
+            {
+              labelMoul: 'កម្មវត្ថុ៖ ',
+              text: `សំណើសុំចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្តប្រចាំឆ្នាំ${yKh} ក្នុងក្រុមគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម។`,
+              align: 'both'
+            },
+            { text: 'សូមជូនភ្ជាប់មកជាមួយនូវ ៖', bold: true, align: 'left', spaceBefore: 60, spaceAfter: 20 },
+            { text: '- ប្រវត្តិរូបសង្ខេប ចំនួន ០២ ច្បាប់', align: 'left', leftIndentTwips: 420, spaceAfter: 20 },
+            { text: '- កិច្ចសន្យា ចំនួន ០២ ច្បាប់', align: 'left', leftIndentTwips: 420, spaceAfter: 20 },
+            { text: '- អត្តសញ្ញាណប័ណ្ណ (ថតចម្លង) ចំនួន ០២ ច្បាប់', align: 'left', leftIndentTwips: 420, spaceAfter: 20 },
+            { text: '- រូបថត (៤×៦) ចំនួន ០២ សន្លឹក', align: 'left', leftIndentTwips: 420, spaceAfter: 20 },
+            { text: '- សញ្ញាបត្រពាក់ព័ន្ធ (បើមាន) ចំនួន ..... សន្លឹក', align: 'left', leftIndentTwips: 420, spaceAfter: 20 },
+            { text: '- រូបថត Digital (file JPG) ចំនួន ០១ file', align: 'left', leftIndentTwips: 420, spaceAfter: 40 }
+          ],
+          signatures: {
+            leftLines: [
+              { text: 'លេខ............................', sizePt: 10.5 },
+              { text: 'បានឃើញ និងឯកភាព', moul: true, sizePt: 10.5 },
+              { text: fDirLunar, sizePt: 10 },
+              { text: fDirSolar, sizePt: 10 },
+              { text: 'ព្រះនាយកសាលា', moul: true, sizePt: 11, spaceBefore: 50 }
+            ],
+            rightLines: [
+              { text: fLunar, sizePt: 10 },
+              { text: fSolar, sizePt: 10 },
+              { text: 'ហត្ថលេខាសាមីខ្លួន', moul: true, sizePt: 11, spaceBefore: 50 }
+            ]
+          }
+        });
+      } else if (appPart === 'cv') {
+        await exportGenericAdminDocToWord({
+          fileName: `${fileBase}.docx`,
+          orientation: 'portrait',
+          headerLayout: 'kingdom_center_org_left',
+          bodySizePt: 11.5,
+          mobileWysiwyg: isMobile,
+          leftHeaderLines: ['មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង'],
+          titleLines: ['ប្រវត្តិរូបសង្ខេប'],
+          richParagraphs: [
+            { text: 'ក. ព័ត៌មានផ្ទាល់ខ្លួន', moul: true, align: 'left', spaceBefore: 60, spaceAfter: 30 },
+            { text: `- គោត្តនាម និងនាម៖ **${fNameKh}**    ភេទ៖ ${fGender}    សញ្ជាតិ៖ ${fNat}`, align: 'left', leftIndentTwips: 260, spaceAfter: 30 },
+            { text: `- អក្សរពុម្ពឡាតាំង៖ ${fNameLatin}`, align: 'left', leftIndentTwips: 260, spaceAfter: 30 },
+            { text: `- ថ្ងៃខែឆ្នាំកំណើត៖ ${fDob}`, align: 'left', leftIndentTwips: 260, spaceAfter: 30 },
+            {
+              text: `- ទីកន្លែងកំណើត៖ ភូមិ${displayFillable(liveApp.birthVillage, '..................')} ឃុំ/សង្កាត់${displayFillable(liveApp.birthCommune, '..................')} ស្រុក/ក្រុង${displayFillable(liveApp.birthDistrict, '..................')} ខេត្ត${displayFillable(liveApp.birthProvince, '..................')}`,
+              align: 'left',
+              leftIndentTwips: 260,
+              spaceAfter: 30
+            },
+            { text: `- កម្រិតវប្បធម៌៖ ${displayFillable(liveApp.education, '........................................')}`, align: 'left', leftIndentTwips: 260, spaceAfter: 30 },
+            { text: `- លេខអត្តសញ្ញាណប័ណ្ណសញ្ជាតិខ្មែរ ឬលិខិតឆ្លងដែន/ឆាយា៖ ${displayFillable(liveApp.idCardNo, '........................................')}`, align: 'left', leftIndentTwips: 260, spaceAfter: 30 },
+            { text: `- អង្គភាពបំពេញការងារ៖ ${liveApp.workUnit || ''}`, align: 'left', leftIndentTwips: 260, spaceAfter: 30 },
+            { text: `- ស្ថានភាពគ្រូស្ម័គ្រចិត្ត៖ ${liveApp.staffStatus || ''}    ឆ្នាំ ${yKh}`, align: 'left', leftIndentTwips: 260, spaceAfter: 60 },
+            { text: 'ខ. ព័ត៌មានទំនាក់ទំនង', moul: true, align: 'left', spaceBefore: 40, spaceAfter: 30 },
+            { text: `- អាសយដ្ឋានបច្ចុប្បន្ន៖ ${fAddr}`, align: 'left', leftIndentTwips: 260, spaceAfter: 30 },
+            { text: `- លេខទូរស័ព្ទ៖ ${displayFillable(liveApp.phone, '........................................')}`, align: 'left', leftIndentTwips: 260, spaceAfter: 30 },
+            { text: `- អ៊ីម៉ែល (ប្រសិនបើមាន)៖ ${displayFillable(liveApp.email, '........................................')}`, align: 'left', leftIndentTwips: 260, spaceAfter: 80 },
+            {
+              text: 'ខ្ញុំបាទ/នាងខ្ញុំ/អាត្មាភាព សូមធានាអះអាងចំពោះព័ត៌មានខាងលើថា ពិតជាត្រឹមត្រូវប្រាកដមែន។',
+              indent: true,
+              align: 'both'
+            }
+          ],
+          signatures: {
+            leftLines: [],
+            rightLines: [
+              { text: fLunar, sizePt: 10.5 },
+              { text: fSolar, sizePt: 10.5 },
+              { text: 'ហត្ថលេខាសាមីខ្លួន', moul: true, sizePt: 11, spaceBefore: 50 }
+            ]
+          }
+        });
+      } else {
+        await exportGenericAdminDocToWord({
+          fileName: `${fileBase}.docx`,
+          orientation: 'portrait',
+          centeredKingdomHeader: true,
+          bodySizePt: 11.5,
+          mobileWysiwyg: isMobile,
+          titleLines: ['កិច្ចសន្យាបម្រើការងារ', `ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${yKh}`],
+          richParagraphs: [
+            {
+              text: 'ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ត្រូវបានទទួលស្គាល់ថាជា **ភាគី «ក»** ។',
+              indent: true,
+              align: 'both'
+            },
+            {
+              text: `ឈ្មោះ **${fNameKh}** ភេទ ${fGender} អាយុ ${fAge} ឆ្នាំ សញ្ជាតិ${fNat} មានអាសយដ្ឋានបច្ចុប្បន្ននៅ ${fAddr} ត្រូវបានទទួលស្គាល់ថាជា **ភាគី «ខ»** ។`,
+              indent: true,
+              align: 'both'
+            },
+            { text: 'ភាគីទាំងពីរបានព្រមព្រៀងគ្នាធ្វើកិច្ចសន្យា ដូចខាងក្រោម ៖', bold: true, align: 'left', spaceBefore: 40, spaceAfter: 40 },
+            {
+              text: `**ប្រការ ១៖** ភាគី «ក» បានយល់ព្រមឱ្យភាគី «ខ» ចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្ត សម្រាប់ឆ្នាំសិក្សា ${yKh} ។`,
+              indent: true,
+              align: 'both'
+            },
+            {
+              text: '**ប្រការ ២៖** ភាគី «ខ» ត្រូវអនុវត្តភារកិច្ចរបស់ខ្លួន ក្នុងមុខងារជាគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដោយគោរពតាមបទបញ្ជាផ្ទៃក្នុង វិន័យ និងកាលវិភាគបង្រៀនរបស់សាលាឱ្យបានខ្ជាប់ខ្ជួន។',
+              indent: true,
+              align: 'both'
+            },
+            {
+              text: '**ប្រការ ៣៖** កិច្ចសន្យានេះធ្វើឡើងចំនួន ០២ ច្បាប់ដើម មានតម្លៃស្មើគ្នាចំពោះមុខច្បាប់ និងមានសុពលភាពចាប់ពីថ្ងៃចុះហត្ថលេខានេះតទៅ។',
+              indent: true,
+              align: 'both'
+            }
+          ],
+          signatures: {
+            centerDateLines: [
+              { text: fLunar, sizePt: 10.5 },
+              { text: fSolar, sizePt: 10.5 }
+            ],
+            noLeftPadTop: true,
+            leftLines: [
+              { text: 'ភាគី «ក»', moul: true, sizePt: 11 },
+              { text: 'ព្រះនាយកសាលា', moul: true, sizePt: 10.8, spaceBefore: 40 }
+            ],
+            rightLines: [
+              { text: 'ភាគី «ខ»', moul: true, sizePt: 11 },
+              { text: 'សាមីខ្លួន', moul: true, sizePt: 10.8, spaceBefore: 40 }
+            ]
+          }
+        });
+      }
     } else {
-      const cleanDays = cleanFillableInput(activeLeave.daysCount).replace(/\s*ថ្ងៃ\s*$/, '').trim() || '..........................';
-      const fTeacher = displayFillable(activeLeave.teacherName, '.....................');
-      const fGender = displayFillable(activeLeave.gender, '...........');
-      const fPos = displayFillable(activeLeave.position, '..................');
-      const fSubj = displayFillable(activeLeave.subjectOrClass, '...........................');
-      const fFrom = displayFillable(activeLeave.fromDate, 'ថ្ងៃទី................. ខែ.............. ឆ្នាំ២០..........');
-      const fTo = displayFillable(activeLeave.toDate, 'ថ្ងៃទី......... ខែ............. ឆ្នាំ២០..............');
-      const fReason = displayFillable(activeLeave.reason, '.....................................................................................................................។');
-      const fApprDays = displayFillable(activeLeave.approvedDaysText, '.........');
-      const fLunar = displayFillable(activeLeave.lunarDate, 'ថ្ងៃ.......................... ខែ............... ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
-      const fSolar = displayFillable(activeLeave.solarDate, `កំពង់ចាម ថ្ងៃទី.......... ខែ.......... ឆ្នាំ${toKhmerDigits(activeYear || '2026')}`);
+      const cleanDays = cleanFillableInput(liveLeave.daysCount).replace(/\s*ថ្ងៃ\s*$/, '').trim() || '..........................';
+      const fTeacher = displayFillable(liveLeave.teacherName, '.....................');
+      const fGender = displayFillable(liveLeave.gender, '...........');
+      const fPos = displayFillable(liveLeave.position, '..................');
+      const fSubj = displayFillable(liveLeave.subjectOrClass, '...........................');
+      const fFrom = displayFillable(liveLeave.fromDate, 'ថ្ងៃទី................. ខែ.............. ឆ្នាំ២០..........');
+      const fTo = displayFillable(liveLeave.toDate, 'ថ្ងៃទី......... ខែ............. ឆ្នាំ២០..............');
+      const fReason = displayFillable(liveLeave.reason, '.....................................................................................................................។');
+      const fApprDays = displayFillable(liveLeave.approvedDaysText, '.........');
+      const fLunar = displayFillable(liveLeave.lunarDate, 'ថ្ងៃ.......................... ខែ............... ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
+      const fSolar = displayFillable(liveLeave.solarDate, `កំពង់ចាម ថ្ងៃទី.......... ខែ.......... ឆ្នាំ${toKhmerDigits(activeYear || '2026')}`);
       await exportGenericAdminDocToWord({
         fileName: `${fileBase}.docx`,
         orientation: 'portrait',
@@ -1024,9 +1137,9 @@ export default function TeacherHrLeaveView({
         bodySizePt: 12,
         mobileWysiwyg: isMobile,
         leftHeaderLines: [
-          activeLeave.ministryLine || 'មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម',
-          activeLeave.schoolLine || 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
-          activeLeave.districtLine || 'ក្រុងកំពង់ចាម'
+          liveLeave.ministryLine || 'មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម',
+          liveLeave.schoolLine || 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+          liveLeave.districtLine || 'ក្រុងកំពង់ចាម'
         ],
         titleLines: ['ពាក្យសុំច្បាប់ឈប់សម្រាក'],
         richParagraphs: [

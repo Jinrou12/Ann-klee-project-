@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
+import DraggableOfficialStampBlock from './DraggableOfficialStampBlock';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { formatOfficialDocNo } from '../utils/fillableFieldHelpers';
 import {
@@ -57,7 +58,8 @@ export default function AnnualActionPlanDocument({
   canEdit = false,
   onToggleMonth = null,
   onInlineSaveRow = null,
-  onDeleteRow = null
+  onDeleteRow = null,
+  onChangeStampOffsets = null
 }) {
   const [editingRowId, setEditingRowId] = useState(null);
   const [rowDraft, setRowDraft] = useState(null);
@@ -244,7 +246,7 @@ export default function AnnualActionPlanDocument({
 
       {/* Dual Signatures matching Doc 07 P002 verbatim */}
       <div
-        className="print-keep-together"
+        className="signature-block avoid-break print-keep-together"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -261,44 +263,19 @@ export default function AnnualActionPlanDocument({
         <div style={{ width: '40%', textAlign: 'center', position: 'relative' }}>
           <div>{formatOfficialDocNo(plan.leftRefLine, { prefix: 'លេខ ', suffix: ' ប.ព.ហ.ណ', fallbackDots: '...........................' })}</div>
           <div>{plan.leftApproveLine || 'បានឃើញនិងឯកភាព អនុម័ត'}</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 2 }}>
-            {plan.leftRole || 'ព្រះនាយកសាលា'}
-          </div>
-          {plan.showOfficialStamp ? (
-            <div style={{ position: 'relative', height: 84, marginTop: 2 }}>
-              <img
-                src="/official-stamp.png"
-                alt="ត្រាផ្លូវការ"
-                style={{
-                  position: 'absolute',
-                  left: '50%',
-                  top: -6,
-                  transform: 'translateX(-76%)',
-                  width: 96,
-                  height: 100,
-                  objectFit: 'contain',
-                  pointerEvents: 'none',
-                  opacity: 0.92
-                }}
-              />
-              <img
-                src="/official-signature.png"
-                alt="ហត្ថលេខា"
-                style={{
-                  position: 'absolute',
-                  left: '50%',
-                  top: 18,
-                  transform: 'translateX(-16%)',
-                  width: 104,
-                  height: 48,
-                  objectFit: 'contain',
-                  pointerEvents: 'none'
-                }}
-              />
-            </div>
-          ) : (
-            <div style={{ height: 54 }} />
-          )}
+          <DraggableOfficialStampBlock
+            variant="action_plan"
+            signerTitle={plan.leftRole || 'ព្រះនាយកសាលា'}
+            titleFontSize={12.8}
+            titleColor="#000000"
+            signerName={plan.leftSignerName || ''}
+            signerNameColor="#FF0000"
+            signerNameFontSize={13.5}
+            showStampAndSignature={Boolean(plan.showOfficialStamp)}
+            offsets={plan.stampOffsets}
+            canDrag={Boolean(canEdit && onChangeStampOffsets)}
+            onChangeOffsets={onChangeStampOffsets}
+          />
         </div>
 
         {/* Right: Planner Signature */}

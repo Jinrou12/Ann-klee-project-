@@ -19,7 +19,10 @@ export default function RightPaperBookmarkRail({
   isDrawerOpen = false,
   useKhmerNumerals = true,
   addLabel = '+ ក្រដាសថ្មី',
-  accent = 'rose', // 'rose' | 'violet' | 'indigo' | 'emerald'
+  groupLabel = '',
+  side = 'right', // 'right' | 'left'
+  allowDeleteSingle = false,
+  accent = 'rose', // 'rose' | 'violet' | 'indigo' | 'emerald' | 'sky'
   getLabel = (item) => item?.label || 'ក្រដាសទទេ',
   maxLabelChars = 22
 }) {
@@ -31,7 +34,12 @@ export default function RightPaperBookmarkRail({
       activeShadow: '0 4px 12px rgba(190, 18, 60, 0.34)',
       addBg: '#fff1f2',
       addBorder: '#fda4af',
-      addColor: '#be123c'
+      addColor: '#be123c',
+      tagBg: '#ffe4e6',
+      tagBorder: '#fda4af',
+      tagColor: '#9f1239',
+      dotColor: '#e11d48',
+      idleBorder: '#fecdd3'
     },
     violet: {
       activeBg: 'linear-gradient(135deg, #6d28d9 0%, #5b21b6 100%)',
@@ -39,7 +47,12 @@ export default function RightPaperBookmarkRail({
       activeShadow: '0 4px 12px rgba(109, 40, 217, 0.34)',
       addBg: '#f5f3ff',
       addBorder: '#c4b5fd',
-      addColor: '#6d28d9'
+      addColor: '#6d28d9',
+      tagBg: '#ede9fe',
+      tagBorder: '#c4b5fd',
+      tagColor: '#5b21b6',
+      dotColor: '#7c3aed',
+      idleBorder: '#ddd6fe'
     },
     emerald: {
       activeBg: 'linear-gradient(135deg, #15803d 0%, #166534 100%)',
@@ -47,7 +60,12 @@ export default function RightPaperBookmarkRail({
       activeShadow: '0 4px 12px rgba(21, 128, 61, 0.34)',
       addBg: '#f0fdf4',
       addBorder: '#86efac',
-      addColor: '#15803d'
+      addColor: '#15803d',
+      tagBg: '#dcfce7',
+      tagBorder: '#86efac',
+      tagColor: '#166534',
+      dotColor: '#16a34a',
+      idleBorder: '#bbf7d0'
     },
     indigo: {
       activeBg: 'linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)',
@@ -55,7 +73,25 @@ export default function RightPaperBookmarkRail({
       activeShadow: '0 4px 12px rgba(29, 78, 216, 0.34)',
       addBg: '#eff6ff',
       addBorder: '#93c5fd',
-      addColor: '#1d4ed8'
+      addColor: '#1d4ed8',
+      tagBg: '#dbeafe',
+      tagBorder: '#93c5fd',
+      tagColor: '#1e40af',
+      dotColor: '#2563eb',
+      idleBorder: '#bfdbfe'
+    },
+    sky: {
+      activeBg: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+      activeBorder: '#075985',
+      activeShadow: '0 4px 12px rgba(2, 132, 199, 0.34)',
+      addBg: '#f0f9ff',
+      addBorder: '#7dd3fc',
+      addColor: '#0369a1',
+      tagBg: '#e0f2fe',
+      tagBorder: '#7dd3fc',
+      tagColor: '#075985',
+      dotColor: '#0284c7',
+      idleBorder: '#bae6fd'
     }
   };
   const pal = paletteMap[accent] || paletteMap.indigo;
@@ -65,7 +101,11 @@ export default function RightPaperBookmarkRail({
     return clean.length > maxLabelChars ? `${clean.slice(0, maxLabelChars)}…` : clean;
   };
 
-  const canDeleteAny = Boolean(canEdit && typeof onDelete === 'function' && items.length > 1);
+  const canDeleteAny = Boolean(
+    canEdit && typeof onDelete === 'function' && (allowDeleteSingle ? items.length >= 1 : items.length > 1)
+  );
+  const isLeft = side === 'left';
+  const clsPrefix = isLeft ? 'left-paper-bookmark' : 'right-paper-bookmark';
 
   // MOBILE: Sleek horizontal scrollable bookmark strip (never clips off the right edge of 375px screens)
   if (isMobile) {
@@ -84,6 +124,26 @@ export default function RightPaperBookmarkRail({
           scrollbarWidth: 'thin'
         }}
       >
+        {groupLabel && (
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              flexShrink: 0,
+              height: 28,
+              padding: '0 9px',
+              borderRadius: 999,
+              background: pal.tagBg,
+              border: `1px solid ${pal.tagBorder}`,
+              color: pal.tagColor,
+              fontSize: 11.2,
+              fontWeight: 800,
+              whiteSpace: 'nowrap'
+            }}
+          >
+            {groupLabel}
+          </span>
+        )}
         {canEdit && typeof onAddNew === 'function' && (
           <button
             type="button"
@@ -124,7 +184,7 @@ export default function RightPaperBookmarkRail({
                 flexShrink: 0,
                 borderRadius: 999,
                 background: isActive ? pal.activeBg : '#ffffff',
-                border: `1.5px solid ${isActive ? pal.activeBorder : '#cbd5e1'}`,
+                border: `1.5px solid ${isActive ? pal.activeBorder : groupLabel ? pal.idleBorder : '#cbd5e1'}`,
                 boxShadow: isActive ? pal.activeShadow : '0 1px 2px rgba(15, 23, 42, 0.06)',
                 overflow: 'hidden'
               }}
@@ -157,7 +217,7 @@ export default function RightPaperBookmarkRail({
                     width: 6,
                     height: 6,
                     borderRadius: '50%',
-                    background: isActive ? '#ffffff' : '#94a3b8',
+                    background: isActive ? '#ffffff' : groupLabel ? pal.dotColor : '#94a3b8',
                     flexShrink: 0
                   }}
                 />
@@ -201,29 +261,54 @@ export default function RightPaperBookmarkRail({
 
   return (
     <div
-      className="no-print right-paper-bookmark-rail"
+      className={`no-print ${clsPrefix}-rail`}
       role="tablist"
-      aria-label="បញ្ជីក្រដាសឯកសារ (Bookmark)"
+      aria-label={groupLabel ? `បញ្ជីក្រដាស ${groupLabel}` : 'បញ្ជីក្រដាសឯកសារ (Bookmark)'}
     >
+      {/* Optional Color-Coded Group Header Pill (e.g. មន្ទីរ/សាលា vs វត្ត/ព្រះអនុគណ) */}
+      {groupLabel && (
+        <div
+          className={`${clsPrefix}-group-tag`}
+          style={{
+            background: pal.tagBg,
+            borderColor: pal.tagBorder,
+            color: pal.tagColor
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              width: 7,
+              height: 7,
+              borderRadius: '50%',
+              background: pal.dotColor,
+              flexShrink: 0
+            }}
+          />
+          <span className={`${clsPrefix}-text`}>{groupLabel}</span>
+        </div>
+      )}
+
       {/* Top Dashed "+ ក្រដាសថ្មី" Ribbon Tab */}
       {canEdit && typeof onAddNew === 'function' && (
         <button
           type="button"
           onClick={onAddNew}
-          className="right-paper-bookmark-add-ribbon"
-          title="បង្កើតក្រដាសទម្រង់ថ្មី (ទទេស្អាត)"
+          className={`${clsPrefix}-add-ribbon`}
+          title="បង្កើតក្រដាសទម្រង់ថ្មី"
           style={{
             background: pal.addBg,
             borderColor: pal.addBorder,
             color: pal.addColor
           }}
         >
-          <span className="right-paper-bookmark-hole" style={{ borderColor: pal.addBorder }} />
-          <span className="right-paper-bookmark-text">{addLabel}</span>
+          {!isLeft && <span className={`${clsPrefix}-hole`} style={{ borderColor: pal.addBorder }} />}
+          <span className={`${clsPrefix}-text`}>{addLabel}</span>
+          {isLeft && <span className={`${clsPrefix}-hole`} style={{ borderColor: pal.addBorder }} />}
         </button>
       )}
 
-      {/* Saved Paper Bookmark Ribbons sticking out from the RIGHT edge of A4 paper */}
+      {/* Saved Paper Bookmark Ribbons sticking out from the LEFT or RIGHT edge of A4 paper */}
       {items.map((item, idx) => {
         const isActive = item.id === activeId;
         const fullLabel = String(getLabel(item, idx) || 'ក្រដាសទទេ').trim();
@@ -231,7 +316,7 @@ export default function RightPaperBookmarkRail({
         return (
           <div
             key={item.id}
-            className={`right-paper-bookmark-item${isActive ? ' is-active' : ''}`}
+            className={`${clsPrefix}-item${isActive ? ' is-active' : ''}`}
             style={
               isActive
                 ? {
@@ -239,31 +324,12 @@ export default function RightPaperBookmarkRail({
                     borderColor: pal.activeBorder,
                     boxShadow: pal.activeShadow
                   }
-                : undefined
+                : groupLabel
+                  ? { borderColor: pal.idleBorder }
+                  : undefined
             }
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              title={`${fmtNum(idx + 1)}. ${fullLabel}`}
-              onClick={() => onSelect && onSelect(item.id)}
-              className="right-paper-bookmark-btn"
-              style={{ color: isActive ? '#ffffff' : undefined }}
-            >
-              <span
-                className="right-paper-bookmark-hole"
-                style={{
-                  background: isActive ? '#ffffff' : undefined,
-                  borderColor: isActive ? 'rgba(255,255,255,0.9)' : undefined
-                }}
-              />
-              <span className="right-paper-bookmark-text">
-                {fmtNum(idx + 1)}. {label}
-              </span>
-            </button>
-
-            {canDeleteAny && (
+            {isLeft && canDeleteAny && (
               <button
                 type="button"
                 onClick={(e) => {
@@ -272,7 +338,55 @@ export default function RightPaperBookmarkRail({
                 }}
                 title="លុបក្រដាសនេះ"
                 aria-label="លុបក្រដាសនេះ"
-                className="right-paper-bookmark-del"
+                className={`${clsPrefix}-del`}
+                style={{ color: isActive ? '#ffe4e6' : undefined }}
+              >
+                <Trash2 size={12} />
+              </button>
+            )}
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              title={`${fmtNum(idx + 1)}. ${fullLabel}`}
+              onClick={() => onSelect && onSelect(item.id)}
+              className={`${clsPrefix}-btn`}
+              style={{ color: isActive ? '#ffffff' : undefined }}
+            >
+              {!isLeft && (
+                <span
+                  className={`${clsPrefix}-hole`}
+                  style={{
+                    background: isActive ? '#ffffff' : groupLabel ? pal.dotColor : undefined,
+                    borderColor: isActive ? 'rgba(255,255,255,0.9)' : groupLabel ? pal.addBorder : undefined
+                  }}
+                />
+              )}
+              <span className={`${clsPrefix}-text`}>
+                {fmtNum(idx + 1)}. {label}
+              </span>
+              {isLeft && (
+                <span
+                  className={`${clsPrefix}-hole`}
+                  style={{
+                    background: isActive ? '#ffffff' : groupLabel ? pal.dotColor : undefined,
+                    borderColor: isActive ? 'rgba(255,255,255,0.9)' : groupLabel ? pal.addBorder : undefined
+                  }}
+                />
+              )}
+            </button>
+
+            {!isLeft && canDeleteAny && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete(item);
+                }}
+                title="លុបក្រដាសនេះ"
+                aria-label="លុបក្រដាសនេះ"
+                className={`${clsPrefix}-del`}
                 style={{ color: isActive ? '#ffe4e6' : undefined }}
               >
                 <Trash2 size={12} />

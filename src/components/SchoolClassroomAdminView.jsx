@@ -372,7 +372,7 @@ function OfficialClassInventoryDoc({
         <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13, marginBottom: 6 }}>{gradeLabel}</div>
 
         <table
-          className={`official-grid${canInline ? ' has-inline-action-col' : ''}`}
+          className={`official-grid new-module-print-table${canInline ? ' has-inline-action-col' : ''}`}
           style={{ width: '100%', tableLayout: 'fixed' }}
         >
           <colgroup>
@@ -1374,6 +1374,20 @@ export default function SchoolClassroomAdminView({
     );
   };
 
+  const handleChangeRulesStampOffsets = (nextOffsets) => {
+    commit(
+      { ...data, internalRules: { ...data.internalRules, stampOffsets: nextOffsets } },
+      'បានរក្សាទុកទីតាំងត្រា/ហត្ថលេខា'
+    );
+  };
+
+  const handleChangePlanStampOffsets = (nextOffsets) => {
+    commit(
+      { ...data, actionPlan: { ...data.actionPlan, stampOffsets: nextOffsets } },
+      'បានរក្សាទុកទីតាំងត្រា/ហត្ថលេខា'
+    );
+  };
+
   const handleToggleActionPlanMonth = (rowId, monthIdx) => {
     const cur = data.actionPlan?.activities || [];
     const nextActs = cur.map((row) => {
@@ -1464,6 +1478,7 @@ export default function SchoolClassroomAdminView({
     if (!el) return;
     setIsExportingPdf(true);
     try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const nameMap = {
         school_inv: `បញ្ជីសារពើភ័ណ្ឌសាលា_${activeYear}.pdf`,
         class_inv: `បញ្ជីសារពើភ័ណ្ឌ_${activeClassLabel}_${activeYear}.pdf`,
@@ -1472,6 +1487,8 @@ export default function SchoolClassroomAdminView({
         action_plan: `ផែនការសកម្មភាពប្រចាំឆ្នាំ_${activeYear}.pdf`
       };
       await exportElementToPdf(el, nameMap[mainTab], { isMobile });
+    } catch (err) {
+      alert(err?.message || 'មិនអាចបង្កើតឯកសារ PDF បានទេ!');
     } finally {
       setIsExportingPdf(false);
     }
@@ -1492,31 +1509,22 @@ export default function SchoolClassroomAdminView({
         table: {
           colPercents: [3.5, 12.5, 17, 10.5, 10, 13, 9, 7, 7.5, 10],
           headers: ['ល.រ', 'តាមប្រភេទ', 'បរិយាយ', 'កាលបរិច្ឆេទ', 'អ្នកប្រើ', 'លេខសម្គាល់', 'លេខកូដ', 'បរិមាណ', 'តម្លៃ', 'ស្ថានភាព'],
-          rows: [
-            ...filteredSchoolInv.map((r, i) => [
-              { text: fmtNum(i + 1), align: 'center' },
-              { text: r.category, align: 'left' },
-              { text: r.description, align: 'left' },
-              { text: fmtNum(r.date), align: 'center' },
-              { text: r.location, align: 'center' },
-              { text: r.assetCode, align: 'center' },
-              { text: r.serialCode, align: 'center' },
-              { text: fmtNum(r.quantity), align: 'center' },
-              { text: fmtNum(r.priceText), align: 'right' },
-              { text: r.condition, align: 'center' }
-            ]),
-            [
-              { text: '', align: 'center', bold: true },
-              { text: `សរុបសម្ភារៈ (${fmtNum(filteredSchoolInv.length)} មុខ)`, align: 'left', bold: true },
-              { text: '', align: 'center' },
-              { text: '', align: 'center' },
-              { text: '', align: 'center' },
-              { text: '', align: 'center' },
-              { text: '', align: 'center' },
-              { text: '', align: 'center' },
-              { text: totalUsdFormatted, align: 'right', bold: true },
-              { text: '', align: 'center' }
-            ]
+          rows: filteredSchoolInv.map((r, i) => [
+            { text: fmtNum(i + 1), align: 'center' },
+            { text: r.category, align: 'left' },
+            { text: r.description, align: 'left' },
+            { text: fmtNum(r.date), align: 'center' },
+            { text: r.location, align: 'center' },
+            { text: r.assetCode, align: 'center' },
+            { text: r.serialCode, align: 'center' },
+            { text: fmtNum(r.quantity), align: 'center' },
+            { text: fmtNum(r.priceText), align: 'right' },
+            { text: r.condition, align: 'center' }
+          ]),
+          footerRow: [
+            { text: `សរុបសម្ភារៈ (${fmtNum(filteredSchoolInv.length)} មុខ)`, colSpan: 8, align: 'center', bold: true },
+            { text: totalUsdFormatted, align: 'right', bold: true },
+            { text: '', align: 'center' }
           ]
         },
         signatures: {
@@ -1590,9 +1598,7 @@ export default function SchoolClassroomAdminView({
             return { text: `- ${b.text}`, align: 'both', sizePt: 11.2, leftIndentTwips: 300 };
           }
           return { text: b.text, align: 'both', sizePt: 11.2 };
-        }),
-        { text: r.ccHeading || 'ចម្លងប្រគេន-ជូន', moul: true, align: 'left', sizePt: 10, spaceBefore: 160, spaceAfter: 20 },
-        ...(r.ccItems || []).map((cc) => ({ text: `-${cc}`, align: 'left', sizePt: 9.8, leftIndentTwips: 120 }))
+        })
       ];
       await exportGenericAdminDocToWord({
         fileName: `បទបញ្ជាផ្ទៃក្នុងសាលា_${activeYear}.docx`,
@@ -1629,7 +1635,12 @@ export default function SchoolClassroomAdminView({
             { text: r.signatureRole || 'ព្រះនាយក', moul: true, sizePt: 11.5, spaceBefore: 60 },
             ...(r.signatureName ? [{ text: r.signatureName, moul: true, sizePt: 11.5, spaceBefore: 420 }] : [])
           ]
-        }
+        },
+        afterSignaturesParagraphs: [
+          { text: r.ccHeading || 'ចម្លងប្រគេន-ជូន', moul: true, align: 'left', sizePt: 10, spaceBefore: 120, spaceAfter: 20 },
+          ...(r.ccItems || []).map((cc) => ({ text: `-${cc}`, align: 'left', sizePt: 9.8, leftIndentTwips: 120 }))
+        ],
+        footerLines: [r.footerAddress || '', r.footerFacebook || ''].filter(Boolean)
       });
     } else if (mainTab === 'action_plan') {
       const plan = data.actionPlan;
@@ -1641,9 +1652,20 @@ export default function SchoolClassroomAdminView({
         centeredKingdomHeader: true,
         titleLines: [plan.title],
         table: {
-          fontSizePt: 9.5,
+          fontSizePt: 9.2,
+          headerFontSizePt: 8.8,
           colPercents: [3.6, 27.4, 16.5, 6.5, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 7],
-          headers: ['ល.រ', 'បរិយាយ', 'អ្នកទទួលខុសត្រូវ', 'ថវិការ', ...monthHeaders, 'ផ្សេងៗ'],
+          headerRows: [
+            [
+              { text: 'ល.រ', rowSpan: 2 },
+              { text: 'បរិយាយ', rowSpan: 2 },
+              { text: 'អ្នកទទួលខុសត្រូវ', rowSpan: 2 },
+              { text: 'ថវិការ', rowSpan: 2 },
+              { text: 'ផែនការអនុវត្តរយៈពេល១ឆ្នាំ', colSpan: 12 },
+              { text: 'ផ្សេងៗ', rowSpan: 2 }
+            ],
+            monthHeaders.map((m, idx) => ({ text: useKhmerNumerals ? m : String(idx + 1), sub: true }))
+          ],
           rows: filteredActionPlanActivities.map((row, idx) => {
             const months = Array.isArray(row.months) && row.months.length === 12 ? row.months : Array(12).fill(false);
             return [
@@ -1671,51 +1693,141 @@ export default function SchoolClassroomAdminView({
         }
       });
     } else {
-      const sheetInfo = STATS_SHEETS.find((s) => s.id === statsSheet);
+      const s = data.stats;
+      const sheetInfo = STATS_SHEETS.find((sh) => sh.id === statsSheet);
       const isMgmt = statsSheet === 'mgmt';
       const isTeach = statsSheet === 'teachers';
       const isStud = ['k', 'g1', 'g2', 'g3'].includes(statsSheet);
+      const kCount = (s.students?.k || []).length;
+      const g1Count = (s.students?.g1 || []).length;
+      const g2Count = (s.students?.g2 || []).length;
+      const g3Count = (s.students?.g3 || []).length;
+      const totalStudCount = kCount + g1Count + g2Count + g3Count;
+      const mgmtArr = s.managementStaff || [];
+      const countMgmtType = (t) => mgmtArr.filter((m) => m.staffType === t).length;
+      const gradeLabel = CLASS_KEYS.find((c) => c.id === statsSheet)?.label || '';
+
       await exportGenericAdminDocToWord({
         fileName: `ស្ថិតិបឋមសិក្សា_${sheetInfo?.label || statsSheet}_${activeYear}.docx`,
         orientation: 'landscape',
         mobileWysiwyg: isMobile,
         leftHeaderLines: ['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម'],
-        titleLines: [sheetInfo?.label || 'ស្ថិតិបឋមសិក្សា', `ឆ្នាំសិក្សា ${academicYearRange}`],
+        titleLines: isMgmt
+          ? [`បញ្ជីរាយនាមគណៈគ្រប់គ្រង និងមន្ត្រីនៃសាលា${s.schoolName}`, `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`]
+          : isTeach
+            ? [`បញ្ជីរាយព្រះនាម-នាមគ្រូបង្រៀននៅសាលា${s.schoolName}`, `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`]
+            : isStud
+              ? [`បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស នៅសាលា${s.schoolName} (${gradeLabel})`, `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`]
+              : [`តារាងស្ថិតិសង្ខេប ថ្នាក់រៀន សមណសិស្ស សិស្ស និងគ្រូ នៃសាលា${s.schoolName}`, `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`],
         table: isMgmt
           ? {
-              colPercents: [5, 18, 8, 12, 17, 15, 15, 10],
-              headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'ថ្ងៃកំណើត', 'តួនាទី', 'ប្រភេទមន្ត្រី', 'ទីកន្លែង', 'ផ្សេងៗ'],
-              rows: (data.stats.managementStaff || []).map((r, i) => [
+              fontSizePt: 8.8,
+              headerFontSizePt: 8.4,
+              colPercents: [3.5, 14.5, 6.5, 9.5, 9, 8, 8, 12, 5.5, 5.5, 5.5, 5.5, 7],
+              headerRows: [
+                [
+                  { text: 'ល.រ', rowSpan: 2 },
+                  { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+                  { text: 'ភេទ', rowSpan: 2 },
+                  { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
+                  { text: 'ទីកន្លែងបម្រើការងារ', colSpan: 3 },
+                  { text: 'តួនាទី', rowSpan: 2 },
+                  { text: 'ប្រភេទមន្ត្រី', colSpan: 4 },
+                  { text: 'ផ្សេងៗ', rowSpan: 2 }
+                ],
+                [
+                  { text: 'សាលា', sub: true },
+                  { text: 'សង្កាត់', sub: true },
+                  { text: 'ក្រុង', sub: true },
+                  { text: 'ក្របខណ្ឌ', sub: true },
+                  { text: 'និច្ចភត្ត', sub: true },
+                  { text: 'កិច្ចសន្យា', sub: true },
+                  { text: 'ស្ម័គ្រចិត្ត', sub: true }
+                ]
+              ],
+              rows: mgmtArr.map((r, i) => [
                 { text: fmtNum(i + 1), align: 'center' },
                 { text: r.name, align: 'left' },
                 { text: r.gender, align: 'center' },
                 { text: fmtNum(r.dob), align: 'center' },
+                { text: r.schoolShort, align: 'center' },
+                { text: r.commune, align: 'center' },
+                { text: r.district, align: 'center' },
                 { text: r.role, align: 'left' },
-                { text: r.staffType, align: 'center' },
-                { text: `${r.schoolShort} ${r.district}`, align: 'center' },
+                ...['ក្របខណ្ឌ', 'និច្ចភត្ត', 'កិច្ចសន្យា', 'ស្ម័គ្រចិត្ត'].map((tName) => ({
+                  text: r.staffType === tName ? '✔' : '',
+                  align: 'center',
+                  bold: true
+                })),
                 { text: r.note || '', align: 'center' }
               ])
             }
           : isTeach
             ? {
-                colPercents: [5, 18, 8, 12, 13, 15, 14, 15],
-                headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'ថ្ងៃកំណើត', 'កម្រិតវប្បធម៌', 'មុខវិជ្ជា', 'ប្រភេទគ្រូ', 'ផ្សេងៗ'],
-                rows: (data.stats.teachers || []).map((r, i) => [
+                fontSizePt: 8.8,
+                headerFontSizePt: 8.4,
+                colPercents: [3.5, 14.5, 6.5, 9.5, 8, 7.5, 7.5, 9, 10.5, 5.5, 5.5, 5.5, 7],
+                headerRows: [
+                  [
+                    { text: 'ល.រ', rowSpan: 2 },
+                    { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+                    { text: 'ភេទ', rowSpan: 2 },
+                    { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
+                    { text: 'ទីកន្លែងបង្រៀន', colSpan: 3 },
+                    { text: 'កម្រិតវប្បធម៌', rowSpan: 2 },
+                    { text: 'មុខវិជ្ជាបង្រៀន', rowSpan: 2 },
+                    { text: 'ប្រភេទគ្រូ', colSpan: 3 },
+                    { text: 'ផ្សេងៗ', rowSpan: 2 }
+                  ],
+                  [
+                    { text: 'សាលា', sub: true },
+                    { text: 'សង្កាត់', sub: true },
+                    { text: 'ក្រុង', sub: true },
+                    { text: 'ក្របខណ្ឌ', sub: true },
+                    { text: 'កិច្ចសន្យា', sub: true },
+                    { text: 'ស្ម័គ្រចិត្ត', sub: true }
+                  ]
+                ],
+                rows: (s.teachers || []).map((r, i) => [
                   { text: fmtNum(i + 1), align: 'center' },
                   { text: r.name, align: 'left' },
                   { text: r.gender, align: 'center' },
                   { text: fmtNum(r.dob), align: 'center' },
+                  { text: r.schoolShort, align: 'center' },
+                  { text: r.commune, align: 'center' },
+                  { text: r.district, align: 'center' },
                   { text: r.education, align: 'center' },
                   { text: r.subject, align: 'center' },
-                  { text: r.teacherType, align: 'center' },
+                  ...['ក្របខណ្ឌ', 'កិច្ចសន្យា', 'ស្ម័គ្រចិត្ត'].map((tName) => ({
+                    text: r.teacherType === tName ? '✔' : '',
+                    align: 'center',
+                    bold: true
+                  })),
                   { text: r.note || '', align: 'center' }
                 ])
               }
             : isStud
               ? {
-                  colPercents: [5, 22, 9, 13, 6, 15, 15, 15],
-                  headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'ថ្ងៃកំណើត', 'អាយុ', 'ឃុំ/សង្កាត់', 'ស្រុក/ក្រុង', 'ខេត្ត'],
-                  rows: (data.stats.students?.[statsSheet] || []).map((r, i) => [
+                  fontSizePt: 9.2,
+                  headerFontSizePt: 8.8,
+                  colPercents: [4.5, 19.5, 8, 11.5, 5.5, 13.5, 13.5, 14, 10],
+                  headerRows: [
+                    [
+                      { text: 'ល.រ', rowSpan: 2 },
+                      { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+                      { text: 'ភេទ', rowSpan: 2 },
+                      { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
+                      { text: 'អាយុ', rowSpan: 2 },
+                      { text: 'ទីកន្លែងកំណើត', colSpan: 3 },
+                      { text: 'ផ្សេងៗ', rowSpan: 2 }
+                    ],
+                    [
+                      { text: 'ឃុំ/សង្កាត់', sub: true },
+                      { text: 'ក្រុង/ស្រុក', sub: true },
+                      { text: 'រាជធានី/ខេត្ត', sub: true }
+                    ]
+                  ],
+                  rows: (s.students?.[statsSheet] || []).map((r, i) => [
                     { text: fmtNum(i + 1), align: 'center' },
                     { text: r.name, align: 'left' },
                     { text: r.gender, align: 'center' },
@@ -1723,20 +1835,75 @@ export default function SchoolClassroomAdminView({
                     { text: fmtNum(r.age), align: 'center' },
                     { text: r.commune, align: 'center' },
                     { text: r.district, align: 'center' },
-                    { text: r.province, align: 'center' }
+                    { text: r.province, align: 'center' },
+                    { text: r.note || '', align: 'center' }
                   ])
                 }
               : {
-                  colPercents: [20, 20, 20, 20, 20],
-                  headers: ['សាលា', 'ថ្នាក់រៀនសរុប', 'សមណសិស្សសរុប', 'គណៈគ្រប់គ្រង/គ្រូ', 'អគារសិក្សា'],
+                  fontSizePt: 8.2,
+                  headerFontSizePt: 7.6,
+                  colPercents: [3, 14, 7, 7.5, 7.5, 4.5, 3.6, 3.9, 3.6, 3.9, 3.6, 3.9, 3.6, 3.9, 3.8, 4.2, 3.7, 3.7, 3.7, 3.7, 3.7],
+                  headerRows: [
+                    [
+                      { text: 'ល.រ', rowSpan: 3 },
+                      { text: 'ឈ្មោះសាលា', rowSpan: 3 },
+                      { text: 'ទីតាំងសាលា', colSpan: 3 },
+                      { text: 'អគារ', rowSpan: 3 },
+                      { text: 'ចំនួនថ្នាក់ និងសិស្ស', colSpan: 10 },
+                      { text: 'ប្រភេទគ្រូ', colSpan: 5 }
+                    ],
+                    [
+                      { text: 'វត្ត', rowSpan: 2, sub: true },
+                      { text: 'សង្កាត់', rowSpan: 2, sub: true },
+                      { text: 'ក្រុង', rowSpan: 2, sub: true },
+                      { text: 'មត្តេយ្យ', colSpan: 2, sub: true },
+                      { text: 'ទី១', colSpan: 2, sub: true },
+                      { text: 'ទី២', colSpan: 2, sub: true },
+                      { text: 'ទី៣', colSpan: 2, sub: true },
+                      { text: 'សរុប', colSpan: 2, sub: true },
+                      { text: 'និច្ចភត្ត', rowSpan: 2, sub: true },
+                      { text: 'ក្របខណ្ឌ', rowSpan: 2, sub: true },
+                      { text: 'កិច្ចសន្យា', rowSpan: 2, sub: true },
+                      { text: 'ស្ម័គ្រចិត្ត', rowSpan: 2, sub: true },
+                      { text: 'សរុប', rowSpan: 2, sub: true }
+                    ],
+                    ['ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស'].map((lbl) => ({
+                      text: lbl,
+                      sub: true
+                    }))
+                  ],
                   rows: [[
-                    { text: data.stats.schoolName, align: 'left' },
-                    { text: fmtNum(4), align: 'center' },
-                    { text: fmtNum((data.stats.students?.k?.length || 0) + (data.stats.students?.g1?.length || 0) + (data.stats.students?.g2?.length || 0) + (data.stats.students?.g3?.length || 0)), align: 'center' },
-                    { text: fmtNum((data.stats.managementStaff || []).length), align: 'center' },
-                    { text: fmtNum(data.stats.buildingsCount || 2), align: 'center' }
+                    { text: fmtNum(1), align: 'center' },
+                    { text: s.schoolName, align: 'left' },
+                    { text: s.pagodaName, align: 'center' },
+                    { text: s.commune, align: 'center' },
+                    { text: s.district, align: 'center' },
+                    { text: fmtNum(s.buildingsCount || 2), align: 'center' },
+                    { text: fmtNum(1), align: 'center' },
+                    { text: fmtNum(kCount), align: 'center' },
+                    { text: fmtNum(1), align: 'center' },
+                    { text: fmtNum(g1Count), align: 'center' },
+                    { text: fmtNum(1), align: 'center' },
+                    { text: fmtNum(g2Count), align: 'center' },
+                    { text: fmtNum(1), align: 'center' },
+                    { text: fmtNum(g3Count), align: 'center' },
+                    { text: fmtNum(4), align: 'center', bold: true },
+                    { text: fmtNum(totalStudCount), align: 'center', bold: true },
+                    { text: fmtNum(countMgmtType('និច្ចភត្ត')), align: 'center' },
+                    { text: fmtNum(countMgmtType('ក្របខណ្ឌ')), align: 'center' },
+                    { text: fmtNum(countMgmtType('កិច្ចសន្យា')), align: 'center' },
+                    { text: fmtNum(countMgmtType('ស្ម័គ្រចិត្ត')), align: 'center' },
+                    { text: fmtNum(mgmtArr.length), align: 'center', bold: true }
                   ]]
-                }
+                },
+        signatures: {
+          leftLines: [{ text: 'បានឃើញ និងឯកភាព', moul: true }, { text: 'នាយកសាលា', moul: true, spaceBefore: 50 }],
+          rightLines: [
+            { text: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}` },
+            { text: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${fmtNum(yNum)}` },
+            { text: 'អ្នកធ្វើតារាង', moul: true, spaceBefore: 50 }
+          ]
+        }
       });
     }
   };
@@ -1787,7 +1954,17 @@ export default function SchoolClassroomAdminView({
         orientation: 'landscape',
         titleLines: [plan.title],
         colWidths: [6, 36, 22, 10, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 4.5, 14],
-        headers: ['ល.រ', 'បរិយាយ', 'អ្នកទទួលខុសត្រូវ', 'ថវិការ', ...monthHeaders, 'ផ្សេងៗ'],
+        headerRows: [
+          [
+            { text: 'ល.រ', rowSpan: 2 },
+            { text: 'បរិយាយ', rowSpan: 2 },
+            { text: 'អ្នកទទួលខុសត្រូវ', rowSpan: 2 },
+            { text: 'ថវិការ', rowSpan: 2 },
+            { text: 'ផែនការអនុវត្តរយៈពេល១ឆ្នាំ', colSpan: 12 },
+            { text: 'ផ្សេងៗ', rowSpan: 2 }
+          ],
+          monthHeaders.map((m, idx) => ({ text: useKhmerNumerals ? m : String(idx + 1), sub: true }))
+        ],
         colAligns: ['center', 'left', 'center', 'center', ...Array(12).fill('center'), 'center'],
         rows: filteredActionPlanActivities.map((row, idx) => {
           const months = Array.isArray(row.months) && row.months.length === 12 ? row.months : Array(12).fill(false);
@@ -1810,51 +1987,194 @@ export default function SchoolClassroomAdminView({
       });
     } else if (mainTab === 'stats') {
       const s = data.stats;
+      const kCount = (s.students?.k || []).length;
+      const g1Count = (s.students?.g1 || []).length;
+      const g2Count = (s.students?.g2 || []).length;
+      const g3Count = (s.students?.g3 || []).length;
+      const totalStudCount = kCount + g1Count + g2Count + g3Count;
+      const mgmtArr = s.managementStaff || [];
+      const countMgmtType = (t) => mgmtArr.filter((m) => m.staffType === t).length;
       const sheets = [
         {
           sheetName: 'ស្ថិតិសង្ខេបសាលា',
           orientation: 'landscape',
-          titleLines: [`តារាងស្ថិតិសង្ខេប ${s.schoolName}`, `ឆ្នាំសិក្សា ${academicYearRange}`],
-          colWidths: [28, 14, 12, 12, 12, 12, 12, 14],
-          headers: ['ឈ្មោះសាលា', 'វត្ត', 'មត្តេយ្យ', 'ទី១', 'ទី២', 'ទី៣', 'សិស្សសរុប', 'គ្រូសរុប'],
-          colAligns: ['left', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+          leftHeaderLines: ['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម'],
+          titleLines: [
+            `តារាងស្ថិតិសង្ខេប ថ្នាក់រៀន សមណសិស្ស សិស្ស និងគ្រូ នៃសាលា${s.schoolName}`,
+            `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`
+          ],
+          colWidths: [5, 22, 12, 12, 12, 7, 6, 6.5, 6, 6.5, 6, 6.5, 6, 6.5, 6.5, 7, 7, 7, 7, 7, 7],
+          headerRows: [
+            [
+              { text: 'ល.រ', rowSpan: 3 },
+              { text: 'ឈ្មោះសាលា', rowSpan: 3 },
+              { text: 'ទីតាំងសាលា', colSpan: 3 },
+              { text: 'អគារ', rowSpan: 3 },
+              { text: 'ចំនួនថ្នាក់ និងសិស្ស', colSpan: 10 },
+              { text: 'ប្រភេទគ្រូ', colSpan: 5 }
+            ],
+            [
+              { text: 'វត្ត', rowSpan: 2, sub: true },
+              { text: 'សង្កាត់', rowSpan: 2, sub: true },
+              { text: 'ក្រុង', rowSpan: 2, sub: true },
+              { text: 'មត្តេយ្យ', colSpan: 2, sub: true },
+              { text: 'ទី១', colSpan: 2, sub: true },
+              { text: 'ទី២', colSpan: 2, sub: true },
+              { text: 'ទី៣', colSpan: 2, sub: true },
+              { text: 'សរុប', colSpan: 2, sub: true },
+              { text: 'និច្ចភត្ត', rowSpan: 2, sub: true },
+              { text: 'ក្របខណ្ឌ', rowSpan: 2, sub: true },
+              { text: 'កិច្ចសន្យា', rowSpan: 2, sub: true },
+              { text: 'ស្ម័គ្រចិត្ត', rowSpan: 2, sub: true },
+              { text: 'សរុប', rowSpan: 2, sub: true }
+            ],
+            ['ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស'].map((lbl) => ({
+              text: lbl,
+              sub: true
+            }))
+          ],
+          colAligns: ['center', 'left', ...Array(19).fill('center')],
           rows: [[
+            fmtNum(1),
             s.schoolName,
             s.pagodaName,
-            fmtNum(s.students?.k?.length || 0),
-            fmtNum(s.students?.g1?.length || 0),
-            fmtNum(s.students?.g2?.length || 0),
-            fmtNum(s.students?.g3?.length || 0),
-            fmtNum((s.students?.k?.length || 0) + (s.students?.g1?.length || 0) + (s.students?.g2?.length || 0) + (s.students?.g3?.length || 0)),
-            fmtNum((s.managementStaff || []).length)
+            s.commune,
+            s.district,
+            fmtNum(s.buildingsCount || 2),
+            fmtNum(1),
+            fmtNum(kCount),
+            fmtNum(1),
+            fmtNum(g1Count),
+            fmtNum(1),
+            fmtNum(g2Count),
+            fmtNum(1),
+            fmtNum(g3Count),
+            fmtNum(4),
+            fmtNum(totalStudCount),
+            fmtNum(countMgmtType('និច្ចភត្ត')),
+            fmtNum(countMgmtType('ក្របខណ្ឌ')),
+            fmtNum(countMgmtType('កិច្ចសន្យា')),
+            fmtNum(countMgmtType('ស្ម័គ្រចិត្ត')),
+            fmtNum(mgmtArr.length)
           ]]
         },
         {
           sheetName: 'គណៈគ្រប់គ្រង+មន្ត្រី',
           orientation: 'landscape',
-          titleLines: ['បញ្ជីគណៈគ្រប់គ្រង និងមន្ត្រី', `ឆ្នាំសិក្សា ${academicYearRange}`],
-          colWidths: [6, 20, 10, 13, 18, 13, 14],
-          headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'ថ្ងៃកំណើត', 'តួនាទី', 'ប្រភេទមន្ត្រី', 'ផ្សេងៗ'],
-          colAligns: ['center', 'left', 'center', 'center', 'left', 'center', 'center'],
-          rows: (s.managementStaff || []).map((r, i) => [fmtNum(i + 1), r.name, r.gender, fmtNum(r.dob), r.role, r.staffType, r.note || ''])
+          leftHeaderLines: ['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម'],
+          titleLines: [`បញ្ជីរាយនាមគណៈគ្រប់គ្រង និងមន្ត្រីនៃសាលា${s.schoolName}`, `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`],
+          colWidths: [6, 20, 9, 13, 12, 11, 11, 17, 8, 8, 8, 8, 12],
+          headerRows: [
+            [
+              { text: 'ល.រ', rowSpan: 2 },
+              { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+              { text: 'ភេទ', rowSpan: 2 },
+              { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
+              { text: 'ទីកន្លែងបម្រើការងារ', colSpan: 3 },
+              { text: 'តួនាទី', rowSpan: 2 },
+              { text: 'ប្រភេទមន្ត្រី', colSpan: 4 },
+              { text: 'ផ្សេងៗ', rowSpan: 2 }
+            ],
+            [
+              { text: 'សាលា', sub: true },
+              { text: 'សង្កាត់', sub: true },
+              { text: 'ក្រុង', sub: true },
+              { text: 'ក្របខណ្ឌ', sub: true },
+              { text: 'និច្ចភត្ត', sub: true },
+              { text: 'កិច្ចសន្យា', sub: true },
+              { text: 'ស្ម័គ្រចិត្ត', sub: true }
+            ]
+          ],
+          colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'left', 'center', 'center', 'center', 'center', 'center'],
+          rows: mgmtArr.map((r, i) => [
+            fmtNum(i + 1),
+            r.name,
+            r.gender,
+            fmtNum(r.dob),
+            r.schoolShort,
+            r.commune,
+            r.district,
+            r.role,
+            ...['ក្របខណ្ឌ', 'និច្ចភត្ត', 'កិច្ចសន្យា', 'ស្ម័គ្រចិត្ត'].map((tName) => (r.staffType === tName ? '✔' : '')),
+            r.note || ''
+          ])
         },
         {
           sheetName: 'ឈ្មោះគ្រូពុ.បឋម',
           orientation: 'landscape',
-          titleLines: ['បញ្ជីឈ្មោះគ្រូបង្រៀន', `ឆ្នាំសិក្សា ${academicYearRange}`],
-          colWidths: [6, 20, 10, 13, 14, 15, 13],
-          headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'ថ្ងៃកំណើត', 'កម្រិតវប្បធម៌', 'មុខវិជ្ជា', 'ប្រភេទគ្រូ'],
-          colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center'],
-          rows: (s.teachers || []).map((r, i) => [fmtNum(i + 1), r.name, r.gender, fmtNum(r.dob), r.education, r.subject, r.teacherType])
+          leftHeaderLines: ['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម'],
+          titleLines: [`បញ្ជីរាយព្រះនាម-នាមគ្រូបង្រៀននៅសាលា${s.schoolName}`, `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`],
+          colWidths: [6, 20, 9, 13, 11, 11, 11, 13, 15, 8, 8, 8, 12],
+          headerRows: [
+            [
+              { text: 'ល.រ', rowSpan: 2 },
+              { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+              { text: 'ភេទ', rowSpan: 2 },
+              { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
+              { text: 'ទីកន្លែងបង្រៀន', colSpan: 3 },
+              { text: 'កម្រិតវប្បធម៌', rowSpan: 2 },
+              { text: 'មុខវិជ្ជាបង្រៀន', rowSpan: 2 },
+              { text: 'ប្រភេទគ្រូ', colSpan: 3 },
+              { text: 'ផ្សេងៗ', rowSpan: 2 }
+            ],
+            [
+              { text: 'សាលា', sub: true },
+              { text: 'សង្កាត់', sub: true },
+              { text: 'ក្រុង', sub: true },
+              { text: 'ក្របខណ្ឌ', sub: true },
+              { text: 'កិច្ចសន្យា', sub: true },
+              { text: 'ស្ម័គ្រចិត្ត', sub: true }
+            ]
+          ],
+          colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+          rows: (s.teachers || []).map((r, i) => [
+            fmtNum(i + 1),
+            r.name,
+            r.gender,
+            fmtNum(r.dob),
+            r.schoolShort,
+            r.commune,
+            r.district,
+            r.education,
+            r.subject,
+            ...['ក្របខណ្ឌ', 'កិច្ចសន្យា', 'ស្ម័គ្រចិត្ត'].map((tName) => (r.teacherType === tName ? '✔' : '')),
+            r.note || ''
+          ])
         },
         ...CLASS_KEYS.map((cls) => ({
           sheetName: `សមណសិស្ស_${cls.short}`,
           orientation: 'landscape',
-          titleLines: [`បញ្ជីសមណសិស្ស ${cls.label}`, `ឆ្នាំសិក្សា ${academicYearRange}`],
-          colWidths: [6, 22, 10, 13, 7, 15, 15, 15],
-          headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'ថ្ងៃកំណើត', 'អាយុ', 'ឃុំ/សង្កាត់', 'ស្រុក/ក្រុង', 'ខេត្ត'],
-          colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center'],
-          rows: (s.students?.[cls.id] || []).map((r, i) => [fmtNum(i + 1), r.name, r.gender, fmtNum(r.dob), fmtNum(r.age), r.commune, r.district, r.province])
+          leftHeaderLines: ['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម'],
+          titleLines: [`បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស ${cls.label}`, `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`],
+          colWidths: [6, 22, 10, 13, 7, 15, 15, 15, 13],
+          headerRows: [
+            [
+              { text: 'ល.រ', rowSpan: 2 },
+              { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+              { text: 'ភេទ', rowSpan: 2 },
+              { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
+              { text: 'អាយុ', rowSpan: 2 },
+              { text: 'ទីកន្លែងកំណើត', colSpan: 3 },
+              { text: 'ផ្សេងៗ', rowSpan: 2 }
+            ],
+            [
+              { text: 'ឃុំ/សង្កាត់', sub: true },
+              { text: 'ក្រុង/ស្រុក', sub: true },
+              { text: 'រាជធានី/ខេត្ត', sub: true }
+            ]
+          ],
+          colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+          rows: (s.students?.[cls.id] || []).map((r, i) => [
+            fmtNum(i + 1),
+            r.name,
+            r.gender,
+            fmtNum(r.dob),
+            fmtNum(r.age),
+            r.commune,
+            r.district,
+            r.province,
+            r.note || ''
+          ])
         }))
       ];
       await exportMultiSheetAdminExcel(sheets, `ស្ថិតិបឋមសិក្សា_${activeYear}.xlsx`);
@@ -2476,6 +2796,7 @@ export default function SchoolClassroomAdminView({
                 useKhmerNumerals={useKhmerNumerals}
                 canEdit={canEdit && !isExportingPdf}
                 onEditBlock={(b) => setModal({ type: 'rules_block', isNew: false, form: { ...b } })}
+                onChangeStampOffsets={canEdit && !isExportingPdf ? handleChangeRulesStampOffsets : null}
               />
             ) : mainTab === 'action_plan' ? (
               <AnnualActionPlanDocument
@@ -2487,6 +2808,7 @@ export default function SchoolClassroomAdminView({
                 onToggleMonth={handleToggleActionPlanMonth}
                 onInlineSaveRow={handleInlineSaveActionPlanRow}
                 onDeleteRow={(row) => handleDeleteItem('action_plan_row', row)}
+                onChangeStampOffsets={canEdit && !isExportingPdf ? handleChangePlanStampOffsets : null}
               />
             ) : (
               <OfficialPrimaryStatsDoc

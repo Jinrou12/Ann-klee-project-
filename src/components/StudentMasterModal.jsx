@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import {
   X,
@@ -14,27 +14,84 @@ import {
   FileSpreadsheet,
   GraduationCap,
   ArrowUpCircle,
-  Repeat,
   RotateCcw,
   Camera,
   Phone,
-  Users,
-  Clock,
-  CheckSquare,
-  Square
+  Users
 } from 'lucide-react';
 import {
   parseStudentFile,
   normalizeStudentGrade,
   normalizeStudentNameKey,
+  normalizeKhmerHandwritingSkeleton,
+  computeKhmerNameSimilarity,
+  masterGradeToProfileKey,
   DEFAULT_STUDENT_MASTER,
-  STUDENT_GRADE_ORDER,
-  NEXT_STUDENT_GRADE_MAP
+  STUDENT_GRADE_ORDER
 } from '../utils/studentMaster';
+import { INITIAL_PRIMARY_STATS_2026 } from '../utils/schoolAdminData';
+import { INITIAL_STUDENT_PROFILES_2026 } from '../utils/studentHistoryData';
+import { exportMultiSheetAdminExcel } from '../utils/excelExporter';
+import { exportGenericAdminDocToWord } from '../utils/wordExporter';
+import { exportElementToPdf } from '../utils/pdfExporter';
+import { getBuddhistEra, getKhmerZodiac, getKhmerSak } from '../utils/khmerCalendar';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
 import { triggerBlobDownload } from '../utils/openXmlZip';
+import KhmerRoyalDivider from './KhmerRoyalDivider';
+import A4SheetScaler from './A4SheetScaler';
+import JoinedExportBar from './JoinedExportBar';
+import {
+  InlineActionCol,
+  InlineActionTh,
+  InlineActionTd,
+  InlineCellInput,
+  InlineCellSelect
+} from './InlineTableEditKit';
 import MobileCustomSelect from './mobile/MobileCustomSelect';
-import TelegramSendMenu from './TelegramSendMenu';
+
+const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
+const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+const OFFICIAL_TH_STYLE = {
+  fontFamily: MOUL_FONT,
+  fontWeight: 400,
+  fontSize: 10.8,
+  lineHeight: 1.52,
+  textAlign: 'center',
+  verticalAlign: 'middle',
+  padding: '5.5px 3px',
+  color: '#000000',
+  background: '#ffffff'
+};
+const OFFICIAL_TH_SUB_STYLE = {
+  ...OFFICIAL_TH_STYLE,
+  fontFamily: SIEMREAP_FONT,
+  fontWeight: 700,
+  fontSize: 10.5,
+  lineHeight: 1.48,
+  padding: '4.5px 2.5px'
+};
+const OFFICIAL_TD_STYLE = {
+  fontFamily: SIEMREAP_FONT,
+  fontWeight: 400,
+  fontSize: 11.2,
+  lineHeight: 1.52,
+  verticalAlign: 'middle',
+  padding: '4.5px 4px',
+  color: '#000000',
+  background: '#ffffff'
+};
+const OFFICIAL_CLASS_SHEETS = [
+  { grade: 'មត្តេយ្យ', key: 'k', tabLabel: 'សមណសិស្ស មត្តេយ្យ', classLabel: 'ថ្នាក់មត្តេយ្យ', sheetShort: 'មត្តេយ្យ' },
+  { grade: '១', key: 'g1', tabLabel: 'សមណសិស្ស ទី១', classLabel: 'ថ្នាក់ទី១', sheetShort: 'ទី១' },
+  { grade: '២', key: 'g2', tabLabel: 'សមណសិស្ស ទី២', classLabel: 'ថ្នាក់ទី២', sheetShort: 'ទី២' },
+  { grade: '៣', key: 'g3', tabLabel: 'សមណសិស្ស ទី៣', classLabel: 'ថ្នាក់ទី៣', sheetShort: 'ទី៣' }
+];
+
+function normalizeOfficialGender(raw) {
+  const s = String(raw || '').trim();
+  if (!s || s === 'សមណសិស្ស' || s === 'សាមណេរ' || s === 'ភិក្ខុ') return 'បព្វជិត';
+  return s;
+}
 
 function getGradeRank(grade) {
   const norm = normalizeStudentGrade(grade);
@@ -73,20 +130,52 @@ function getGradeBadgeStyle(grade) {
   };
 }
 
-function getPlacementBadge(student) {
-  if (student?.placementStatus === 'pending_test') {
-    return { bg: '#fffbeb', text: '#b45309', border: '#fde68a', label: '⏳ រង់ចាំ Test' };
+function getTestDraftOutcome(appliedGrade, targetGrade) {
+  const currNorm = normalizeStudentGrade(appliedGrade);
+  if (!targetGrade || targetGrade === currNorm) {
+    return {
+      kind: 'same',
+      label: '✓ ត្រូវ',
+      bg: '#ecfdf5',
+      text: '#15803d',
+      border: '#bbf7d0',
+      rowBg: '#ffffff'
+    };
   }
-  if (student?.placementDecision === 'promoted') {
-    return { bg: '#ecfdf5', text: '#047857', border: '#a7f3d0', label: '⬆️ ឡើងថ្នាក់' };
+  if (targetGrade === 'graduated') {
+    return {
+      kind: 'graduated',
+      label: '🎓 ចប់ការសិក្សា',
+      shortLabel: '🎓 ចប់',
+      bg: '#eef2ff',
+      text: '#4338ca',
+      border: '#c7d2fe',
+      rowBg: '#f5f3ff'
+    };
   }
-  if (student?.placementDecision === 'repeated') {
-    return { bg: '#eff6ff', text: '#1d4ed8', border: '#bfdbfe', label: '🔁 នៅដដែល' };
+  const targetInfo = getGradeBadgeStyle(targetGrade);
+  const targetShortName = targetGrade === 'មត្តេយ្យ' ? 'មត្តេយ្យ' : `ទី${toKhmerDigits(targetGrade)}`;
+  const diff = getGradeRank(targetGrade) - getGradeRank(currNorm);
+  if (diff > 0) {
+    return {
+      kind: 'up',
+      label: `⬆️ ឡើង→${targetShortName}`,
+      shortLabel: `⬆️ ${targetInfo.short}`,
+      bg: '#dbeafe',
+      text: '#1d4ed8',
+      border: '#93c5fd',
+      rowBg: '#eff6ff'
+    };
   }
-  if (student?.placementDecision === 'moved') {
-    return { bg: '#f5f3ff', text: '#6d28d9', border: '#ddd6fe', label: '📌 ប្ដូរថ្នាក់' };
-  }
-  return null;
+  return {
+    kind: 'down',
+    label: `⬇️ ចុះ→${targetShortName}`,
+    shortLabel: `⬇️ ${targetInfo.short}`,
+    bg: '#ffedd5',
+    text: '#c2410c',
+    border: '#fdba74',
+    rowBg: '#fff7ed'
+  };
 }
 
 export default function StudentMasterModal({
@@ -94,6 +183,7 @@ export default function StudentMasterModal({
   onClose,
   students = [],
   graduatedStudents = [],
+  adminReports = {},
   activeYear = '2026',
   isMobile = false,
   onUpdateStudents,
@@ -104,32 +194,185 @@ export default function StudentMasterModal({
 }) {
   const [modeTab, setModeTab] = useState('active'); // 'active' | 'placement' | 'graduated'
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedGradeFilter, setSelectedGradeFilter] = useState('all');
-  const [placementFilter, setPlacementFilter] = useState('all'); // 'all' | 'pending' | 'confirmed'
-  const [selectedIds, setSelectedIds] = useState([]);
-  const [bulkTargetGrade, setBulkTargetGrade] = useState('១');
+  const [selectedGradeFilter, setSelectedGradeFilter] = useState('មត្តេយ្យ');
+  const [mobileCardMode, setMobileCardMode] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [editFocusField, setEditFocusField] = useState('name');
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  // Draft Test Result picks: { [studentId]: 'មត្តេយ្យ' | '១' | '២' | '៣' | 'graduated' }
+  // Rows stay in place while grading until user confirms «សម្រេចលទ្ធផល Test»
+  const [draftGrades, setDraftGrades] = useState({});
 
   // Add student state
   const [newName, setNewName] = useState('');
   const [newGrade, setNewGrade] = useState('មត្តេយ្យ');
+  const [newOfficialGender, setNewOfficialGender] = useState('បព្វជិត');
+  const [newDob, setNewDob] = useState('');
+  const [newAge, setNewAge] = useState('');
+  const [newCommune, setNewCommune] = useState('');
+  const [newDistrict, setNewDistrict] = useState('');
+  const [newProvince, setNewProvince] = useState('');
+  const [newNote, setNewNote] = useState('');
   const [newFatherName, setNewFatherName] = useState('');
   const [newMotherName, setNewMotherName] = useState('');
   const [newPhone, setNewPhone] = useState('');
-  const [newPendingTest, setNewPendingTest] = useState(true);
   const [showAddDetails, setShowAddDetails] = useState(false);
 
-  // Inline edit state (active list)
+  // Inline edit state (active list — all 9 official columns + parent/phone)
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState('');
   const [editGrade, setEditGrade] = useState('៣');
+  const [editOfficialGender, setEditOfficialGender] = useState('បព្វជិត');
+  const [editDob, setEditDob] = useState('');
+  const [editAge, setEditAge] = useState('');
+  const [editCommune, setEditCommune] = useState('');
+  const [editDistrict, setEditDistrict] = useState('');
+  const [editProvince, setEditProvince] = useState('');
+  const [editNote, setEditNote] = useState('');
   const [editFatherName, setEditFatherName] = useState('');
   const [editMotherName, setEditMotherName] = useState('');
   const [editPhone, setEditPhone] = useState('');
 
   const [uploadStatus, setUploadStatus] = useState(null);
 
-  // Always sort active students cleanly by Grade (មត្តេយ្យ -> ១ -> ២ -> ៣) then Khmer alphabetical
-  const sortedStudents = useMemo(() => sortStudentMasterList(students), [students]);
+  // Pause background rail animations & prevent background scroll chaining while modal is open (smooth 60fps PC + Mobile scroll)
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return undefined;
+    document.body.classList.add('student-master-modal-open');
+    return () => {
+      document.body.classList.remove('student-master-modal-open');
+    };
+  }, [isOpen]);
+
+  // Build resilient enrichment lookup: baseline datasets first, overlaid with saved year records,
+  // plus Khmer skeleton & high-precision fuzzy fallback so minor spelling differences never leave columns blank.
+  const studentDetailLookup = useMemo(() => {
+    const exactMap = new Map();
+    const skelMap = new Map();
+    const entries = [];
+    if (!isOpen) return { exactMap, skelMap, entries };
+
+    const yearDigits = String(activeYear || '2026').replace(/[^0-9]/g, '') || '2026';
+    const profileRec = adminReports?.[`student-history-profiles-${yearDigits}`];
+    const savedProfileBuckets = profileRec && profileRec.studentProfilesV1 ? profileRec : null;
+    const schoolRec = adminReports?.[`school-classroom-admin-${yearDigits}`];
+    const savedSchoolStudents = schoolRec?.stats?.students || schoolRec?.primaryStats?.students || null;
+
+    const pickStr = (primary, fallback) => {
+      const p = String(primary || '').trim();
+      if (p) return p;
+      return String(fallback || '').trim();
+    };
+
+    const ingest = (buckets, overrideExisting = false) => {
+      if (!buckets) return;
+      ['k', 'g1', 'g2', 'g3'].forEach((bKey) => {
+        (buckets?.[bKey] || []).forEach((row) => {
+          const key = normalizeStudentNameKey(row?.name);
+          if (!key) return;
+          const prev = exactMap.get(key) || {};
+          exactMap.set(key, {
+            name: pickStr(overrideExisting ? row.name : prev.name, overrideExisting ? prev.name : row.name),
+            gradeKey: overrideExisting ? bKey : (prev.gradeKey || bKey),
+            officialGender: pickStr(overrideExisting ? row.gender : prev.officialGender, overrideExisting ? prev.officialGender : row.gender) || 'បព្វជិត',
+            dob: pickStr(overrideExisting ? row.dob : prev.dob, overrideExisting ? prev.dob : row.dob),
+            age: pickStr(overrideExisting ? row.age : prev.age, overrideExisting ? prev.age : row.age),
+            commune: pickStr(overrideExisting ? row.commune : prev.commune, overrideExisting ? prev.commune : row.commune),
+            district: pickStr(overrideExisting ? row.district : prev.district, overrideExisting ? prev.district : row.district),
+            province: pickStr(overrideExisting ? row.province : prev.province, overrideExisting ? prev.province : row.province),
+            note: pickStr(overrideExisting ? row.note : prev.note, overrideExisting ? prev.note : row.note),
+            fatherName: pickStr(overrideExisting ? row.fatherName : prev.fatherName, overrideExisting ? prev.fatherName : row.fatherName),
+            motherName: pickStr(overrideExisting ? row.motherName : prev.motherName, overrideExisting ? prev.motherName : row.motherName),
+            guardianPhone: pickStr(overrideExisting ? row.guardianPhone : prev.guardianPhone, overrideExisting ? prev.guardianPhone : row.guardianPhone)
+          });
+        });
+      });
+    };
+
+    // Baseline datasets first so no student ever loses DOB/birthplace when saved records are partial
+    ingest(INITIAL_STUDENT_PROFILES_2026, false);
+    ingest(INITIAL_PRIMARY_STATS_2026.students, true);
+    // Overlay saved user records (non-empty fields override baseline; empty fields never erase baseline)
+    if (savedProfileBuckets) ingest(savedProfileBuckets, true);
+    if (savedSchoolStudents) ingest(savedSchoolStudents, true);
+
+    exactMap.forEach((val) => {
+      entries.push(val);
+      const sk = normalizeKhmerHandwritingSkeleton(val.name);
+      if (sk) {
+        if (!skelMap.has(sk)) skelMap.set(sk, []);
+        skelMap.get(sk).push(val);
+      }
+    });
+
+    return { exactMap, skelMap, entries };
+  }, [isOpen, adminReports, activeYear]);
+
+  // Always sort active students cleanly by Grade (មត្តេយ្យ -> ១ -> ២ -> ៣) then Khmer alphabetical, enriched with 9 official columns
+  const sortedStudents = useMemo(() => {
+    if (!isOpen) return [];
+    const { exactMap, skelMap, entries } = studentDetailLookup;
+
+    const findBestDetail = (s) => {
+      const rawCandidates = [s.name, ...(Array.isArray(s.aliases) ? s.aliases : [])].filter(Boolean);
+      // 1. Exact stripped-space match
+      for (const raw of rawCandidates) {
+        const k = normalizeStudentNameKey(raw);
+        if (k && exactMap.has(k)) return exactMap.get(k);
+      }
+      // 2. Khmer handwriting skeleton match (diacritic/vowel tolerance)
+      const gKey = masterGradeToProfileKey(s.grade);
+      for (const raw of rawCandidates) {
+        const sk = normalizeKhmerHandwritingSkeleton(raw);
+        const hits = sk ? skelMap.get(sk) : null;
+        if (hits && hits.length > 0) {
+          const sameGrade = hits.find((h) => h.gradeKey === gKey);
+          if (sameGrade) return sameGrade;
+          if (hits.length === 1) return hits[0];
+        }
+      }
+      // 3. High-precision fuzzy fallback (e.g. ឆេងអាន ឈាងហេង <-> ឆេងអាន ឈងហេង, ថេង សុខលីន <-> ផេង សុខលីន)
+      let best = null;
+      let bestScore = 0;
+      for (const entry of entries) {
+        let maxSim = 0;
+        for (const raw of rawCandidates) {
+          const sim = computeKhmerNameSimilarity(raw, entry.name);
+          if (sim > maxSim) maxSim = sim;
+        }
+        if (maxSim >= 0.84) {
+          const rankScore = maxSim + (entry.gradeKey === gKey ? 0.04 : 0);
+          if (rankScore > bestScore) {
+            bestScore = rankScore;
+            best = entry;
+          }
+        }
+      }
+      return best;
+    };
+
+    const nonEmpty = (val, fallback = '') => {
+      const t = String(val ?? '').trim();
+      return t ? t : String(fallback ?? '').trim();
+    };
+
+    return sortStudentMasterList(students).map((s) => {
+      const ref = findBestDetail(s);
+      return {
+        ...s,
+        officialGender: nonEmpty(s.officialGender, normalizeOfficialGender(ref?.officialGender || s.gender)),
+        dob: nonEmpty(s.dob, ref?.dob),
+        age: nonEmpty(s.age, ref?.age),
+        commune: nonEmpty(s.commune, ref?.commune),
+        district: nonEmpty(s.district, ref?.district),
+        province: nonEmpty(s.province, ref?.province),
+        note: s.note !== undefined ? s.note : (ref?.note || ''),
+        fatherName: nonEmpty(s.fatherName, ref?.fatherName),
+        motherName: nonEmpty(s.motherName, ref?.motherName),
+        guardianPhone: nonEmpty(s.guardianPhone, ref?.guardianPhone)
+      };
+    });
+  }, [isOpen, students, studentDetailLookup]);
 
   const sortedGraduated = useMemo(() => {
     return [...(graduatedStudents || [])].sort((a, b) => {
@@ -139,21 +382,41 @@ export default function StudentMasterModal({
     });
   }, [graduatedStudents]);
 
-  // Count students per grade & placement status
-  const { gradeCounts, pendingTestCount, confirmedTestCount } = useMemo(() => {
+  // Count students per grade
+  const gradeCounts = useMemo(() => {
     const counts = { all: sortedStudents.length, 'មត្តេយ្យ': 0, '១': 0, '២': 0, '៣': 0 };
-    let pending = 0;
     sortedStudents.forEach((s) => {
       const norm = normalizeStudentGrade(s.grade);
       if (counts[norm] !== undefined) counts[norm] += 1;
-      if (s.placementStatus === 'pending_test') pending += 1;
     });
-    return {
-      gradeCounts: counts,
-      pendingTestCount: pending,
-      confirmedTestCount: sortedStudents.length - pending
-    };
+    return counts;
   }, [sortedStudents]);
+
+  // Summarize pending Test Result draft changes across all 4 applied grades
+  const draftSummary = useMemo(() => {
+    let total = 0;
+    let up = 0;
+    let down = 0;
+    let graduated = 0;
+    const byAppliedGrade = { 'មត្តេយ្យ': 0, '១': 0, '២': 0, '៣': 0 };
+    const byId = new Map(sortedStudents.map((s) => [s.id, s]));
+    Object.entries(draftGrades).forEach(([id, target]) => {
+      const stu = byId.get(id);
+      if (!stu) return;
+      const currNorm = normalizeStudentGrade(stu.grade);
+      if (!target || target === currNorm) return;
+      total += 1;
+      if (byAppliedGrade[currNorm] !== undefined) byAppliedGrade[currNorm] += 1;
+      if (target === 'graduated') {
+        graduated += 1;
+      } else {
+        const diff = getGradeRank(target) - getGradeRank(currNorm);
+        if (diff > 0) up += 1;
+        else if (diff < 0) down += 1;
+      }
+    });
+    return { total, up, down, graduated, byAppliedGrade };
+  }, [draftGrades, sortedStudents]);
 
   const filteredStudents = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -162,22 +425,22 @@ export default function StudentMasterModal({
       if (selectedGradeFilter !== 'all' && normGrade !== selectedGradeFilter) {
         return false;
       }
-      if (modeTab === 'placement') {
-        const isPending = s.placementStatus === 'pending_test';
-        if (placementFilter === 'pending' && !isPending) return false;
-        if (placementFilter === 'confirmed' && isPending) return false;
-      }
       if (!q) return true;
       return (
         String(s.name || '').toLowerCase().includes(q) ||
         String(s.grade || '').toLowerCase().includes(q) ||
         normGrade.includes(q) ||
+        String(s.dob || '').toLowerCase().includes(q) ||
+        String(s.commune || '').toLowerCase().includes(q) ||
+        String(s.district || '').toLowerCase().includes(q) ||
+        String(s.province || '').toLowerCase().includes(q) ||
+        String(s.note || '').toLowerCase().includes(q) ||
         String(s.fatherName || '').toLowerCase().includes(q) ||
         String(s.motherName || '').toLowerCase().includes(q) ||
         String(s.guardianPhone || '').toLowerCase().includes(q)
       );
     });
-  }, [sortedStudents, selectedGradeFilter, modeTab, placementFilter, searchTerm]);
+  }, [sortedStudents, selectedGradeFilter, searchTerm]);
 
   const filteredGraduated = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -192,28 +455,35 @@ export default function StudentMasterModal({
     );
   }, [sortedGraduated, searchTerm]);
 
-  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
-  const visibleSelectedCount = useMemo(
-    () => filteredStudents.filter((s) => selectedIdSet.has(s.id)).length,
-    [filteredStudents, selectedIdSet]
-  );
-  const allVisibleSelected = filteredStudents.length > 0 && visibleSelectedCount === filteredStudents.length;
-
   if (!isOpen) return null;
 
-  const toggleSelectOne = (id) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const handleRequestClose = () => {
+    if (draftSummary.total > 0) {
+      if (
+        !window.confirm(
+          `បងមានលទ្ធផល Test ចំនួន ${toKhmerDigits(draftSummary.total)} អង្គ មិនទាន់ចុច «សម្រេចលទ្ធផល Test» ទេ។\nចង់បិទដោយមិនរក្សាទុកមែនទេ?`
+        )
+      ) {
+        return;
+      }
+      setDraftGrades({});
+    }
+    onClose();
   };
 
-  const toggleSelectAllVisible = () => {
-    if (allVisibleSelected) {
-      const visibleSet = new Set(filteredStudents.map((s) => s.id));
-      setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
-    } else {
-      const merged = new Set(selectedIds);
-      filteredStudents.forEach((s) => merged.add(s.id));
-      setSelectedIds(Array.from(merged));
-    }
+  const handlePickDraftGrade = (student, targetGrade) => {
+    const currNorm = normalizeStudentGrade(student.grade);
+    setDraftGrades((prev) => {
+      const next = { ...prev };
+      if (!targetGrade || targetGrade === currNorm) {
+        delete next[student.id];
+      } else if (prev[student.id] === targetGrade && targetGrade === 'graduated') {
+        delete next[student.id];
+      } else {
+        next[student.id] = targetGrade;
+      }
+      return next;
+    });
   };
 
   const handleFileUpload = async (e) => {
@@ -264,32 +534,189 @@ export default function StudentMasterModal({
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     try {
-      const rows = sortedStudents.map((s, idx) => ({
-        'ល.រ': idx + 1,
-        'គោត្តនាម-និងនាម': s.name || '',
-        'ថ្នាក់ទី': normalizeStudentGrade(s.grade) === 'មត្តេយ្យ' ? 'មត្តេយ្យ' : `ថ្នាក់ទី ${normalizeStudentGrade(s.grade)}`,
-        'ឈ្មោះឪពុក': s.fatherName || '',
-        'ឈ្មោះម្ដាយ': s.motherName || '',
-        'លេខទូរសព្ទ': s.guardianPhone || '',
-        'ស្ថានភាព Test': s.placementStatus === 'pending_test' ? 'រង់ចាំ Test' : 'សម្រេចថ្នាក់រួច',
-        'ភេទ/ឋានៈ': s.monkStatus || s.gender || 'សមណសិស្ស'
-      }));
-      const ws = XLSX.utils.json_to_sheet(rows);
-      ws['!cols'] = [{ wch: 7 }, { wch: 24 }, { wch: 14 }, { wch: 20 }, { wch: 20 }, { wch: 15 }, { wch: 16 }, { wch: 14 }];
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'បញ្ជីសមណសិស្សមេ');
-      const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-      triggerBlobDownload(
-        new Uint8Array(wbout),
-        `បញ្ជីឈ្មោះសមណសិស្សមេ_${sortedStudents.length}_អង្គ.xlsx`,
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      const yNum = parseInt(String(activeYear || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
+      const beStr = toKhmerDigits(getBuddhistEra(yNum));
+      const academicYearRange = `${toKhmerDigits(yNum)}-${toKhmerDigits(yNum + 1)}`;
+      const sheets = OFFICIAL_CLASS_SHEETS.map((cls) => {
+        const classRows = sortedStudents.filter((s) => normalizeStudentGrade(s.grade) === cls.grade);
+        return {
+          sheetName: `សមណសិស្ស_${cls.sheetShort}`,
+          orientation: 'landscape',
+          leftHeaderLines: ['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម'],
+          titleLines: [
+            `បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស ${cls.classLabel}`,
+            `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`
+          ],
+          colWidths: [6, 22, 10, 13, 7, 15, 15, 15, 13],
+          headerRows: [
+            [
+              { text: 'ល.រ', rowSpan: 2 },
+              { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+              { text: 'ភេទ', rowSpan: 2 },
+              { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
+              { text: 'អាយុ', rowSpan: 2 },
+              { text: 'ទីកន្លែងកំណើត', colSpan: 3 },
+              { text: 'ផ្សេងៗ', rowSpan: 2 }
+            ],
+            [
+              { text: 'ឃុំ/សង្កាត់', sub: true },
+              { text: 'ក្រុង/ស្រុក', sub: true },
+              { text: 'រាជធានី/ខេត្ត', sub: true }
+            ]
+          ],
+          colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+          rows: classRows.map((r, i) => [
+            toKhmerDigits(i + 1),
+            r.name || '',
+            r.officialGender || 'បព្វជិត',
+            toKhmerDigits(r.dob || ''),
+            toKhmerDigits(r.age || ''),
+            r.commune || '',
+            r.district || '',
+            r.province || '',
+            r.note || ''
+          ])
+        };
+      });
+      await exportMultiSheetAdminExcel(
+        sheets,
+        `បញ្ជីសមណសិស្ស_៤ថ្នាក់_${activeYear}.xlsx`
       );
     } catch (err) {
       console.error('Export student master error:', err);
       setUploadStatus({ type: 'error', msg: 'មិនអាចទាញយកឯកសារ Excel បានទេ៖ ' + err.message });
     }
+  };
+
+  const handleDownloadWord = async () => {
+    try {
+      const yNum = parseInt(String(activeYear || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
+      const beStr = toKhmerDigits(getBuddhistEra(yNum));
+      const zodiac = getKhmerZodiac(yNum);
+      const sak = getKhmerSak(yNum);
+      const academicYearRange = `${toKhmerDigits(yNum)}-${toKhmerDigits(yNum + 1)}`;
+      const activeSheetMeta = OFFICIAL_CLASS_SHEETS.find((c) => c.grade === selectedGradeFilter);
+      const classHeading = activeSheetMeta ? activeSheetMeta.classLabel : 'ទាំង ៤ ថ្នាក់';
+      await exportGenericAdminDocToWord({
+        fileName: `បញ្ជីសមណសិស្ស_${activeSheetMeta ? activeSheetMeta.sheetShort : '៤ថ្នាក់'}_${activeYear}.docx`,
+        orientation: 'landscape',
+        mobileWysiwyg: isMobile,
+        leftHeaderLines: ['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម'],
+        titleLines: [
+          `បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង (${classHeading})`,
+          `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`
+        ],
+        table: {
+          fontSizePt: 9.2,
+          headerFontSizePt: 8.8,
+          colPercents: [4.5, 19.5, 8, 11.5, 5.5, 13.5, 13.5, 14, 10],
+          headerRows: [
+            [
+              { text: 'ល.រ', rowSpan: 2 },
+              { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+              { text: 'ភេទ', rowSpan: 2 },
+              { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
+              { text: 'អាយុ', rowSpan: 2 },
+              { text: 'ទីកន្លែងកំណើត', colSpan: 3 },
+              { text: 'ផ្សេងៗ', rowSpan: 2 }
+            ],
+            [
+              { text: 'ឃុំ/សង្កាត់', sub: true },
+              { text: 'ក្រុង/ស្រុក', sub: true },
+              { text: 'រាជធានី/ខេត្ត', sub: true }
+            ]
+          ],
+          rows: filteredStudents.map((r, i) => [
+            { text: toKhmerDigits(i + 1), align: 'center' },
+            { text: r.name || '', align: 'left' },
+            { text: r.officialGender || 'បព្វជិត', align: 'center' },
+            { text: toKhmerDigits(r.dob || ''), align: 'center' },
+            { text: toKhmerDigits(r.age || ''), align: 'center' },
+            { text: r.commune || '', align: 'center' },
+            { text: r.district || '', align: 'center' },
+            { text: r.province || '', align: 'center' },
+            { text: r.note || '', align: 'center' }
+          ])
+        },
+        signatures: {
+          leftLines: [{ text: 'បានឃើញ និងឯកភាព', moul: true }, { text: 'នាយកសាលា', moul: true, spaceBefore: 50 }],
+          rightLines: [
+            { text: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}` },
+            { text: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${toKhmerDigits(yNum)}` },
+            { text: 'អ្នកធ្វើតារាង', moul: true, spaceBefore: 50 }
+          ]
+        }
+      });
+    } catch (err) {
+      console.error('Export student master Word error:', err);
+      setUploadStatus({ type: 'error', msg: 'មិនអាចទាញយកឯកសារ Word បានទេ៖ ' + err.message });
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    const el = document.getElementById('printable-student-master-document');
+    if (!el) return;
+    setIsExportingPdf(true);
+    try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const activeSheetMeta = OFFICIAL_CLASS_SHEETS.find((c) => c.grade === selectedGradeFilter);
+      const fileName = `បញ្ជីសមណសិស្ស_${activeSheetMeta ? activeSheetMeta.sheetShort : '៤ថ្នាក់'}_${activeYear}.pdf`;
+      await exportElementToPdf(el, fileName, { isMobile });
+    } catch (err) {
+      alert(err?.message || 'មិនអាចបង្កើតឯកសារ PDF បានទេ!');
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
+  const handlePrintSheet = async () => {
+    const el = document.getElementById('printable-student-master-document');
+    if (!el) return;
+    if (isMobile) {
+      await handleDownloadPdf();
+      return;
+    }
+    // Isolated PC Print Portal so ONLY the active modal A4 document prints (never background page, Rule 11 transparent cells)
+    const oldPortal = document.getElementById('student-master-print-portal');
+    const oldStyle = document.getElementById('student-master-print-style');
+    if (oldPortal) oldPortal.remove();
+    if (oldStyle) oldStyle.remove();
+
+    const styleEl = document.createElement('style');
+    styleEl.id = 'student-master-print-style';
+    styleEl.textContent = `
+      @media screen { #student-master-print-portal { display: none !important; } }
+      @media print {
+        @page { size: A4 landscape; margin: 10mm; }
+        body > *:not(#student-master-print-portal) { display: none !important; }
+        #student-master-print-portal { display: block !important; width: 100% !important; background: #ffffff !important; }
+        #student-master-print-portal .printable-document { box-shadow: none !important; margin: 0 !important; padding: 0 !important; width: 100% !important; min-height: auto !important; background: #ffffff !important; }
+        #student-master-print-portal table,
+        #student-master-print-portal thead,
+        #student-master-print-portal tbody,
+        #student-master-print-portal tr,
+        #student-master-print-portal th,
+        #student-master-print-portal td { background: transparent !important; background-color: transparent !important; }
+        #student-master-print-portal .no-print { display: none !important; }
+      }
+    `;
+    const portal = document.createElement('div');
+    portal.id = 'student-master-print-portal';
+    const clone = el.cloneNode(true);
+    clone.removeAttribute('id');
+    portal.appendChild(clone);
+    document.head.appendChild(styleEl);
+    document.body.appendChild(portal);
+
+    const cleanup = () => {
+      portal.remove();
+      styleEl.remove();
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(() => window.print(), 60);
   };
 
   const handleExportGraduatedExcel = () => {
@@ -342,32 +769,51 @@ export default function StudentMasterModal({
       name: cleanName,
       grade: normGrade,
       gender: 'សមណសិស្ស',
-      monkStatus: 'សាមណេរ',
+      officialGender: newOfficialGender || 'បព្វជិត',
+      monkStatus: newOfficialGender === 'បព្វជិត' ? 'សាមណេរ' : newOfficialGender,
+      ...(newDob.trim() ? { dob: newDob.trim() } : {}),
+      ...(newAge.trim() ? { age: toArabicDigits(newAge).trim() } : {}),
+      ...(newCommune.trim() ? { commune: newCommune.trim() } : {}),
+      ...(newDistrict.trim() ? { district: newDistrict.trim() } : {}),
+      ...(newProvince.trim() ? { province: newProvince.trim() } : {}),
+      ...(newNote.trim() ? { note: newNote.trim() } : {}),
       ...(newFatherName.trim() ? { fatherName: newFatherName.trim() } : {}),
       ...(newMotherName.trim() ? { motherName: newMotherName.trim() } : {}),
-      ...(newPhone.trim() ? { guardianPhone: toArabicDigits(newPhone).trim() } : {}),
-      placementStatus: newPendingTest ? 'pending_test' : 'confirmed',
-      ...(newPendingTest ? { placementDecision: 'new' } : {})
+      ...(newPhone.trim() ? { guardianPhone: toArabicDigits(newPhone).trim() } : {})
     };
 
-    const nextSorted = sortStudentMasterList([...sortedStudents, newStudent]);
+    const nextSorted = sortStudentMasterList([...students, newStudent]);
     onUpdateStudents(nextSorted, {
       syncChanges: [{ type: 'upsert', student: newStudent }]
     });
     setNewName('');
+    setNewDob('');
+    setNewAge('');
+    setNewCommune('');
+    setNewDistrict('');
+    setNewProvince('');
+    setNewNote('');
     setNewFatherName('');
     setNewMotherName('');
     setNewPhone('');
     setUploadStatus({
       type: 'success',
-      msg: `បានបញ្ចូល «${newStudent.name}» (${getGradeBadgeStyle(normGrade).label}${newPendingTest ? ' • រង់ចាំ Test' : ''}) រួចរាល់!`
+      msg: `បានបញ្ចូល «${newStudent.name}» (${getGradeBadgeStyle(normGrade).label}) រួចរាល់!`
     });
   };
 
-  const handleStartEdit = (student) => {
+  const handleStartEdit = (student, focusField = 'name') => {
     setEditingId(student.id);
+    setEditFocusField(focusField || 'name');
     setEditName(student.name || '');
     setEditGrade(normalizeStudentGrade(student.grade) || '៣');
+    setEditOfficialGender(student.officialGender || 'បព្វជិត');
+    setEditDob(student.dob || '');
+    setEditAge(student.age || '');
+    setEditCommune(student.commune || '');
+    setEditDistrict(student.district || '');
+    setEditProvince(student.province || '');
+    setEditNote(student.note || '');
     setEditFatherName(student.fatherName || '');
     setEditMotherName(student.motherName || '');
     setEditPhone(student.guardianPhone || '');
@@ -376,6 +822,12 @@ export default function StudentMasterModal({
   const handleCancelEdit = () => {
     setEditingId(null);
     setEditName('');
+    setEditDob('');
+    setEditAge('');
+    setEditCommune('');
+    setEditDistrict('');
+    setEditProvince('');
+    setEditNote('');
     setEditFatherName('');
     setEditMotherName('');
     setEditPhone('');
@@ -403,12 +855,19 @@ export default function StudentMasterModal({
       ...oldStudent,
       name: cleanName,
       grade: normGrade,
+      officialGender: editOfficialGender || 'បព្វជិត',
+      dob: editDob.trim(),
+      age: toArabicDigits(editAge).trim(),
+      commune: editCommune.trim(),
+      district: editDistrict.trim(),
+      province: editProvince.trim(),
+      note: editNote.trim(),
       fatherName: editFatherName.trim(),
       motherName: editMotherName.trim(),
       guardianPhone: toArabicDigits(editPhone).trim()
     };
     const updatedList = sortStudentMasterList(
-      sortedStudents.map((s) => (s.id === id ? updatedStudent : s))
+      students.map((s) => (s.id === id ? updatedStudent : s))
     );
     onUpdateStudents(updatedList, {
       syncChanges: [
@@ -438,7 +897,12 @@ export default function StudentMasterModal({
       onUpdateStudents(remaining, {
         syncChanges: [{ type: 'remove', previousName: student.name, student }]
       });
-      setSelectedIds((prev) => prev.filter((id) => id !== student.id));
+      setDraftGrades((prev) => {
+        if (!prev[student.id]) return prev;
+        const next = { ...prev };
+        delete next[student.id];
+        return next;
+      });
       setUploadStatus({
         type: 'success',
         msg: `បានលុប «${student.name}» ពីបញ្ជីសកម្ម & បាលីរង (រក្សាទុកក្នុងប្រវត្តិរូបជាពណ៌សម្គាល់)!`
@@ -447,210 +911,92 @@ export default function StudentMasterModal({
   };
 
   // =========================================================================
-  // STAGE 2: PLACEMENT TEST & PROMOTION ACTIONS (BULK + 1-CLICK SINGLE)
+  // STAGE 2: SIMPLE DRAFT-THEN-CONFIRM PLACEMENT TEST RESULTS
   // =========================================================================
 
-  const handleStartNewYearTestCycle = () => {
-    if (sortedStudents.length === 0) return;
+  const handleCommitDraftGrades = () => {
+    if (draftSummary.total === 0) return;
+
     if (
+      draftSummary.graduated > 0 &&
       !window.confirm(
-        `ដាក់សមណសិស្សទាំង ${toKhmerDigits(sortedStudents.length)} អង្គ ទៅជាស្ថានភាព «⏳ រង់ចាំ Test» សម្រាប់រៀបចំថ្នាក់ដើមឆ្នាំថ្មីមែនទេ?\n(ឈ្មោះ និងថ្នាក់បច្ចុប្បន្ននៅរក្សាដដែល រហូតដល់បងចុចឡើងថ្នាក់ ឬប្ដូរថ្នាក់)`
+        `បញ្ជាក់សម្រេចលទ្ធផល Test៖\n• 🎓 បញ្ចប់ការសិក្សា៖ ${toKhmerDigits(draftSummary.graduated)} អង្គ (ផ្ទេរទៅផ្ទាំង «បញ្ចប់ការសិក្សា»)\n${
+          draftSummary.up > 0 ? `• ⬆️ ឡើងថ្នាក់៖ ${toKhmerDigits(draftSummary.up)} អង្គ\n` : ''
+        }${draftSummary.down > 0 ? `• ⬇️ ចុះថ្នាក់៖ ${toKhmerDigits(draftSummary.down)} អង្គ\n` : ''}\nបន្តរក្សាទុកមែនទេ?`
       )
     ) {
       return;
     }
-    const nextList = sortedStudents.map((s) => ({
-      ...s,
-      placementStatus: 'pending_test',
-      placementDecision: undefined
-    }));
-    onUpdateStudents(nextList);
-    setPlacementFilter('pending');
-    setUploadStatus({
-      type: 'success',
-      msg: `បានកំណត់ ${toKhmerDigits(nextList.length)} អង្គ ជា «⏳ រង់ចាំ Test» រួចរាល់ — បងអាចធីកឡើងថ្នាក់ ឬចុចរៀបចំថ្នាក់ម្ដងមួយអង្គបាន!`
-    });
-  };
-
-  const applyPlacementDecision = (targetIds = [], action, explicitGrade = null) => {
-    const idSet = new Set(targetIds);
-    const affected = sortedStudents.filter((s) => idSet.has(s.id));
-    if (affected.length === 0) return;
 
     const nowIso = new Date().toISOString();
     const gradYear = String(activeYear || new Date().getFullYear()).replace(/[^0-9]/g, '') || '2026';
+    const nextActive = [];
+    const newlyGraduated = [];
+    const syncChanges = [];
 
-    if (action === 'promote') {
-      const willPromote = affected.filter((s) => NEXT_STUDENT_GRADE_MAP[normalizeStudentGrade(s.grade)] !== null);
-      const willGraduate = affected.filter((s) => NEXT_STUDENT_GRADE_MAP[normalizeStudentGrade(s.grade)] === null);
-
-      if (affected.length > 1 || willGraduate.length > 0) {
-        const parts = [];
-        if (willPromote.length > 0) parts.push(`⬆️ ឡើង ១ ថ្នាក់៖ ${toKhmerDigits(willPromote.length)} អង្គ`);
-        if (willGraduate.length > 0) {
-          parts.push(`🎓 ថ្នាក់ទី ៣ បញ្ចប់បឋម៖ ${toKhmerDigits(willGraduate.length)} អង្គ (រក្សាទុកក្នុងផ្ទាំង «បញ្ចប់ការសិក្សា»)`);
-        }
-        if (!window.confirm(`បញ្ជាក់ការឡើងថ្នាក់៖\n• ${parts.join('\n• ')}\n\nបន្តដំណើរការមែនទេ?`)) {
-          return;
-        }
-      }
-
-      const nextActive = [];
-      const newlyGraduated = [];
-      const syncChanges = [];
-
-      sortedStudents.forEach((s) => {
-        if (!idSet.has(s.id)) {
-          nextActive.push(s);
-          return;
-        }
-        const currNorm = normalizeStudentGrade(s.grade);
-        const nextGrade = NEXT_STUDENT_GRADE_MAP[currNorm];
-        if (nextGrade === null) {
-          const gradEntry = {
-            ...s,
-            graduatedFromGrade: currNorm || '៣',
-            graduatedYear: gradYear,
-            graduatedAt: nowIso,
-            graduationReason: 'បញ្ចប់ថ្នាក់ទី ៣',
-            placementStatus: 'confirmed',
-            placementDecision: 'graduated'
-          };
-          newlyGraduated.push(gradEntry);
-          syncChanges.push({ type: 'graduate', previousName: s.name, previousGrade: currNorm, student: gradEntry });
-        } else {
-          const promoted = {
-            ...s,
-            previousGrade: currNorm,
-            grade: nextGrade,
-            placementStatus: 'confirmed',
-            placementDecision: 'promoted'
-          };
-          nextActive.push(promoted);
-          syncChanges.push({
-            type: 'move',
-            previousName: s.name,
-            previousGrade: currNorm,
-            newGrade: nextGrade,
-            markAsOld: true,
-            student: promoted
-          });
-        }
-      });
-
-      const nextGraduated = [...newlyGraduated, ...sortedGraduated];
-      onUpdateStudents(sortStudentMasterList(nextActive), {
-        graduatedStudents: nextGraduated,
-        syncChanges
-      });
-      setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
-      const msgParts = [];
-      if (willPromote.length > 0) msgParts.push(`ឡើងថ្នាក់ ${toKhmerDigits(willPromote.length)} អង្គ`);
-      if (willGraduate.length > 0) msgParts.push(`ផ្ទេរទៅផ្ទាំងបញ្ចប់ការសិក្សា ${toKhmerDigits(willGraduate.length)} អង្គ`);
-      setUploadStatus({ type: 'success', msg: `បាន${msgParts.join(' និង ')} (Sync ប្រវត្តិរូបរួចរាល់ — Ctrl+Z ត្រឡប់ក្រោយបាន)!` });
-      return;
-    }
-
-    if (action === 'repeat') {
-      const syncChanges = [];
-      const nextActive = sortedStudents.map((s) => {
-        if (!idSet.has(s.id)) return s;
-        const currNorm = normalizeStudentGrade(s.grade);
-        const repeated = {
-          ...s,
-          placementStatus: 'confirmed',
-          placementDecision: 'repeated'
-        };
-        syncChanges.push({
-          type: 'update',
-          previousName: s.name,
-          previousGrade: currNorm,
-          student: repeated
-        });
-        return repeated;
-      });
-      onUpdateStudents(sortStudentMasterList(nextActive), { syncChanges });
-      setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
-      setUploadStatus({
-        type: 'success',
-        msg: `បានបញ្ជាក់ «🔁 នៅថ្នាក់ដដែល» ចំនួន ${toKhmerDigits(affected.length)} អង្គ រួចរាល់!`
-      });
-      return;
-    }
-
-    if (action === 'move' && explicitGrade) {
-      const targetNorm = normalizeStudentGrade(explicitGrade) || '១';
-      const syncChanges = [];
-      const nextActive = sortedStudents.map((s) => {
-        if (!idSet.has(s.id)) return s;
-        const currNorm = normalizeStudentGrade(s.grade);
-        const isSame = currNorm === targetNorm;
-        const isNextUp = NEXT_STUDENT_GRADE_MAP[currNorm] === targetNorm;
-        const moved = {
-          ...s,
-          previousGrade: isSame ? s.previousGrade : currNorm,
-          grade: targetNorm,
-          placementStatus: 'confirmed',
-          placementDecision: isSame ? 'repeated' : isNextUp ? 'promoted' : 'moved'
-        };
-        syncChanges.push({
-          type: isSame ? 'update' : 'move',
-          previousName: s.name,
-          previousGrade: currNorm,
-          newGrade: targetNorm,
-          markAsOld: !isSame && s.placementDecision !== 'new',
-          student: moved
-        });
-        return moved;
-      });
-      onUpdateStudents(sortStudentMasterList(nextActive), { syncChanges });
-      setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
-      setUploadStatus({
-        type: 'success',
-        msg: `បានសម្រេចថ្នាក់ (${getGradeBadgeStyle(targetNorm).label}) ចំនួន ${toKhmerDigits(affected.length)} អង្គ (Sync ប្រវត្តិរូបរួចរាល់)!`
-      });
-      return;
-    }
-
-    if (action === 'graduate') {
-      if (
-        !window.confirm(
-          `ផ្ទេរសមណសិស្ស ${toKhmerDigits(affected.length)} អង្គ ទៅផ្ទាំង «🎓 បញ្ចប់ការសិក្សា» មែនទេ?\n(បងអាចចូលទៅស្ដារវិញពេលណាក៏បាន ឬចុច Ctrl+Z)`
-        )
-      ) {
+    sortedStudents.forEach((s) => {
+      const target = draftGrades[s.id];
+      const currNorm = normalizeStudentGrade(s.grade);
+      if (!target || target === currNorm) {
+        nextActive.push(s);
         return;
       }
-      const nextActive = [];
-      const newlyGraduated = [];
-      const syncChanges = [];
-      sortedStudents.forEach((s) => {
-        if (!idSet.has(s.id)) {
-          nextActive.push(s);
-          return;
-        }
-        const currNorm = normalizeStudentGrade(s.grade);
+
+      if (target === 'graduated') {
         const gradEntry = {
           ...s,
           graduatedFromGrade: currNorm || '៣',
           graduatedYear: gradYear,
           graduatedAt: nowIso,
           graduationReason: currNorm === '៣' ? 'បញ្ចប់ថ្នាក់ទី ៣' : 'លាឈប់ / ផ្ទេរសាលា',
-          placementStatus: 'confirmed',
           placementDecision: 'graduated'
         };
+        delete gradEntry.placementStatus;
         newlyGraduated.push(gradEntry);
-        syncChanges.push({ type: 'graduate', previousName: s.name, previousGrade: currNorm, student: gradEntry });
+        syncChanges.push({
+          type: 'graduate',
+          previousName: s.name,
+          previousGrade: currNorm,
+          student: gradEntry
+        });
+        return;
+      }
+
+      const diff = getGradeRank(target) - getGradeRank(currNorm);
+      const moved = {
+        ...s,
+        previousGrade: currNorm,
+        grade: target,
+        placementDecision: diff > 0 ? 'promoted' : 'demoted'
+      };
+      delete moved.placementStatus;
+      nextActive.push(moved);
+      syncChanges.push({
+        type: 'move',
+        previousName: s.name,
+        previousGrade: currNorm,
+        newGrade: target,
+        markAsOld: diff > 0,
+        student: moved
       });
-      onUpdateStudents(sortStudentMasterList(nextActive), {
-        graduatedStudents: [...newlyGraduated, ...sortedGraduated],
-        syncChanges
-      });
-      setSelectedIds((prev) => prev.filter((id) => !idSet.has(id)));
-      setUploadStatus({
-        type: 'success',
-        msg: `បានរក្សាទុក ${toKhmerDigits(newlyGraduated.length)} អង្គ ក្នុងផ្ទាំង «🎓 បញ្ចប់ការសិក្សា» រួចរាល់!`
-      });
+    });
+
+    const updateOptions = { syncChanges };
+    if (newlyGraduated.length > 0) {
+      updateOptions.graduatedStudents = [...newlyGraduated, ...sortedGraduated];
     }
+
+    onUpdateStudents(sortStudentMasterList(nextActive), updateOptions);
+    setDraftGrades({});
+
+    const summaryParts = [];
+    if (draftSummary.up > 0) summaryParts.push(`⬆️ ឡើង ${toKhmerDigits(draftSummary.up)} អង្គ`);
+    if (draftSummary.down > 0) summaryParts.push(`⬇️ ចុះ ${toKhmerDigits(draftSummary.down)} អង្គ`);
+    if (draftSummary.graduated > 0) summaryParts.push(`🎓 ចប់ ${toKhmerDigits(draftSummary.graduated)} អង្គ`);
+    setUploadStatus({
+      type: 'success',
+      msg: `បានសម្រេចលទ្ធផល Test រួចរាល់ (${summaryParts.join(' • ')}) — Sync បញ្ជីមេ & ប្រវត្តិរូបរួចរាល់ (Ctrl+Z ត្រឡប់ក្រោយបាន)!`
+    });
   };
 
   const handleRestoreGraduated = (gradStudent) => {
@@ -665,17 +1011,17 @@ export default function StudentMasterModal({
     }
     const restored = {
       ...gradStudent,
-      grade: targetGrade,
-      placementStatus: 'pending_test',
-      placementDecision: undefined
+      grade: targetGrade
     };
+    delete restored.placementStatus;
+    delete restored.placementDecision;
     delete restored.graduatedAt;
     delete restored.graduatedYear;
     delete restored.graduatedFromGrade;
     delete restored.graduationReason;
     delete restored.archivedProfile;
 
-    const nextActive = sortStudentMasterList([...sortedStudents, restored]);
+    const nextActive = sortStudentMasterList([...students, restored]);
     const nextGraduated = sortedGraduated.filter((g) => g.id !== gradStudent.id);
     onUpdateStudents(nextActive, {
       graduatedStudents: nextGraduated,
@@ -689,7 +1035,7 @@ export default function StudentMasterModal({
     });
     setUploadStatus({
       type: 'success',
-      msg: `បានស្ដារ «${gradStudent.name}» ចូល ${getGradeBadgeStyle(targetGrade).label} (រង់ចាំ Test) វិញរួចរាល់!`
+      msg: `បានស្ដារ «${gradStudent.name}» ចូល ${getGradeBadgeStyle(targetGrade).label} វិញរួចរាល់!`
     });
   };
 
@@ -703,17 +1049,17 @@ export default function StudentMasterModal({
   const handleResetDefault = () => {
     if (window.confirm('តើបងពិតជាចង់កំណត់បញ្ជីសិស្សទៅគំរូដើមរបស់សាលាវិញមែនទេ?')) {
       onUpdateStudents(sortStudentMasterList(DEFAULT_STUDENT_MASTER));
-      setSelectedIds([]);
+      setDraftGrades({});
       setUploadStatus({ type: 'success', msg: 'បានកំណត់ទៅបញ្ជីដើមវិញរួចរាល់!' });
     }
   };
 
   const filterButtons = [
-    { key: 'all', label: 'ទាំងអស់', count: gradeCounts.all },
-    { key: 'មត្តេយ្យ', label: 'មត្តេយ្យ', count: gradeCounts['មត្តេយ្យ'] },
-    { key: '១', label: `ថ្នាក់ទី ${toKhmerDigits('1')}`, count: gradeCounts['១'] },
-    { key: '២', label: `ថ្នាក់ទី ${toKhmerDigits('2')}`, count: gradeCounts['២'] },
-    { key: '៣', label: `ថ្នាក់ទី ${toKhmerDigits('3')}`, count: gradeCounts['៣'] }
+    { key: 'មត្តេយ្យ', label: 'សមណសិស្ស មត្តេយ្យ', count: gradeCounts['មត្តេយ្យ'] },
+    { key: '១', label: `សមណសិស្ស ទី${toKhmerDigits('1')}`, count: gradeCounts['១'] },
+    { key: '២', label: `សមណសិស្ស ទី${toKhmerDigits('2')}`, count: gradeCounts['២'] },
+    { key: '៣', label: `សមណសិស្ស ទី${toKhmerDigits('3')}`, count: gradeCounts['៣'] },
+    { key: 'all', label: 'ទាំងអស់', count: gradeCounts.all }
   ];
 
   const renderParentPhoneMeta = (s) => {
@@ -729,13 +1075,19 @@ export default function StudentMasterModal({
     );
   };
 
+  const yNum = parseInt(String(activeYear || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
+  const beStr = toKhmerDigits(getBuddhistEra(yNum));
+  const academicYearRange = `${toKhmerDigits(yNum)}-${toKhmerDigits(yNum + 1)}`;
+  const activeSheetMeta = OFFICIAL_CLASS_SHEETS.find((c) => c.grade === selectedGradeFilter);
+  const activeClassRightLabel = activeSheetMeta ? activeSheetMeta.classLabel : 'ទាំង ៤ ថ្នាក់';
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay student-master-modal-overlay" onClick={handleRequestClose}>
       <div
-        className="modal-content"
+        className="modal-content student-master-modal-content"
         onClick={(e) => e.stopPropagation()}
         style={{
-          maxWidth: isMobile ? '96vw' : 860,
+          maxWidth: isMobile ? '98vw' : 'min(96vw, 1240px)',
           width: '100%'
         }}
       >
@@ -748,7 +1100,8 @@ export default function StudentMasterModal({
             padding: isMobile ? '12px 14px' : '14px 18px',
             borderBottom: '1px solid #e2e8f0',
             background: '#f8fafc',
-            gap: 8
+            gap: 8,
+            flexShrink: 0
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
@@ -760,20 +1113,20 @@ export default function StudentMasterModal({
                 បញ្ជីឈ្មោះសមណសិស្សមេ (Student Master List)
               </h2>
               <p style={{ fontSize: 11.5, color: '#64748b', margin: 0 }}>
-                គ្រប់គ្រងឈ្មោះ ឪពុក-ម្ដាយ លេខទូរសព្ទ និងរៀបចំថ្នាក់ក្រោយ Test ដើមឆ្នាំ
+                គ្រប់គ្រងឈ្មោះ ព័ត៌មានលម្អិត និងសម្រេចថ្នាក់ក្រោយ Test
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleRequestClose}
             style={{ background: 'transparent', padding: 6, borderRadius: 6, color: '#64748b', flexShrink: 0 }}
           >
             <X size={20} />
           </button>
         </div>
 
-        {/* Top 3 Segmented Mode Tabs: បញ្ជីសកម្ម | ឡើងថ្នាក់ / Test | បញ្ចប់ការសិក្សា */}
+        {/* Top 3 Segmented Mode Tabs: បញ្ជីសកម្ម | លទ្ធផល Test សម្រេចថ្នាក់ | បញ្ចប់ការសិក្សា */}
         <div
           role="tablist"
           style={{
@@ -781,28 +1134,29 @@ export default function StudentMasterModal({
             gridTemplateColumns: '1fr 1fr 1fr',
             gap: isMobile ? 5 : 8,
             padding: isMobile ? '10px 12px 0' : '12px 18px 0',
-            background: '#ffffff'
+            background: '#ffffff',
+            flexShrink: 0
           }}
         >
           {[
             {
               id: 'active',
-              label: isMobile ? 'បញ្ជីសកម្ម' : 'បញ្ជីសមណសិស្សសកម្ម',
+              label: isMobile ? 'សកម្ម' : 'បញ្ជីសមណសិស្សសកម្ម',
               count: sortedStudents.length,
               icon: Users,
               activeBg: '#b45309'
             },
             {
               id: 'placement',
-              label: isMobile ? 'ឡើងថ្នាក់/Test' : 'រៀបចំថ្នាក់ / ឡើងថ្នាក់ (Test)',
-              count: pendingTestCount > 0 ? pendingTestCount : null,
-              badgeTitle: 'រង់ចាំ Test',
+              label: isMobile ? 'លទ្ធផល Test' : 'លទ្ធផល Test សម្រេចថ្នាក់',
+              count: draftSummary.total > 0 ? draftSummary.total : null,
+              badgeTitle: 'ចំនួនសិស្សដែលបានជ្រើសផ្លាស់ប្ដូរ (មិនទាន់សម្រេច)',
               icon: ArrowUpCircle,
               activeBg: '#0f766e'
             },
             {
               id: 'graduated',
-              label: isMobile ? 'បញ្ចប់ការសិក្សា' : 'បញ្ចប់ការសិក្សា (សិស្សចប់)',
+              label: isMobile ? 'សិស្សចប់' : 'បញ្ចប់ការសិក្សា (សិស្សចប់)',
               count: sortedGraduated.length,
               icon: GraduationCap,
               activeBg: '#4f46e5'
@@ -819,19 +1173,19 @@ export default function StudentMasterModal({
                 onClick={() => {
                   setModeTab(tab.id);
                   setEditingId(null);
-                  setSelectedIds([]);
                 }}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: isMobile ? 4 : 6,
-                  padding: isMobile ? '8px 5px' : '9px 10px',
+                  minWidth: 0,
+                  gap: isMobile ? 3 : 6,
+                  padding: isMobile ? '7px 4px' : '9px 10px',
                   borderRadius: 9,
                   border: `1.5px solid ${active ? tab.activeBg : '#cbd5e1'}`,
                   background: active ? tab.activeBg : '#f8fafc',
                   color: active ? '#ffffff' : '#334155',
-                  fontSize: isMobile ? 11.4 : 12.8,
+                  fontSize: isMobile ? 11 : 12.8,
                   fontWeight: 700,
                   fontFamily: 'inherit',
                   cursor: 'pointer',
@@ -860,12 +1214,15 @@ export default function StudentMasterModal({
           })}
         </div>
 
-        {/* Body */}
+        {/* Body (Single GPU-composited opaque scroller for silky smooth PC & Mobile scrolling) */}
         <div
+          className="student-master-modal-body"
           style={{
             padding: isMobile ? '12px' : '14px 18px',
             overflowY: 'auto',
-            maxHeight: isMobile ? 'calc(90vh - 175px)' : 'calc(90vh - 180px)'
+            flex: '1 1 auto',
+            minHeight: 0,
+            background: '#ffffff'
           }}
         >
           {/* Alert Status */}
@@ -901,119 +1258,109 @@ export default function StudentMasterModal({
           )}
 
           {/* ================================================================= */}
-          {/* TAB 1: ACTIVE MASTER LIST                                         */}
+          {/* TAB 1: ACTIVE MASTER LIST (Official A4 Table like រដ្ឋបាលសាលា)     */}
           {/* ================================================================= */}
           {modeTab === 'active' && (
             <>
-              {/* Action Banner: Birth Certificate Scan + Excel Upload/Export */}
-              {(canUploadExcel || (canEdit && onOpenBirthCertScan)) && (
-                <div
-                  style={{
-                    background: '#f1f5f9',
-                    border: '1.5px dashed #cbd5e1',
-                    borderRadius: 10,
-                    padding: '10px 12px',
-                    marginBottom: 12,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 8
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <Upload size={18} color="#b45309" />
-                    <div>
-                      <div style={{ fontSize: 12.6, fontWeight: 700, color: '#0f172a' }}>
-                        ស្កេនសំបុត្រកំណើត ឬបញ្ចូល/ទាញយក Excel
-                      </div>
-                      <div style={{ fontSize: 11, color: '#64748b' }}>
-                        ស្កេនសំបុត្រកំណើតដើម្បីទាញឈ្មោះត្រឹមត្រូវ ឪពុក-ម្ដាយ និងបញ្ចូលលេខទូរសព្ទ
-                      </div>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    {canEdit && onOpenBirthCertScan && (
-                      <button
-                        type="button"
-                        onClick={onOpenBirthCertScan}
-                        style={{
-                          background: '#0f766e',
-                          color: '#ffffff',
-                          padding: '6px 11px',
-                          borderRadius: 6,
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5
-                        }}
-                      >
-                        <Camera size={14} />
-                        <span>ស្កេនសំបុត្រកំណើត</span>
-                      </button>
-                    )}
-                    {canUploadExcel && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={handleExportExcel}
-                          style={{
-                            background: '#15803d',
-                            color: '#ffffff',
-                            padding: '6px 11px',
-                            borderRadius: 6,
-                            fontSize: 12,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5
-                          }}
-                          title="ទាញយកបញ្ជីសមណសិស្សទាំងអស់ជាឯកសារ Excel"
-                        >
-                          <Download size={14} />
-                          <span>Export Excel</span>
-                        </button>
-                        <TelegramSendMenu
-                          onExportExcel={handleExportExcel}
-                          reportTitle={`បញ្ជីឈ្មោះសមណសិស្សមេ (${toKhmerDigits(sortedStudents.length)} អង្គ)`}
-                          buttonStyle={{ padding: '6px 11px', borderRadius: 6, fontSize: 12 }}
-                        />
-                        {canEdit && (
-                          <label
-                            style={{
-                              background: '#b45309',
-                              color: '#ffffff',
-                              padding: '6px 11px',
-                              borderRadius: 6,
-                              fontSize: 12,
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5
-                            }}
-                          >
-                            <Upload size={14} />
-                            <span>Import Excel</span>
-                            <input
-                              type="file"
-                              accept=".xlsx, .xls, .csv"
-                              onChange={handleFileUpload}
-                              style={{ display: 'none' }}
-                            />
-                          </label>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-              )}
+              {/* Unified Action Bar matching រដ្ឋបាលសាលា Screenshot 1 */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexWrap: 'wrap',
+                  gap: isMobile ? 6 : 8,
+                  marginBottom: 10
+                }}
+              >
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddForm((v) => !v)}
+                    style={{
+                      background: showAddForm ? '#0f172a' : '#16a34a',
+                      color: '#ffffff',
+                      border: 'none',
+                      padding: isMobile ? '7px 10px' : '8px 13px',
+                      borderRadius: 9,
+                      fontSize: 12.4,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5
+                    }}
+                  >
+                    <UserPlus size={14} />
+                    <span>{showAddForm ? 'បិទប្រអប់បន្ថែម' : '+ បន្ថែមសិស្ស'}</span>
+                  </button>
+                )}
 
-              {/* Add Student Quick Form (with Father/Mother/Phone option) */}
-              {canEdit && (
+                {canEdit && onOpenBirthCertScan && (
+                  <button
+                    type="button"
+                    onClick={onOpenBirthCertScan}
+                    style={{
+                      background: '#0f766e',
+                      color: '#ffffff',
+                      border: 'none',
+                      padding: isMobile ? '7px 10px' : '8px 12px',
+                      borderRadius: 9,
+                      fontSize: 12.2,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5
+                    }}
+                  >
+                    <Camera size={14} />
+                    <span>ស្កេនសំបុត្រកំណើត</span>
+                  </button>
+                )}
+
+                {canEdit && canUploadExcel && (
+                  <label
+                    style={{
+                      background: '#b45309',
+                      color: '#ffffff',
+                      padding: isMobile ? '7px 10px' : '8px 12px',
+                      borderRadius: 9,
+                      fontSize: 12.2,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5
+                    }}
+                  >
+                    <Upload size={14} />
+                    <span>Import Excel</span>
+                    <input
+                      type="file"
+                      accept=".xlsx, .xls, .csv"
+                      onChange={handleFileUpload}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                )}
+
+                <JoinedExportBar
+                  isMobile={isMobile}
+                  canExportOffice={canUploadExcel}
+                  canDownloadPdf={canUploadExcel}
+                  onDownloadExcel={handleExportExcel}
+                  onDownloadWord={handleDownloadWord}
+                  onDownloadPdf={handleDownloadPdf}
+                  onPrint={handlePrintSheet}
+                  isExportingPdf={isExportingPdf}
+                  excelLabel="Excel (៤ ថ្នាក់)"
+                  reportTitle={`បញ្ជីសមណសិស្ស ${activeClassRightLabel} (${toKhmerDigits(filteredStudents.length)} អង្គ)`}
+                />
+              </div>
+
+              {/* Collapsible Add Student Quick Form (with full 9-col fields + Father/Mother/Phone option) */}
+              {canEdit && showAddForm && (
                 <form
                   onSubmit={handleAddStudent}
                   style={{
@@ -1060,7 +1407,7 @@ export default function StudentMasterModal({
                         cursor: 'pointer'
                       }}
                     >
-                      {showAddDetails ? 'លាក់ឪពុក-ម្ដាយ' : '+ ឪពុក/ម្ដាយ/ទូរសព្ទ'}
+                      {showAddDetails ? 'លាក់ព័ត៌មានលម្អិត' : '+ ថ្ងៃកំណើត/ស្រុក-ខេត្ត/ឪពុកម្ដាយ'}
                     </button>
                     <button
                       type="submit"
@@ -1084,54 +1431,103 @@ export default function StudentMasterModal({
                   {showAddDetails && (
                     <div
                       style={{
-                        display: 'grid',
-                        gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr auto',
+                        display: 'flex',
+                        flexDirection: 'column',
                         gap: 7,
-                        alignItems: 'center',
-                        paddingTop: 4,
+                        paddingTop: 6,
                         borderTop: '1px dashed #cbd5e1'
                       }}
                     >
-                      <input
-                        type="text"
-                        placeholder="ឈ្មោះឪពុក..."
-                        value={newFatherName}
-                        onChange={(e) => setNewFatherName(e.target.value)}
-                        style={{ fontSize: 12.5 }}
-                      />
-                      <input
-                        type="text"
-                        placeholder="ឈ្មោះម្ដាយ..."
-                        value={newMotherName}
-                        onChange={(e) => setNewMotherName(e.target.value)}
-                        style={{ fontSize: 12.5 }}
-                      />
-                      <input
-                        type="tel"
-                        placeholder="លេខទូរសព្ទ (097...)"
-                        value={newPhone}
-                        onChange={(e) => setNewPhone(e.target.value)}
-                        style={{ fontSize: 12.5 }}
-                      />
-                      <label
+                      <div
                         style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5,
-                          fontSize: 12,
-                          fontWeight: 700,
-                          color: '#b45309',
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap'
+                          display: 'grid',
+                          gridTemplateColumns: isMobile ? '1fr 1fr' : '110px 135px 76px 1fr 1fr 1fr 1fr',
+                          gap: 6,
+                          alignItems: 'center'
+                        }}
+                      >
+                        <select
+                          value={newOfficialGender}
+                          onChange={(e) => setNewOfficialGender(e.target.value)}
+                          style={{ fontSize: 12.2, height: 34, borderRadius: 6, border: '1px solid #cbd5e1', padding: '0 6px' }}
+                        >
+                          <option value="បព្វជិត">បព្វជិត</option>
+                          <option value="ប្រុស">ប្រុស</option>
+                          <option value="ស្រី">ស្រី</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="ថ្ងៃខែឆ្នាំកំណើត (08/09/2014)"
+                          value={newDob}
+                          onChange={(e) => setNewDob(e.target.value)}
+                          style={{ fontSize: 12.2 }}
+                        />
+                        <input
+                          type="text"
+                          placeholder="អាយុ"
+                          value={newAge}
+                          onChange={(e) => setNewAge(e.target.value)}
+                          style={{ fontSize: 12.2 }}
+                        />
+                        <input
+                          type="text"
+                          placeholder="ឃុំ/សង្កាត់"
+                          value={newCommune}
+                          onChange={(e) => setNewCommune(e.target.value)}
+                          style={{ fontSize: 12.2 }}
+                        />
+                        <input
+                          type="text"
+                          placeholder="ក្រុង/ស្រុក"
+                          value={newDistrict}
+                          onChange={(e) => setNewDistrict(e.target.value)}
+                          style={{ fontSize: 12.2 }}
+                        />
+                        <input
+                          type="text"
+                          placeholder="រាជធានី/ខេត្ត"
+                          value={newProvince}
+                          onChange={(e) => setNewProvince(e.target.value)}
+                          style={{ fontSize: 12.2 }}
+                        />
+                        <input
+                          type="text"
+                          placeholder="ផ្សេងៗ"
+                          value={newNote}
+                          onChange={(e) => setNewNote(e.target.value)}
+                          style={{ fontSize: 12.2 }}
+                        />
+                      </div>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr',
+                          gap: 7,
+                          alignItems: 'center'
                         }}
                       >
                         <input
-                          type="checkbox"
-                          checked={newPendingTest}
-                          onChange={(e) => setNewPendingTest(e.target.checked)}
+                          type="text"
+                          placeholder="ឈ្មោះឪពុក..."
+                          value={newFatherName}
+                          onChange={(e) => setNewFatherName(e.target.value)}
+                          style={{ fontSize: 12.2 }}
                         />
-                        <span>⏳ រង់ចាំ Test</span>
-                      </label>
+                        <input
+                          type="text"
+                          placeholder="ឈ្មោះម្ដាយ..."
+                          value={newMotherName}
+                          onChange={(e) => setNewMotherName(e.target.value)}
+                          style={{ fontSize: 12.2 }}
+                        />
+                        <input
+                          type="tel"
+                          placeholder="លេខទូរសព្ទ (097...)"
+                          value={newPhone}
+                          onChange={(e) => setNewPhone(e.target.value)}
+                          style={{ fontSize: 12.2 }}
+                        />
+                      </div>
                     </div>
                   )}
                 </form>
@@ -1140,272 +1536,42 @@ export default function StudentMasterModal({
           )}
 
           {/* ================================================================= */}
-          {/* TAB 2: PLACEMENT TEST & PROMOTION CONTROL PANEL                   */}
+          {/* TAB 2: SIMPLE TEST RESULT PLACEMENT STRIP                         */}
           {/* ================================================================= */}
           {modeTab === 'placement' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 11 }}>
-              {/* Stage 2 Explanation & Start New Year Cycle */}
-              <div
-                style={{
-                  background: '#f0fdfa',
-                  border: '1px solid #99f6e4',
-                  borderRadius: 10,
-                  padding: '10px 12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 8
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: 12.8, fontWeight: 800, color: '#0f766e' }}>
-                    🎓 ដំណាក់កាល Test សម្រេចថ្នាក់ពិតប្រាកដ (ឆ្នាំសិក្សា {toKhmerDigits(activeYear)})
-                  </div>
-                  <div style={{ fontSize: 11.5, color: '#115e59', marginTop: 2 }}>
-                    ⏳ មិនទាន់ Test៖ <strong>{toKhmerDigits(pendingTestCount)}</strong> អង្គ • ✅ សម្រេចថ្នាក់រួច៖{' '}
-                    <strong>{toKhmerDigits(confirmedTestCount)}</strong> អង្គ — ធីកជាក្រុម ឬចុចថ្នាក់ ១-ចុច លើជួរនីមួយៗ
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  {canEdit && onOpenBirthCertScan && (
-                    <button
-                      type="button"
-                      onClick={onOpenBirthCertScan}
-                      style={{
-                        background: '#ffffff',
-                        border: '1px solid #0d9488',
-                        color: '#0f766e',
-                        padding: '6px 10px',
-                        borderRadius: 7,
-                        fontSize: 11.8,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4
-                      }}
-                    >
-                      <Camera size={13} /> ស្កេនសិស្សថ្មី
-                    </button>
-                  )}
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={handleStartNewYearTestCycle}
-                      style={{
-                        background: '#fffbeb',
-                        border: '1px solid #f59e0b',
-                        color: '#b45309',
-                        padding: '6px 10px',
-                        borderRadius: 7,
-                        fontSize: 11.8,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4
-                      }}
-                      title="ដាក់សិស្សទាំងអស់ទៅជា ⏳ រង់ចាំ Test សម្រាប់ចាប់ផ្ដើមឆ្នាំសិក្សាថ្មី"
-                    >
-                      <Clock size={13} /> ដាក់ទាំងអស់ជា «រង់ចាំ Test»
-                    </button>
-                  )}
-                </div>
+            <div
+              className="student-master-test-guide"
+              style={{
+                background: '#f0fdfa',
+                border: '1px solid #99f6e4',
+                borderRadius: 10,
+                padding: isMobile ? '8px 10px' : '9px 13px',
+                marginBottom: 10,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 6
+              }}
+            >
+              <div style={{ fontSize: isMobile ? 11.6 : 12.4, color: '#0f766e', fontWeight: 600, lineHeight: 1.5 }}>
+                📝 ជ្រើសថ្នាក់ពិតក្រោយ Test (<strong>ម / ១ / ២ / ៣</strong>) — ឈ្មោះនៅនឹងមុខមិនបាត់ភ្លាមៗទេ រួចចុច{' '}
+                <strong>«✅ សម្រេចលទ្ធផល Test»</strong> ខាងក្រោម
               </div>
-
-              {/* Placement Status Filter Pills */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  {[
-                    { id: 'all', label: `ទាំងអស់ (${toKhmerDigits(sortedStudents.length)})` },
-                    { id: 'pending', label: `⏳ មិនទាន់ Test (${toKhmerDigits(pendingTestCount)})` },
-                    { id: 'confirmed', label: `✅ សម្រេចរួច (${toKhmerDigits(confirmedTestCount)})` }
-                  ].map((opt) => {
-                    const active = placementFilter === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setPlacementFilter(opt.id)}
-                        style={{
-                          padding: '4px 10px',
-                          borderRadius: 999,
-                          fontSize: 11.8,
-                          fontWeight: 700,
-                          background: active ? '#0f766e' : '#f8fafc',
-                          color: active ? '#ffffff' : '#334155',
-                          border: `1px solid ${active ? '#0f766e' : '#cbd5e1'}`,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {canEdit && filteredStudents.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={toggleSelectAllVisible}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      padding: '4px 10px',
-                      borderRadius: 7,
-                      border: '1px solid #cbd5e1',
-                      background: allVisibleSelected ? '#fef3c7' : '#ffffff',
-                      color: allVisibleSelected ? '#92400e' : '#334155',
-                      fontSize: 11.8,
-                      fontWeight: 700,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {allVisibleSelected ? <CheckSquare size={14} /> : <Square size={14} />}
-                    <span>{allVisibleSelected ? 'ដកធីកទាំងអស់' : `ធីកទាំងអស់ (${toKhmerDigits(filteredStudents.length)})`}</span>
-                  </button>
-                )}
-              </div>
-
-              {/* Sticky Bulk Action Bar (appears when 1+ students checked) */}
-              {canEdit && selectedIds.length > 0 && (
-                <div
+              {draftSummary.total > 0 && (
+                <span
                   style={{
-                    background: '#fffbeb',
-                    border: '1.5px solid #f59e0b',
-                    borderRadius: 10,
-                    padding: '9px 11px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 8
+                    background: '#0f766e',
+                    color: '#ffffff',
+                    padding: '2px 9px',
+                    borderRadius: 999,
+                    fontSize: 11.4,
+                    fontWeight: 800,
+                    whiteSpace: 'nowrap'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span
-                      style={{
-                        background: '#b45309',
-                        color: '#ffffff',
-                        padding: '3px 9px',
-                        borderRadius: 999,
-                        fontSize: 12,
-                        fontWeight: 800
-                      }}
-                    >
-                      បានជ្រើស {toKhmerDigits(selectedIds.length)} អង្គ
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedIds([])}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: '#64748b',
-                        fontSize: 11.8,
-                        textDecoration: 'underline',
-                        cursor: 'pointer',
-                        padding: 0
-                      }}
-                    >
-                      សម្អាត
-                    </button>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={() => applyPlacementDecision(selectedIds, 'promote')}
-                      style={{
-                        background: '#15803d',
-                        color: '#ffffff',
-                        padding: '6px 11px',
-                        borderRadius: 7,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4
-                      }}
-                    >
-                      <ArrowUpCircle size={14} /> ឡើង ១ ថ្នាក់
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => applyPlacementDecision(selectedIds, 'repeat')}
-                      style={{
-                        background: '#2563eb',
-                        color: '#ffffff',
-                        padding: '6px 11px',
-                        borderRadius: 7,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4
-                      }}
-                    >
-                      <Repeat size={13} /> នៅថ្នាក់ដដែល
-                    </button>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <select
-                        value={bulkTargetGrade}
-                        onChange={(e) => setBulkTargetGrade(e.target.value)}
-                        style={{
-                          height: 30,
-                          padding: '0 6px',
-                          borderRadius: 7,
-                          border: '1px solid #cbd5e1',
-                          background: '#ffffff',
-                          fontSize: 12,
-                          fontWeight: 700
-                        }}
-                      >
-                        <option value="មត្តេយ្យ">មត្តេយ្យ</option>
-                        <option value="១">ថ្នាក់ទី ១</option>
-                        <option value="២">ថ្នាក់ទី ២</option>
-                        <option value="៣">ថ្នាក់ទី ៣</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() => applyPlacementDecision(selectedIds, 'move', bulkTargetGrade)}
-                        style={{
-                          background: '#7c3aed',
-                          color: '#ffffff',
-                          padding: '6px 10px',
-                          borderRadius: 7,
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        ប្ដូរទៅថ្នាក់នេះ
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => applyPlacementDecision(selectedIds, 'graduate')}
-                      style={{
-                        background: '#4f46e5',
-                        color: '#ffffff',
-                        padding: '6px 10px',
-                        borderRadius: 7,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4
-                      }}
-                    >
-                      <GraduationCap size={14} /> បញ្ចប់/លាឈប់
-                    </button>
-                  </div>
-                </div>
+                  បានកែ {toKhmerDigits(draftSummary.total)} អង្គ (មិនទាន់សម្រេច)
+                </span>
               )}
             </div>
           )}
@@ -1415,44 +1581,85 @@ export default function StudentMasterModal({
           {/* ================================================================= */}
           {modeTab !== 'graduated' && (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-                {filterButtons.map((btn) => {
-                  const isActive = selectedGradeFilter === btn.key;
-                  return (
-                    <button
-                      key={btn.key}
-                      type="button"
-                      onClick={() => setSelectedGradeFilter(btn.key)}
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: 999,
-                        fontSize: 12,
-                        fontWeight: isActive ? 700 : 600,
-                        background: isActive ? '#b45309' : '#f1f5f9',
-                        color: isActive ? '#ffffff' : '#334155',
-                        border: isActive ? '1px solid #b45309' : '1px solid #cbd5e1',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <span>{btn.label}</span>
-                      <span
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  {filterButtons.map((btn) => {
+                    const isActive = selectedGradeFilter === btn.key;
+                    const isClassPill = btn.key !== 'all';
+                    const draftInGrade = modeTab === 'placement' && isClassPill ? (draftSummary.byAppliedGrade[btn.key] || 0) : 0;
+                    return (
+                      <button
+                        key={btn.key}
+                        type="button"
+                        onClick={() => {
+                          setSelectedGradeFilter(btn.key);
+                          if (btn.key !== 'all') setNewGrade(btn.key);
+                        }}
                         style={{
-                          background: isActive ? 'rgba(255,255,255,0.22)' : '#e2e8f0',
-                          color: isActive ? '#ffffff' : '#475569',
-                          padding: '0 6px',
+                          padding: isMobile ? '5px 9px' : '5px 11px',
                           borderRadius: 999,
-                          fontSize: 11,
-                          fontWeight: 700
+                          fontSize: isMobile ? 11.4 : 12.2,
+                          fontWeight: isActive ? 700 : 600,
+                          background: isActive ? (isClassPill ? '#15803d' : '#b45309') : '#f1f5f9',
+                          color: isActive ? '#ffffff' : '#334155',
+                          border: isActive ? `1px solid ${isClassPill ? '#15803d' : '#b45309'}` : '1px solid #cbd5e1',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          cursor: 'pointer'
                         }}
                       >
-                        {toKhmerDigits(btn.count)}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <span>{btn.label}</span>
+                        <span
+                          style={{
+                            background: isActive ? 'rgba(255,255,255,0.22)' : '#e2e8f0',
+                            color: isActive ? '#ffffff' : '#475569',
+                            padding: '0 6px',
+                            borderRadius: 999,
+                            fontSize: 11,
+                            fontWeight: 700
+                          }}
+                        >
+                          {toKhmerDigits(btn.count)}
+                        </span>
+                        {draftInGrade > 0 && (
+                          <span
+                            title={`មានការកែ ${toKhmerDigits(draftInGrade)} អង្គ មិនទាន់សម្រេច`}
+                            style={{
+                              background: '#f59e0b',
+                              color: '#ffffff',
+                              padding: '0 5px',
+                              borderRadius: 999,
+                              fontSize: 10.2,
+                              fontWeight: 800
+                            }}
+                          >
+                            *{toKhmerDigits(draftInGrade)}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {isMobile && modeTab === 'active' && (
+                  <button
+                    type="button"
+                    onClick={() => setMobileCardMode((v) => !v)}
+                    style={{
+                      padding: '4px 9px',
+                      borderRadius: 8,
+                      border: '1px solid #15803d',
+                      background: mobileCardMode ? '#15803d' : '#f0fdf4',
+                      color: mobileCardMode ? '#ffffff' : '#15803d',
+                      fontSize: 11.4,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {mobileCardMode ? 'មើលក្រដាស A4' : 'មើលជាកាត'}
+                  </button>
+                )}
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10 }}>
@@ -1507,398 +1714,609 @@ export default function StudentMasterModal({
           )}
 
           {/* ================================================================= */}
-          {/* LIST CONTENT FOR ACTIVE TAB                                       */}
+          {/* LIST CONTENT FOR ACTIVE TAB (Official A4 Document like រដ្ឋបាលសាលា) */}
           {/* ================================================================= */}
           {modeTab === 'active' && (
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden', maxHeight: 350, overflowY: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                <thead>
-                  <tr
-                    style={{
-                      background: '#f8fafc',
-                      borderBottom: '1px solid #e2e8f0',
-                      textAlign: 'left',
-                      position: 'sticky',
-                      top: 0,
-                      zIndex: 2,
-                      boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)'
-                    }}
-                  >
-                    <th style={{ padding: '9px 8px', width: 40, textAlign: 'center', background: '#f8fafc' }}>ល.រ</th>
-                    <th style={{ padding: '9px 10px', background: '#f8fafc' }}>គោត្តនាម-និងនាម & ឪពុក-ម្ដាយ</th>
-                    <th style={{ padding: '9px 8px', width: isMobile ? 96 : 122, textAlign: 'center', background: '#f8fafc' }}>ថ្នាក់</th>
-                    {canEdit && (
-                      <th style={{ padding: '9px 8px', width: 80, textAlign: 'center', background: '#f8fafc' }}>សកម្មភាព</th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredStudents.length === 0 ? (
-                    <tr>
-                      <td colSpan={canEdit ? 4 : 3} style={{ textAlign: 'center', padding: 24, color: '#94a3b8' }}>
-                        មិនមានទិន្នន័យសមណសិស្សត្រូវនឹងការស្វែងរកឡើយ
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredStudents.map((s, index) => {
-                      const isEditing = editingId === s.id;
-                      const badge = getGradeBadgeStyle(s.grade);
-                      const pBadge = getPlacementBadge(s);
-                      return (
-                        <tr
-                          key={s.id}
-                          style={{ borderBottom: '1px solid #f1f5f9', background: isEditing ? '#fffbeb' : '#ffffff' }}
-                        >
-                          <td style={{ padding: '7px 8px', textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
-                            {toKhmerDigits(index + 1)}
-                          </td>
-                          <td style={{ padding: '7px 10px', fontWeight: 600, color: '#0f172a' }}>
-                            {isEditing ? (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                                <input
-                                  type="text"
-                                  value={editName}
-                                  onChange={(e) => setEditName(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      handleSaveEdit(s.id);
-                                    } else if (e.key === 'Escape') {
-                                      handleCancelEdit();
-                                    }
-                                  }}
-                                  placeholder="គោត្តនាម-នាម"
-                                  style={{
-                                    width: '100%',
-                                    padding: '5px 8px',
-                                    fontSize: 13,
-                                    fontWeight: 600,
-                                    border: '1.5px solid #d97706',
-                                    borderRadius: 6
-                                  }}
-                                  autoFocus
-                                />
-                                <div
-                                  style={{
-                                    display: 'grid',
-                                    gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr',
-                                    gap: 5
-                                  }}
-                                >
-                                  <input
-                                    type="text"
-                                    value={editFatherName}
-                                    onChange={(e) => setEditFatherName(e.target.value)}
-                                    placeholder="ឈ្មោះឪពុក"
-                                    style={{ padding: '4px 7px', fontSize: 12, borderRadius: 5 }}
-                                  />
-                                  <input
-                                    type="text"
-                                    value={editMotherName}
-                                    onChange={(e) => setEditMotherName(e.target.value)}
-                                    placeholder="ឈ្មោះម្ដាយ"
-                                    style={{ padding: '4px 7px', fontSize: 12, borderRadius: 5 }}
-                                  />
-                                  <input
-                                    type="tel"
-                                    value={editPhone}
-                                    onChange={(e) => setEditPhone(e.target.value)}
-                                    placeholder="លេខទូរសព្ទ"
-                                    style={{ padding: '4px 7px', fontSize: 12, borderRadius: 5 }}
-                                  />
-                                </div>
-                              </div>
-                            ) : (
-                              <div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                  <span>{s.name}</span>
-                                  {pBadge && (
-                                    <span
-                                      style={{
-                                        background: pBadge.bg,
-                                        color: pBadge.text,
-                                        border: `1px solid ${pBadge.border}`,
-                                        padding: '1px 6px',
-                                        borderRadius: 999,
-                                        fontSize: 10.4,
-                                        fontWeight: 700
-                                      }}
-                                    >
-                                      {pBadge.label}
-                                    </span>
-                                  )}
-                                </div>
-                                {renderParentPhoneMeta(s)}
-                              </div>
-                            )}
-                          </td>
-                          <td style={{ padding: '7px 8px', textAlign: 'center' }}>
-                            {isEditing ? (
-                              <MobileCustomSelect
-                                mobileOnly
-                                value={editGrade}
-                                onChange={(e) => setEditGrade(e.target.value)}
-                                style={{
-                                  width: '100%',
-                                  padding: '5px 6px',
-                                  fontSize: 12,
-                                  fontWeight: 700,
-                                  border: '1.5px solid #d97706',
-                                  borderRadius: 6
-                                }}
-                              >
-                                <option value="មត្តេយ្យ">ថ្នាក់មត្តេយ្យ</option>
-                                <option value="១">ថ្នាក់ទី ១</option>
-                                <option value="២">ថ្នាក់ទី ២</option>
-                                <option value="៣">ថ្នាក់ទី ៣</option>
-                              </MobileCustomSelect>
-                            ) : (
-                              <span
-                                style={{
-                                  background: badge.bg,
-                                  color: badge.text,
-                                  border: `1px solid ${badge.border}`,
-                                  padding: '3px 9px',
-                                  borderRadius: 12,
-                                  fontSize: 11.4,
-                                  whiteSpace: 'nowrap',
-                                  display: 'inline-block',
-                                  fontWeight: 700
-                                }}
-                              >
-                                {badge.label}
-                              </span>
-                            )}
-                          </td>
-                          {canEdit && (
-                            <td style={{ padding: '7px 8px', textAlign: 'center' }}>
-                              {isEditing ? (
-                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSaveEdit(s.id)}
-                                    style={{
-                                      background: '#15803d',
-                                      color: '#ffffff',
-                                      padding: '4px 7px',
-                                      borderRadius: 5,
-                                      display: 'inline-flex',
-                                      alignItems: 'center'
-                                    }}
-                                    title="រក្សាទុក"
-                                  >
-                                    <Check size={14} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={handleCancelEdit}
-                                    style={{
-                                      background: '#e2e8f0',
-                                      color: '#475569',
-                                      padding: '4px 7px',
-                                      borderRadius: 5,
-                                      display: 'inline-flex',
-                                      alignItems: 'center'
-                                    }}
-                                    title="បោះបង់"
-                                  >
-                                    <X size={14} />
-                                  </button>
-                                </div>
-                              ) : (
-                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleStartEdit(s)}
-                                    style={{
-                                      background: '#f8fafc',
-                                      border: '1px solid #e2e8f0',
-                                      color: '#b45309',
-                                      padding: '4px 6px',
-                                      borderRadius: 5,
-                                      display: 'inline-flex',
-                                      alignItems: 'center'
-                                    }}
-                                    title="កែសម្រួលឈ្មោះ ឪពុក-ម្ដាយ ទូរសព្ទ ឬថ្នាក់"
-                                  >
-                                    <Edit3 size={13} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteStudent(s)}
-                                    style={{
-                                      background: '#fef2f2',
-                                      border: '1px solid #fee2e2',
-                                      color: '#dc2626',
-                                      padding: '4px 6px',
-                                      borderRadius: 5,
-                                      display: 'inline-flex',
-                                      alignItems: 'center'
-                                    }}
-                                    title="លុបឈ្មោះនេះ"
-                                  >
-                                    <Trash2 size={13} />
-                                  </button>
-                                </div>
-                              )}
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* ================================================================= */}
-          {/* LIST CONTENT FOR PLACEMENT TEST / PROMOTION TAB (PC + MOBILE /pm) */}
-          {/* ================================================================= */}
-          {modeTab === 'placement' && (
-            <div
-              style={{
-                border: '1px solid #e2e8f0',
-                borderRadius: 8,
-                overflow: 'hidden',
-                maxHeight: 350,
-                overflowY: 'auto',
-                background: '#ffffff'
-              }}
-            >
-              {filteredStudents.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: 28, color: '#94a3b8', fontSize: 13 }}>
-                  {placementFilter === 'pending'
-                    ? '✅ សមណសិស្សទាំងអស់បានសម្រេចថ្នាក់ក្រោយ Test រួចរាល់ហើយ!'
-                    : 'មិនមានទិន្នន័យសមណសិស្សត្រូវនឹងការស្វែងរកឡើយ'}
-                </div>
-              ) : isMobile ? (
-                /* Mobile Touch-Friendly Placement Cards */
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  {filteredStudents.map((s) => {
-                    const checked = selectedIdSet.has(s.id);
-                    const currNorm = normalizeStudentGrade(s.grade);
-                    const nextGrade = NEXT_STUDENT_GRADE_MAP[currNorm];
-                    const badge = getGradeBadgeStyle(currNorm);
-                    const pBadge = getPlacementBadge(s);
+            isMobile && mobileCardMode ? (
+              <>
+              {/* Mobile Touch-Friendly Cards showing all 9 official fields (single outer scroll — no nested scroll trap) */}
+              <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', background: '#ffffff' }}>
+                {filteredStudents.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 24, color: '#94a3b8', fontSize: 13 }}>
+                    មិនមានទិន្នន័យសមណសិស្សត្រូវនឹងការស្វែងរកឡើយ
+                  </div>
+                ) : (
+                  filteredStudents.map((s, index) => {
+                    const isEditing = editingId === s.id;
+                    const badge = getGradeBadgeStyle(s.grade);
+                    const birthplaceParts = [s.commune, s.district, s.province].filter(Boolean);
                     return (
                       <div
                         key={s.id}
                         style={{
                           padding: '10px 11px',
                           borderBottom: '1px solid #f1f5f9',
-                          background: checked ? '#fffbeb' : '#ffffff',
+                          background: isEditing ? '#fffbeb' : '#ffffff',
                           display: 'flex',
                           flexDirection: 'column',
-                          gap: 7
+                          gap: 6
+                        }}
+                      >
+                        {isEditing ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px', gap: 6 }}>
+                              <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="គោត្តនាម-នាម" style={{ padding: '5px 8px', fontSize: 13, fontWeight: 600, border: '1.5px solid #15803d', borderRadius: 6 }} autoFocus />
+                              <MobileCustomSelect mobileOnly value={editGrade} onChange={(e) => setEditGrade(e.target.value)} style={{ padding: '5px 6px', fontSize: 12, fontWeight: 700, border: '1.5px solid #15803d', borderRadius: 6 }}>
+                                <option value="មត្តេយ្យ">ថ្នាក់មត្តេយ្យ</option>
+                                <option value="១">ថ្នាក់ទី ១</option>
+                                <option value="២">ថ្នាក់ទី ២</option>
+                                <option value="៣">ថ្នាក់ទី ៣</option>
+                              </MobileCustomSelect>
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr 68px', gap: 5 }}>
+                              <select value={editOfficialGender} onChange={(e) => setEditOfficialGender(e.target.value)} style={{ fontSize: 12, borderRadius: 5, border: '1px solid #cbd5e1', padding: '4px' }}>
+                                <option value="បព្វជិត">បព្វជិត</option>
+                                <option value="ប្រុស">ប្រុស</option>
+                                <option value="ស្រី">ស្រី</option>
+                              </select>
+                              <input type="text" value={editDob} onChange={(e) => setEditDob(e.target.value)} placeholder="ថ្ងៃខែឆ្នាំកំណើត" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 5 }} />
+                              <input type="text" value={editAge} onChange={(e) => setEditAge(e.target.value)} placeholder="អាយុ" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 5 }} />
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 5 }}>
+                              <input type="text" value={editCommune} onChange={(e) => setEditCommune(e.target.value)} placeholder="ឃុំ/សង្កាត់" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 5 }} />
+                              <input type="text" value={editDistrict} onChange={(e) => setEditDistrict(e.target.value)} placeholder="ក្រុង/ស្រុក" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 5 }} />
+                              <input type="text" value={editProvince} onChange={(e) => setEditProvince(e.target.value)} placeholder="រាជធានី/ខេត្ត" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 5 }} />
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+                              <input type="text" value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="ផ្សេងៗ" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 5 }} />
+                              <input type="tel" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} placeholder="លេខទូរសព្ទ" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 5 }} />
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+                              <input type="text" value={editFatherName} onChange={(e) => setEditFatherName(e.target.value)} placeholder="ឈ្មោះឪពុក" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 5 }} />
+                              <input type="text" value={editMotherName} onChange={(e) => setEditMotherName(e.target.value)} placeholder="ឈ្មោះម្ដាយ" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 5 }} />
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                              <button type="button" onClick={handleCancelEdit} style={{ background: '#e2e8f0', color: '#475569', padding: '5px 10px', borderRadius: 6, fontSize: 12, fontWeight: 700 }}>បោះបង់</button>
+                              <button type="button" onClick={() => handleSaveEdit(s.id)} style={{ background: '#15803d', color: '#ffffff', padding: '5px 12px', borderRadius: 6, fontSize: 12, fontWeight: 700 }}>រក្សាទុក</button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <span style={{ fontSize: 11.8, color: '#64748b', fontWeight: 700 }}>{toKhmerDigits(index + 1)}.</span>
+                                  <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>{s.name}</span>
+                                  <span style={{ background: badge.bg, color: badge.text, border: `1px solid ${badge.border}`, padding: '1px 7px', borderRadius: 999, fontSize: 10.5, fontWeight: 700 }}>
+                                    {badge.label}
+                                  </span>
+                                </div>
+                                <div style={{ fontSize: 11.8, color: '#334155', marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: '3px 10px' }}>
+                                  <span><strong>ភេទ៖</strong> {s.officialGender || 'បព្វជិត'}</span>
+                                  {s.dob && <span><strong>កំណើត៖</strong> {toKhmerDigits(s.dob)}</span>}
+                                  {s.age && <span><strong>អាយុ៖</strong> {toKhmerDigits(s.age)}</span>}
+                                </div>
+                                {birthplaceParts.length > 0 && (
+                                  <div style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
+                                    <strong>ទីកន្លែងកំណើត៖</strong> {birthplaceParts.join(' • ')}
+                                  </div>
+                                )}
+                                {s.note && (
+                                  <div style={{ fontSize: 11.4, color: '#64748b', marginTop: 2 }}>
+                                    <strong>ផ្សេងៗ៖</strong> {s.note}
+                                  </div>
+                                )}
+                                {renderParentPhoneMeta(s)}
+                              </div>
+                              {canEdit && (
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                                  <button type="button" onClick={() => handleStartEdit(s)} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', color: '#b45309', padding: '5px 7px', borderRadius: 6 }} title="កែសម្រួល">
+                                    <Edit3 size={13} />
+                                  </button>
+                                  <button type="button" onClick={() => handleDeleteStudent(s)} style={{ background: '#fef2f2', border: '1px solid #fee2e2', color: '#dc2626', padding: '5px 7px', borderRadius: 6 }} title="លុប">
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              {/* Hidden offscreen A4 document so PDF/Print still works in Mobile Card Mode */}
+              <div className="offscreen-print-container" aria-hidden="true">
+                <div
+                  id="printable-student-master-document"
+                  className="printable-document printable-document-landscape"
+                  data-orientation="landscape"
+                  style={{ background: '#ffffff', color: '#000000' }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                    <div style={{ width: '40%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>ក្រសួងធម្មការនិងសាសនា</div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម</div>
+                    </div>
+                    <div style={{ width: '38%', textAlign: 'center', lineHeight: 1.5 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
+                      <div style={{ marginTop: 2 }}><KhmerRoyalDivider width={108} height={8} color="#000000" /></div>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: 'center', marginBottom: 8 }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8 }}>
+                      បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
+                    </div>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>
+                      សម្រាប់ឆ្នាំសិក្សា ព.ស.{beStr} គ.ស.{academicYearRange}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2, marginBottom: 5 }}>
+                    <span>ក្រុងកំពង់ចាម វត្តខេមវ័ន(បឹងស្នាយ)</span>
+                    <span>{activeClassRightLabel}</span>
+                  </div>
+                  <table className="official-grid official-grid-compact" style={{ width: '100%', tableLayout: 'fixed' }}>
+                    <colgroup>
+                      <col style={{ width: '4.5%' }} />
+                      <col style={{ width: '19.5%' }} />
+                      <col style={{ width: '8%' }} />
+                      <col style={{ width: '11.5%' }} />
+                      <col style={{ width: '5.5%' }} />
+                      <col style={{ width: '13.5%' }} />
+                      <col style={{ width: '13.5%' }} />
+                      <col style={{ width: '14%' }} />
+                      <col style={{ width: '10%' }} />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>ល.រ</th>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>គោត្តនាម-នាម</th>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>ភេទ</th>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>ថ្ងៃខែឆ្នាំកំណើត</th>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>អាយុ</th>
+                        <th colSpan={3} style={OFFICIAL_TH_STYLE}>ទីកន្លែងកំណើត</th>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>ផ្សេងៗ</th>
+                      </tr>
+                      <tr>
+                        <th className="official-subth" style={OFFICIAL_TH_SUB_STYLE}>ឃុំ/សង្កាត់</th>
+                        <th className="official-subth" style={OFFICIAL_TH_SUB_STYLE}>ក្រុង/ស្រុក</th>
+                        <th className="official-subth" style={OFFICIAL_TH_SUB_STYLE}>រាជធានី/ខេត្ត</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredStudents.map((s, i) => (
+                        <tr key={s.id}>
+                          <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{toKhmerDigits(i + 1)}</td>
+                          <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'left' }}>{s.name}</td>
+                          <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{s.officialGender || 'បព្វជិត'}</td>
+                          <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{toKhmerDigits(s.dob || '')}</td>
+                          <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{toKhmerDigits(s.age || '')}</td>
+                          <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{s.commune || ''}</td>
+                          <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{s.district || ''}</td>
+                          <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{s.province || ''}</td>
+                          <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{s.note || ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              </>
+            ) : (
+              /* Official A4 Landscape Document Sheet (1:1 identical to រដ្ឋបាលសាលា Screenshot 1!) */
+              <A4SheetScaler orientation="landscape">
+                <div
+                  id="printable-student-master-document"
+                  className="printable-document printable-document-landscape"
+                  data-orientation="landscape"
+                  style={{ background: '#ffffff', color: '#000000' }}
+                >
+                  {/* Official Ministry + Royal Letterhead */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
+                    <div style={{ width: '40%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>
+                        ក្រសួងធម្មការនិងសាសនា
+                      </div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>
+                        មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម
+                      </div>
+                    </div>
+                    <div style={{ width: '38%', textAlign: 'center', lineHeight: 1.5 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>
+                        ព្រះរាជាណាចក្រកម្ពុជា
+                      </div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2 }}>
+                        ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+                      </div>
+                      <div style={{ marginTop: 2 }}>
+                        <KhmerRoyalDivider width={108} height={8} color="#000000" />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Centered Official Document Title */}
+                  <div style={{ textAlign: 'center', marginBottom: 8 }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8 }}>
+                      បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
+                    </div>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>
+                      សម្រាប់ឆ្នាំសិក្សា ព.ស.{beStr} គ.ស.{academicYearRange}
+                    </div>
+                  </div>
+
+                  {/* Pagoda Location & Class Sub-header */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2, marginBottom: 5 }}>
+                    <span>ក្រុងកំពង់ចាម វត្តខេមវ័ន(បឹងស្នាយ)</span>
+                    <span>{activeClassRightLabel}</span>
+                  </div>
+
+                  {/* Authentic Single-Edge Hairline Official Grid Table */}
+                  <table
+                    className={`official-grid official-grid-compact${canEdit && !isExportingPdf ? ' has-inline-action-col' : ''}`}
+                    style={{ width: '100%', tableLayout: 'fixed' }}
+                  >
+                    <colgroup>
+                      <col style={{ width: '4.5%' }} />
+                      <col style={{ width: '19.5%' }} />
+                      <col style={{ width: '8%' }} />
+                      <col style={{ width: '11.5%' }} />
+                      <col style={{ width: '5.5%' }} />
+                      <col style={{ width: '13.5%' }} />
+                      <col style={{ width: '13.5%' }} />
+                      <col style={{ width: '14%' }} />
+                      <col style={{ width: '10%' }} />
+                      <InlineActionCol show={canEdit && !isExportingPdf} width={30} />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>ល.រ</th>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>គោត្តនាម-នាម</th>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>ភេទ</th>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>ថ្ងៃខែឆ្នាំកំណើត</th>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>អាយុ</th>
+                        <th colSpan={3} style={OFFICIAL_TH_STYLE}>ទីកន្លែងកំណើត</th>
+                        <th rowSpan={2} style={OFFICIAL_TH_STYLE}>ផ្សេងៗ</th>
+                        <InlineActionTh show={canEdit && !isExportingPdf} rowSpan={2} width={30} />
+                      </tr>
+                      <tr>
+                        <th className="official-subth" style={OFFICIAL_TH_SUB_STYLE}>ឃុំ/សង្កាត់</th>
+                        <th className="official-subth" style={OFFICIAL_TH_SUB_STYLE}>ក្រុង/ស្រុក</th>
+                        <th className="official-subth" style={OFFICIAL_TH_SUB_STYLE}>រាជធានី/ខេត្ត</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredStudents.length === 0 ? (
+                        <tr>
+                          <td colSpan={canEdit && !isExportingPdf ? 10 : 9} style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center', padding: 20, color: '#64748b' }}>
+                            មិនមានទិន្នន័យសមណសិស្សត្រូវនឹងការស្វែងរកឡើយ
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredStudents.map((s, index) => {
+                          const canInline = Boolean(canEdit && !isExportingPdf);
+                          const isEditing = canInline && editingId === s.id;
+                          const badge = getGradeBadgeStyle(s.grade);
+                          const commitEdit = () => handleSaveEdit(s.id);
+                          return (
+                            <tr
+                              key={s.id}
+                              onDoubleClick={
+                                canInline && !isEditing
+                                  ? (e) => {
+                                      const td = e.target.closest ? e.target.closest('td') : null;
+                                      const colIdx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
+                                      const fields = ['no', 'name', 'gender', 'dob', 'age', 'commune', 'district', 'province', 'note'];
+                                      const focus = fields[colIdx] && fields[colIdx] !== 'no' ? fields[colIdx] : 'name';
+                                      handleStartEdit(s, focus);
+                                    }
+                                  : undefined
+                              }
+                              title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+                              style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
+                            >
+                              <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>
+                                {toKhmerDigits(index + 1)}
+                              </td>
+                              <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'left', padding: isEditing ? '2px 2px' : OFFICIAL_TD_STYLE.padding }}>
+                                {isEditing ? (
+                                  <InlineCellInput
+                                    compact
+                                    align="left"
+                                    value={editName}
+                                    onChange={setEditName}
+                                    onEnter={commitEdit}
+                                    onEscape={handleCancelEdit}
+                                    autoFocus={editFocusField === 'name'}
+                                  />
+                                ) : (
+                                  <span>
+                                    {s.name}
+                                    {selectedGradeFilter === 'all' && (
+                                      <span
+                                        className="no-print"
+                                        style={{
+                                          marginLeft: 5,
+                                          background: badge.bg,
+                                          color: badge.text,
+                                          border: `1px solid ${badge.border}`,
+                                          padding: '0 5px',
+                                          borderRadius: 999,
+                                          fontSize: 9.5,
+                                          fontWeight: 700
+                                        }}
+                                      >
+                                        {badge.label}
+                                      </span>
+                                    )}
+                                  </span>
+                                )}
+                              </td>
+                              <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center', padding: isEditing ? '2px 2px' : OFFICIAL_TD_STYLE.padding }}>
+                                {isEditing ? (
+                                  <InlineCellSelect
+                                    compact
+                                    align="center"
+                                    value={editOfficialGender}
+                                    options={['បព្វជិត', 'ប្រុស', 'ស្រី']}
+                                    onChange={setEditOfficialGender}
+                                    onEnter={commitEdit}
+                                    onEscape={handleCancelEdit}
+                                    autoFocus={editFocusField === 'gender'}
+                                  />
+                                ) : (
+                                  s.officialGender || 'បព្វជិត'
+                                )}
+                              </td>
+                              <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center', padding: isEditing ? '2px 2px' : OFFICIAL_TD_STYLE.padding }}>
+                                {isEditing ? (
+                                  <InlineCellInput
+                                    compact
+                                    align="center"
+                                    value={editDob}
+                                    onChange={setEditDob}
+                                    onEnter={commitEdit}
+                                    onEscape={handleCancelEdit}
+                                    autoFocus={editFocusField === 'dob'}
+                                  />
+                                ) : (
+                                  toKhmerDigits(s.dob || '')
+                                )}
+                              </td>
+                              <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center', padding: isEditing ? '2px 2px' : OFFICIAL_TD_STYLE.padding }}>
+                                {isEditing ? (
+                                  <InlineCellInput
+                                    compact
+                                    align="center"
+                                    value={editAge}
+                                    onChange={setEditAge}
+                                    onEnter={commitEdit}
+                                    onEscape={handleCancelEdit}
+                                    autoFocus={editFocusField === 'age'}
+                                  />
+                                ) : (
+                                  toKhmerDigits(s.age || '')
+                                )}
+                              </td>
+                              <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center', padding: isEditing ? '2px 2px' : OFFICIAL_TD_STYLE.padding }}>
+                                {isEditing ? (
+                                  <InlineCellInput
+                                    compact
+                                    align="center"
+                                    value={editCommune}
+                                    onChange={setEditCommune}
+                                    onEnter={commitEdit}
+                                    onEscape={handleCancelEdit}
+                                    autoFocus={editFocusField === 'commune'}
+                                  />
+                                ) : (
+                                  s.commune || ''
+                                )}
+                              </td>
+                              <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center', padding: isEditing ? '2px 2px' : OFFICIAL_TD_STYLE.padding }}>
+                                {isEditing ? (
+                                  <InlineCellInput
+                                    compact
+                                    align="center"
+                                    value={editDistrict}
+                                    onChange={setEditDistrict}
+                                    onEnter={commitEdit}
+                                    onEscape={handleCancelEdit}
+                                    autoFocus={editFocusField === 'district'}
+                                  />
+                                ) : (
+                                  s.district || ''
+                                )}
+                              </td>
+                              <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center', padding: isEditing ? '2px 2px' : OFFICIAL_TD_STYLE.padding }}>
+                                {isEditing ? (
+                                  <InlineCellInput
+                                    compact
+                                    align="center"
+                                    value={editProvince}
+                                    onChange={setEditProvince}
+                                    onEnter={commitEdit}
+                                    onEscape={handleCancelEdit}
+                                    autoFocus={editFocusField === 'province'}
+                                  />
+                                ) : (
+                                  s.province || ''
+                                )}
+                              </td>
+                              <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center', padding: isEditing ? '2px 2px' : OFFICIAL_TD_STYLE.padding }}>
+                                {isEditing ? (
+                                  <InlineCellInput
+                                    compact
+                                    align="center"
+                                    value={editNote}
+                                    onChange={setEditNote}
+                                    onEnter={commitEdit}
+                                    onEscape={handleCancelEdit}
+                                    autoFocus={editFocusField === 'note'}
+                                  />
+                                ) : (
+                                  s.note || ''
+                                )}
+                              </td>
+                              <InlineActionTd
+                                show={canInline}
+                                isEditing={isEditing}
+                                onDone={commitEdit}
+                                onDelete={() => handleDeleteStudent(s)}
+                              />
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </A4SheetScaler>
+            )
+          )}
+
+          {/* ================================================================= */}
+          {/* LIST CONTENT FOR SIMPLE TEST RESULT TAB (PC + MOBILE /mp)         */}
+          {/* ================================================================= */}
+          {modeTab === 'placement' && (
+            <div
+              className="student-master-test-list"
+              style={{
+                border: '1px solid #e2e8f0',
+                borderRadius: 10,
+                overflow: 'clip',
+                background: '#ffffff'
+              }}
+            >
+              {filteredStudents.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: 28, color: '#94a3b8', fontSize: 13 }}>
+                  មិនមានទិន្នន័យសមណសិស្សត្រូវនឹងការស្វែងរកឡើយ
+                </div>
+              ) : isMobile ? (
+                /* Mobile Touch-Friendly Test Result Cards */
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  {filteredStudents.map((s, idx) => {
+                    const currNorm = normalizeStudentGrade(s.grade);
+                    const pickedGrade = draftGrades[s.id] || currNorm;
+                    const appliedBadge = getGradeBadgeStyle(currNorm);
+                    const outcome = getTestDraftOutcome(currNorm, draftGrades[s.id]);
+                    const isChanged = outcome.kind !== 'same';
+                    return (
+                      <div
+                        key={s.id}
+                        style={{
+                          padding: '10px 11px',
+                          borderBottom: '1px solid #f1f5f9',
+                          background: outcome.rowBg,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
-                          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', flex: 1 }}>
-                            {canEdit && (
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleSelectOne(s.id)}
-                                style={{ marginTop: 3, width: 16, height: 16 }}
-                              />
-                            )}
-                            <div>
-                              <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a' }}>{s.name}</div>
-                              {renderParentPhoneMeta(s)}
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: 11.8, color: '#64748b', fontWeight: 700 }}>{toKhmerDigits(idx + 1)}.</span>
+                              <span style={{ fontSize: 13.8, fontWeight: 700, color: '#0f172a' }}>{s.name}</span>
                             </div>
-                          </label>
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
-                            <span
-                              style={{
-                                background: badge.bg,
-                                color: badge.text,
-                                border: `1px solid ${badge.border}`,
-                                padding: '2px 8px',
-                                borderRadius: 999,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                whiteSpace: 'nowrap'
-                              }}
-                            >
-                              {badge.label}
-                            </span>
-                            {pBadge && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 3 }}>
+                              <span style={{ fontSize: 11.2, color: '#64748b' }}>ដាក់ពាក្យ៖</span>
                               <span
                                 style={{
-                                  background: pBadge.bg,
-                                  color: pBadge.text,
-                                  border: `1px solid ${pBadge.border}`,
-                                  padding: '1px 6px',
+                                  background: appliedBadge.bg,
+                                  color: appliedBadge.text,
+                                  border: `1px solid ${appliedBadge.border}`,
+                                  padding: '0 7px',
                                   borderRadius: 999,
-                                  fontSize: 10.2,
-                                  fontWeight: 700,
-                                  whiteSpace: 'nowrap'
+                                  fontSize: 10.6,
+                                  fontWeight: 700
                                 }}
                               >
-                                {pBadge.label}
+                                {appliedBadge.label}
                               </span>
-                            )}
+                            </div>
+                            {renderParentPhoneMeta(s)}
                           </div>
+                          <span
+                            style={{
+                              background: outcome.bg,
+                              color: outcome.text,
+                              border: `1px solid ${outcome.border}`,
+                              padding: '3px 9px',
+                              borderRadius: 999,
+                              fontSize: 11,
+                              fontWeight: 800,
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0
+                            }}
+                          >
+                            {isChanged ? outcome.label : '✓ ត្រូវ'}
+                          </span>
                         </div>
 
                         {canEdit && (
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              {STUDENT_GRADE_ORDER.map((g) => {
-                                const isCurr = g === currNorm;
-                                const gInfo = getGradeBadgeStyle(g);
-                                return (
-                                  <button
-                                    key={g}
-                                    type="button"
-                                    onClick={() => applyPlacementDecision([s.id], isCurr ? 'repeat' : 'move', g)}
-                                    title={isCurr ? 'រក្សាថ្នាក់ដដែល (សម្រេចរួច)' : `ដាក់ចូល${gInfo.label}`}
-                                    style={{
-                                      minWidth: 32,
-                                      height: 29,
-                                      padding: '0 7px',
-                                      borderRadius: 7,
-                                      border: isCurr ? `1.5px solid ${gInfo.text}` : '1px solid #cbd5e1',
-                                      background: isCurr ? gInfo.bg : '#f8fafc',
-                                      color: isCurr ? gInfo.text : '#334155',
-                                      fontSize: 11.8,
-                                      fontWeight: 800,
-                                      cursor: 'pointer'
-                                    }}
-                                  >
-                                    {gInfo.short}
-                                  </button>
-                                );
-                              })}
-                            </div>
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(4, 1fr) auto',
+                              gap: 5,
+                              alignItems: 'center'
+                            }}
+                          >
+                            {STUDENT_GRADE_ORDER.map((g) => {
+                              const isSelected = pickedGrade === g;
+                              const isApplied = g === currNorm;
+                              const gInfo = getGradeBadgeStyle(g);
+                              const btnLabel = g === 'មត្តេយ្យ' ? 'មត្តេយ្យ' : `ទី${toKhmerDigits(g)}`;
+                              return (
+                                <button
+                                  key={g}
+                                  type="button"
+                                  onClick={() => handlePickDraftGrade(s, g)}
+                                  style={{
+                                    height: 34,
+                                    padding: '0 4px',
+                                    borderRadius: 8,
+                                    border: isSelected
+                                      ? `1.5px solid ${isApplied ? '#15803d' : outcome.text}`
+                                      : '1px solid #cbd5e1',
+                                    background: isSelected
+                                      ? (isApplied ? '#15803d' : outcome.text)
+                                      : '#f8fafc',
+                                    color: isSelected ? '#ffffff' : '#334155',
+                                    fontSize: 11.8,
+                                    fontWeight: isSelected ? 800 : 700,
+                                    cursor: 'pointer',
+                                    whiteSpace: 'nowrap'
+                                  }}
+                                  title={`ជ្រើស ${gInfo.label}`}
+                                >
+                                  {btnLabel}
+                                </button>
+                              );
+                            })}
                             <button
                               type="button"
-                              onClick={() => applyPlacementDecision([s.id], nextGrade ? 'promote' : 'graduate')}
+                              onClick={() => handlePickDraftGrade(s, 'graduated')}
+                              title="បញ្ចប់ការសិក្សា / លាឈប់ (ផ្ទេរទៅផ្ទាំងសិស្សចប់)"
                               style={{
-                                height: 29,
-                                padding: '0 10px',
-                                borderRadius: 7,
-                                border: 'none',
-                                background: nextGrade ? '#15803d' : '#4f46e5',
-                                color: '#ffffff',
-                                fontSize: 11.5,
-                                fontWeight: 700,
+                                height: 34,
+                                padding: '0 9px',
+                                borderRadius: 8,
+                                border: pickedGrade === 'graduated' ? '1.5px solid #4338ca' : '1px solid #c7d2fe',
+                                background: pickedGrade === 'graduated' ? '#4f46e5' : '#eef2ff',
+                                color: pickedGrade === 'graduated' ? '#ffffff' : '#4338ca',
+                                fontSize: 11.2,
+                                fontWeight: 800,
                                 cursor: 'pointer',
                                 display: 'inline-flex',
                                 alignItems: 'center',
-                                gap: 4
+                                gap: 3,
+                                whiteSpace: 'nowrap'
                               }}
                             >
-                              {nextGrade ? (
-                                <>
-                                  <ArrowUpCircle size={13} /> ឡើង→{getGradeBadgeStyle(nextGrade).short}
-                                </>
-                              ) : (
-                                <>
-                                  <GraduationCap size={13} /> បញ្ចប់ទី៣
-                                </>
-                              )}
+                              <GraduationCap size={13} /> ចប់
                             </button>
                           </div>
                         )}
@@ -1907,7 +2325,7 @@ export default function StudentMasterModal({
                   })}
                 </div>
               ) : (
-                /* PC Crisp Placement Table with 1-Click Quick Pills */
+                /* PC Ultra-Clear 5-Column Test Result Table */
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead>
                     <tr
@@ -1920,138 +2338,104 @@ export default function StudentMasterModal({
                         zIndex: 2
                       }}
                     >
+                      <th style={{ padding: '10px 8px', width: 44, textAlign: 'center', background: '#f8fafc' }}>ល.រ</th>
+                      <th style={{ padding: '10px 12px', background: '#f8fafc' }}>គោត្តនាម-នាម</th>
+                      <th style={{ padding: '10px 8px', width: 120, textAlign: 'center', background: '#f8fafc' }}>ថ្នាក់ដាក់ពាក្យ</th>
                       {canEdit && (
-                        <th style={{ padding: '9px 8px', width: 34, textAlign: 'center', background: '#f8fafc' }}>
-                          <input
-                            type="checkbox"
-                            checked={allVisibleSelected}
-                            onChange={toggleSelectAllVisible}
-                            title="ធីកទាំងអស់"
-                          />
+                        <th style={{ padding: '10px 10px', width: 295, textAlign: 'center', background: '#f8fafc' }}>
+                          ថ្នាក់ក្រោយ Test (ចុចជ្រើស)
                         </th>
                       )}
-                      <th style={{ padding: '9px 8px', width: 38, textAlign: 'center', background: '#f8fafc' }}>ល.រ</th>
-                      <th style={{ padding: '9px 10px', background: '#f8fafc' }}>គោត្តនាម-នាម</th>
-                      <th style={{ padding: '9px 8px', width: 118, textAlign: 'center', background: '#f8fafc' }}>ថ្នាក់បច្ចុប្បន្ន</th>
-                      {canEdit && (
-                        <th style={{ padding: '9px 10px', width: 252, textAlign: 'center', background: '#f8fafc' }}>
-                          សម្រេចថ្នាក់ក្រោយ Test (១-ចុច)
-                        </th>
-                      )}
+                      <th style={{ padding: '10px 10px', width: 150, textAlign: 'center', background: '#f8fafc' }}>លទ្ធផល</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredStudents.map((s, idx) => {
-                      const checked = selectedIdSet.has(s.id);
                       const currNorm = normalizeStudentGrade(s.grade);
-                      const nextGrade = NEXT_STUDENT_GRADE_MAP[currNorm];
-                      const badge = getGradeBadgeStyle(currNorm);
-                      const pBadge = getPlacementBadge(s);
+                      const pickedGrade = draftGrades[s.id] || currNorm;
+                      const appliedBadge = getGradeBadgeStyle(currNorm);
+                      const outcome = getTestDraftOutcome(currNorm, draftGrades[s.id]);
                       return (
                         <tr
                           key={s.id}
                           style={{
                             borderBottom: '1px solid #f1f5f9',
-                            background: checked ? '#fffbeb' : '#ffffff'
+                            background: outcome.rowBg
                           }}
                         >
-                          {canEdit && (
-                            <td style={{ padding: '7px 8px', textAlign: 'center' }}>
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleSelectOne(s.id)}
-                                style={{ width: 15, height: 15, cursor: 'pointer' }}
-                              />
-                            </td>
-                          )}
-                          <td style={{ padding: '7px 8px', textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
+                          <td style={{ padding: '8px', textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
                             {toKhmerDigits(idx + 1)}
                           </td>
-                          <td style={{ padding: '7px 10px', fontWeight: 600, color: '#0f172a' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                              <span>{s.name}</span>
-                              {pBadge && (
-                                <span
-                                  style={{
-                                    background: pBadge.bg,
-                                    color: pBadge.text,
-                                    border: `1px solid ${pBadge.border}`,
-                                    padding: '1px 6px',
-                                    borderRadius: 999,
-                                    fontSize: 10.4,
-                                    fontWeight: 700
-                                  }}
-                                >
-                                  {pBadge.label}
-                                </span>
-                              )}
-                            </div>
+                          <td style={{ padding: '8px 12px', fontWeight: 600, color: '#0f172a' }}>
+                            <div>{s.name}</div>
                             {renderParentPhoneMeta(s)}
                           </td>
-                          <td style={{ padding: '7px 8px', textAlign: 'center' }}>
+                          <td style={{ padding: '8px', textAlign: 'center' }}>
                             <span
                               style={{
-                                background: badge.bg,
-                                color: badge.text,
-                                border: `1px solid ${badge.border}`,
-                                padding: '3px 9px',
-                                borderRadius: 12,
+                                background: appliedBadge.bg,
+                                color: appliedBadge.text,
+                                border: `1px solid ${appliedBadge.border}`,
+                                padding: '3px 10px',
+                                borderRadius: 999,
                                 fontSize: 11.4,
                                 fontWeight: 700,
                                 whiteSpace: 'nowrap',
                                 display: 'inline-block'
                               }}
                             >
-                              {badge.label}
+                              {appliedBadge.label}
                             </span>
                           </td>
                           {canEdit && (
-                            <td style={{ padding: '7px 10px', textAlign: 'center' }}>
-                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                                 {STUDENT_GRADE_ORDER.map((g) => {
-                                  const isCurr = g === currNorm;
+                                  const isSelected = pickedGrade === g;
+                                  const isApplied = g === currNorm;
                                   const gInfo = getGradeBadgeStyle(g);
+                                  const btnLabel = g === 'មត្តេយ្យ' ? 'មត្តេយ្យ' : `ទី${toKhmerDigits(g)}`;
                                   return (
                                     <button
                                       key={g}
                                       type="button"
-                                      onClick={() => applyPlacementDecision([s.id], isCurr ? 'repeat' : 'move', g)}
-                                      title={isCurr ? 'ចុចដើម្បីបញ្ជាក់ «នៅថ្នាក់ដដែល»' : `ប្ដូរទៅ${gInfo.label}`}
+                                      onClick={() => handlePickDraftGrade(s, g)}
+                                      title={isApplied ? `ត្រូវតាមថ្នាក់ដាក់ពាក្យ (${gInfo.label})` : `ប្ដូរទៅ ${gInfo.label}`}
                                       style={{
-                                        minWidth: 28,
-                                        height: 26,
-                                        padding: '0 6px',
-                                        borderRadius: 6,
-                                        border: isCurr ? `1.5px solid ${gInfo.text}` : '1px solid #cbd5e1',
-                                        background: isCurr ? gInfo.bg : '#f8fafc',
-                                        color: isCurr ? gInfo.text : '#334155',
-                                        fontSize: 11.5,
-                                        fontWeight: 800,
-                                        cursor: 'pointer'
+                                        minWidth: g === 'មត្តេយ្យ' ? 62 : 42,
+                                        height: 30,
+                                        padding: '0 8px',
+                                        borderRadius: 7,
+                                        border: isSelected
+                                          ? `1.5px solid ${isApplied ? '#15803d' : outcome.text}`
+                                          : '1px solid #cbd5e1',
+                                        background: isSelected
+                                          ? (isApplied ? '#15803d' : outcome.text)
+                                          : '#f8fafc',
+                                        color: isSelected ? '#ffffff' : '#334155',
+                                        fontSize: 11.8,
+                                        fontWeight: isSelected ? 800 : 700,
+                                        cursor: 'pointer',
+                                        whiteSpace: 'nowrap'
                                       }}
                                     >
-                                      {gInfo.short}
+                                      {btnLabel}
                                     </button>
                                   );
                                 })}
                                 <button
                                   type="button"
-                                  onClick={() => applyPlacementDecision([s.id], nextGrade ? 'promote' : 'graduate')}
-                                  title={
-                                    nextGrade
-                                      ? `ឡើង ១ ថ្នាក់ (${getGradeBadgeStyle(nextGrade).label})`
-                                      : 'បញ្ចប់ថ្នាក់ទី ៣ (ផ្ទេរទៅផ្ទាំងបញ្ចប់ការសិក្សា)'
-                                  }
+                                  onClick={() => handlePickDraftGrade(s, 'graduated')}
+                                  title="បញ្ចប់ការសិក្សា / លាឈប់ (ផ្ទេរទៅផ្ទាំងសិស្សចប់)"
                                   style={{
-                                    height: 26,
-                                    padding: '0 8px',
-                                    borderRadius: 6,
-                                    border: 'none',
-                                    background: nextGrade ? '#15803d' : '#4f46e5',
-                                    color: '#ffffff',
-                                    fontSize: 11.2,
-                                    fontWeight: 700,
+                                    height: 30,
+                                    padding: '0 9px',
+                                    borderRadius: 7,
+                                    border: pickedGrade === 'graduated' ? '1.5px solid #4338ca' : '1px solid #c7d2fe',
+                                    background: pickedGrade === 'graduated' ? '#4f46e5' : '#eef2ff',
+                                    color: pickedGrade === 'graduated' ? '#ffffff' : '#4338ca',
+                                    fontSize: 11.4,
+                                    fontWeight: 800,
                                     cursor: 'pointer',
                                     display: 'inline-flex',
                                     alignItems: 'center',
@@ -2059,19 +2443,28 @@ export default function StudentMasterModal({
                                     whiteSpace: 'nowrap'
                                   }}
                                 >
-                                  {nextGrade ? (
-                                    <>
-                                      <ArrowUpCircle size={12} /> ឡើង
-                                    </>
-                                  ) : (
-                                    <>
-                                      <GraduationCap size={12} /> ចប់ទី៣
-                                    </>
-                                  )}
+                                  <GraduationCap size={13} /> ចប់
                                 </button>
                               </div>
                             </td>
                           )}
+                          <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                            <span
+                              style={{
+                                background: outcome.bg,
+                                color: outcome.text,
+                                border: `1px solid ${outcome.border}`,
+                                padding: '3px 10px',
+                                borderRadius: 999,
+                                fontSize: 11.4,
+                                fontWeight: 800,
+                                whiteSpace: 'nowrap',
+                                display: 'inline-block'
+                              }}
+                            >
+                              {outcome.label}
+                            </span>
+                          </td>
                         </tr>
                       );
                     })}
@@ -2141,7 +2534,7 @@ export default function StudentMasterModal({
                 />
               </div>
 
-              <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden', maxHeight: 350, overflowY: 'auto' }}>
+              <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'clip', background: '#ffffff' }}>
                 {filteredGraduated.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: 30, color: '#94a3b8', fontSize: 13 }}>
                     មិនទាន់មានសមណសិស្សនៅក្នុងផ្ទាំង «បញ្ចប់ការសិក្សា» នៅឡើយទេ
@@ -2235,45 +2628,143 @@ export default function StudentMasterModal({
           )}
         </div>
 
-        {/* Footer */}
+        {/* Footer (Sticky Test Result Confirm Bar when editing Test Results) */}
         <div
+          className="student-master-modal-footer"
           style={{
             display: 'flex',
-            justifyContent: canReset ? 'space-between' : 'flex-end',
+            justifyContent:
+              modeTab === 'placement' || canReset ? 'space-between' : 'flex-end',
             alignItems: 'center',
-            padding: '12px 18px',
+            flexWrap: 'wrap',
+            gap: 8,
+            padding: isMobile ? '10px 12px' : '12px 18px',
             borderTop: '1px solid #e2e8f0',
-            background: '#f8fafc'
+            background: modeTab === 'placement' && draftSummary.total > 0 ? '#f0fdf4' : '#f8fafc',
+            flexShrink: 0
           }}
         >
-          {canReset && (
-            <button
-              type="button"
-              onClick={handleResetDefault}
-              style={{
-                background: 'transparent',
-                color: '#64748b',
-                fontSize: 12,
-                textDecoration: 'underline'
-              }}
-            >
-              កំណត់ទៅបញ្ជីដើមវិញ
-            </button>
+          {modeTab === 'placement' ? (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: isMobile ? 11.6 : 12.6, fontWeight: 700 }}>
+                {draftSummary.total > 0 ? (
+                  <>
+                    <span style={{ color: '#0f172a' }}>
+                      បានកែ {toKhmerDigits(draftSummary.total)} អង្គ៖
+                    </span>
+                    {draftSummary.up > 0 && (
+                      <span style={{ background: '#dbeafe', color: '#1d4ed8', padding: '2px 8px', borderRadius: 999, fontSize: 11.4 }}>
+                        ⬆️ ឡើង {toKhmerDigits(draftSummary.up)}
+                      </span>
+                    )}
+                    {draftSummary.down > 0 && (
+                      <span style={{ background: '#ffedd5', color: '#c2410c', padding: '2px 8px', borderRadius: 999, fontSize: 11.4 }}>
+                        ⬇️ ចុះ {toKhmerDigits(draftSummary.down)}
+                      </span>
+                    )}
+                    {draftSummary.graduated > 0 && (
+                      <span style={{ background: '#eef2ff', color: '#4338ca', padding: '2px 8px', borderRadius: 999, fontSize: 11.4 }}>
+                        🎓 ចប់ {toKhmerDigits(draftSummary.graduated)}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span style={{ color: '#64748b', fontWeight: 500 }}>
+                    {isMobile ? 'ចុចជ្រើសថ្នាក់ថ្មី រួចចុចសម្រេច' : 'ចុចជ្រើសថ្នាក់ថ្មីឱ្យសិស្សដែលត្រូវ ឡើង ឬ ចុះថ្នាក់ រួចចុចសម្រេច'}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, marginLeft: 'auto' }}>
+                {draftSummary.total > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setDraftGrades({})}
+                      style={{
+                        background: '#ffffff',
+                        border: '1px solid #cbd5e1',
+                        color: '#475569',
+                        padding: isMobile ? '7px 11px' : '7px 14px',
+                        borderRadius: 8,
+                        fontSize: 12.6,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      បោះបង់
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCommitDraftGrades}
+                      style={{
+                        background: '#15803d',
+                        color: '#ffffff',
+                        border: 'none',
+                        padding: isMobile ? '7px 13px' : '8px 18px',
+                        borderRadius: 8,
+                        fontSize: 13,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5
+                      }}
+                    >
+                      <Check size={15} />
+                      <span>សម្រេចលទ្ធផល Test ({toKhmerDigits(draftSummary.total)})</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleRequestClose}
+                    style={{
+                      background: '#b45309',
+                      color: '#ffffff',
+                      padding: '6px 18px',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      fontWeight: 600
+                    }}
+                  >
+                    រួចរាល់
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              {canReset && (
+                <button
+                  type="button"
+                  onClick={handleResetDefault}
+                  style={{
+                    background: 'transparent',
+                    color: '#64748b',
+                    fontSize: 12,
+                    textDecoration: 'underline'
+                  }}
+                >
+                  កំណត់ទៅបញ្ជីដើមវិញ
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleRequestClose}
+                style={{
+                  background: '#b45309',
+                  color: '#ffffff',
+                  padding: '6px 18px',
+                  borderRadius: 6,
+                  fontSize: 13,
+                  fontWeight: 600
+                }}
+              >
+                រួចរាល់
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              background: '#b45309',
-              color: '#ffffff',
-              padding: '6px 18px',
-              borderRadius: 6,
-              fontSize: 13,
-              fontWeight: 600
-            }}
-          >
-            រួចរាល់
-          </button>
         </div>
       </div>
     </div>

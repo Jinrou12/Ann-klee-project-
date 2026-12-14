@@ -237,8 +237,12 @@ const KHMER_LONG_CHUNK_SPLITS = {
  * Segment a single string into clean Khmer word chunks, repairing common ICU dictionary quirks
  * (e.g. `របស់ក្រ|សួង` -> `របស់|ក្រសួង`, `ទី១កន្លងទៅ` -> `ទី១|កន្លងទៅ`, `សិក្សា២០១២` -> `សិក្សា|២០១២`).
  */
+const segmentCache = new Map();
+
 function segmentRawKhmerText(str) {
   if (!str) return [];
+  const cached = segmentCache.get(str);
+  if (cached !== undefined) return cached;
   const segmenter = getKhmerWordSegmenter();
   let raw;
   if (segmenter) {
@@ -330,6 +334,10 @@ function segmentRawKhmerText(str) {
     refined.push(seg);
   }
 
+  if (segmentCache.size > 4000) {
+    segmentCache.clear();
+  }
+  segmentCache.set(str, refined);
   return refined;
 }
 
@@ -532,6 +540,8 @@ let fontHookInitialized = false;
 function bumpFontVersion() {
   globalFontVersion += 1;
   widthCache.clear();
+  layoutLinesCache.clear();
+  resolvedFontFamilyCache.clear();
   fontListeners.forEach(fn => {
     try {
       fn(globalFontVersion);
@@ -563,15 +573,22 @@ export function getKhmerFontVersion() {
 }
 
 const widthCache = new Map();
+const layoutLinesCache = new Map();
+const resolvedFontFamilyCache = new Map();
 
 function resolveCanvasFontFamily(family) {
   const s = String(family || KHMER_SIEMREAP_FONT);
   if (!s.includes('var(')) return s;
+  const cached = resolvedFontFamilyCache.get(s);
+  if (cached !== undefined) return cached;
   if (typeof window !== 'undefined' && typeof document !== 'undefined' && document.documentElement) {
     const m = s.match(/var\(\s*(--[^,\s)]+)\s*\)/);
     if (m) {
       const resolved = getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim();
-      if (resolved) return resolved;
+      if (resolved) {
+        resolvedFontFamilyCache.set(s, resolved);
+        return resolved;
+      }
     }
   }
   return KHMER_UI_FONT;
@@ -732,10 +749,27 @@ export function layoutJustifiedLines({
   fontFamily = KHMER_SIEMREAP_FONT,
   moulFontFamily = KHMER_MOUL_FONT
 }) {
+  if (!Array.isArray(runs) || runs.length === 0 || !maxWidthPx || maxWidthPx < 60) {
+    return { lines: [], spaceW: measureSpaceWidth(fontSize, fontFamily, moulFontFamily) };
+  }
+
+  let runSig = '';
+  for (let i = 0; i < runs.length; i++) {
+    const r = runs[i];
+    runSig += `${r.type || 'n'}:${r.noBreak ? 1 : 0}:${r.noStretchAfter ? 1 : 0}:${r.text || ''}\u0001`;
+  }
+  const layoutKey = `${globalFontVersion}|${Math.round(maxWidthPx * 10)}|${Math.round(firstLineIndent * 10)}|${fontSize}|${fontFamily}|${moulFontFamily}|${runSig}`;
+  const cachedLayout = layoutLinesCache.get(layoutKey);
+  if (cachedLayout !== undefined) {
+    return cachedLayout;
+  }
+
   const tokens = tokenizeStyledRuns(runs);
   const spaceW = measureSpaceWidth(fontSize, fontFamily, moulFontFamily);
-  if (!tokens.length || !maxWidthPx || maxWidthPx < 60) {
-    return { lines: [], spaceW };
+  if (!tokens.length) {
+    const emptyRes = { lines: [], spaceW };
+    layoutLinesCache.set(layoutKey, emptyRes);
+    return emptyRes;
   }
 
   // Measure each atomic token's glyph width
@@ -894,7 +928,12 @@ export function layoutJustifiedLines({
     };
   });
 
-  return { lines: finalLines, spaceW };
+  const result = { lines: finalLines, spaceW };
+  if (layoutLinesCache.size > 1600) {
+    layoutLinesCache.clear();
+  }
+  layoutLinesCache.set(layoutKey, result);
+  return result;
 }
 
 /**

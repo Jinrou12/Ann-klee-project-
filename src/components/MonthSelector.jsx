@@ -27,7 +27,7 @@ function moveOrderItem(list, fromIndex, toIndex) {
   return next;
 }
 
-export default function MonthSelector({
+function MonthSelector({
   useKhmerNumerals = true,
   isMobile = false,
   mobilePreviewA4 = false,
@@ -1119,7 +1119,7 @@ export default function MonthSelector({
               : desc.isActive
                 ? 'inset 0 2px 0 rgba(255, 255, 255, 0.52), inset 0 -2px 0 rgba(15, 23, 42, 0.24)'
                 : 'inset 0 1px 0 rgba(255, 255, 255, 0.22)',
-          transition: isBeingDragged ? 'none' : 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, filter 0.2s ease'
+          transition: isBeingDragged ? 'none' : 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s ease'
         }}
       >
         {/* Subtle 3D Satin Silk Directional Sheen across PC Hanging Rail Ribbons */}
@@ -1220,7 +1220,7 @@ export default function MonthSelector({
         boxShadow: isHomeActive
           ? '0 2px 8px rgba(180, 83, 9, 0.32)'
           : '0 1px 3px rgba(217, 119, 6, 0.14)',
-        transition: 'all 0.22s ease'
+        transition: 'transform 0.16s ease, background-color 0.16s ease, opacity 0.16s ease'
       }}
     >
       <Home size={expanded ? 16 : (isMobile ? 13.5 : 15)} strokeWidth={2.5} style={{ flexShrink: 0 }} />
@@ -1273,7 +1273,7 @@ export default function MonthSelector({
           whiteSpace: 'nowrap',
           boxShadow: activeDesc.activeShadow || activeDesc.shadow || '0 2px 8px rgba(15, 23, 42, 0.24)',
           textShadow: '0 1px 1px rgba(15, 23, 42, 0.18)',
-          transition: 'all 0.22s ease'
+          transition: 'transform 0.16s ease, background-color 0.16s ease, opacity 0.16s ease'
         }}
       >
         {activeDesc.renderIcon()}
@@ -2412,3 +2412,5 @@ export default function MonthSelector({
     </>
   );
 }
+
+export default React.memo(MonthSelector);

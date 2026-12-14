@@ -49,6 +49,77 @@ function measureTableColumnPercentages(tableEl) {
   const tableW = tableEl.getBoundingClientRect().width;
   if (!tableW || tableW <= 0) return null;
 
+  // Compact multi-column tables (exclusively used by the 7 new admin modules) frequently use
+  // 2-row / 3-row merged <thead> headers with rowSpan + colSpan where sub-header rows have FEWER
+  // <th> cells than the full table column count (e.g. 4 sub-cells on a 12-col table, 10 on a 21-col table).
+  // Require candidate rows to match the true full column count so sub-header rows NEVER corrupt <colgroup>.
+  if (tableEl.classList.contains('official-grid-compact')) {
+    const visibleCols = Array.from(tableEl.querySelectorAll(':scope > colgroup > col')).filter(
+      c => !c.classList.contains('no-print')
+    );
+    const computeExpectedCols = () => {
+      if (visibleCols.length > 1) return visibleCols.length;
+      const allTrs = [
+        ...Array.from(tableEl.querySelectorAll(':scope > thead > tr')),
+        ...Array.from(tableEl.querySelectorAll(':scope > tbody > tr'))
+      ];
+      let maxCount = 0;
+      const spanCarry = [];
+      allTrs.forEach(tr => {
+        let count = 0;
+        let colCursor = 0;
+        const cells = Array.from(tr.children).filter(
+          c => (c.tagName === 'TH' || c.tagName === 'TD') && !c.classList.contains('no-print')
+        );
+        const advanceOccupied = () => {
+          while ((spanCarry[colCursor] || 0) > 0) {
+            spanCarry[colCursor] -= 1;
+            colCursor += 1;
+            count += 1;
+          }
+        };
+        cells.forEach(cell => {
+          advanceOccupied();
+          const cs = Math.max(1, cell.colSpan || 1);
+          const rs = Math.max(1, cell.rowSpan || 1);
+          for (let k = 0; k < cs; k++) {
+            if (rs > 1) spanCarry[colCursor] = (spanCarry[colCursor] || 0) + (rs - 1);
+            colCursor += 1;
+            count += 1;
+          }
+        });
+        advanceOccupied();
+        if (count > maxCount) maxCount = count;
+      });
+      return maxCount;
+    };
+
+    const expectedCols = computeExpectedCols();
+    const candidateRows = [
+      ...Array.from(tableEl.querySelectorAll(':scope > tbody > tr')),
+      ...Array.from(tableEl.querySelectorAll(':scope > thead > tr'))
+    ];
+    for (const row of candidateRows) {
+      const cells = Array.from(row.children).filter(
+        c => (c.tagName === 'TH' || c.tagName === 'TD') && !c.classList.contains('no-print')
+      );
+      if (
+        cells.length > 1 &&
+        (expectedCols <= 1 || cells.length === expectedCols) &&
+        cells.every(c => (c.colSpan || 1) === 1)
+      ) {
+        const widths = cells.map(c => c.getBoundingClientRect().width);
+        const sumW = widths.reduce((acc, w) => acc + w, 0);
+        if (sumW > 0) {
+          return widths.map(w => `${((w / sumW) * 100).toFixed(3)}%`);
+        }
+      }
+    }
+    // Fallback to source <colgroup> (after .no-print col removal) rather than a truncated sub-header row
+    return null;
+  }
+
+  // Legacy path (untouched for Protected Legacy Modules)
   // Prefer the header row with individual column cells (no colSpan > 1)
   const candidateRows = [
     ...Array.from(tableEl.querySelectorAll(':scope > thead > tr')),
@@ -373,6 +444,15 @@ export function syncMobilePaginatedPrintStage() {
     const measureDoc = sourceDoc.cloneNode(true);
     stripDuplicateIds(measureDoc);
     removeNoPrintNodes(measureDoc);
+    // Strip Edit-Mode overlays/badges from any .report-edit-zone inside .printable-document (used by new modules)
+    measureDoc.querySelectorAll('.report-edit-zone-badge').forEach(b => b.remove());
+    measureDoc.querySelectorAll('.report-edit-zone').forEach(z => {
+      z.style.setProperty('outline', 'none', 'important');
+      z.style.setProperty('background', 'transparent', 'important');
+      z.style.setProperty('background-color', 'transparent', 'important');
+      z.style.setProperty('box-shadow', 'none', 'important');
+      z.style.setProperty('border-radius', '0px', 'important');
+    });
     measureDoc.classList.add('pdf-rendering-active');
     measureDoc.style.setProperty('padding', '0px', 'important');
     measureDoc.style.setProperty('width', `${targetCapturePx}px`, 'important');
@@ -425,8 +505,39 @@ export function syncMobilePaginatedPrintStage() {
         measureDoc;
 
       // 1. Flatten contentRoot's children into ordered blocks & official-grid tables
+      // For opt-in narrative new-module docs ([data-print-unwrap-zones="true"]), unwrap container wrappers
+      // ([data-print-unwrap="true"] / .report-edit-zone / .report-quick-edit-zone) so long letters/minutes
+      // paginate cleanly across A4 pages instead of being clipped as a single tall block.
+      const unwrapZonesEnabled = sourceDoc.dataset?.printUnwrapZones === 'true';
+      const flowChildren = [];
+      const collectFlowNodes = (parentEl) => {
+        Array.from(parentEl.children).forEach(ch => {
+          if (!ch || ch.classList.contains('no-print')) return;
+          const tag = ch.tagName;
+          if (tag === 'DATALIST' || tag === 'SCRIPT' || tag === 'STYLE') return;
+          if (
+            unwrapZonesEnabled &&
+            !ch.classList.contains('signature-block') &&
+            !ch.classList.contains('avoid-break') &&
+            (ch.dataset?.printUnwrap === 'true' ||
+              ch.classList.contains('report-edit-zone') ||
+              ch.classList.contains('report-quick-edit-zone')) &&
+            ch.children.length > 0
+          ) {
+            collectFlowNodes(ch);
+            return;
+          }
+          flowChildren.push(ch);
+        });
+      };
+      if (unwrapZonesEnabled) {
+        collectFlowNodes(contentRoot);
+      } else {
+        Array.from(contentRoot.children).forEach(ch => flowChildren.push(ch));
+      }
+
       const items = [];
-      Array.from(contentRoot.children).forEach(child => {
+      flowChildren.forEach(child => {
         if (!child || child.classList.contains('no-print')) return;
         const tag = child.tagName;
         if (tag === 'DATALIST' || tag === 'SCRIPT' || tag === 'STYLE') return;
