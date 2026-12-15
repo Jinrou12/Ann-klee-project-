@@ -113,10 +113,14 @@ function wParagraph(text, {
 /**
  * Create an inline Logo paragraph (<w:p>) embedding rIdLogo (word/media/logo.png)
  */
-function wLogoParagraph(sizeEmu = 520000, { align = 'center', indentRight = 0, heightEmu = 0 } = {}) {
+function wLogoParagraph(sizeEmu = 520000, { align = 'center', indentLeft = 0, indentRight = 0, heightEmu = 0 } = {}) {
   const cx = sizeEmu;
   const cy = heightEmu > 0 ? heightEmu : sizeEmu;
-  const indXml = indentRight > 0 ? `<w:ind w:right="${indentRight}"/>` : '';
+  const indAttrs = [
+    indentLeft > 0 ? `w:left="${indentLeft}"` : '',
+    indentRight > 0 ? `w:right="${indentRight}"` : ''
+  ].filter(Boolean).join(' ');
+  const indXml = indAttrs ? `<w:ind ${indAttrs}/>` : '';
   return `<w:p>
     <w:pPr>
       <w:spacing w:before="0" w:after="40" w:line="240" w:lineRule="auto"/>
@@ -204,6 +208,51 @@ function wCell(paragraphsXml, {
 
 // Zero cell padding for borderless layout tables (header / signatures) so long lines never wrap
 const ZERO_MARGINS = { top: 0, bottom: 0, left: 0, right: 0 };
+
+/**
+ * Build a 2-row borderless Word header table that places:
+ * - Row 1: Official School Logo on the left (horizontally centered above `leftTextWidth`)
+ *          flush at the top edge alongside the page-centered Tacteing "3" divider,
+ *          so the top of the logo sits directly underneath "ជាតិ សាសនា ព្រះមហាក្សត្រ".
+ * - Row 2: Centered left school text block spanning `leftTextWidth` directly under the logo.
+ */
+function buildWordRaisedLogoHeaderTable({
+  contentWidth,
+  leftTextWidth,
+  hasLogo,
+  logoEmu,
+  dividerColor = '000000',
+  dividerSizePt = 28,
+  leftTextParasXml
+}) {
+  const centerColWidth = 2200 + ((contentWidth - 2200) % 2);
+  const sideColWidth = Math.floor((contentWidth - centerColWidth) / 2);
+  const clampedLeftW = Math.max(sideColWidth + 100, Math.min(leftTextWidth, sideColWidth + centerColWidth - 200));
+  const g0 = sideColWidth;
+  const g1 = clampedLeftW - sideColWidth;
+  const g2 = (sideColWidth + centerColWidth) - clampedLeftW;
+  const g3 = contentWidth - (g0 + g1 + g2);
+
+  const logoWidthDxa = Math.round(logoEmu / 635);
+  const logoIndentLeft = Math.max(0, Math.round(clampedLeftW / 2 - logoWidthDxa / 2));
+  const logoCellXml = hasLogo
+    ? wLogoParagraph(logoEmu, { align: 'left', indentLeft: logoIndentLeft })
+    : wParagraph('', { sizePt: 4 });
+  const dividerCellXml = wTacteingDividerParagraph({ color: dividerColor, sizePt: dividerSizePt });
+  const emptyCellXml = wParagraph('', { sizePt: 4 });
+
+  const row1Xml = `<w:tr>
+    ${wCell(logoCellXml, { widthDxa: g0, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+    ${wCell(dividerCellXml, { widthDxa: g1 + g2, gridSpan: 2, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+    ${wCell(emptyCellXml, { widthDxa: g3, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+  </w:tr>`;
+  const row2Xml = `<w:tr>
+    ${wCell(leftTextParasXml, { widthDxa: g0 + g1, gridSpan: 2, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+    ${wCell(emptyCellXml, { widthDxa: g2 + g3, gridSpan: 2, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+  </w:tr>`;
+
+  return wTable([g0, g1, g2, g3], [row1Xml, row2Xml], { bordered: false });
+}
 
 /**
  * Create a bordered or borderless Word table (<w:tbl>)
@@ -1555,8 +1604,7 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}, opti
       ].join('')
     : [
         wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 13 : 14, color: NAVY, align: 'center' }),
-        wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11.5 : 12, color: NAVY, align: 'center' }),
-        wTacteingDividerParagraph({ color: NAVY, sizePt: 28 })
+        wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11.5 : 12, color: NAVY, align: 'center' })
       ].join('');
 
   // Left school block on ONE line each (never wraps): wide zero-margin cell
@@ -1627,20 +1675,22 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}, opti
         </w:tr>
       </w:tbl>`;
   } else {
-    const leftSchoolParas = [
-      ...(hasLogo ? [wLogoParagraph(isMobileWysiwyg ? 476250 : 460000)] : []),
+    const leftTextParasXml = [
       wParagraph('សាលាអនុគណក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11.25 : SZ, color: NAVY, align: 'center' }),
       wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11 : SZ, color: NAVY, align: 'center' }),
       wParagraph('ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11 : SZ, color: NAVY, align: 'center' }),
       wParagraph(`លេខ ${displayModel.docNumber || '......................'}ព.ប.ហ.ណ`, { font: FONT_SIEMREAP, sizePt: isMobileWysiwyg ? 11.25 : SZ, color: NAVY, align: 'center' })
     ].join('');
 
-    const leftColWidth = isMobileWysiwyg ? 5800 : 6000;
-    leftSchoolTableXml = wTable(
-      [leftColWidth, contentWidth - leftColWidth],
-      [`<w:tr>${wCell(leftSchoolParas, { widthDxa: leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}${wCell(wParagraph('', { sizePt: 11 }), { widthDxa: contentWidth - leftColWidth, vAlign: 'top', marginsDxa: ZERO_MARGINS })}</w:tr>`],
-      { bordered: false }
-    );
+    leftSchoolTableXml = buildWordRaisedLogoHeaderTable({
+      contentWidth,
+      leftTextWidth: isMobileWysiwyg ? 4600 : 4800,
+      hasLogo,
+      logoEmu: isMobileWysiwyg ? 495300 : 479050,
+      dividerColor: NAVY,
+      dividerSizePt: 28,
+      leftTextParasXml
+    });
   }
 
   // Signature block at bottom right
@@ -2482,25 +2532,19 @@ export async function exportMinistryReportToWord(ministryModel, options = {}) {
     );
   };
 
-  const leftSchoolTableXml = wTable(
-    [5500, contentWidth - 5500],
-    [
-      `<w:tr>${wCell(
-        [
-          ...(hasLogo ? [wLogoParagraph(isMobileWysiwyg ? 476250 : 450000)] : []),
-          wParagraph('មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
-          wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
-          wParagraph('ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, align: 'center' })
-        ].join(''),
-        { widthDxa: 5500, vAlign: 'top', marginsDxa: ZERO_MARGINS }
-      )}${wCell(wParagraph('', { sizePt: 10 }), {
-        widthDxa: contentWidth - 5500,
-        vAlign: 'top',
-        marginsDxa: ZERO_MARGINS
-      })}</w:tr>`
-    ],
-    { bordered: false }
-  );
+  const leftSchoolTableXml = buildWordRaisedLogoHeaderTable({
+    contentWidth,
+    leftTextWidth: 5200,
+    hasLogo,
+    logoEmu: isMobileWysiwyg ? 495300 : 469050,
+    dividerColor: '000000',
+    dividerSizePt: 26,
+    leftTextParasXml: [
+      wParagraph('មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
+      wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
+      wParagraph('ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, align: 'center' })
+    ].join('')
+  });
 
   const compactFullLunar = formatMinistryLunarDateLine(ministryModel.lunarDateLine);
   const compactFullSolar = formatMinistrySolarDateLine(ministryModel.solarDateLine);
@@ -2539,7 +2583,6 @@ export async function exportMinistryReportToWord(ministryModel, options = {}) {
   const bodyParts = [
     wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 13, align: 'center' }),
     wParagraph('ជាតិ សាសនា ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 12, align: 'center' }),
-    wTacteingDividerParagraph({ color: '000000', sizePt: 26 }),
     leftSchoolTableXml,
     wParagraph('របាយការណ៍', { font: FONT_MOUL, sizePt: 12.5, align: 'center', spaceBefore: 60 }),
     wParagraph('ស្តីពី', { font: FONT_MOUL, sizePt: 12, align: 'center' }),

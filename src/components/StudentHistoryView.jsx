@@ -4,7 +4,6 @@ import {
   History,
   Plus,
   Edit3,
-  Trash2,
   Upload,
   ArrowLeft,
   Search,
@@ -161,6 +160,7 @@ function OfficialStudentProfilesDoc({
   const activeDraft =
     canInline && rowDraft && rows.some((r) => r.id === rowDraft.rowId) ? rowDraft : null;
   const activeEditingId = activeDraft ? editingRowId : null;
+  const showActionCol = Boolean(canInline && (onDeleteRow || activeEditingId));
 
   const closeEdit = () => {
     setEditingRowId(null);
@@ -185,7 +185,7 @@ function OfficialStudentProfilesDoc({
         </div>
 
         <table
-          className={`official-grid official-grid-compact${canInline ? ' has-inline-action-col' : ''}`}
+          className={`official-grid official-grid-compact${showActionCol ? ' has-inline-action-col' : ''}`}
           style={{ width: '100%', tableLayout: 'fixed', background: '#ffffff' }}
         >
           <colgroup>
@@ -201,7 +201,7 @@ function OfficialStudentProfilesDoc({
             <col style={{ width: '9%' }} />
             <col style={{ width: '13.5%' }} />
             <col style={{ width: '10.5%' }} />
-            <InlineActionCol show={canInline} width={30} />
+            <InlineActionCol show={showActionCol} width={30} />
           </colgroup>
           <thead>
             <tr>
@@ -214,7 +214,7 @@ function OfficialStudentProfilesDoc({
               <th colSpan={4} style={thStyle}>ទីកន្លែងកំណើត</th>
               <th rowSpan={2} style={thStyle}>ឪពុក / ម្ដាយ</th>
               <th rowSpan={2} style={thStyle}>លេខទូរស័ព្ទ</th>
-              <InlineActionTh show={canInline} rowSpan={2} width={30} />
+              <InlineActionTh show={showActionCol} rowSpan={2} width={30} />
             </tr>
             <tr>
               <th className="official-subth" style={thSubStyle}>ភូមិ</th>
@@ -291,11 +291,13 @@ function OfficialStudentProfilesDoc({
                   )}
                 </td>
               );
+              const nameKey = normalizeStudentNameKey(r?.name);
               const isRemoved = Boolean(
                 r.removedFromActive ||
                   (activeMasterNameSet &&
                     activeMasterNameSet.size > 0 &&
-                    !activeMasterNameSet.has(normalizeStudentNameKey(r.name)))
+                    nameKey &&
+                    !activeMasterNameSet.has(nameKey))
               );
               return (
                 <tr
@@ -315,7 +317,7 @@ function OfficialStudentProfilesDoc({
                   title={
                     canInline && !isEditing
                       ? isRemoved
-                        ? 'សមណសិស្សនេះត្រូវបានដក/លុបពីបញ្ជីសកម្ម (រក្សាទុកក្នុងប្រវត្តិរូប — ព្រីន/PDF ចេញស-ខ្មៅ) • ចុចពីរដងដើម្បីកែ'
+                        ? 'សមណសិស្សនេះត្រូវបានលុបចោល/បោះបង់ពីបញ្ជីសកម្ម (រក្សាទុកក្នុងប្រវត្តិរូប — ព្រីន/PDF ចេញស-ខ្មៅ) • ចុចពីរដងដើម្បីកែ'
                         : 'ចុចពីរដងដើម្បីកែប្រវត្តិរូបនេះ'
                       : undefined
                   }
@@ -365,7 +367,7 @@ function OfficialStudentProfilesDoc({
                   </td>
                   {renderCell('guardianPhone', fmt(r.guardianPhone), 'center', 'text', { whiteSpace: 'nowrap', fontSize: 10.5 })}
                   <InlineActionTd
-                    show={canInline}
+                    show={showActionCol}
                     isEditing={isEditing}
                     onDone={commitEdit}
                     onDelete={onDeleteRow ? () => onDeleteRow(r) : null}
@@ -769,11 +771,13 @@ export default function StudentHistoryView({
   }, [studentMaster]);
 
   const isRowRemovedFromActive = useCallback(
-    (row) =>
-      Boolean(
+    (row) => {
+      const nameKey = normalizeStudentNameKey(row?.name);
+      return Boolean(
         row?.removedFromActive ||
-          (activeMasterNameSet.size > 0 && !activeMasterNameSet.has(normalizeStudentNameKey(row?.name)))
-      ),
+          (activeMasterNameSet.size > 0 && nameKey && !activeMasterNameSet.has(nameKey))
+      );
+    },
     [activeMasterNameSet]
   );
 
@@ -781,40 +785,6 @@ export default function StudentHistoryView({
     () => activeRows.filter((r) => isRowRemovedFromActive(r)).length,
     [activeRows, isRowRemovedFromActive]
   );
-
-  const handleDeleteRow = (row) => {
-    const alreadyRemoved = isRowRemovedFromActive(row);
-    if (!alreadyRemoved) {
-      if (
-        !window.confirm(
-          `សម្គាល់ «${row.name}» ជាឈប់/ដកឈ្មោះ (ចេញពណ៌សម្គាល់លើអេក្រង់ ដោយមិនលុបបាត់ពីប្រវត្តិរូប)?`
-        )
-      ) {
-        return;
-      }
-      commitGrades(
-        {
-          ...gradesData,
-          [gradeTab]: activeRows.map((r) => (r.id === row.id ? { ...r, removedFromActive: true } : r))
-        },
-        `បានសម្គាល់ «${row.name}» ជាពណ៌សម្គាល់ (រក្សាទុកក្នុងប្រវត្តិរូបដដែល)`
-      );
-      if (rowModal?.form?.id === row.id) setRowModal(null);
-      return;
-    }
-    if (
-      !window.confirm(
-        `«${row.name}» ត្រូវបានសម្គាល់ឈប់/ដកឈ្មោះរួចហើយ (នៅរក្សាទុកក្នុងប្រវត្តិរូប)។\nតើបងពិតជាចង់លុបជួរនេះចេញជាអចិន្ត្រៃយ៍មែនទេ?`
-      )
-    ) {
-      return;
-    }
-    commitGrades(
-      { ...gradesData, [gradeTab]: activeRows.filter((r) => r.id !== row.id) },
-      `បានលុប «${row.name}» ជាអចិន្ត្រៃយ៍`
-    );
-    if (rowModal?.form?.id === row.id) setRowModal(null);
-  };
 
   const handleImportExcel = async (e) => {
     const file = e.target.files?.[0];
@@ -1316,11 +1286,14 @@ export default function StudentHistoryView({
                     color: '#9f1239'
                   }}
                 >
-                  ● ផ្ទៃពណ៌ ({fmtNum(removedInActiveGradeCount)} អង្គ) = បានដក/ឈប់ • ព្រីន/PDF ចេញស-ខ្មៅធម្មតា
+                  ● ផ្ទៃពណ៌ ({fmtNum(removedInActiveGradeCount)} អង្គ) = បានលុបចោល/បោះបង់ • ព្រីន/PDF ចេញស-ខ្មៅធម្មតា
                 </span>
               )}
               <div style={{ fontSize: 12.2, fontWeight: 700, color: '#475569' }}>
                 {activeGradeLabel}៖ សរុប {fmtNum(activeRows.length)} អង្គ/នាក់
+                {removedInActiveGradeCount > 0
+                  ? ` (សកម្ម ${fmtNum(activeRows.length - removedInActiveGradeCount)} អង្គ)`
+                  : ''}
               </div>
             </div>
           </div>
@@ -1436,7 +1409,7 @@ export default function StudentHistoryView({
                       <span style={{ fontSize: 10.8, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: r.status === 'ថ្មី' ? '#ecfdf5' : '#eff6ff', color: r.status === 'ថ្មី' ? '#047857' : '#1d4ed8' }}>{r.status}</span>
                       {isRemoved && (
                         <span style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: '#ffe4e6', border: '1px solid #fda4af', color: '#9f1239' }}>
-                          ដកឈ្មោះ / ឈប់
+                          លុបចោល / បោះបង់
                         </span>
                       )}
                     </div>
@@ -1462,8 +1435,7 @@ export default function StudentHistoryView({
                   </div>
                   {canEdit && (
                     <div style={{ display: 'flex', gap: 5 }}>
-                      <button type="button" onClick={() => setRowModal({ gradeKey: gradeTab, isNew: false, form: { ...r } })} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Edit3 size={13} /></button>
-                      <button type="button" onClick={() => handleDeleteRow(r)} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Trash2 size={13} /></button>
+                      <button type="button" onClick={() => setRowModal({ gradeKey: gradeTab, isNew: false, form: { ...r } })} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} title="កែប្រវត្តិរូបនេះ"><Edit3 size={13} /></button>
                     </div>
                   )}
                 </div>
@@ -1502,7 +1474,6 @@ export default function StudentHistoryView({
               isExportingPdf={isExportingPdf}
               canEdit={canEdit && !isExportingPdf}
               onInlineSaveRow={handleInlineSaveRow}
-              onDeleteRow={handleDeleteRow}
             />
           </A4SheetScaler>
         </div>
@@ -1518,7 +1489,7 @@ export default function StudentHistoryView({
           onSelectSection={() => {}}
           onSave={handleSaveRow}
           onCancel={() => setRowModal(null)}
-          onDelete={!rowModal.isNew ? () => handleDeleteRow(rowModal.form) : null}
+          onDelete={null}
           theme="sky"
           headerHeight={headerHeight}
           drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}

@@ -4,6 +4,7 @@ import { Calendar, CalendarRange, ChevronDown, Check, Sparkles, BookOpen } from 
 import { KHMER_SOLAR_MONTHS } from '../utils/khmerCalendar';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { SEMESTER_1_MONTH_NUMS, SEMESTER_2_MONTH_NUMS } from '../utils/summaryAnalytics';
+import { getHourlyTeacherMonthHours } from '../utils/hourlyTeacherAnalytics';
 
 /**
  * Modern Custom Period Dropdown (Shared across PC & Mobile /mp)
@@ -22,6 +23,7 @@ export default function PeriodDropdown({
   allLeaves = {},
   allFinance = {},
   allIdCards = {},
+  allAdminReports = {},
   sectionMode = 'students',
   fmtNum,
   useKhmerNumerals = true,
@@ -51,10 +53,11 @@ export default function PeriodDropdown({
 
   const isFinance = sectionMode === 'finance';
   const isIdCards = sectionMode === 'idcards';
-  const accentColor = isFinance ? '#0f766e' : isIdCards ? '#1d4ed8' : '#b45309';
-  const accentSoftBg = isFinance ? '#f0fdfa' : isIdCards ? '#eff6ff' : '#fffbeb';
-  const accentBorder = isFinance ? '#99f6e4' : isIdCards ? '#bfdbfe' : '#fde68a';
-  const accentDot = isFinance ? '#14b8a6' : isIdCards ? '#3b82f6' : '#f59e0b';
+  const isHourly = sectionMode === 'hourly';
+  const accentColor = isFinance || isHourly ? '#0f766e' : isIdCards ? '#1d4ed8' : '#b45309';
+  const accentSoftBg = isFinance || isHourly ? '#f0fdfa' : isIdCards ? '#eff6ff' : '#fffbeb';
+  const accentBorder = isFinance || isHourly ? '#99f6e4' : isIdCards ? '#bfdbfe' : '#fde68a';
+  const accentDot = isFinance || isHourly ? '#14b8a6' : isIdCards ? '#3b82f6' : '#f59e0b';
 
   const updatePopoverPosition = useCallback(() => {
     if (!isHeaderVariant || !triggerRef.current || typeof window === 'undefined') return;
@@ -108,7 +111,9 @@ export default function PeriodDropdown({
     const monthLabel = `ខែ${KHMER_SOLAR_MONTHS[mIdx] || mNum}`;
 
     let recordCount = 0;
-    if (isFinance) {
+    if (isHourly) {
+      recordCount = getHourlyTeacherMonthHours(mKey, allAdminReports);
+    } else if (isFinance) {
       const fin = allFinance?.[mKey];
       const inc = Array.isArray(fin?.income) ? fin.income.length : 0;
       const exp = Array.isArray(fin?.expense) ? fin.expense.length : 0;
@@ -132,7 +137,7 @@ export default function PeriodDropdown({
       recordCount,
       hasData: recordCount > 0
     };
-  }, [selectedYear, isFinance, isIdCards, allFinance, allIdCards, allLeaves]);
+  }, [selectedYear, isHourly, isFinance, isIdCards, allAdminReports, allFinance, allIdCards, allLeaves]);
 
   const semester1Items = useMemo(
     () => SEMESTER_1_MONTH_NUMS.map(buildMonthItem),
@@ -150,12 +155,12 @@ export default function PeriodDropdown({
   );
 
   const semester1TotalRecords = useMemo(
-    () => semester1Items.reduce((sum, m) => sum + m.recordCount, 0),
+    () => Math.round(semester1Items.reduce((sum, m) => sum + m.recordCount, 0) * 100) / 100,
     [semester1Items]
   );
 
   const semester2TotalRecords = useMemo(
-    () => semester2Items.reduce((sum, m) => sum + m.recordCount, 0),
+    () => Math.round(semester2Items.reduce((sum, m) => sum + m.recordCount, 0) * 100) / 100,
     [semester2Items]
   );
 
@@ -280,7 +285,7 @@ export default function PeriodDropdown({
               flexShrink: 0
             }}
           >
-            {formatNum(item.recordCount)}
+            {isHourly ? `${formatNum(item.recordCount)}ម៉` : formatNum(item.recordCount)}
           </span>
         ) : null}
       </button>
@@ -446,7 +451,7 @@ export default function PeriodDropdown({
                     color: effectivePeriodMode === 'semester1' ? accentColor : '#475569'
                   }}
                 >
-                  សរុប {formatNum(semester1TotalRecords)}
+                  {isHourly ? `សរុប ${formatNum(semester1TotalRecords)} ម៉ោង` : `សរុប ${formatNum(semester1TotalRecords)}`}
                 </span>
                 {effectivePeriodMode === 'semester1' && <Check size={14} color={accentColor} />}
               </span>
@@ -505,7 +510,7 @@ export default function PeriodDropdown({
                     color: effectivePeriodMode === 'semester2' ? accentColor : '#475569'
                   }}
                 >
-                  សរុប {formatNum(semester2TotalRecords)}
+                  {isHourly ? `សរុប ${formatNum(semester2TotalRecords)} ម៉ោង` : `សរុប ${formatNum(semester2TotalRecords)}`}
                 </span>
                 {effectivePeriodMode === 'semester2' && <Check size={14} color={accentColor} />}
               </span>

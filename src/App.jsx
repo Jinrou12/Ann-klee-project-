@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef, startTransition } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, startTransition, useTransition } from 'react';
 import Header from './components/Header';
 import MonthSelector from './components/MonthSelector';
 import TabNavigation from './components/TabNavigation';
@@ -40,6 +40,7 @@ import { isAcademicMonthKey, ACADEMIC_MONTH_NUMS } from './utils/summaryAnalytic
 import { INITIAL_ADMIN_REPORTS, computeStudentStatsFromMaster } from './utils/adminReportBuilder';
 import { unlinkDeletedAwardRowsFromAdminReports } from './utils/awardCeremonyBuilder';
 import { INITIAL_STUDENT_PROFILES_2026 } from './utils/studentHistoryData';
+import { INITIAL_PRIMARY_STATS_2026 } from './utils/schoolAdminData';
 import {
   STUDENT_GRADUATED_REPORT_KEY,
   STUDENT_GRADE_ORDER,
@@ -102,9 +103,50 @@ import { reportScanDiagnosticIfNeeded } from './utils/scanDiagnostics';
 import { parseDurationShorthand, normalizeCurrency, toKhmerDigits } from './utils/khmerNumerals';
 import { loadAuthSession, authenticateUser, logoutAuthSession } from './utils/auth';
 
+const EMPTY_ARRAY = [];
+const EMPTY_FINANCE = { income: [], expense: [] };
+
+function areShallowDepsEqual(a, b) {
+  if (a === b) return true;
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (!Object.is(a[i], b[i])) return false;
+  }
+  return true;
+}
+
+const FrozenPanelBody = React.memo(
+  function FrozenPanelBody({ render }) {
+    return render();
+  },
+  (prev, next) => {
+    // Hidden Keep-Alive panels never re-render while inactive (0ms background CPU cost)
+    if (!next.active) return true;
+    // Active panel (staying active during urgent visual switch OR returning from Keep-Alive):
+    // Only re-render when at least one prop dependency actually changed
+    return areShallowDepsEqual(prev.deps, next.deps);
+  }
+);
+
+function KeepAliveModulePanel({ active, deps, render }) {
+  return (
+    <div
+      className={active ? 'agy-keepalive-panel' : 'agy-keepalive-panel agy-keepalive-hidden no-print'}
+      style={active ? undefined : { display: 'none' }}
+      aria-hidden={!active || undefined}
+    >
+      <FrozenPanelBody active={active} deps={deps} render={render} />
+    </div>
+  );
+}
+
 export default function App() {
   // Device mode detection (Rule: Clean PC vs Mobile Separation)
   const { isMobile, overrideMode, setViewMode } = useDeviceMode();
+  const isMobileRef = useRef(isMobile);
+  useEffect(() => {
+    isMobileRef.current = isMobile;
+  }, [isMobile]);
   const mainContainerRef = useRef(null);
   useStandalonePinchZoom(mainContainerRef, isMobile);
 
@@ -121,13 +163,38 @@ export default function App() {
   const [queue, setQueue] = useState(() => getOfflineQueue());
   const [trainingCount, setTrainingCount] = useState(() => getStoredTrainingDataset().length);
 
-  // Active view states (split urgent visual highlight from transition-deferred heavy view render for instant switching)
-  const [appMode, setAppMode] = useState('main'); // 'main' | 'admin_report' | 'award_ceremony'
+  // Active view states + Keep-Alive LRU cache (PC keeps up to 10 visited modules, Mobile keeps last 4 to save RAM)
+  const [appMode, setAppMode] = useState('main'); // 'main' | 'admin_report' | 'award_ceremony' | ...
   const [visualAppMode, setVisualAppMode] = useState('main');
   const visualAppModeRef = useRef('main');
+  const [mountedModes, setMountedModes] = useState(['main']);
+  const mountedModesRef = useRef(['main']);
+  const [isModeTransitionPending, startModeTransition] = useTransition();
   const [historyTabRequest, setHistoryTabRequest] = useState(null);
   const [activeTab, setActiveTab] = useState('leave'); // 'leave' | 'idcard' | 'finance' | 'upload' | 'summary'
   const [visualActiveTab, setVisualActiveTab] = useState('leave');
+
+  const touchMountedMode = useCallback((modeId, limit) => {
+    setMountedModes((prev) => {
+      const filtered = prev.filter((m) => m !== modeId);
+      filtered.push(modeId);
+      const nextList = filtered.length > limit ? filtered.slice(filtered.length - limit) : filtered;
+      mountedModesRef.current = nextList;
+      return nextList;
+    });
+  }, []);
+
+  useEffect(() => {
+    const limit = isMobile ? 4 : 10;
+    setMountedModes((prev) => {
+      if (prev.length <= limit) return prev;
+      const filtered = prev.filter((m) => m !== appMode);
+      filtered.push(appMode);
+      const nextList = filtered.slice(filtered.length - limit);
+      mountedModesRef.current = nextList;
+      return nextList;
+    });
+  }, [isMobile, appMode]);
 
   const switchAppMode = useCallback((nextOrUpdater) => {
     const next = typeof nextOrUpdater === 'function'
@@ -135,11 +202,24 @@ export default function App() {
       : nextOrUpdater;
     if (next === visualAppModeRef.current) return;
     visualAppModeRef.current = next;
+    const limit = isMobileRef.current ? 4 : 10;
+
+    if (mountedModesRef.current.includes(next)) {
+      // Already cached in Keep-Alive -> flip button + paper synchronously in 1 single frame (~16ms)
+      setVisualAppMode(next);
+      setAppMode(next);
+      touchMountedMode(next, limit);
+      return;
+    }
+
+    // First cold visit -> paint active button + subtle progress bar immediately (outgoing panel stays frozen),
+    // then mount the new module cleanly inside transition
     setVisualAppMode(next);
-    startTransition(() => {
+    startModeTransition(() => {
+      touchMountedMode(next, limit);
       setAppMode(next);
     });
-  }, []);
+  }, [touchMountedMode, startModeTransition]);
 
   const switchActiveTab = useCallback((nextTab) => {
     setVisualActiveTab(nextTab);
@@ -148,6 +228,7 @@ export default function App() {
     });
   }, []);
   const [summaryPeriodMode, setSummaryPeriodMode] = useState('month'); // 'month' | 'semester1' | 'semester2' | 'year'
+  const [hourlyPeriodMode, setHourlyPeriodMode] = useState('month'); // 'month' | 'semester1' | 'semester2' | 'year'
   const [summarySectionMode, setSummarySectionMode] = useState('students'); // 'students' | 'idcards' | 'finance'
   const [mobilePreviewA4, setMobilePreviewA4] = useState(false); // false = Mobile Card (📱), true = Official A4 Preview (🖥️)
   const [isProcessing, setIsProcessing] = useState(false);
@@ -510,10 +591,6 @@ export default function App() {
   const nativeDialogGuardUntilRef = useRef(0);
   const mobilePrintActiveRef = useRef(false);
   // Mobile-PWA-only lifecycle tracking (strictly scoped to /mobile; PC behavior remains untouched)
-  const isMobileRef = useRef(isMobile);
-  useEffect(() => {
-    isMobileRef.current = isMobile;
-  }, [isMobile]);
   const wasMobileBackgroundedRef = useRef(false);
   const mobileBlurAtRef = useRef(0);
   const lastMobileCloudRefreshRef = useRef(0);
@@ -924,9 +1001,9 @@ export default function App() {
 
   const pendingQueueCount = useMemo(() => queue.filter(q => q.status === 'pending').length, [queue]);
 
-  const currentLeaves = appState.leaves[currentMonthKey] || [];
-  const currentFinance = appState.finance[currentMonthKey] || { income: [], expense: [] };
-  const currentIdCards = (appState.idCards && appState.idCards[currentMonthKey]) || [];
+  const currentLeaves = appState.leaves[currentMonthKey] || EMPTY_ARRAY;
+  const currentFinance = appState.finance[currentMonthKey] || EMPTY_FINANCE;
+  const currentIdCards = (appState.idCards && appState.idCards[currentMonthKey]) || EMPTY_ARRAY;
 
   // ================================================================
   // 3-Tier Role Permissions (Owner / Admin / User) + Old Month Lock
@@ -1211,14 +1288,60 @@ export default function App() {
         }
       });
 
-      // Keep graduated archive & year student-history profiles in atomic sync (Ctrl+Z restores all together!)
+      // Keep graduated archive, year student-history profiles & school-admin 4-grade student lists in atomic sync (Ctrl+Z restores all together!)
       let nextGraduated = Array.isArray(syncOptions?.graduatedStudents)
         ? syncOptions.graduatedStudents.map(g => ({ ...g }))
         : null;
 
+      const yearDigits = String(activeYear || '2026').replace(/[^0-9]/g, '') || '2026';
+      const profileKey = `student-history-profiles-${yearDigits}`;
+      const schoolAdminKey = `school-classroom-admin-${yearDigits}`;
+
+      const buildActiveNameSet = (list = []) => {
+        const set = new Set();
+        (list || []).forEach(s => {
+          const k = normalizeStudentNameKey(s?.name);
+          if (k) set.add(k);
+          if (Array.isArray(s?.aliases)) {
+            s.aliases.forEach(al => {
+              const ak = normalizeStudentNameKey(al);
+              if (ak) set.add(ak);
+            });
+          }
+        });
+        return set;
+      };
+
+      const findInBucketsByCandidates = (bucketsObj, candidates = []) => {
+        const keys = candidates.map(c => normalizeStudentNameKey(c)).filter(Boolean);
+        if (keys.length === 0) return null;
+        for (const key of keys) {
+          for (const bKey of ['k', 'g1', 'g2', 'g3']) {
+            const idx = (bucketsObj[bKey] || []).findIndex(r => normalizeStudentNameKey(r.name) === key);
+            if (idx >= 0) {
+              return { bucketKey: bKey, idx, row: bucketsObj[bKey][idx] };
+            }
+          }
+        }
+        return null;
+      };
+
+      const upsertIntoBuckets = (bucketsObj, targetBKey, candidates, buildRow) => {
+        const hit = findInBucketsByCandidates(bucketsObj, candidates);
+        if (hit && hit.bucketKey === targetBKey) {
+          bucketsObj[targetBKey][hit.idx] = buildRow(hit.row);
+          return hit.row;
+        }
+        if (hit) {
+          const [pulled] = bucketsObj[hit.bucketKey].splice(hit.idx, 1);
+          bucketsObj[targetBKey].push(buildRow(pulled));
+          return pulled;
+        }
+        bucketsObj[targetBKey].push(buildRow(null));
+        return null;
+      };
+
       if (Array.isArray(syncOptions?.syncChanges) && syncOptions.syncChanges.length > 0) {
-        const yearDigits = String(activeYear || '2026').replace(/[^0-9]/g, '') || '2026';
-        const profileKey = `student-history-profiles-${yearDigits}`;
         const existingRec = nextReports[profileKey];
         const buckets = existingRec && existingRec.studentProfilesV1
           ? {
@@ -1234,23 +1357,14 @@ export default function App() {
               g3: [...(INITIAL_STUDENT_PROFILES_2026.g3 || [])]
             };
 
-        const findProfileByName = (targetName) => {
-          const key = normalizeStudentNameKey(targetName);
-          if (!key) return null;
-          for (const bKey of ['k', 'g1', 'g2', 'g3']) {
-            const idx = buckets[bKey].findIndex(r => normalizeStudentNameKey(r.name) === key);
-            if (idx >= 0) {
-              return { bucketKey: bKey, idx, row: buckets[bKey][idx] };
-            }
-          }
-          return null;
-        };
-
-        const pullProfileByName = (targetName) => {
-          const hit = findProfileByName(targetName);
-          if (!hit) return null;
-          const [found] = buckets[hit.bucketKey].splice(hit.idx, 1);
-          return { bucketKey: hit.bucketKey, row: found };
+        const existingSchoolRec = nextReports[schoolAdminKey];
+        const baseSchoolStats = existingSchoolRec?.stats || INITIAL_PRIMARY_STATS_2026;
+        const baseSchoolStudents = baseSchoolStats?.students || INITIAL_PRIMARY_STATS_2026.students;
+        const schoolBuckets = {
+          k: [...(baseSchoolStudents?.k || [])],
+          g1: [...(baseSchoolStudents?.g1 || [])],
+          g2: [...(baseSchoolStudents?.g2 || [])],
+          g3: [...(baseSchoolStudents?.g3 || [])]
         };
 
         const makeProfileRow = (student, targetBKey, baseRow = null, markAsOld = false) => ({
@@ -1270,38 +1384,79 @@ export default function App() {
           removedFromActive: false
         });
 
+        const makeSchoolStudentRow = (student, targetBKey, baseRow = null) => ({
+          id: baseRow?.id || `st-${targetBKey}-sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: student.name,
+          gender: student.officialGender || (student.gender && student.gender !== 'សមណសិស្ស' ? student.gender : (baseRow?.gender || 'បព្វជិត')),
+          dob: student.dob !== undefined ? student.dob : (baseRow?.dob || ''),
+          age: student.age !== undefined ? student.age : (baseRow?.age || ''),
+          commune: student.commune !== undefined ? student.commune : (baseRow?.commune || ''),
+          district: student.district !== undefined ? student.district : (baseRow?.district || ''),
+          province: student.province !== undefined ? student.province : (baseRow?.province || ''),
+          note: student.note !== undefined ? student.note : (baseRow?.note || ''),
+          removedFromActive: false
+        });
+
         syncOptions.syncChanges.forEach(change => {
           const stu = change?.student;
           if (!stu || !stu.name) return;
+          const nameCandidates = [
+            change.previousName,
+            stu.name,
+            ...(Array.isArray(stu.aliases) ? stu.aliases : [])
+          ].filter(Boolean);
+
           if (change.type === 'graduate' || change.type === 'remove') {
-            // Rule: NEVER erase student from ប្រវត្តិរូបសមណសិស្ស — keep record & flag for screen-only highlight!
-            const hit = findProfileByName(change.previousName || stu.name);
-            if (hit) {
-              buckets[hit.bucketKey][hit.idx] = {
-                ...hit.row,
+            // Rule: NEVER erase student from ប្រវត្តិរូបសមណសិស្ស or រដ្ឋបាលសាលា (សមណសិស្ស ៤ ថ្នាក់) — keep archived & flag for screen-only highlight!
+            const profHit = findInBucketsByCandidates(buckets, nameCandidates);
+            if (profHit) {
+              buckets[profHit.bucketKey][profHit.idx] = {
+                ...profHit.row,
                 removedFromActive: true
               };
               if (change.type === 'graduate' && nextGraduated) {
                 const gIdx = nextGraduated.findIndex(g => g.id === stu.id);
                 if (gIdx >= 0) {
-                  nextGraduated[gIdx] = { ...nextGraduated[gIdx], archivedProfile: { ...hit.row } };
+                  nextGraduated[gIdx] = { ...nextGraduated[gIdx], archivedProfile: { ...profHit.row } };
                 }
               }
             }
+            const schoolHit = findInBucketsByCandidates(schoolBuckets, nameCandidates);
+            if (schoolHit) {
+              schoolBuckets[schoolHit.bucketKey][schoolHit.idx] = {
+                ...schoolHit.row,
+                removedFromActive: true
+              };
+            }
           } else if (change.type === 'restore') {
             const targetBKey = masterGradeToProfileKey(stu.grade);
-            const existing = pullProfileByName(stu.name);
-            const restoredRow = makeProfileRow(stu, targetBKey, existing?.row || change.archivedProfile || null, false);
-            buckets[targetBKey].push(restoredRow);
+            upsertIntoBuckets(buckets, targetBKey, nameCandidates, (existingRow) =>
+              makeProfileRow(stu, targetBKey, existingRow || change.archivedProfile || null, false)
+            );
+            upsertIntoBuckets(schoolBuckets, targetBKey, nameCandidates, (existingRow) =>
+              makeSchoolStudentRow(stu, targetBKey, existingRow || change.archivedProfile || null)
+            );
           } else if (change.type === 'move') {
             const targetBKey = masterGradeToProfileKey(change.newGrade || stu.grade);
-            const pulled = pullProfileByName(change.previousName || stu.name);
-            buckets[targetBKey].push(makeProfileRow(stu, targetBKey, pulled?.row || null, Boolean(change.markAsOld)));
+            upsertIntoBuckets(buckets, targetBKey, nameCandidates, (existingRow) =>
+              makeProfileRow(stu, targetBKey, existingRow, Boolean(change.markAsOld))
+            );
+            upsertIntoBuckets(schoolBuckets, targetBKey, nameCandidates, (existingRow) =>
+              makeSchoolStudentRow(stu, targetBKey, existingRow)
+            );
           } else if (change.type === 'update' || change.type === 'upsert') {
             const targetBKey = masterGradeToProfileKey(stu.grade);
-            const pulled = pullProfileByName(change.previousName || stu.name);
-            if (pulled || change.type === 'upsert') {
-              buckets[targetBKey].push(makeProfileRow(stu, targetBKey, pulled?.row || null, false));
+            const profHit = findInBucketsByCandidates(buckets, nameCandidates);
+            if (profHit || change.type === 'upsert') {
+              upsertIntoBuckets(buckets, targetBKey, nameCandidates, (existingRow) =>
+                makeProfileRow(stu, targetBKey, existingRow, false)
+              );
+            }
+            const schoolHit = findInBucketsByCandidates(schoolBuckets, nameCandidates);
+            if (schoolHit || change.type === 'upsert') {
+              upsertIntoBuckets(schoolBuckets, targetBKey, nameCandidates, (existingRow) =>
+                makeSchoolStudentRow(stu, targetBKey, existingRow)
+              );
             }
           }
         });
@@ -1311,6 +1466,59 @@ export default function App() {
           studentProfilesV1: true,
           ...buckets
         };
+        nextReports[schoolAdminKey] = {
+          ...(existingSchoolRec || {}),
+          id: `admin-${schoolAdminKey}`,
+          schoolAdminV1: true,
+          stats: {
+            ...baseSchoolStats,
+            students: schoolBuckets
+          }
+        };
+      } else {
+        // Bulk reset / external master replacement without granular syncChanges:
+        // Clear stale removedFromActive flags for students who are active again in updatedStudents.
+        const activeSet = buildActiveNameSet(updatedStudents);
+        const existingRec = nextReports[profileKey];
+        if (existingRec && existingRec.studentProfilesV1) {
+          let profChanged = false;
+          const nextProf = { ...existingRec };
+          ['k', 'g1', 'g2', 'g3'].forEach(bKey => {
+            if (!Array.isArray(existingRec[bKey])) return;
+            nextProf[bKey] = existingRec[bKey].map(row => {
+              if (row?.removedFromActive && activeSet.has(normalizeStudentNameKey(row.name))) {
+                profChanged = true;
+                return { ...row, removedFromActive: false };
+              }
+              return row;
+            });
+          });
+          if (profChanged) nextReports[profileKey] = nextProf;
+        }
+        const existingSchoolRec = nextReports[schoolAdminKey];
+        if (existingSchoolRec?.stats?.students) {
+          let schoolChanged = false;
+          const nextStudBuckets = { ...existingSchoolRec.stats.students };
+          ['k', 'g1', 'g2', 'g3'].forEach(bKey => {
+            if (!Array.isArray(nextStudBuckets[bKey])) return;
+            nextStudBuckets[bKey] = nextStudBuckets[bKey].map(row => {
+              if (row?.removedFromActive && activeSet.has(normalizeStudentNameKey(row.name))) {
+                schoolChanged = true;
+                return { ...row, removedFromActive: false };
+              }
+              return row;
+            });
+          });
+          if (schoolChanged) {
+            nextReports[schoolAdminKey] = {
+              ...existingSchoolRec,
+              stats: {
+                ...existingSchoolRec.stats,
+                students: nextStudBuckets
+              }
+            };
+          }
+        }
       }
 
       if (nextGraduated !== null) {
@@ -1344,11 +1552,26 @@ export default function App() {
 
       const nextMaster = [...(prev.studentMaster || [])];
       const ts = Date.now();
+      const yearMatch = String(storageKey || '').match(/(\d{4})$/);
+      const scanYearDigits = yearMatch ? yearMatch[1] : (String(activeYear || '2026').replace(/[^0-9]/g, '') || '2026');
+      const schoolAdminKey = `school-classroom-admin-${scanYearDigits}`;
+      const existingSchoolRec = nextReports[schoolAdminKey];
+      const baseSchoolStats = existingSchoolRec?.stats || INITIAL_PRIMARY_STATS_2026;
+      const baseSchoolStudents = baseSchoolStats?.students || INITIAL_PRIMARY_STATS_2026.students;
+      const schoolBuckets = {
+        k: [...(baseSchoolStudents?.k || [])],
+        g1: [...(baseSchoolStudents?.g1 || [])],
+        g2: [...(baseSchoolStudents?.g2 || [])],
+        g3: [...(baseSchoolStudents?.g3 || [])]
+      };
+      let schoolSyncedAny = false;
+
       entries.forEach((entry, idx) => {
         const p = entry?.profile || {};
         const cleanName = String(p.name || '').trim();
         if (!cleanName) return;
-        const targetGrade = profileKeyToMasterGrade(entry?.gradeKey || 'k');
+        const gKey = ['k', 'g1', 'g2', 'g3'].includes(entry?.gradeKey) ? entry.gradeKey : 'k';
+        const targetGrade = profileKeyToMasterGrade(gKey);
         const key = normalizeStudentNameKey(cleanName);
         const existingIdx = nextMaster.findIndex(s => normalizeStudentNameKey(s.name) === key);
         if (existingIdx >= 0) {
@@ -1374,7 +1597,48 @@ export default function App() {
             placementDecision: 'new'
           });
         }
+
+        // Also keep រដ្ឋបាលសាលា (សមណសិស្ស ៤ ថ្នាក់) synced with newly scanned students
+        let foundSchool = null;
+        for (const bKey of ['k', 'g1', 'g2', 'g3']) {
+          const sIdx = schoolBuckets[bKey].findIndex(r => normalizeStudentNameKey(r.name) === key);
+          if (sIdx >= 0) {
+            foundSchool = { bKey, sIdx, row: schoolBuckets[bKey][sIdx] };
+            break;
+          }
+        }
+        const schoolRow = {
+          id: foundSchool?.row?.id || `st-${gKey}-scan-${ts}-${idx}`,
+          name: cleanName,
+          gender: p.gender || foundSchool?.row?.gender || 'បព្វជិត',
+          dob: p.dob || foundSchool?.row?.dob || '',
+          age: p.age || foundSchool?.row?.age || '',
+          commune: p.commune || foundSchool?.row?.commune || '',
+          district: p.district || foundSchool?.row?.district || '',
+          province: p.province || foundSchool?.row?.province || '',
+          note: foundSchool?.row?.note || '',
+          removedFromActive: false
+        };
+        if (foundSchool && foundSchool.bKey === gKey) {
+          schoolBuckets[gKey][foundSchool.sIdx] = schoolRow;
+        } else {
+          if (foundSchool) schoolBuckets[foundSchool.bKey].splice(foundSchool.sIdx, 1);
+          schoolBuckets[gKey].push(schoolRow);
+        }
+        schoolSyncedAny = true;
       });
+
+      if (schoolSyncedAny) {
+        nextReports[schoolAdminKey] = {
+          ...(existingSchoolRec || {}),
+          id: `admin-${schoolAdminKey}`,
+          schoolAdminV1: true,
+          stats: {
+            ...baseSchoolStats,
+            students: schoolBuckets
+          }
+        };
+      }
 
       nextMaster.sort((a, b) => {
         const ra = STUDENT_GRADE_ORDER.indexOf(normalizeStudentGrade(a?.grade));
@@ -1408,7 +1672,7 @@ export default function App() {
         meta: { ...prev.meta, hasCustomizedStudents: true }
       };
     });
-  }, [currentMonthKey, commitUserEdit]);
+  }, [currentMonthKey, activeYear, commitUserEdit]);
 
   const mutateAdminReport = useCallback((reportKey, updatedReportData) => {
     const monthlyMatch = String(reportKey || '').match(/^(?:hourly-teacher-|meeting-minutes-)?(\d{4}-\d{2})$/);
@@ -1475,6 +1739,7 @@ export default function App() {
     setSessionUnlockedMonths([]);
     setSessionLockedMonths([]);
     setSummaryPeriodMode('month');
+    setHourlyPeriodMode('month');
     setAppState(prev => ({
       ...prev,
       meta: {
@@ -2692,21 +2957,35 @@ export default function App() {
         isOldLockedMonth={isOldLockedMonth}
         isMonthLocked={isMonthLockedByRule}
         onToggleMonthLock={mutateToggleMonthLock}
-        enableMultiPeriod={visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'}
-        periodMode={visualAppMode === 'main' && effectiveVisualActiveTab === 'summary' ? summaryPeriodMode : 'month'}
-        onSelectPeriodMode={setSummaryPeriodMode}
-        sectionMode={
+        enableMultiPeriod={
+          (visualAppMode === 'main' && effectiveVisualActiveTab === 'summary') ||
+          visualAppMode === 'hourly_teacher_report'
+        }
+        periodMode={
           visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'
-            ? summarySectionMode
-            : effectiveVisualActiveTab === 'finance'
-              ? 'finance'
-              : effectiveVisualActiveTab === 'idcard'
-                ? 'idcards'
-                : 'students'
+            ? summaryPeriodMode
+            : visualAppMode === 'hourly_teacher_report'
+              ? hourlyPeriodMode
+              : 'month'
+        }
+        onSelectPeriodMode={
+          visualAppMode === 'hourly_teacher_report' ? setHourlyPeriodMode : setSummaryPeriodMode
+        }
+        sectionMode={
+          visualAppMode === 'hourly_teacher_report'
+            ? 'hourly'
+            : visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'
+              ? summarySectionMode
+              : effectiveVisualActiveTab === 'finance'
+                ? 'finance'
+                : effectiveVisualActiveTab === 'idcard'
+                  ? 'idcards'
+                  : 'students'
         }
         allLeaves={appState.leaves}
         allFinance={appState.finance}
         allIdCards={appState.idCards}
+        allAdminReports={appState.adminReports}
       />
 
       {/* Main Content Area */}
@@ -2722,8 +3001,17 @@ export default function App() {
           onSelectAppMode={handleSelectAppMode}
           onToggleAppMode={handleToggleAppMode}
           onToggleAwardMode={handleToggleAwardMode}
-          enableMultiPeriod={visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'}
-          periodMode={visualAppMode === 'main' && effectiveVisualActiveTab === 'summary' ? summaryPeriodMode : 'month'}
+          enableMultiPeriod={
+            (visualAppMode === 'main' && effectiveVisualActiveTab === 'summary') ||
+            visualAppMode === 'hourly_teacher_report'
+          }
+          periodMode={
+            visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'
+              ? summaryPeriodMode
+              : visualAppMode === 'hourly_teacher_report'
+                ? hourlyPeriodMode
+                : 'month'
+          }
         />
 
         {/* View Switcher Banner for Mobile users who manually forced PC view */}
@@ -2759,343 +3047,643 @@ export default function App() {
           </div>
         )}
 
-        {appMode === 'award_ceremony' ? (
-          <AwardCeremonyView
-            key={activeYear}
-            currentMonthKey={currentMonthKey}
-            activeYear={activeYear}
-            adminReports={appState.adminReports}
-            studentMaster={appState.studentMaster}
-            allFinance={appState.finance}
-            metadata={appState.meta}
-            useKhmerNumerals={appState.meta.useKhmerNumerals}
-            isMobile={isMobile}
-            mobilePreviewA4={mobilePreviewA4}
-            canEdit={isOwner || isAdmin || canEditCurrentMonth}
-            canDownloadPdf={canDownloadPdf}
-            canExportOffice={canExportOffice}
-            onPrint={handlePrint}
-            onUpdateAdminReport={mutateAdminReport}
-            onResetSynthesizedReport={mutateResetAdminReport}
-          />
-        ) : appMode === 'admin_report' ? (
-          <AdminReportView
-            currentMonthKey={currentMonthKey}
-            activeYear={activeYear}
-            adminReports={appState.adminReports}
-            studentMaster={appState.studentMaster}
-            allFinance={appState.finance}
-            metadata={appState.meta}
-            useKhmerNumerals={appState.meta.useKhmerNumerals}
-            isMobile={isMobile}
-            mobilePreviewA4={mobilePreviewA4}
-            canEdit={canEditCurrentMonth}
-            canEditSummary={isOwner || isAdmin}
-            canDownloadPdf={canDownloadPdf}
-            canExportOffice={canExportOffice}
-            onPrint={handlePrint}
-            onUpdateAdminReport={mutateAdminReport}
-            onResetSynthesizedReport={mutateResetAdminReport}
-          />
-        ) : appMode === 'exam_application' ? (
-          <ExamApplicationView
-            key={`exam-${activeYear}`}
-            activeYear={activeYear}
-            adminReports={appState.adminReports}
-            studentMaster={appState.studentMaster}
-            useKhmerNumerals={appState.meta.useKhmerNumerals}
-            isMobile={isMobile}
-            mobilePreviewA4={mobilePreviewA4}
-            canEdit={isOwner || isAdmin || canEditCurrentMonth}
-            canDownloadPdf={canDownloadPdf}
-            canExportOffice={canExportOffice}
-            onPrint={handlePrint}
-            onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={handleGoHome}
-          />
-        ) : appMode === 'hourly_teacher_report' ? (
-          <HourlyTeacherReportView
-            key={`hourly-${currentMonthKey}`}
-            currentMonthKey={currentMonthKey}
-            adminReports={appState.adminReports}
-            useKhmerNumerals={appState.meta.useKhmerNumerals}
-            isMobile={isMobile}
-            mobilePreviewA4={mobilePreviewA4}
-            canEdit={canEditCurrentMonth}
-            canDownloadPdf={canDownloadPdf}
-            canExportOffice={canExportOffice}
-            onPrint={handlePrint}
-            onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={handleGoHome}
-          />
-        ) : appMode === 'notice_invitation' ? (
-          <NoticeInvitationView
-            key={`notice-${activeYear}`}
-            activeYear={activeYear}
-            adminReports={appState.adminReports}
-            useKhmerNumerals={appState.meta.useKhmerNumerals}
-            isMobile={isMobile}
-            mobilePreviewA4={mobilePreviewA4}
-            canEdit={isOwner || isAdmin || canEditCurrentMonth}
-            canDownloadPdf={canDownloadPdf}
-            canExportOffice={canExportOffice}
-            onPrint={handlePrint}
-            onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={handleGoHome}
-          />
-        ) : appMode === 'meeting_minutes' ? (
-          <MeetingMinutesView
-            key={`meeting-${currentMonthKey}`}
-            currentMonthKey={currentMonthKey}
-            adminReports={appState.adminReports}
-            useKhmerNumerals={appState.meta.useKhmerNumerals}
-            isMobile={isMobile}
-            mobilePreviewA4={mobilePreviewA4}
-            canEdit={canEditCurrentMonth}
-            canDownloadPdf={canDownloadPdf}
-            canExportOffice={canExportOffice}
-            onPrint={handlePrint}
-            onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={handleGoHome}
-          />
-        ) : appMode === 'teacher_hr_leave' ? (
-          <TeacherHrLeaveView
-            key={`teacher-hr-${activeYear}`}
-            activeYear={activeYear}
-            adminReports={appState.adminReports}
-            useKhmerNumerals={appState.meta.useKhmerNumerals}
-            isMobile={isMobile}
-            mobilePreviewA4={mobilePreviewA4}
-            canEdit={isOwner || isAdmin || canEditCurrentMonth}
-            canDownloadPdf={canDownloadPdf}
-            canExportOffice={canExportOffice}
-            onPrint={handlePrint}
-            onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={handleGoHome}
-          />
-        ) : appMode === 'history_profile' ? (
-          <StudentHistoryView
-            key={`history-${activeYear}`}
-            activeYear={activeYear}
-            adminReports={appState.adminReports}
-            studentMaster={appState.studentMaster}
-            useKhmerNumerals={appState.meta.useKhmerNumerals}
-            isMobile={isMobile}
-            mobilePreviewA4={mobilePreviewA4}
-            canEdit={isOwner || isAdmin || canEditCurrentMonth}
-            canDownloadPdf={canDownloadPdf}
-            canExportOffice={canExportOffice}
-            onPrint={handlePrint}
-            onUpdateAdminReport={mutateAdminReport}
-            onSyncScannedToMaster={mutateSyncScannedProfilesToMaster}
-            initialTabRequest={historyTabRequest}
-            onBackToMain={handleGoHome}
-          />
-        ) : appMode === 'school_classroom_admin' ? (
-          <SchoolClassroomAdminView
-            key={`school-admin-${activeYear}`}
-            activeYear={activeYear}
-            adminReports={appState.adminReports}
-            useKhmerNumerals={appState.meta.useKhmerNumerals}
-            isMobile={isMobile}
-            mobilePreviewA4={mobilePreviewA4}
-            canEdit={isOwner || isAdmin || canEditCurrentMonth}
-            canDownloadPdf={canDownloadPdf}
-            canExportOffice={canExportOffice}
-            onPrint={handlePrint}
-            onUpdateAdminReport={mutateAdminReport}
-            onBackToMain={handleGoHome}
-          />
-        ) : findExtraAdminModule(appMode) ? (
-          <AdminModulePlaceholderView
-            moduleItem={findExtraAdminModule(appMode)}
-            activeYear={activeYear}
-            currentMonthKey={currentMonthKey}
-            metadata={appState.meta}
-            useKhmerNumerals={appState.meta.useKhmerNumerals}
-            isMobile={isMobile}
-            onBackToMain={handleGoHome}
-          />
-        ) : (
-          <>
-            {/* Desktop Tab Navigation (Hidden on Mobile since Mobile has bottom nav) */}
-            {!isMobile && (
-              <TabNavigation
-                activeTab={effectiveVisualActiveTab}
-                onSelectTab={switchActiveTab}
-                leaveCount={currentLeaves.length}
-                queueCount={pendingQueueCount}
-                useKhmerNumerals={appState.meta.useKhmerNumerals}
-                canUploadOcr={canUploadOcr}
-              />
-            )}
-
-            {/* ======================================================== */}
-            {/* VIEW 1: STUDENT LEAVE VIEW (PDF 2)                       */}
-            {/* ======================================================== */}
-            {effectiveActiveTab === 'leave' && (
-              isMobile ? (
-                <LeaveMobileView
-                  records={currentLeaves}
-                  monthKey={currentMonthKey}
-                  metadata={appState.meta}
-                  useKhmerNumerals={appState.meta.useKhmerNumerals}
-                  studentMaster={appState.studentMaster}
-                  onUpdateRecords={mutateLeaves}
-                  onPrint={handlePrint}
-                  onSwitchToDesktop={() => setViewMode('desktop')}
-                  mobilePreviewA4={mobilePreviewA4}
-                  canEdit={canEditCurrentMonth}
-                  canDownloadPdf={canDownloadPdf}
-                />
-              ) : (
-                <LeaveTableView
-                  records={currentLeaves}
-                  monthKey={currentMonthKey}
-                  metadata={appState.meta}
-                  useKhmerNumerals={appState.meta.useKhmerNumerals}
-                  studentMaster={appState.studentMaster}
-                  onUpdateRecords={mutateLeaves}
-                  onPrint={handlePrint}
-                  canEdit={canEditCurrentMonth}
-                  canDownloadPdf={canDownloadPdf}
-                  canExportOffice={canExportOffice}
-                />
-              )
-            )}
-
-            {/* ======================================================== */}
-            {/* VIEW 1.5: STUDENT ID CARD PURCHASE VIEW                  */}
-            {/* ======================================================== */}
-            {effectiveActiveTab === 'idcard' && (
-              isMobile ? (
-                <IdCardMobileView
-                  records={currentIdCards}
-                  monthKey={currentMonthKey}
-                  metadata={appState.meta}
-                  useKhmerNumerals={appState.meta.useKhmerNumerals}
-                  studentMaster={appState.studentMaster}
-                  onUpdateRecords={mutateIdCards}
-                  onAddRecordToMonth={mutateAddIdCardToMonth}
-                  onPrint={handlePrint}
-                  mobilePreviewA4={mobilePreviewA4}
-                  canEdit={canEditCurrentMonth}
-                  canDownloadPdf={canDownloadPdf}
-                />
-              ) : (
-                <IdCardTableView
-                  records={currentIdCards}
-                  monthKey={currentMonthKey}
-                  metadata={appState.meta}
-                  useKhmerNumerals={appState.meta.useKhmerNumerals}
-                  studentMaster={appState.studentMaster}
-                  onUpdateRecords={mutateIdCards}
-                  onAddRecordToMonth={mutateAddIdCardToMonth}
-                  onPrint={handlePrint}
-                  canEdit={canEditCurrentMonth}
-                  canDownloadPdf={canDownloadPdf}
-                  canExportOffice={canExportOffice}
-                />
-              )
-            )}
-
-            {/* ======================================================== */}
-            {/* VIEW 2: FINANCE VIEW (PDF 1)                             */}
-            {/* ======================================================== */}
-            {effectiveActiveTab === 'finance' && (
-              isMobile ? (
-                <FinanceMobileView
-                  financeData={currentFinance}
-                  monthKey={currentMonthKey}
-                  metadata={appState.meta}
-                  useKhmerNumerals={appState.meta.useKhmerNumerals}
-                  onUpdateFinance={mutateFinance}
-                  onPrint={handlePrint}
-                  onSwitchToDesktop={() => setViewMode('desktop')}
-                  mobilePreviewA4={mobilePreviewA4}
-                  canEdit={canEditCurrentMonth}
-                  canDownloadPdf={canDownloadPdf}
-                />
-              ) : (
-                <FinanceTableView
-                  financeData={currentFinance}
-                  monthKey={currentMonthKey}
-                  metadata={appState.meta}
-                  useKhmerNumerals={appState.meta.useKhmerNumerals}
-                  onUpdateFinance={mutateFinance}
-                  onPrint={handlePrint}
-                  canEdit={canEditCurrentMonth}
-                  canDownloadPdf={canDownloadPdf}
-                  canExportOffice={canExportOffice}
-                />
-              )
-            )}
-
-            {/* ======================================================== */}
-            {/* VIEW 3: UPLOAD & OCR SCANNER                             */}
-            {/* ======================================================== */}
-            {effectiveActiveTab === 'upload' && canUploadOcr && (
-              <UploadSection
-                queue={queue}
-                currentMonthKey={currentMonthKey}
-                studentMaster={appState.studentMaster}
-                allLeaves={appState.leaves}
-                onAddToQueue={handleAddToQueue}
-                onRemoveFromQueue={handleRemoveFromQueue}
-                onClearQueue={handleClearQueue}
-                onProcessQueue={handleProcessQueue}
-                onUpdateQueueItem={handleUpdateQueueItem}
-                onSetAllLeaveDates={handleSetAllQueueLeaveDates}
-                onRotateQueueItem={handleRotateQueueItem}
-                onRetakeQueueItem={handleRetakeQueueItem}
-                onRetryQueueItem={handleRetryQueueItem}
-                onApproveItem={handleApproveSingleItem}
-                onApproveAll={handleApproveAllQueue}
-                isProcessing={isProcessing}
-                isMobile={isMobile}
-              />
-            )}
-
-            {/* ======================================================== */}
-            {/* VIEW 4: MONTHLY & YEARLY SUMMARY ANALYTICS               */}
-            {/* ======================================================== */}
-            {effectiveActiveTab === 'summary' && (
-              isMobile ? (
-                <SummaryMobileView
-                  currentMonthKey={currentMonthKey}
-                  allLeaves={appState.leaves}
-                  allFinance={appState.finance}
-                  allIdCards={appState.idCards}
-                  studentMaster={appState.studentMaster}
-                  metadata={appState.meta}
-                  useKhmerNumerals={appState.meta.useKhmerNumerals}
-                  periodMode={summaryPeriodMode}
-                  sectionMode={summarySectionMode}
-                  onChangeSectionMode={setSummarySectionMode}
-                  onPrint={handlePrint}
-                  mobilePreviewA4={mobilePreviewA4}
-                  canDownloadPdf={canDownloadPdf}
-                />
-              ) : (
-                <SummaryTableView
-                  currentMonthKey={currentMonthKey}
-                  allLeaves={appState.leaves}
-                  allFinance={appState.finance}
-                  allIdCards={appState.idCards}
-                  studentMaster={appState.studentMaster}
-                  metadata={appState.meta}
-                  useKhmerNumerals={appState.meta.useKhmerNumerals}
-                  periodMode={summaryPeriodMode}
-                  sectionMode={summarySectionMode}
-                  onChangeSectionMode={setSummarySectionMode}
-                  canDownloadPdf={canDownloadPdf}
-                  canExportOffice={canExportOffice}
-                  onPrint={handlePrint}
-                />
-              )
-            )}
-          </>
+        {/* Subtle instant feedback bar ONLY during cold 1st-visit module mount */}
+        {(visualAppMode !== appMode || isModeTransitionPending) && (
+          <div className="no-print" aria-live="polite" style={{ marginBottom: 6 }}>
+            <div className="agy-mode-switch-progress" />
+          </div>
         )}
+
+        {/* Keep-Alive Memoized Module Panels (instant revisit switching + 0ms background re-renders + 100% print/PDF isolation) */}
+        {(mountedModes.includes(appMode) ? mountedModes : [...mountedModes, appMode]).map((panelMode) => {
+          const isPanelActive = appMode === panelMode;
+
+          if (panelMode === 'award_ceremony') {
+            return (
+              <KeepAliveModulePanel
+                key="panel-award_ceremony"
+                active={isPanelActive}
+                deps={[
+                  activeYear,
+                  currentMonthKey,
+                  appState.adminReports,
+                  appState.studentMaster,
+                  appState.finance,
+                  appState.meta,
+                  isMobile,
+                  mobilePreviewA4,
+                  isOwner,
+                  isAdmin,
+                  canEditCurrentMonth,
+                  canDownloadPdf,
+                  canExportOffice,
+                  handlePrint,
+                  mutateAdminReport,
+                  mutateResetAdminReport
+                ]}
+                render={() => (
+                  <AwardCeremonyView
+                    key={activeYear}
+                    currentMonthKey={currentMonthKey}
+                    activeYear={activeYear}
+                    adminReports={appState.adminReports}
+                    studentMaster={appState.studentMaster}
+                    allFinance={appState.finance}
+                    metadata={appState.meta}
+                    useKhmerNumerals={appState.meta.useKhmerNumerals}
+                    isMobile={isMobile}
+                    mobilePreviewA4={mobilePreviewA4}
+                    canEdit={isOwner || isAdmin || canEditCurrentMonth}
+                    canDownloadPdf={canDownloadPdf}
+                    canExportOffice={canExportOffice}
+                    onPrint={handlePrint}
+                    onUpdateAdminReport={mutateAdminReport}
+                    onResetSynthesizedReport={mutateResetAdminReport}
+                  />
+                )}
+              />
+            );
+          }
+
+          if (panelMode === 'admin_report') {
+            return (
+              <KeepAliveModulePanel
+                key="panel-admin_report"
+                active={isPanelActive}
+                deps={[
+                  currentMonthKey,
+                  activeYear,
+                  appState.adminReports,
+                  appState.studentMaster,
+                  appState.finance,
+                  appState.meta,
+                  isMobile,
+                  mobilePreviewA4,
+                  canEditCurrentMonth,
+                  isOwner,
+                  isAdmin,
+                  canDownloadPdf,
+                  canExportOffice,
+                  handlePrint,
+                  mutateAdminReport,
+                  mutateResetAdminReport
+                ]}
+                render={() => (
+                  <AdminReportView
+                    currentMonthKey={currentMonthKey}
+                    activeYear={activeYear}
+                    adminReports={appState.adminReports}
+                    studentMaster={appState.studentMaster}
+                    allFinance={appState.finance}
+                    metadata={appState.meta}
+                    useKhmerNumerals={appState.meta.useKhmerNumerals}
+                    isMobile={isMobile}
+                    mobilePreviewA4={mobilePreviewA4}
+                    canEdit={canEditCurrentMonth}
+                    canEditSummary={isOwner || isAdmin}
+                    canDownloadPdf={canDownloadPdf}
+                    canExportOffice={canExportOffice}
+                    onPrint={handlePrint}
+                    onUpdateAdminReport={mutateAdminReport}
+                    onResetSynthesizedReport={mutateResetAdminReport}
+                  />
+                )}
+              />
+            );
+          }
+
+          if (panelMode === 'exam_application') {
+            return (
+              <KeepAliveModulePanel
+                key="panel-exam_application"
+                active={isPanelActive}
+                deps={[
+                  activeYear,
+                  appState.adminReports,
+                  appState.studentMaster,
+                  appState.meta.useKhmerNumerals,
+                  isMobile,
+                  mobilePreviewA4,
+                  isOwner,
+                  isAdmin,
+                  canEditCurrentMonth,
+                  canDownloadPdf,
+                  canExportOffice,
+                  handlePrint,
+                  mutateAdminReport,
+                  handleGoHome
+                ]}
+                render={() => (
+                  <ExamApplicationView
+                    key={`exam-${activeYear}`}
+                    activeYear={activeYear}
+                    adminReports={appState.adminReports}
+                    studentMaster={appState.studentMaster}
+                    useKhmerNumerals={appState.meta.useKhmerNumerals}
+                    isMobile={isMobile}
+                    mobilePreviewA4={mobilePreviewA4}
+                    canEdit={isOwner || isAdmin || canEditCurrentMonth}
+                    canDownloadPdf={canDownloadPdf}
+                    canExportOffice={canExportOffice}
+                    onPrint={handlePrint}
+                    onUpdateAdminReport={mutateAdminReport}
+                    onBackToMain={handleGoHome}
+                  />
+                )}
+              />
+            );
+          }
+
+          if (panelMode === 'hourly_teacher_report') {
+            return (
+              <KeepAliveModulePanel
+                key="panel-hourly_teacher_report"
+                active={isPanelActive}
+                deps={[
+                  activeYear,
+                  currentMonthKey,
+                  hourlyPeriodMode,
+                  appState.adminReports,
+                  appState.meta.useKhmerNumerals,
+                  isMobile,
+                  mobilePreviewA4,
+                  isOwner,
+                  isAdmin,
+                  canEditCurrentMonth,
+                  canDownloadPdf,
+                  canExportOffice,
+                  handlePrint,
+                  mutateAdminReport,
+                  handleGoHome
+                ]}
+                render={() => (
+                  <HourlyTeacherReportView
+                    key={`hourly-${activeYear}-${hourlyPeriodMode}-${hourlyPeriodMode === 'month' ? currentMonthKey : 'agg'}`}
+                    currentMonthKey={currentMonthKey}
+                    periodMode={hourlyPeriodMode}
+                    onSelectPeriodMode={setHourlyPeriodMode}
+                    adminReports={appState.adminReports}
+                    useKhmerNumerals={appState.meta.useKhmerNumerals}
+                    isMobile={isMobile}
+                    mobilePreviewA4={mobilePreviewA4}
+                    canEdit={hourlyPeriodMode === 'month' ? canEditCurrentMonth : (isOwner || isAdmin || canEditCurrentMonth)}
+                    canDownloadPdf={canDownloadPdf}
+                    canExportOffice={canExportOffice}
+                    onPrint={handlePrint}
+                    onUpdateAdminReport={mutateAdminReport}
+                    onBackToMain={handleGoHome}
+                  />
+                )}
+              />
+            );
+          }
+
+          if (panelMode === 'notice_invitation') {
+            return (
+              <KeepAliveModulePanel
+                key="panel-notice_invitation"
+                active={isPanelActive}
+                deps={[
+                  activeYear,
+                  appState.adminReports,
+                  appState.meta.useKhmerNumerals,
+                  isMobile,
+                  mobilePreviewA4,
+                  isOwner,
+                  isAdmin,
+                  canEditCurrentMonth,
+                  canDownloadPdf,
+                  canExportOffice,
+                  handlePrint,
+                  mutateAdminReport,
+                  handleGoHome
+                ]}
+                render={() => (
+                  <NoticeInvitationView
+                    key={`notice-${activeYear}`}
+                    activeYear={activeYear}
+                    adminReports={appState.adminReports}
+                    useKhmerNumerals={appState.meta.useKhmerNumerals}
+                    isMobile={isMobile}
+                    mobilePreviewA4={mobilePreviewA4}
+                    canEdit={isOwner || isAdmin || canEditCurrentMonth}
+                    canDownloadPdf={canDownloadPdf}
+                    canExportOffice={canExportOffice}
+                    onPrint={handlePrint}
+                    onUpdateAdminReport={mutateAdminReport}
+                    onBackToMain={handleGoHome}
+                  />
+                )}
+              />
+            );
+          }
+
+          if (panelMode === 'meeting_minutes') {
+            return (
+              <KeepAliveModulePanel
+                key="panel-meeting_minutes"
+                active={isPanelActive}
+                deps={[
+                  currentMonthKey,
+                  appState.adminReports,
+                  appState.meta.useKhmerNumerals,
+                  isMobile,
+                  mobilePreviewA4,
+                  canEditCurrentMonth,
+                  canDownloadPdf,
+                  canExportOffice,
+                  handlePrint,
+                  mutateAdminReport,
+                  handleGoHome
+                ]}
+                render={() => (
+                  <MeetingMinutesView
+                    key={`meeting-${currentMonthKey}`}
+                    currentMonthKey={currentMonthKey}
+                    adminReports={appState.adminReports}
+                    useKhmerNumerals={appState.meta.useKhmerNumerals}
+                    isMobile={isMobile}
+                    mobilePreviewA4={mobilePreviewA4}
+                    canEdit={canEditCurrentMonth}
+                    canDownloadPdf={canDownloadPdf}
+                    canExportOffice={canExportOffice}
+                    onPrint={handlePrint}
+                    onUpdateAdminReport={mutateAdminReport}
+                    onBackToMain={handleGoHome}
+                  />
+                )}
+              />
+            );
+          }
+
+          if (panelMode === 'teacher_hr_leave') {
+            return (
+              <KeepAliveModulePanel
+                key="panel-teacher_hr_leave"
+                active={isPanelActive}
+                deps={[
+                  activeYear,
+                  appState.adminReports,
+                  appState.meta.useKhmerNumerals,
+                  isMobile,
+                  mobilePreviewA4,
+                  isOwner,
+                  isAdmin,
+                  canEditCurrentMonth,
+                  canDownloadPdf,
+                  canExportOffice,
+                  handlePrint,
+                  mutateAdminReport,
+                  handleGoHome
+                ]}
+                render={() => (
+                  <TeacherHrLeaveView
+                    key={`teacher-hr-${activeYear}`}
+                    activeYear={activeYear}
+                    adminReports={appState.adminReports}
+                    useKhmerNumerals={appState.meta.useKhmerNumerals}
+                    isMobile={isMobile}
+                    mobilePreviewA4={mobilePreviewA4}
+                    canEdit={isOwner || isAdmin || canEditCurrentMonth}
+                    canDownloadPdf={canDownloadPdf}
+                    canExportOffice={canExportOffice}
+                    onPrint={handlePrint}
+                    onUpdateAdminReport={mutateAdminReport}
+                    onBackToMain={handleGoHome}
+                  />
+                )}
+              />
+            );
+          }
+
+          if (panelMode === 'history_profile') {
+            return (
+              <KeepAliveModulePanel
+                key="panel-history_profile"
+                active={isPanelActive}
+                deps={[
+                  activeYear,
+                  appState.adminReports,
+                  appState.studentMaster,
+                  appState.meta.useKhmerNumerals,
+                  isMobile,
+                  mobilePreviewA4,
+                  isOwner,
+                  isAdmin,
+                  canEditCurrentMonth,
+                  canDownloadPdf,
+                  canExportOffice,
+                  handlePrint,
+                  mutateAdminReport,
+                  mutateSyncScannedProfilesToMaster,
+                  historyTabRequest,
+                  handleGoHome
+                ]}
+                render={() => (
+                  <StudentHistoryView
+                    key={`history-${activeYear}`}
+                    activeYear={activeYear}
+                    adminReports={appState.adminReports}
+                    studentMaster={appState.studentMaster}
+                    useKhmerNumerals={appState.meta.useKhmerNumerals}
+                    isMobile={isMobile}
+                    mobilePreviewA4={mobilePreviewA4}
+                    canEdit={isOwner || isAdmin || canEditCurrentMonth}
+                    canDownloadPdf={canDownloadPdf}
+                    canExportOffice={canExportOffice}
+                    onPrint={handlePrint}
+                    onUpdateAdminReport={mutateAdminReport}
+                    onSyncScannedToMaster={mutateSyncScannedProfilesToMaster}
+                    initialTabRequest={historyTabRequest}
+                    onBackToMain={handleGoHome}
+                  />
+                )}
+              />
+            );
+          }
+
+          if (panelMode === 'school_classroom_admin') {
+            return (
+              <KeepAliveModulePanel
+                key="panel-school_classroom_admin"
+                active={isPanelActive}
+                deps={[
+                  activeYear,
+                  appState.adminReports,
+                  appState.studentMaster,
+                  appState.meta.useKhmerNumerals,
+                  isMobile,
+                  mobilePreviewA4,
+                  isOwner,
+                  isAdmin,
+                  canEditCurrentMonth,
+                  canDownloadPdf,
+                  canExportOffice,
+                  handlePrint,
+                  mutateAdminReport,
+                  handleGoHome
+                ]}
+                render={() => (
+                  <SchoolClassroomAdminView
+                    key={`school-admin-${activeYear}`}
+                    activeYear={activeYear}
+                    adminReports={appState.adminReports}
+                    studentMaster={appState.studentMaster}
+                    useKhmerNumerals={appState.meta.useKhmerNumerals}
+                    isMobile={isMobile}
+                    mobilePreviewA4={mobilePreviewA4}
+                    canEdit={isOwner || isAdmin || canEditCurrentMonth}
+                    canDownloadPdf={canDownloadPdf}
+                    canExportOffice={canExportOffice}
+                    onPrint={handlePrint}
+                    onUpdateAdminReport={mutateAdminReport}
+                    onBackToMain={handleGoHome}
+                  />
+                )}
+              />
+            );
+          }
+
+          const extraMod = panelMode !== 'main' ? findExtraAdminModule(panelMode) : null;
+          if (extraMod) {
+            return (
+              <KeepAliveModulePanel
+                key={`panel-${panelMode}`}
+                active={isPanelActive}
+                deps={[extraMod, activeYear, currentMonthKey, appState.meta, handleGoHome]}
+                render={() => (
+                  <AdminModulePlaceholderView
+                    moduleItem={extraMod}
+                    activeYear={activeYear}
+                    currentMonthKey={currentMonthKey}
+                    metadata={appState.meta}
+                    useKhmerNumerals={appState.meta.useKhmerNumerals}
+                    isMobile={isMobile}
+                    onBackToMain={handleGoHome}
+                  />
+                )}
+              />
+            );
+          }
+
+          return (
+            <KeepAliveModulePanel
+              key="panel-main"
+              active={isPanelActive}
+              deps={[
+                isMobile,
+                effectiveVisualActiveTab,
+                effectiveActiveTab,
+                switchActiveTab,
+                currentLeaves,
+                currentIdCards,
+                currentFinance,
+                pendingQueueCount,
+                appState.meta,
+                appState.studentMaster,
+                appState.leaves,
+                appState.idCards,
+                appState.finance,
+                currentMonthKey,
+                canUploadOcr,
+                canEditCurrentMonth,
+                canDownloadPdf,
+                canExportOffice,
+                mobilePreviewA4,
+                summaryPeriodMode,
+                summarySectionMode,
+                queue,
+                isProcessing,
+                handlePrint,
+                mutateLeaves,
+                mutateIdCards,
+                mutateAddIdCardToMonth,
+                mutateFinance,
+                handleAddToQueue
+              ]}
+              render={() => (
+                <>
+                  {/* Desktop Tab Navigation (Hidden on Mobile since Mobile has bottom nav) */}
+                  {!isMobile && (
+                    <TabNavigation
+                      activeTab={effectiveVisualActiveTab}
+                      onSelectTab={switchActiveTab}
+                      leaveCount={currentLeaves.length}
+                      queueCount={pendingQueueCount}
+                      useKhmerNumerals={appState.meta.useKhmerNumerals}
+                      canUploadOcr={canUploadOcr}
+                    />
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* VIEW 1: STUDENT LEAVE VIEW (PDF 2)                       */}
+                  {/* ======================================================== */}
+                  {effectiveActiveTab === 'leave' && (
+                    isMobile ? (
+                      <LeaveMobileView
+                        records={currentLeaves}
+                        monthKey={currentMonthKey}
+                        metadata={appState.meta}
+                        useKhmerNumerals={appState.meta.useKhmerNumerals}
+                        studentMaster={appState.studentMaster}
+                        onUpdateRecords={mutateLeaves}
+                        onPrint={handlePrint}
+                        onSwitchToDesktop={() => setViewMode('desktop')}
+                        mobilePreviewA4={mobilePreviewA4}
+                        canEdit={canEditCurrentMonth}
+                        canDownloadPdf={canDownloadPdf}
+                      />
+                    ) : (
+                      <LeaveTableView
+                        records={currentLeaves}
+                        monthKey={currentMonthKey}
+                        metadata={appState.meta}
+                        useKhmerNumerals={appState.meta.useKhmerNumerals}
+                        studentMaster={appState.studentMaster}
+                        onUpdateRecords={mutateLeaves}
+                        onPrint={handlePrint}
+                        canEdit={canEditCurrentMonth}
+                        canDownloadPdf={canDownloadPdf}
+                        canExportOffice={canExportOffice}
+                      />
+                    )
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* VIEW 1.5: STUDENT ID CARD PURCHASE VIEW                  */}
+                  {/* ======================================================== */}
+                  {effectiveActiveTab === 'idcard' && (
+                    isMobile ? (
+                      <IdCardMobileView
+                        records={currentIdCards}
+                        monthKey={currentMonthKey}
+                        metadata={appState.meta}
+                        useKhmerNumerals={appState.meta.useKhmerNumerals}
+                        studentMaster={appState.studentMaster}
+                        onUpdateRecords={mutateIdCards}
+                        onAddRecordToMonth={mutateAddIdCardToMonth}
+                        onPrint={handlePrint}
+                        mobilePreviewA4={mobilePreviewA4}
+                        canEdit={canEditCurrentMonth}
+                        canDownloadPdf={canDownloadPdf}
+                      />
+                    ) : (
+                      <IdCardTableView
+                        records={currentIdCards}
+                        monthKey={currentMonthKey}
+                        metadata={appState.meta}
+                        useKhmerNumerals={appState.meta.useKhmerNumerals}
+                        studentMaster={appState.studentMaster}
+                        onUpdateRecords={mutateIdCards}
+                        onAddRecordToMonth={mutateAddIdCardToMonth}
+                        onPrint={handlePrint}
+                        canEdit={canEditCurrentMonth}
+                        canDownloadPdf={canDownloadPdf}
+                        canExportOffice={canExportOffice}
+                      />
+                    )
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* VIEW 2: FINANCE VIEW (PDF 1)                             */}
+                  {/* ======================================================== */}
+                  {effectiveActiveTab === 'finance' && (
+                    isMobile ? (
+                      <FinanceMobileView
+                        financeData={currentFinance}
+                        monthKey={currentMonthKey}
+                        metadata={appState.meta}
+                        useKhmerNumerals={appState.meta.useKhmerNumerals}
+                        onUpdateFinance={mutateFinance}
+                        onPrint={handlePrint}
+                        onSwitchToDesktop={() => setViewMode('desktop')}
+                        mobilePreviewA4={mobilePreviewA4}
+                        canEdit={canEditCurrentMonth}
+                        canDownloadPdf={canDownloadPdf}
+                      />
+                    ) : (
+                      <FinanceTableView
+                        financeData={currentFinance}
+                        monthKey={currentMonthKey}
+                        metadata={appState.meta}
+                        useKhmerNumerals={appState.meta.useKhmerNumerals}
+                        onUpdateFinance={mutateFinance}
+                        onPrint={handlePrint}
+                        canEdit={canEditCurrentMonth}
+                        canDownloadPdf={canDownloadPdf}
+                        canExportOffice={canExportOffice}
+                      />
+                    )
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* VIEW 3: UPLOAD & OCR SCANNER                             */}
+                  {/* ======================================================== */}
+                  {effectiveActiveTab === 'upload' && canUploadOcr && (
+                    <UploadSection
+                      queue={queue}
+                      currentMonthKey={currentMonthKey}
+                      studentMaster={appState.studentMaster}
+                      allLeaves={appState.leaves}
+                      onAddToQueue={handleAddToQueue}
+                      onRemoveFromQueue={handleRemoveFromQueue}
+                      onClearQueue={handleClearQueue}
+                      onProcessQueue={handleProcessQueue}
+                      onUpdateQueueItem={handleUpdateQueueItem}
+                      onSetAllLeaveDates={handleSetAllQueueLeaveDates}
+                      onRotateQueueItem={handleRotateQueueItem}
+                      onRetakeQueueItem={handleRetakeQueueItem}
+                      onRetryQueueItem={handleRetryQueueItem}
+                      onApproveItem={handleApproveSingleItem}
+                      onApproveAll={handleApproveAllQueue}
+                      isProcessing={isProcessing}
+                      isMobile={isMobile}
+                    />
+                  )}
+
+                  {/* ======================================================== */}
+                  {/* VIEW 4: MONTHLY & YEARLY SUMMARY ANALYTICS               */}
+                  {/* ======================================================== */}
+                  {effectiveActiveTab === 'summary' && (
+                    isMobile ? (
+                      <SummaryMobileView
+                        currentMonthKey={currentMonthKey}
+                        allLeaves={appState.leaves}
+                        allFinance={appState.finance}
+                        allIdCards={appState.idCards}
+                        studentMaster={appState.studentMaster}
+                        metadata={appState.meta}
+                        useKhmerNumerals={appState.meta.useKhmerNumerals}
+                        periodMode={summaryPeriodMode}
+                        sectionMode={summarySectionMode}
+                        onChangeSectionMode={setSummarySectionMode}
+                        onPrint={handlePrint}
+                        mobilePreviewA4={mobilePreviewA4}
+                        canDownloadPdf={canDownloadPdf}
+                      />
+                    ) : (
+                      <SummaryTableView
+                        currentMonthKey={currentMonthKey}
+                        allLeaves={appState.leaves}
+                        allFinance={appState.finance}
+                        allIdCards={appState.idCards}
+                        studentMaster={appState.studentMaster}
+                        metadata={appState.meta}
+                        useKhmerNumerals={appState.meta.useKhmerNumerals}
+                        periodMode={summaryPeriodMode}
+                        sectionMode={summarySectionMode}
+                        onChangeSectionMode={setSummarySectionMode}
+                        canDownloadPdf={canDownloadPdf}
+                        canExportOffice={canExportOffice}
+                        onPrint={handlePrint}
+                      />
+                    )
+                  )}
+                </>
+              )}
+            />
+          );
+        })}
       </main>
 
       {/* Mobile Fixed Bottom Navigation Bar */}

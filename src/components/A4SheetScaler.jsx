@@ -173,6 +173,7 @@ export default function A4SheetScaler({ children, orientation = 'portrait', righ
   const measure = useCallback(() => {
     if (!containerRef.current) return;
     const containerWidth = containerRef.current.clientWidth;
+    if (containerWidth <= 0) return; // Hidden keep-alive panel: preserve exact scale & contentHeight without flash
 
     const hasLandscapeChild =
       isLandscapeProp ||

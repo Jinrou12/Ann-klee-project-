@@ -23,7 +23,13 @@ import {
   parseKhmerNumber,
   formatKhmerCurrency
 } from '../utils/khmerNumerals';
-import { KHMER_SOLAR_MONTHS, getMonthEndReportDates } from '../utils/khmerCalendar';
+import {
+  DEFAULT_HOURLY_RATE_KHR,
+  INITIAL_HOURLY_TEACHERS_2026_06,
+  buildDefaultHourlyTeacherState,
+  buildDefaultAggregatedHourlyMeta,
+  buildHourlyTeacherPeriodModel
+} from '../utils/hourlyTeacherAnalytics';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportGenericAdminSheetToExcel } from '../utils/excelExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
@@ -45,186 +51,11 @@ const HOURLY_META_SECTIONS = [
   { id: 'signatures', shortLabel: 'កាលបរិច្ឆេទ & ហត្ថលេខា', label: 'កាលបរិច្ឆេទ និងហត្ថលេខា' }
 ];
 
-const DEFAULT_HOURLY_RATE_KHR = 4000;
-
-const INITIAL_HOURLY_TEACHERS_2026_06 = [
-  { id: 'ht-1', name: 'យាន ធាវី', hours: 7, rate: 4000, note: '' },
-  { id: 'ht-2', name: 'វ៉ន វិច្ចិកា', hours: 13, rate: 4000, note: '' },
-  { id: 'ht-3', name: 'ស៊ីម រតនា', hours: 12, rate: 4000, note: '' },
-  { id: 'ht-4', name: 'នួន ស្រីម៉ី', hours: 19, rate: 4000, note: '' },
-  { id: 'ht-5', name: 'អេង ឈុនអ៊ាង', hours: 20, rate: 4000, note: '' },
-  { id: 'ht-6', name: 'សេង សាវឿន', hours: 42, rate: 4000, note: '' }
+const HOURLY_AGG_META_SECTIONS = [
+  { id: 'header', shortLabel: 'ក្បាល & ចំណងជើង', label: 'ក្បាលឯកសារ និងចំណងជើង' },
+  { id: 'intro', shortLabel: 'កថាខណ្ឌនាំមុខ', label: 'កថាខណ្ឌនាំមុខរបាយការណ៍' },
+  { id: 'signatures', shortLabel: 'កាលបរិច្ឆេទ & ហត្ថលេខា', label: 'កាលបរិច្ឆេទ និងហត្ថលេខា' }
 ];
-
-// Authentic monthly records from the 4 source .docx files (July–October 2026) + June 2026
-const SEEDED_HOURLY_MONTHS_2026 = {
-  '2026-06': {
-    hours: [7, 13, 12, 19, 20, 42]
-  },
-  '2026-07': {
-    hours: [12, 13, 9, 15, 16, 29],
-    lunarDate: 'ថ្ងៃសុក្រ ២រោច ខែទុតិយាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-    solarDate: 'ត្រូវនឹងថ្ងៃទី ៣១ ខែកក្កដា ឆ្នាំ២០២៦'
-  },
-  '2026-08': {
-    hours: [8, 13, 9, 16, 19, 39],
-    lunarDate: 'ថ្ងៃសុក្រ ១៥កើត ខែស្រាពណ៍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-    solarDate: 'ត្រូវនឹងថ្ងៃទី ២៨ ខែសីហា ឆ្នាំ២០២៦'
-  },
-  '2026-09': {
-    hours: [9, 13, 9, 12, 15, 38],
-    lunarDate: 'ថ្ងៃពុធ ៤រោច ខែភទ្របទ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-    solarDate: 'ត្រូវនឹងថ្ងៃទី ៣០ ខែកញ្ញា ឆ្នាំ២០២៦'
-  },
-  '2026-10': {
-    hours: [9, 13, 4, 3, 4, 0],
-    lunarDate: 'ថ្ងៃសុក្រ ៥រោច ខែអស្សុជ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-    solarDate: 'ត្រូវនឹងថ្ងៃទី ៣០ ខែតុលា ឆ្នាំ២០២៦'
-  }
-};
-
-function getHourlyTeacherStorageKey(monthKey = '2026-06') {
-  return `hourly-teacher-${monthKey || '2026-06'}`;
-}
-
-function getMonthMeta(monthKey = '2026-06') {
-  const [yStr, mStr] = String(monthKey || '2026-06').split('-');
-  const y = parseInt(yStr, 10) || 2026;
-  const m = Math.max(1, Math.min(12, parseInt(mStr, 10) || 6));
-  const monthName = KHMER_SOLAR_MONTHS[m - 1] || 'មិថុនា';
-  const dates = getMonthEndReportDates(monthKey);
-  return { y, m, monthName, dates };
-}
-
-function buildDefaultHourlyTeacherState(monthKey = '2026-06') {
-  const { y, monthName, dates } = getMonthMeta(monthKey);
-  const seeded = SEEDED_HOURLY_MONTHS_2026[monthKey] || null;
-  const rows = INITIAL_HOURLY_TEACHERS_2026_06.map((t, idx) => ({
-    ...t,
-    id: `ht-${monthKey}-${idx + 1}`,
-    hours: seeded ? (seeded.hours[idx] ?? 0) : 0
-  }));
-
-  const defaultLunar = seeded?.lunarDate || dates.lunarDateText || 'ថ្ងៃអង្គារ ១រោច ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០';
-  const defaultSolar = seeded?.solarDate || dates.solarDateTextLeave || `ត្រូវនឹងថ្ងៃទី៣០ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`;
-
-  return {
-    id: `admin-${getHourlyTeacherStorageKey(monthKey)}`,
-    hourlyTeacherV1: true,
-    monthKey,
-    defaultRate: DEFAULT_HOURLY_RATE_KHR,
-    header: {
-      ministry: 'មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម',
-      school: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
-      location: 'ក្រុងកំពង់ចាម',
-      titleLine1: 'របាយការណ៍',
-      titleLine2: 'ស្ដីពី',
-      titleLine3: `ការចំណាយលើប្រាក់ម៉ោងប្រចាំ ខែ${monthName}`,
-      introText: `សូមប្រគេនរបាយការណ៍ស្ដីពីការបង្រៀនប្រាក់ម៉ោង របស់គ្រូស្ម័គ្រចិត្ត ដែលបង្រៀនទាំងបួនថ្នាក់របស់សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្នុង**ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}** មានដូចខាងក្រោម ៖`
-    },
-    rows,
-    signatures: {
-      approverSeenLine: 'បានឃើញ និងឯកភាព',
-      approverLunarDate: defaultLunar,
-      approverSolarDate: defaultSolar,
-      approverTitle: 'ព្រះនាយក',
-      reporterLunarDate: defaultLunar,
-      reporterSolarDate: defaultSolar,
-      reporterTitle: 'អ្នកធ្វើរបាយការណ៍'
-    }
-  };
-}
-
-function buildHourlyTeacherModel({ monthKey = '2026-06', adminReports = {}, useKhmerNumerals = true } = {}) {
-  const storageKey = getHourlyTeacherStorageKey(monthKey);
-  const defaults = buildDefaultHourlyTeacherState(monthKey);
-  const rawSaved = adminReports?.[storageKey] || null;
-  const hasCustomOverride = Boolean(rawSaved && typeof rawSaved === 'object');
-  const defaultRate = Math.max(0, Math.round(parseKhmerNumber(rawSaved?.defaultRate ?? defaults.defaultRate))) || DEFAULT_HOURLY_RATE_KHR;
-
-  const fmtDigit = (v) => (useKhmerNumerals ? toKhmerDigits(v) : toArabicDigits(String(v ?? '')));
-  const fmtMoney = (v) => formatKhmerCurrency(v, useKhmerNumerals);
-  const fmtHours = (h) => {
-    const n = Math.max(0, Number(h) || 0);
-    const padded = n < 10 && Number.isInteger(n) ? `0${n}` : String(n);
-    return `${fmtDigit(padded)} ម៉ោង`;
-  };
-
-  const rawRows = Array.isArray(rawSaved?.rows) ? rawSaved.rows : defaults.rows;
-  let totalHours = 0;
-  let totalAmount = 0;
-
-  const rows = rawRows.map((r, idx) => {
-    const hours = Math.max(0, parseKhmerNumber(r.hours));
-    const hasExplicitRate = r.rate != null && String(r.rate).trim() !== '';
-    const rate = hasExplicitRate ? Math.max(0, Math.round(parseKhmerNumber(r.rate))) : defaultRate;
-    const amount = Math.round(hours * rate);
-    totalHours += hours;
-    totalAmount += amount;
-    return {
-      id: r.id || `ht-r-${idx + 1}`,
-      noText: fmtDigit(idx + 1),
-      name: String(r.name || '').trim(),
-      hours,
-      hoursText: fmtHours(hours),
-      rate,
-      rateText: fmtMoney(rate),
-      amount,
-      amountText: fmtMoney(amount),
-      note: String(r.note || '').trim()
-    };
-  });
-
-  const rawSavedHeader = rawSaved?.header || {};
-  const hasExplicitLoc = rawSavedHeader.location !== undefined;
-  let resolvedSchool = rawSavedHeader.school ?? defaults.header.school;
-  let resolvedLocation = hasExplicitLoc ? rawSavedHeader.location : defaults.header.location;
-  if (!hasExplicitLoc && typeof rawSavedHeader.school === 'string') {
-    const locMatch = rawSavedHeader.school.trim().match(/^(.*?)\s*(ក្រុងកំពង់ចាម)$/);
-    if (locMatch && locMatch[1].trim()) {
-      resolvedSchool = locMatch[1].trim();
-      resolvedLocation = locMatch[2];
-    } else if (rawSavedHeader.school.trim() !== defaults.header.school) {
-      resolvedLocation = '';
-    }
-  }
-  const mergedHeader = {
-    ...defaults.header,
-    ...rawSavedHeader,
-    school: resolvedSchool,
-    location: resolvedLocation
-  };
-  const mergedSig = { ...defaults.signatures, ...(rawSaved?.signatures || {}) };
-
-  return {
-    storageKey,
-    monthKey,
-    monthLabel: `ខែ${getMonthMeta(monthKey).monthName} ${fmtDigit(getMonthMeta(monthKey).y)}`,
-    defaultRate,
-    defaultRateText: fmtMoney(defaultRate),
-    hasCustomOverride,
-    rawSaved,
-    header: {
-      ...mergedHeader,
-      titleLine3: fmtDigit(mergedHeader.titleLine3),
-      introText: fmtDigit(mergedHeader.introText)
-    },
-    rows,
-    totalHours,
-    totalHoursText: fmtHours(totalHours),
-    totalAmount,
-    totalAmountText: fmtMoney(totalAmount),
-    signatures: {
-      approverSeenLine: mergedSig.approverSeenLine,
-      approverLunarDate: fmtDigit(mergedSig.approverLunarDate),
-      approverSolarDate: fmtDigit(mergedSig.approverSolarDate),
-      approverTitle: mergedSig.approverTitle,
-      reporterLunarDate: fmtDigit(mergedSig.reporterLunarDate),
-      reporterSolarDate: fmtDigit(mergedSig.reporterSolarDate),
-      reporterTitle: mergedSig.reporterTitle
-    }
-  };
-}
 
 const thStyle = {
   fontFamily: MOUL_FONT,
@@ -544,6 +375,7 @@ const labelStyle = {
 
 export default function HourlyTeacherReportView({
   currentMonthKey = '2026-06',
+  periodMode = 'month',
   adminReports = {},
   useKhmerNumerals = true,
   isMobile = false,
@@ -565,6 +397,14 @@ export default function HourlyTeacherReportView({
   const toastRef = useRef(null);
   const { viewportWidth, headerHeight } = useDockedEditViewport(isMobile);
 
+  const isAggregated = periodMode === 'semester1' || periodMode === 'semester2' || periodMode === 'year';
+  const canEditRows = canEdit && !isAggregated;
+  const metaSections = isAggregated ? HOURLY_AGG_META_SECTIONS : HOURLY_META_SECTIONS;
+  const fmtDigit = useCallback(
+    (v) => (useKhmerNumerals ? toKhmerDigits(v) : toArabicDigits(String(v ?? ''))),
+    [useKhmerNumerals]
+  );
+
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
     if (toastRef.current) clearTimeout(toastRef.current);
@@ -572,11 +412,26 @@ export default function HourlyTeacherReportView({
   }, []);
 
   const model = useMemo(
-    () => buildHourlyTeacherModel({ monthKey: currentMonthKey, adminReports, useKhmerNumerals }),
-    [currentMonthKey, adminReports, useKhmerNumerals]
+    () => buildHourlyTeacherPeriodModel({ monthKey: currentMonthKey, periodMode, adminReports, useKhmerNumerals }),
+    [currentMonthKey, periodMode, adminReports, useKhmerNumerals]
   );
 
   const buildSnapshot = useCallback(() => {
+    if (isAggregated) {
+      const def = buildDefaultAggregatedHourlyMeta({ year: model.year, periodMode });
+      const saved = model.rawSaved || {};
+      return {
+        ...def,
+        ...saved,
+        header: {
+          ...def.header,
+          ...(saved.header || {}),
+          school: model.header.school,
+          location: model.header.location
+        },
+        signatures: { ...def.signatures, ...(saved.signatures || {}) }
+      };
+    }
     const def = buildDefaultHourlyTeacherState(currentMonthKey);
     const saved = model.rawSaved || {};
     return {
@@ -598,7 +453,7 @@ export default function HourlyTeacherReportView({
       })),
       signatures: { ...def.signatures, ...(saved.signatures || {}) }
     };
-  }, [currentMonthKey, model]);
+  }, [isAggregated, periodMode, currentMonthKey, model]);
 
   const commitPayload = useCallback(
     (payload, msg) => {
@@ -697,20 +552,23 @@ export default function HourlyTeacherReportView({
   const liveModel = useMemo(() => {
     if (!isEditingMeta || !metaDraft) return model;
     const snap = buildSnapshot();
-    const prevDefaultRate = snap.defaultRate;
-    const nextRate = Math.max(0, Math.round(parseKhmerNumber(metaDraft.defaultRate))) || DEFAULT_HOURLY_RATE_KHR;
-    snap.defaultRate = nextRate;
-    if (nextRate !== prevDefaultRate) {
-      snap.rows = snap.rows.map((r) => (r.rate === prevDefaultRate || r.rate == null ? { ...r, rate: nextRate } : r));
+    if (!isAggregated) {
+      const prevDefaultRate = snap.defaultRate;
+      const nextRate = Math.max(0, Math.round(parseKhmerNumber(metaDraft.defaultRate))) || DEFAULT_HOURLY_RATE_KHR;
+      snap.defaultRate = nextRate;
+      if (nextRate !== prevDefaultRate) {
+        snap.rows = snap.rows.map((r) => (r.rate === prevDefaultRate || r.rate == null ? { ...r, rate: nextRate } : r));
+      }
     }
     snap.header = { ...snap.header, ...metaDraft.header };
     snap.signatures = { ...snap.signatures, ...metaDraft.signatures };
-    return buildHourlyTeacherModel({
+    return buildHourlyTeacherPeriodModel({
       monthKey: currentMonthKey,
+      periodMode,
       adminReports: { ...(adminReports || {}), [model.storageKey]: snap },
       useKhmerNumerals
     });
-  }, [isEditingMeta, metaDraft, model, buildSnapshot, currentMonthKey, adminReports, useKhmerNumerals]);
+  }, [isEditingMeta, metaDraft, isAggregated, model, buildSnapshot, currentMonthKey, periodMode, adminReports, useKhmerNumerals]);
 
   const hasMetaUnsaved = useMemo(() => {
     if (!isEditingMeta || !metaDraft || !metaBaselineJson) return false;
@@ -765,16 +623,21 @@ export default function HourlyTeacherReportView({
   const handleSaveMeta = () => {
     if (!metaDraft) return;
     const snap = buildSnapshot();
-    const prevDefaultRate = snap.defaultRate;
-    const nextRate = Math.max(0, Math.round(parseKhmerNumber(metaDraft.defaultRate))) || DEFAULT_HOURLY_RATE_KHR;
-    snap.defaultRate = nextRate;
-    // Only propagate default rate change when defaultRate itself changed, preserving custom per-teacher rates
-    if (nextRate !== prevDefaultRate) {
-      snap.rows = snap.rows.map((r) => (r.rate === prevDefaultRate || r.rate == null ? { ...r, rate: nextRate } : r));
+    if (!isAggregated) {
+      const prevDefaultRate = snap.defaultRate;
+      const nextRate = Math.max(0, Math.round(parseKhmerNumber(metaDraft.defaultRate))) || DEFAULT_HOURLY_RATE_KHR;
+      snap.defaultRate = nextRate;
+      // Only propagate default rate change when defaultRate itself changed, preserving custom per-teacher rates
+      if (nextRate !== prevDefaultRate) {
+        snap.rows = snap.rows.map((r) => (r.rate === prevDefaultRate || r.rate == null ? { ...r, rate: nextRate } : r));
+      }
     }
     snap.header = { ...snap.header, ...metaDraft.header };
     snap.signatures = { ...snap.signatures, ...metaDraft.signatures };
-    commitPayload(snap, 'បានរក្សាទុកអត្រាប្រាក់ម៉ោង ក្បាលឯកសារ និងហត្ថលេខា');
+    commitPayload(
+      snap,
+      isAggregated ? 'បានរក្សាទុកក្បាលឯកសារ និងហត្ថលេខា' : 'បានរក្សាទុកអត្រាប្រាក់ម៉ោង ក្បាលឯកសារ និងហត្ថលេខា'
+    );
     setMetaBaselineJson(JSON.stringify(metaDraft));
     setActiveMetaSection(null);
   };
@@ -801,7 +664,7 @@ export default function HourlyTeacherReportView({
     setIsExportingPdf(true);
     try {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      await exportElementToPdf(el, `របាយការណ៍គ្រូប្រាក់ម៉ោង_${currentMonthKey}.pdf`, { isMobile });
+      await exportElementToPdf(el, `របាយការណ៍គ្រូប្រាក់ម៉ោង_${liveModel.fileSuffix}.pdf`, { isMobile });
     } catch (err) {
       alert(err?.message || 'មិនអាចបង្កើតឯកសារ PDF បានទេ!');
     } finally {
@@ -811,7 +674,7 @@ export default function HourlyTeacherReportView({
 
   const handleDownloadWord = async () => {
     await exportGenericAdminDocToWord({
-      fileName: `របាយការណ៍គ្រូប្រាក់ម៉ោង_${currentMonthKey}.docx`,
+      fileName: `របាយការណ៍គ្រូប្រាក់ម៉ោង_${liveModel.fileSuffix}.docx`,
       orientation: 'portrait',
       showLogo: true,
       logoPath: '/logo-red.png',
@@ -866,7 +729,7 @@ export default function HourlyTeacherReportView({
 
   const handleDownloadExcel = async () => {
     await exportGenericAdminSheetToExcel({
-      fileName: `របាយការណ៍គ្រូប្រាក់ម៉ោង_${currentMonthKey}.xlsx`,
+      fileName: `របាយការណ៍គ្រូប្រាក់ម៉ោង_${liveModel.fileSuffix}.xlsx`,
       sheetName: 'គ្រូប្រាក់ម៉ោង',
       orientation: 'portrait',
       leftHeaderLines: [liveModel.header.ministry, liveModel.header.school, liveModel.header.location].filter(Boolean),
@@ -939,7 +802,10 @@ export default function HourlyTeacherReportView({
                   របាយការណ៍គ្រូប្រាក់ម៉ោង ({model.monthLabel})
                 </h2>
                 <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
-                  អត្រា {model.defaultRateText}/ម៉ោង • {model.totalHoursText} = <strong style={{ color: '#0f766e' }}>{model.totalAmountText}</strong>
+                  {isAggregated
+                    ? `មានទិន្នន័យ ${fmtDigit(model.activeMonthsCount)}/${fmtDigit(model.totalMonthsCount)} ខែ`
+                    : `អត្រា ${model.defaultRateText}/ម៉ោង`}{' '}
+                  • {model.totalHoursText} = <strong style={{ color: '#0f766e' }}>{model.totalAmountText}</strong>
                 </div>
               </div>
             </div>
@@ -971,28 +837,30 @@ export default function HourlyTeacherReportView({
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {canEdit && (
               <>
-                <button
-                  type="button"
-                  onClick={openAddRow}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    background: '#0d9488',
-                    border: 'none',
-                    color: '#ffffff',
-                    padding: isMobile ? '7px 11px' : '8px 13px',
-                    borderRadius: 8,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Plus size={15} />
-                  <span>បន្ថែមគ្រូ</span>
-                </button>
-                {isMobile && (
+                {canEditRows && (
+                  <button
+                    type="button"
+                    onClick={openAddRow}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      background: '#0d9488',
+                      border: 'none',
+                      color: '#ffffff',
+                      padding: isMobile ? '7px 11px' : '8px 13px',
+                      borderRadius: 8,
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Plus size={15} />
+                    <span>បន្ថែមគ្រូ</span>
+                  </button>
+                )}
+                {(isMobile || isAggregated) && (
                   <button
                     type="button"
                     onClick={() => (isEditingMeta ? closeMetaEditMode(false) : openMetaModal(null))}
@@ -1003,7 +871,7 @@ export default function HourlyTeacherReportView({
                       background: isEditingMeta ? '#0f172a' : '#f8fafc',
                       border: isEditingMeta ? 'none' : '1px solid #cbd5e1',
                       color: isEditingMeta ? '#ffffff' : '#334155',
-                      padding: '7px 10px',
+                      padding: isMobile ? '7px 10px' : '8px 12px',
                       borderRadius: 8,
                       fontSize: 12.5,
                       fontWeight: 700,
@@ -1012,10 +880,10 @@ export default function HourlyTeacherReportView({
                     }}
                   >
                     <Settings size={14} />
-                    <span>{isEditingMeta ? 'បិទ Edit Mode' : 'អត្រាម៉ោង/ក្បាល'}</span>
+                    <span>{isEditingMeta ? 'បិទ Edit Mode' : isAggregated ? 'កែក្បាល/ហត្ថលេខា' : 'អត្រាម៉ោង/ក្បាល'}</span>
                   </button>
                 )}
-                {currentMonthKey !== '2026-06' && model.totalHours === 0 && (
+                {canEditRows && currentMonthKey !== '2026-06' && model.totalHours === 0 && (
                   <button
                     type="button"
                     onClick={handleCopyJuneSample}
@@ -1058,7 +926,14 @@ export default function HourlyTeacherReportView({
         {/* Crisp Summary Info Strip on PC */}
         {!isMobile && (
           <div style={{ marginTop: 10, paddingTop: 9, borderTop: '1px dashed #e2e8f0', textAlign: 'center', fontSize: 12.4, color: '#475569', fontWeight: 700 }}>
-            {model.monthLabel} • អត្រា {model.defaultRateText}/ម៉ោង • សរុប {model.totalHoursText} = <strong style={{ color: '#0f766e' }}>{model.totalAmountText}</strong>
+            {model.monthLabel} •{' '}
+            {isAggregated
+              ? `មានទិន្នន័យ ${fmtDigit(model.activeMonthsCount)}/${fmtDigit(model.totalMonthsCount)} ខែ`
+              : `អត្រា ${model.defaultRateText}/ម៉ោង`}{' '}
+            • សរុប {model.totalHoursText} = <strong style={{ color: '#0f766e' }}>{model.totalAmountText}</strong>
+            {isAggregated && (
+              <span style={{ color: '#64748b', fontWeight: 600 }}> (បូកសរុបស្វ័យប្រវត្តិពីប្រចាំខែ)</span>
+            )}
           </div>
         )}
       </div>
@@ -1067,7 +942,7 @@ export default function HourlyTeacherReportView({
       {canEdit && isEditingMeta && !isExportingPdf && (
         <>
           <ReportEditModeBar
-            sections={HOURLY_META_SECTIONS}
+            sections={metaSections}
             activeSectionId={activeMetaSection}
             onSelectSection={selectMetaSection}
             onCloseEditMode={(silent = false) => closeMetaEditMode(silent)}
@@ -1082,7 +957,7 @@ export default function HourlyTeacherReportView({
           <ReportSectionDrawer
             isOpen={Boolean(activeMetaSection && metaDraft)}
             isMobile={isMobile}
-            sections={HOURLY_META_SECTIONS}
+            sections={metaSections}
             activeSectionId={activeMetaSection}
             onSelectSection={selectMetaSection}
             onSave={handleSaveMeta}
@@ -1101,10 +976,12 @@ export default function HourlyTeacherReportView({
           >
             {metaDraft && activeMetaSection === 'header' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div>
-                  <label style={labelStyle}>អត្រាប្រាក់ម៉ោងរួម (រៀល/ម៉ោង)</label>
-                  <input type="number" step="500" value={metaDraft.defaultRate} onChange={(e) => setMetaDraft((p) => ({ ...p, defaultRate: e.target.value }))} style={inputStyle} />
-                </div>
+                {!isAggregated && (
+                  <div>
+                    <label style={labelStyle}>អត្រាប្រាក់ម៉ោងរួម (រៀល/ម៉ោង)</label>
+                    <input type="number" step="500" value={metaDraft.defaultRate} onChange={(e) => setMetaDraft((p) => ({ ...p, defaultRate: e.target.value }))} style={inputStyle} />
+                  </div>
+                )}
                 <div>
                   <label style={labelStyle}>មន្ទីរ / ស្ថាប័ន (ឆ្វេង)</label>
                   <input type="text" value={metaDraft.header.ministry || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, ministry: e.target.value } }))} style={inputStyle} />
@@ -1238,7 +1115,10 @@ export default function HourlyTeacherReportView({
                 <div style={{ fontSize: 12, opacity: 0.9, fontWeight: 700 }}>ទឹកប្រាក់ម៉ោងសរុប ({liveModel.monthLabel})</div>
                 <div style={{ fontSize: 22, fontWeight: 800, marginTop: 2 }}>{liveModel.totalAmountText}</div>
                 <div style={{ fontSize: 12, opacity: 0.92, marginTop: 2 }}>
-                  សរុប {liveModel.totalHoursText} • អត្រា {liveModel.defaultRateText}/ម៉ោង
+                  សរុប {liveModel.totalHoursText} •{' '}
+                  {isAggregated
+                    ? `មានទិន្នន័យ ${fmtDigit(liveModel.activeMonthsCount)}/${fmtDigit(liveModel.totalMonthsCount)} ខែ`
+                    : `អត្រា ${liveModel.defaultRateText}/ម៉ោង`}
                 </div>
               </div>
               <Clock size={32} style={{ opacity: 0.85 }} />
@@ -1258,17 +1138,22 @@ export default function HourlyTeacherReportView({
                   gap: 8
                 }}
               >
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>
                     {r.noText}. {r.name}
                   </div>
                   <div style={{ fontSize: 12.2, color: '#475569', marginTop: 2 }}>
                     {r.hoursText} × {r.rateText} {r.note ? `• ${r.note}` : ''}
                   </div>
+                  {isAggregated && Array.isArray(r.monthBreakdown) && r.monthBreakdown.length > 0 && (
+                    <div style={{ fontSize: 11, color: '#64748b', marginTop: 3, lineHeight: 1.4 }}>
+                      {r.monthBreakdown.map((mb) => `${mb.monthName} ${mb.hoursShortText}`).join(' • ')}
+                    </div>
+                  )}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                   <strong style={{ fontSize: 14, color: '#0f766e', whiteSpace: 'nowrap' }}>{r.amountText}</strong>
-                  {canEdit && (
+                  {canEditRows && (
                     <>
                       <button
                         type="button"
@@ -1313,8 +1198,8 @@ export default function HourlyTeacherReportView({
               onSelectEditSection={selectMetaSection}
               isMobile={isMobile}
               useKhmerNumerals={useKhmerNumerals}
-              onInlineSaveRow={handleInlineSaveRow}
-              onDeleteRow={handleDeleteRow}
+              onInlineSaveRow={canEditRows ? handleInlineSaveRow : null}
+              onDeleteRow={canEditRows ? handleDeleteRow : null}
             />
           </A4SheetScaler>
         </div>

@@ -30,6 +30,7 @@ import {
   INITIAL_ACTION_PLAN_2026
 } from '../utils/schoolRulesAndPlanData';
 import { toKhmerDigits, parseKhmerNumber } from '../utils/khmerNumerals';
+import { normalizeStudentNameKey } from '../utils/studentMaster';
 import { cleanDocNoInput, formatOfficialDocNo } from '../utils/fillableFieldHelpers';
 import { getBuddhistEra, getKhmerZodiac, getKhmerSak } from '../utils/khmerCalendar';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
@@ -107,6 +108,37 @@ const tdStyle = {
   background: '#ffffff'
 };
 
+const thPortraitStyle = {
+  fontFamily: MOUL_FONT,
+  fontWeight: 400,
+  fontSize: 9.4,
+  lineHeight: 1.44,
+  textAlign: 'center',
+  verticalAlign: 'middle',
+  padding: '4.5px 2px',
+  color: '#000000',
+  background: '#ffffff'
+};
+
+const thPortraitSubStyle = {
+  ...thPortraitStyle,
+  fontFamily: SIEMREAP_FONT,
+  fontWeight: 700,
+  fontSize: 9.0,
+  lineHeight: 1.4,
+  padding: '3.5px 1.5px'
+};
+
+const tdPortraitStyle = {
+  fontFamily: SIEMREAP_FONT,
+  fontWeight: 400,
+  fontSize: 9.8,
+  lineHeight: 1.44,
+  verticalAlign: 'middle',
+  padding: '3.8px 2.5px',
+  color: '#000000'
+};
+
 function OfficialSchoolLetterhead({ isLandscape, leftLines = [] }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
@@ -134,7 +166,7 @@ function OfficialSchoolLetterhead({ isLandscape, leftLines = [] }) {
 }
 
 // ============================================================================
-// DOCUMENT 1: SCHOOL INVENTORY (52 ITEMS, A4 LANDSCAPE)
+// DOCUMENT 1: SCHOOL INVENTORY (52 ITEMS, A4 LANDSCAPE — matches source docx/pdf)
 // ============================================================================
 function OfficialSchoolInventoryDoc({
   id,
@@ -493,7 +525,8 @@ function OfficialClassInventoryDoc({
 }
 
 // ============================================================================
-// DOCUMENT 3: PRIMARY SCHOOL STATISTICS (7 SHEETS, A4 LANDSCAPE)
+// DOCUMENT 3: PRIMARY SCHOOL STATISTICS (7 SHEETS — Sheets 1-3 A4 Landscape, Sheets 4-7 A4 Portrait)
+// Matches exact XML <pageSetup> of គំរូស្ថិតិបឋមសិក្សា_២០២៦_២០២៧.xlsx
 // ============================================================================
 function OfficialPrimaryStatsDoc({
   id,
@@ -502,6 +535,8 @@ function OfficialPrimaryStatsDoc({
   activeYear = '2026',
   academicYearRange,
   useKhmerNumerals,
+  activeMasterNameSet = null,
+  isExportingPdf = false,
   canEdit = false,
   onInlineSaveStatsRow = null,
   onDeleteStatsRow = null
@@ -534,16 +569,24 @@ function OfficialPrimaryStatsDoc({
   const setVal = (field, val) =>
     setEditState((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
 
+  const isSheetLandscape = !['k', 'g1', 'g2', 'g3'].includes(activeSheet);
+
   return (
-    <div id={id} className="printable-document printable-document-landscape" data-orientation="landscape" style={{ background: '#ffffff', color: '#000000' }}>
+    <div
+      id={id}
+      className={`printable-document${isSheetLandscape ? ' printable-document-landscape' : ''}`}
+      data-orientation={isSheetLandscape ? 'landscape' : 'portrait'}
+      style={{ background: '#ffffff', color: '#000000' }}
+    >
         <OfficialSchoolLetterhead
-          isLandscape
+          isLandscape={isSheetLandscape}
           leftLines={['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម']}
         />
 
-        {/* Sheet 1: ស្ថិតិសង្ខេបសាលា */}
+        {/* Sheet 1: ស្ថិតិសង្ខេបសាលា (A4 Landscape — source sheet 1) */}
         {activeSheet === 'summary' && (() => {
           const isEditingSum = Boolean(activeEdit && activeEdit.rowId === 'summary');
+          const showSummaryActionCol = Boolean(canInline && isEditingSum);
           return (
             <>
               <div style={{ textAlign: 'center', marginBottom: 10 }}>
@@ -555,7 +598,7 @@ function OfficialPrimaryStatsDoc({
                 </div>
               </div>
               <table
-                className={`official-grid official-grid-compact${canInline ? ' has-inline-action-col' : ''}`}
+                className={`official-grid official-grid-compact${showSummaryActionCol ? ' has-inline-action-col' : ''}`}
                 style={{ width: '100%', tableLayout: 'fixed' }}
               >
                 <colgroup>
@@ -580,7 +623,7 @@ function OfficialPrimaryStatsDoc({
                   <col style={{ width: '3.7%' }} />
                   <col style={{ width: '3.7%' }} />
                   <col style={{ width: '3.7%' }} />
-                  <InlineActionCol show={canInline} width={30} />
+                  <InlineActionCol show={showSummaryActionCol} width={30} />
                 </colgroup>
                 <thead>
                   <tr>
@@ -590,7 +633,7 @@ function OfficialPrimaryStatsDoc({
                     <th rowSpan={3} style={{ ...thStyle, fontSize: 9.6, padding: '5px 1.5px' }}>អគារ</th>
                     <th colSpan={10} style={{ ...thStyle, fontSize: 10 }}>ចំនួនថ្នាក់ និងសិស្ស</th>
                     <th colSpan={5} style={{ ...thStyle, fontSize: 10 }}>ប្រភេទគ្រូ</th>
-                    <InlineActionTh show={canInline} rowSpan={3} width={30} />
+                    <InlineActionTh show={showSummaryActionCol} rowSpan={3} width={30} />
                   </tr>
                   <tr>
                     <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.8 }}>វត្ត</th>
@@ -680,7 +723,7 @@ function OfficialPrimaryStatsDoc({
                     <td style={{ ...tdStyle, textAlign: 'center' }}>{fmt(contractCount)}</td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>{fmt(volunteerCount)}</td>
                     <td className="official-subtotal-bold" style={{ ...tdStyle, textAlign: 'center', fontWeight: 700 }}>{fmt(mgmt.length)}</td>
-                    <InlineActionTd show={canInline} isEditing={isEditingSum} onDone={commitEdit} onDelete={null} />
+                    <InlineActionTd show={showSummaryActionCol} isEditing={isEditingSum} onDone={commitEdit} onDelete={null} />
                   </tr>
                 </tbody>
               </table>
@@ -688,7 +731,7 @@ function OfficialPrimaryStatsDoc({
           );
         })()}
 
-        {/* Sheet 2: គណៈគ្រប់គ្រង+មន្ត្រី */}
+        {/* Sheet 2: គណៈគ្រប់គ្រង+មន្ត្រី (A4 Landscape — source sheet 2) */}
         {activeSheet === 'mgmt' && (
           <>
             <div style={{ textAlign: 'center', marginBottom: 10 }}>
@@ -833,7 +876,7 @@ function OfficialPrimaryStatsDoc({
           </>
         )}
 
-        {/* Sheet 3: ឈ្មោះគ្រូពុ.បឋម */}
+        {/* Sheet 3: ឈ្មោះគ្រូពុ.បឋម (A4 Landscape — source sheet 3) */}
         {activeSheet === 'teachers' && (
           <>
             <div style={{ textAlign: 'center', marginBottom: 10 }}>
@@ -982,60 +1025,69 @@ function OfficialPrimaryStatsDoc({
           </>
         )}
 
-        {/* Sheets 4-7: សមណសិស្ស ៤ ថ្នាក់ */}
-        {['k', 'g1', 'g2', 'g3'].includes(activeSheet) && (
+        {/* Sheets 4-7: សមណសិស្ស ៤ ថ្នាក់ (A4 Portrait — source sheets 4-7; Edit-only archive) */}
+        {['k', 'g1', 'g2', 'g3'].includes(activeSheet) && (() => {
+          const showStudentActionCol = Boolean(canInline && activeEdit);
+          return (
           <>
             <div style={{ textAlign: 'center', marginBottom: 8 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>
                 បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស នៅសាលា{stats.schoolName}
               </div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.6 }}>
                 សម្រាប់ឆ្នាំសិក្សា ព.ស.{beStr} គ.ស.{academicYearRange}
               </div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2, marginBottom: 5 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4, marginBottom: 5 }}>
               <span>ក្រុងកំពង់ចាម វត្តខេមវ័ន(បឹងស្នាយ)</span>
               <span>{CLASS_KEYS.find((c) => c.id === activeSheet)?.label}</span>
             </div>
             <table
-              className={`official-grid official-grid-compact${canInline ? ' has-inline-action-col' : ''}`}
+              className={`official-grid official-grid-compact${showStudentActionCol ? ' has-inline-action-col' : ''}`}
               style={{ width: '100%', tableLayout: 'fixed' }}
             >
               <colgroup>
                 <col style={{ width: '4.5%' }} />
-                <col style={{ width: '19.5%' }} />
+                <col style={{ width: '20%' }} />
                 <col style={{ width: '8%' }} />
-                <col style={{ width: '11.5%' }} />
+                <col style={{ width: '12%' }} />
                 <col style={{ width: '5.5%' }} />
                 <col style={{ width: '13.5%' }} />
                 <col style={{ width: '13.5%' }} />
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '10%' }} />
-                <InlineActionCol show={canInline} width={30} />
+                <col style={{ width: '13.5%' }} />
+                <col style={{ width: '9.5%' }} />
+                <InlineActionCol show={showStudentActionCol} width={28} />
               </colgroup>
               <thead>
                 <tr>
-                  <th rowSpan={2} style={thStyle}>ល.រ</th>
-                  <th rowSpan={2} style={thStyle}>គោត្តនាម-នាម</th>
-                  <th rowSpan={2} style={thStyle}>ភេទ</th>
-                  <th rowSpan={2} style={thStyle}>ថ្ងៃខែឆ្នាំកំណើត</th>
-                  <th rowSpan={2} style={thStyle}>អាយុ</th>
-                  <th colSpan={3} style={thStyle}>ទីកន្លែងកំណើត</th>
-                  <th rowSpan={2} style={thStyle}>ផ្សេងៗ</th>
-                  <InlineActionTh show={canInline} rowSpan={2} width={30} />
+                  <th rowSpan={2} style={thPortraitStyle}>ល.រ</th>
+                  <th rowSpan={2} style={thPortraitStyle}>គោត្តនាម-នាម</th>
+                  <th rowSpan={2} style={thPortraitStyle}>ភេទ</th>
+                  <th rowSpan={2} style={thPortraitStyle}>ថ្ងៃខែឆ្នាំកំណើត</th>
+                  <th rowSpan={2} style={thPortraitStyle}>អាយុ</th>
+                  <th colSpan={3} style={thPortraitStyle}>ទីកន្លែងកំណើត</th>
+                  <th rowSpan={2} style={thPortraitStyle}>ផ្សេងៗ</th>
+                  <InlineActionTh show={showStudentActionCol} rowSpan={2} width={28} />
                 </tr>
                 <tr>
-                  <th className="official-subth" style={thSubStyle}>ឃុំ/សង្កាត់</th>
-                  <th className="official-subth" style={thSubStyle}>ក្រុង/ស្រុក</th>
-                  <th className="official-subth" style={thSubStyle}>រាជធានី/ខេត្ត</th>
+                  <th className="official-subth" style={thPortraitSubStyle}>ឃុំ/សង្កាត់</th>
+                  <th className="official-subth" style={thPortraitSubStyle}>ក្រុង/ស្រុក</th>
+                  <th className="official-subth" style={thPortraitSubStyle}>រាជធានី/ខេត្ត</th>
                 </tr>
               </thead>
               <tbody>
                 {(stats.students?.[activeSheet] || []).map((r, i) => {
                   const isEditing = Boolean(activeEdit && activeEdit.rowId === r.id);
+                  const nameKey = normalizeStudentNameKey(r?.name);
+                  const isRemoved = Boolean(
+                    r?.removedFromActive ||
+                      (activeMasterNameSet && activeMasterNameSet.size > 0 && nameKey && !activeMasterNameSet.has(nameKey))
+                  );
+                  const studentTdStyle = tdPortraitStyle;
                   return (
                     <tr
                       key={r.id}
+                      className={isRemoved && !isExportingPdf ? 'student-profile-removed-row' : undefined}
                       onDoubleClick={
                         canInline && !isEditing
                           ? (e) => {
@@ -1061,39 +1113,45 @@ function OfficialPrimaryStatsDoc({
                             }
                           : undefined
                       }
-                      title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+                      title={
+                        canInline && !isEditing
+                          ? isRemoved
+                            ? 'សមណសិស្សនេះត្រូវបានលុបចោល/បោះបង់ពីបញ្ជីសកម្ម (រក្សាទុកជាឯកសារចងក្រង — ព្រីន/PDF ចេញស-ខ្មៅ) • ចុចពីរដងដើម្បីកែ'
+                            : 'ចុចពីរដងដើម្បីកែជួរនេះ'
+                          : undefined
+                      }
                       style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
                     >
-                      <td style={{ ...tdStyle, textAlign: 'center' }}>{fmt(i + 1)}</td>
-                      <td style={{ ...tdStyle, textAlign: 'left', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, textAlign: 'center' }}>{fmt(i + 1)}</td>
+                      <td style={{ ...studentTdStyle, textAlign: 'left', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="left" value={activeEdit.values.name} onChange={(v) => setVal('name', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'name'} /> : r.name}
                       </td>
-                      <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellSelect compact align="center" value={activeEdit.values.gender} options={['បព្វជិត', 'ប្រុស', 'ស្រី']} onChange={(v) => setVal('gender', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'gender'} /> : r.gender}
                       </td>
-                      <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.dob} onChange={(v) => setVal('dob', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'dob'} /> : fmt(r.dob)}
                       </td>
-                      <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.age} onChange={(v) => setVal('age', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'age'} /> : fmt(r.age)}
                       </td>
-                      <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.commune} onChange={(v) => setVal('commune', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'commune'} /> : r.commune}
                       </td>
-                      <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.district} onChange={(v) => setVal('district', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'district'} /> : r.district}
                       </td>
-                      <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.province} onChange={(v) => setVal('province', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'province'} /> : r.province}
                       </td>
-                      <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.note} onChange={(v) => setVal('note', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'note'} /> : r.note}
                       </td>
                       <InlineActionTd
-                        show={canInline}
+                        show={showStudentActionCol}
                         isEditing={isEditing}
                         onDone={commitEdit}
-                        onDelete={onDeleteStatsRow ? () => onDeleteStatsRow('stats_student', r) : null}
+                        onDelete={null}
                       />
                     </tr>
                   );
@@ -1101,7 +1159,8 @@ function OfficialPrimaryStatsDoc({
               </tbody>
             </table>
           </>
-        )}
+          );
+        })()}
     </div>
   );
 }
@@ -1112,6 +1171,7 @@ const labelStyle = { display: 'block', fontSize: 12, fontWeight: 700, color: '#3
 export default function SchoolClassroomAdminView({
   activeYear = '2026',
   adminReports = {},
+  studentMaster = [],
   useKhmerNumerals = true,
   isMobile = false,
   mobilePreviewA4 = false,
@@ -1221,6 +1281,42 @@ export default function SchoolClassroomAdminView({
 
   const activeClassInvItems = data.classInventories?.[classInvKey] || [];
   const activeClassLabel = CLASS_KEYS.find((c) => c.id === classInvKey)?.label || '';
+
+  const activeMasterNameSet = useMemo(() => {
+    const set = new Set();
+    (studentMaster || []).forEach((s) => {
+      const k = normalizeStudentNameKey(s?.name);
+      if (k) set.add(k);
+      if (Array.isArray(s?.aliases)) {
+        s.aliases.forEach((al) => {
+          const ak = normalizeStudentNameKey(al);
+          if (ak) set.add(ak);
+        });
+      }
+    });
+    return set;
+  }, [studentMaster]);
+
+  const isStatsStudentRemoved = useCallback(
+    (row) => {
+      const nameKey = normalizeStudentNameKey(row?.name);
+      return Boolean(
+        row?.removedFromActive ||
+          (activeMasterNameSet.size > 0 && nameKey && !activeMasterNameSet.has(nameKey))
+      );
+    },
+    [activeMasterNameSet]
+  );
+
+  const isStatsStudentSheet = mainTab === 'stats' && ['k', 'g1', 'g2', 'g3'].includes(statsSheet);
+  const activeStatsStudentRows = useMemo(
+    () => (isStatsStudentSheet ? (data.stats?.students?.[statsSheet] || []) : []),
+    [isStatsStudentSheet, data.stats, statsSheet]
+  );
+  const removedInActiveStatsGradeCount = useMemo(
+    () => activeStatsStudentRows.filter((r) => isStatsStudentRemoved(r)).length,
+    [activeStatsStudentRows, isStatsStudentRemoved]
+  );
 
   const openAddItem = () => {
     if (mainTab === 'school_inv') {
@@ -1447,6 +1543,9 @@ export default function SchoolClassroomAdminView({
   };
 
   const handleDeleteItem = (type, item) => {
+    // Archive guard: student rows in សមណសិស្ស ៤ ថ្នាក់ are edit-only (deleted only from បញ្ជីសិស្ស)
+    if (type === 'stats_student') return;
+
     if (!window.confirm('តើបងពិតជាចង់លុបទិន្នន័យនេះមែនទេ?')) return;
     if (type === 'school_inv') {
       commit({ ...data, schoolInventory: data.schoolInventory.filter((x) => x.id !== item.id) }, 'បានលុបសម្ភារៈសាលា');
@@ -1456,9 +1555,6 @@ export default function SchoolClassroomAdminView({
       commit({ ...data, stats: { ...data.stats, managementStaff: data.stats.managementStaff.filter((x) => x.id !== item.id) } }, 'បានលុប');
     } else if (type === 'teachers') {
       commit({ ...data, stats: { ...data.stats, teachers: data.stats.teachers.filter((x) => x.id !== item.id) } }, 'បានលុប');
-    } else if (type === 'stats_student') {
-      const cur = data.stats.students?.[statsSheet] || [];
-      commit({ ...data, stats: { ...data.stats, students: { ...data.stats.students, [statsSheet]: cur.filter((x) => x.id !== item.id) } } }, 'បានលុប');
     } else if (type === 'rules_block') {
       const cur = data.internalRules?.blocks || [];
       commit({ ...data, internalRules: { ...data.internalRules, blocks: cur.filter((x) => x.id !== item.id) } }, 'បានលុបចំណុចបទបញ្ជា');
@@ -1469,7 +1565,10 @@ export default function SchoolClassroomAdminView({
     setModal(null);
   };
 
-  const isLandscape = mainTab !== 'class_inv' && mainTab !== 'internal_rules';
+  const isLandscape =
+    mainTab === 'school_inv' ||
+    mainTab === 'action_plan' ||
+    (mainTab === 'stats' && !['k', 'g1', 'g2', 'g3'].includes(statsSheet));
   const docId = `printable-school-admin-${mainTab}`;
   const offId = `offscreen-school-admin-${mainTab}`;
 
@@ -1709,7 +1808,7 @@ export default function SchoolClassroomAdminView({
 
       await exportGenericAdminDocToWord({
         fileName: `ស្ថិតិបឋមសិក្សា_${sheetInfo?.label || statsSheet}_${activeYear}.docx`,
-        orientation: 'landscape',
+        orientation: isStud ? 'portrait' : 'landscape',
         mobileWysiwyg: isMobile,
         leftHeaderLines: ['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម'],
         titleLines: isMgmt
@@ -1808,9 +1907,9 @@ export default function SchoolClassroomAdminView({
               }
             : isStud
               ? {
-                  fontSizePt: 9.2,
-                  headerFontSizePt: 8.8,
-                  colPercents: [4.5, 19.5, 8, 11.5, 5.5, 13.5, 13.5, 14, 10],
+                  fontSizePt: 8.6,
+                  headerFontSizePt: 8.2,
+                  colPercents: [4.5, 20, 8, 12, 5.5, 13.5, 13.5, 13.5, 9.5],
                   headerRows: [
                     [
                       { text: 'ល.រ', rowSpan: 2 },
@@ -2143,7 +2242,7 @@ export default function SchoolClassroomAdminView({
         },
         ...CLASS_KEYS.map((cls) => ({
           sheetName: `សមណសិស្ស_${cls.short}`,
-          orientation: 'landscape',
+          orientation: 'portrait',
           leftHeaderLines: ['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម'],
           titleLines: [`បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស ${cls.label}`, `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`],
           colWidths: [6, 22, 10, 13, 7, 15, 15, 15, 13],
@@ -2477,6 +2576,37 @@ export default function SchoolClassroomAdminView({
           </div>
         )}
 
+        {isStatsStudentSheet && (
+          <div style={{ marginTop: 10, paddingTop: 9, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {removedInActiveStatsGradeCount > 0 && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: 11.4,
+                    fontWeight: 700,
+                    padding: '3px 9px',
+                    borderRadius: 999,
+                    background: '#ffe4e6',
+                    border: '1px solid #fda4af',
+                    color: '#9f1239'
+                  }}
+                >
+                  ● ផ្ទៃពណ៌ ({fmtNum(removedInActiveStatsGradeCount)} អង្គ) = បានលុបចោល/បោះបង់ • ព្រីន/PDF ចេញស-ខ្មៅធម្មតា
+                </span>
+              )}
+            </div>
+            <div style={{ fontSize: 12.2, fontWeight: 700, color: '#475569' }}>
+              {CLASS_KEYS.find((c) => c.id === statsSheet)?.label}៖ សរុប {fmtNum(activeStatsStudentRows.length)} អង្គ/នាក់
+              {removedInActiveStatsGradeCount > 0
+                ? ` (សកម្ម ${fmtNum(activeStatsStudentRows.length - removedInActiveStatsGradeCount)} អង្គ)`
+                : ''}
+            </div>
+          </div>
+        )}
+
         {/* Row 4: Search & Room Filter for School Inventory */}
         {mainTab === 'school_inv' && (
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -2601,20 +2731,42 @@ export default function SchoolClassroomAdminView({
               ))}
 
             {mainTab === 'stats' && ['k', 'g1', 'g2', 'g3'].includes(statsSheet) &&
-              (data.stats.students?.[statsSheet] || []).map((r, i) => (
-                <div key={r.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '9px 11px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: 13.8, fontWeight: 800 }}>{fmtNum(i + 1)}. {r.name}</div>
-                    <div style={{ fontSize: 12, color: '#475569' }}>{fmtNum(r.dob)} (អាយុ {fmtNum(r.age)}) • {[r.commune, r.district, r.province].filter(Boolean).join(', ')}</div>
+              (data.stats.students?.[statsSheet] || []).map((r, i) => {
+                const isRemoved = isStatsStudentRemoved(r);
+                return (
+                <div
+                  key={r.id}
+                  style={{
+                    background: isRemoved ? '#fff1f2' : '#ffffff',
+                    border: isRemoved ? '1px solid #fda4af' : '1px solid #e2e8f0',
+                    borderRadius: 12,
+                    padding: '9px 11px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 11.5, fontWeight: 800, background: isRemoved ? '#fecdd3' : '#e2e8f0', color: isRemoved ? '#9f1239' : '#1e293b', borderRadius: 6, padding: '1px 6px' }}>{fmtNum(i + 1)}</span>
+                      <strong style={{ fontSize: 13.8, color: isRemoved ? '#881337' : '#0f172a' }}>{r.name}</strong>
+                      {isRemoved && (
+                        <span style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: '#ffe4e6', border: '1px solid #fda4af', color: '#9f1239' }}>
+                          លុបចោល / បោះបង់
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#475569', marginTop: 3 }}>{fmtNum(r.dob)} (អាយុ {fmtNum(r.age)}) • {[r.commune, r.district, r.province].filter(Boolean).join(', ')}</div>
                   </div>
                   {canEdit && (
                     <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-                      <button type="button" onClick={() => setModal({ type: 'stats_student', gradeKey: statsSheet, isNew: false, form: { ...r } })} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Edit3 size={13} /></button>
-                      <button type="button" onClick={() => handleDeleteItem('stats_student', r)} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><Trash2 size={13} color="#dc2626" /></button>
+                      <button type="button" onClick={() => setModal({ type: 'stats_student', gradeKey: statsSheet, isNew: false, form: { ...r } })} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} title="កែទិន្នន័យសមណសិស្សនេះ"><Edit3 size={13} /></button>
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
 
             {mainTab === 'internal_rules' &&
               (data.internalRules?.blocks || []).map((b) => {
@@ -2752,7 +2904,7 @@ export default function SchoolClassroomAdminView({
             ) : mainTab === 'action_plan' ? (
               <AnnualActionPlanDocument id={offId} plan={data.actionPlan} activities={filteredActionPlanActivities} useKhmerNumerals={useKhmerNumerals} />
             ) : (
-              <OfficialPrimaryStatsDoc id={offId} stats={data.stats} activeSheet={statsSheet} activeYear={activeYear} academicYearRange={academicYearRange} useKhmerNumerals={useKhmerNumerals} />
+              <OfficialPrimaryStatsDoc id={offId} stats={data.stats} activeSheet={statsSheet} activeYear={activeYear} academicYearRange={academicYearRange} useKhmerNumerals={useKhmerNumerals} activeMasterNameSet={activeMasterNameSet} isExportingPdf />
             )}
           </div>
         </>
@@ -2764,7 +2916,7 @@ export default function SchoolClassroomAdminView({
             ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
           }}
         >
-          <A4SheetScaler key={`${mainTab}-${isLandscape ? 'landscape' : 'portrait'}`} orientation={isLandscape ? 'landscape' : 'portrait'}>
+          <A4SheetScaler key={`${mainTab}-${mainTab === 'stats' ? statsSheet : ''}-${isLandscape ? 'landscape' : 'portrait'}`} orientation={isLandscape ? 'landscape' : 'portrait'}>
             {mainTab === 'school_inv' ? (
               <OfficialSchoolInventoryDoc
                 id={docId}
@@ -2818,6 +2970,8 @@ export default function SchoolClassroomAdminView({
                 activeYear={activeYear}
                 academicYearRange={academicYearRange}
                 useKhmerNumerals={useKhmerNumerals}
+                activeMasterNameSet={activeMasterNameSet}
+                isExportingPdf={isExportingPdf}
                 canEdit={canEdit && !isExportingPdf}
                 onInlineSaveStatsRow={handleInlineSaveStatsRow}
                 onDeleteStatsRow={handleDeleteItem}
@@ -2837,7 +2991,7 @@ export default function SchoolClassroomAdminView({
           onSelectSection={() => {}}
           onSave={handleSaveModal}
           onCancel={() => setModal(null)}
-          onDelete={!modal.isNew && modal.type !== 'rules_meta' && modal.type !== 'action_plan_meta' ? () => handleDeleteItem(modal.type, modal.form) : null}
+          onDelete={!modal.isNew && modal.type !== 'rules_meta' && modal.type !== 'action_plan_meta' && modal.type !== 'stats_student' ? () => handleDeleteItem(modal.type, modal.form) : null}
           theme="sky"
           headerHeight={headerHeight}
           drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}

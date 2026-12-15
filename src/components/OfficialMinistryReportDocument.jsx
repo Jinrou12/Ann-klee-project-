@@ -356,32 +356,45 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
       node: (
         <div key="header-and-sec-a" style={{ marginBottom: 6 }}>
           {/* Kingdom Header Centered */}
-          <div style={{ textAlign: 'center', lineHeight: 1.55 }}>
+          <div style={{ textAlign: 'center', lineHeight: 1.55, marginBottom: 0 }}>
             <div style={{ fontFamily: MOUL_FONT, fontSize: 17.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
             <div style={{ fontFamily: MOUL_FONT, fontSize: 15.2 }}>
               ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
             </div>
-            <div style={{ marginTop: 2 }}>
-              <KhmerRoyalDivider width={120} height={8} color="#000000" />
-            </div>
           </div>
 
-          {/* Left Provincial Dept & School with Official Logo (original 15/14.5 font sizes + airy lineHeight) */}
-          <div style={{ display: 'flex', justifyContent: 'flex-start', marginTop: 6, marginBottom: 12 }}>
-            <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', lineHeight: 1.65, minWidth: 265 }}>
-              <img
-                src="/logo.png?v=nobg1"
-                alt="Logo"
-                style={{ width: 50, height: 50, objectFit: 'contain', marginBottom: 5 }}
-              />
-              <div style={{ fontFamily: MOUL_FONT, fontSize: 15, whiteSpace: 'nowrap' }}>
-                មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម
-              </div>
-              <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
-                ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
-              </div>
-              <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
-                ក្រុងកំពង់ចាម
+          {/* Centered Royal Divider + Left Provincial Dept & School (Logo top aligned right under "ជាតិ សាសនា ព្រះមហាក្សត្រ") */}
+          <div style={{ position: 'relative', marginTop: -2, marginBottom: 12 }}>
+            <div
+              style={{
+                position: 'absolute',
+                top: 4,
+                left: 0,
+                right: 0,
+                display: 'flex',
+                justifyContent: 'center',
+                pointerEvents: 'none'
+              }}
+            >
+              <KhmerRoyalDivider width={120} height={8} color="#000000" />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+              <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', lineHeight: 1.65, minWidth: 265 }}>
+                <img
+                  src="/logo.png?v=nobg1"
+                  alt="Logo"
+                  style={{ width: 52, height: 52, objectFit: 'contain', marginBottom: 5 }}
+                />
+                <div style={{ fontFamily: MOUL_FONT, fontSize: 15, whiteSpace: 'nowrap' }}>
+                  មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
+                  ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
+                  ក្រុងកំពង់ចាម
+                </div>
               </div>
             </div>
           </div>

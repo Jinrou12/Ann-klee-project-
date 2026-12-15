@@ -55,7 +55,8 @@ function Header({
   sectionMode = 'students',
   allLeaves = {},
   allFinance = {},
-  allIdCards = {}
+  allIdCards = {},
+  allAdminReports = {}
 }) {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isYearDrawerOpen, setIsYearDrawerOpen] = useState(false);
@@ -304,6 +305,7 @@ function Header({
                   allLeaves={allLeaves}
                   allFinance={allFinance}
                   allIdCards={allIdCards}
+                  allAdminReports={allAdminReports}
                   sectionMode={sectionMode}
                   fmtNum={fmtNum}
                   useKhmerNumerals={useKhmerNumerals}

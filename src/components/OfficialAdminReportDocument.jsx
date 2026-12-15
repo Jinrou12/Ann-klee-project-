@@ -358,7 +358,7 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
                 textAlign: 'center',
                 color: NAVY_HEADER_COLOR,
                 lineHeight: 1.55,
-                marginBottom: 4
+                marginBottom: 0
               }}
             >
               <div style={{ fontFamily: MOUL_FONT, fontSize: 17.5 }}>
@@ -367,60 +367,79 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
               <div style={{ fontFamily: MOUL_FONT, fontSize: 15.2 }}>
                 ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
               </div>
-              <KhmerRoyalDivider width={120} height={8} color={NAVY_HEADER_COLOR} />
             </div>
 
-            {/* 2. Left Monastic School Header with Official Logo on top (Navy Blue #002060) */}
+            {/* 2. Centered Royal Divider + Left Monastic School Header (Logo top aligned right under "ជាតិ សាសនា ព្រះមហាក្សត្រ") */}
             <div
               style={{
-                display: 'flex',
-                justifyContent: 'flex-start',
-                marginTop: 2,
+                position: 'relative',
+                marginTop: -2,
                 marginBottom: 8
               }}
             >
               <div
                 style={{
+                  position: 'absolute',
+                  top: 2,
+                  left: 0,
+                  right: 0,
                   display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  textAlign: 'center',
-                  color: NAVY_HEADER_COLOR,
-                  lineHeight: 1.56,
-                  minWidth: 265
+                  justifyContent: 'center',
+                  pointerEvents: 'none'
                 }}
               >
-                <img
-                  src="/logo.png?v=nobg1"
-                  alt="Logo"
+                <KhmerRoyalDivider width={120} height={8} color={NAVY_HEADER_COLOR} />
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-start'
+                }}
+              >
+                <div
                   style={{
-                    width: 50,
-                    height: 50,
-                    objectFit: 'contain',
-                    marginBottom: 3
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    textAlign: 'center',
+                    color: NAVY_HEADER_COLOR,
+                    lineHeight: 1.56,
+                    minWidth: 265
                   }}
-                />
-                <div style={{ fontFamily: MOUL_FONT, fontSize: 15 }}>
-                  សាលាអនុគណក្រុងកំពង់ចាម
-                </div>
-                <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
-                  ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
-                </div>
-                <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
-                  ក្រុងកំពង់ចាម
-                </div>
-                <ReportEditableZone
-                  editMode={editMode}
-                  canEdit={canEdit}
-                  sectionId="header"
-                  label="លេខលិខិត"
-                  activeSectionId={activeEditSection}
-                  onSelectSection={hasSelectHandler ? stableSelectSection : null}
                 >
-                  <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15 }}>
-                    លេខ {displayModel.docNumber || '......................'}ព.ប.ហ.ណ
+                  <img
+                    src="/logo.png?v=nobg1"
+                    alt="Logo"
+                    style={{
+                      width: 52,
+                      height: 52,
+                      objectFit: 'contain',
+                      marginBottom: 3
+                    }}
+                  />
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: 15 }}>
+                    សាលាអនុគណក្រុងកំពង់ចាម
                   </div>
-                </ReportEditableZone>
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
+                    ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
+                  </div>
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
+                    ក្រុងកំពង់ចាម
+                  </div>
+                  <ReportEditableZone
+                    editMode={editMode}
+                    canEdit={canEdit}
+                    sectionId="header"
+                    label="លេខលិខិត"
+                    activeSectionId={activeEditSection}
+                    onSelectSection={hasSelectHandler ? stableSelectSection : null}
+                  >
+                    <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15 }}>
+                      លេខ {displayModel.docNumber || '......................'}ព.ប.ហ.ណ
+                    </div>
+                  </ReportEditableZone>
+                </div>
               </div>
             </div>
           </>

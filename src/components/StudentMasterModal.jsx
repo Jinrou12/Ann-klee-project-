@@ -54,11 +54,11 @@ const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol'
 const OFFICIAL_TH_STYLE = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 10.8,
-  lineHeight: 1.52,
+  fontSize: 9.4,
+  lineHeight: 1.44,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '5.5px 3px',
+  padding: '4.5px 2px',
   color: '#000000',
   background: '#ffffff'
 };
@@ -66,17 +66,17 @@ const OFFICIAL_TH_SUB_STYLE = {
   ...OFFICIAL_TH_STYLE,
   fontFamily: SIEMREAP_FONT,
   fontWeight: 700,
-  fontSize: 10.5,
-  lineHeight: 1.48,
-  padding: '4.5px 2.5px'
+  fontSize: 9.0,
+  lineHeight: 1.4,
+  padding: '3.5px 1.5px'
 };
 const OFFICIAL_TD_STYLE = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 11.2,
-  lineHeight: 1.52,
+  fontSize: 9.8,
+  lineHeight: 1.44,
   verticalAlign: 'middle',
-  padding: '4.5px 4px',
+  padding: '3.8px 2.5px',
   color: '#000000',
   background: '#ffffff'
 };
@@ -497,6 +497,7 @@ export default function StudentMasterModal({
         setUploadStatus({ type: 'error', msg: 'មិនឃើញទិន្នន័យឈ្មោះសិស្សក្នុងឯកសារនេះទេ សូមពិនិត្យមើល Header ឡើងវិញ។' });
       } else {
         const combined = [...sortedStudents];
+        const syncChanges = [];
         let addedCount = 0;
         let updatedParents = 0;
         parsed.forEach((p) => {
@@ -504,23 +505,27 @@ export default function StudentMasterModal({
           if (!compactNew) return;
           const existingIdx = combined.findIndex((existing) => normalizeStudentNameKey(existing.name) === compactNew);
           if (existingIdx < 0) {
-            combined.push({
+            const addedStudent = {
               ...p,
               grade: normalizeStudentGrade(p.grade) || '៣'
-            });
+            };
+            combined.push(addedStudent);
+            syncChanges.push({ type: 'upsert', student: addedStudent });
             addedCount++;
           } else if (p.fatherName || p.motherName || p.guardianPhone) {
-            combined[existingIdx] = {
+            const mergedStudent = {
               ...combined[existingIdx],
               ...(p.fatherName ? { fatherName: p.fatherName } : {}),
               ...(p.motherName ? { motherName: p.motherName } : {}),
               ...(p.guardianPhone ? { guardianPhone: toArabicDigits(p.guardianPhone).trim() } : {})
             };
+            combined[existingIdx] = mergedStudent;
+            syncChanges.push({ type: 'update', previousName: combined[existingIdx].name, student: mergedStudent });
             updatedParents++;
           }
         });
         const finalSorted = sortStudentMasterList(combined);
-        onUpdateStudents(finalSorted);
+        onUpdateStudents(finalSorted, syncChanges.length > 0 ? { syncChanges } : null);
         setUploadStatus({
           type: 'success',
           msg: `បានបញ្ចូលថ្មី ${toKhmerDigits(addedCount)} អង្គ${updatedParents > 0 ? ` និងបន្ថែមព័ត៌មានឪពុកម្ដាយ ${toKhmerDigits(updatedParents)} អង្គ` : ''} (សរុប ${toKhmerDigits(finalSorted.length)} អង្គ)!`
@@ -543,7 +548,7 @@ export default function StudentMasterModal({
         const classRows = sortedStudents.filter((s) => normalizeStudentGrade(s.grade) === cls.grade);
         return {
           sheetName: `សមណសិស្ស_${cls.sheetShort}`,
-          orientation: 'landscape',
+          orientation: 'portrait',
           leftHeaderLines: ['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម'],
           titleLines: [
             `បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស ${cls.classLabel}`,
@@ -601,7 +606,7 @@ export default function StudentMasterModal({
       const classHeading = activeSheetMeta ? activeSheetMeta.classLabel : 'ទាំង ៤ ថ្នាក់';
       await exportGenericAdminDocToWord({
         fileName: `បញ្ជីសមណសិស្ស_${activeSheetMeta ? activeSheetMeta.sheetShort : '៤ថ្នាក់'}_${activeYear}.docx`,
-        orientation: 'landscape',
+        orientation: 'portrait',
         mobileWysiwyg: isMobile,
         leftHeaderLines: ['ក្រសួងធម្មការនិងសាសនា', 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម'],
         titleLines: [
@@ -609,9 +614,9 @@ export default function StudentMasterModal({
           `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`
         ],
         table: {
-          fontSizePt: 9.2,
-          headerFontSizePt: 8.8,
-          colPercents: [4.5, 19.5, 8, 11.5, 5.5, 13.5, 13.5, 14, 10],
+          fontSizePt: 8.6,
+          headerFontSizePt: 8.2,
+          colPercents: [4.5, 20, 8, 12, 5.5, 13.5, 13.5, 13.5, 9.5],
           headerRows: [
             [
               { text: 'ល.រ', rowSpan: 2 },
@@ -689,7 +694,7 @@ export default function StudentMasterModal({
     styleEl.textContent = `
       @media screen { #student-master-print-portal { display: none !important; } }
       @media print {
-        @page { size: A4 landscape; margin: 10mm; }
+        @page { size: A4 portrait; margin: 10mm; }
         body > *:not(#student-master-print-portal) { display: none !important; }
         #student-master-print-portal { display: block !important; width: 100% !important; background: #ffffff !important; }
         #student-master-print-portal .printable-document { box-shadow: none !important; margin: 0 !important; padding: 0 !important; width: 100% !important; min-height: auto !important; background: #ffffff !important; }
@@ -890,7 +895,7 @@ export default function StudentMasterModal({
     const gradeLabel = getGradeBadgeStyle(student.grade).label;
     if (
       window.confirm(
-        `តើបងពិតជាចង់លុបឈ្មោះសមណសិស្ស «${student.name}» (${gradeLabel}) ចេញពីបញ្ជីសកម្មមែនទេ?\n• នឹងបាត់ចេញពីបញ្ជីប្រឡងសាលាបាលីរងស្វ័យប្រវត្តិ\n• ប្រវត្តិរូបសមណសិស្សនៅរក្សាទុកដដែល (ចេញពណ៌សម្គាល់លើអេក្រង់)`
+        `តើបងពិតជាចង់លុបឈ្មោះសមណសិស្ស «${student.name}» (${gradeLabel}) ចេញពីបញ្ជីសកម្មមែនទេ?\n• នឹងបាត់ចេញពីបញ្ជីសិស្សសកម្ម និងបញ្ជីប្រឡងសាលាបាលីរងស្វ័យប្រវត្តិ\n• ប្រវត្តិរូបសមណសិស្ស និង រដ្ឋបាលសាលា (សមណសិស្ស ៤ ថ្នាក់) នៅរក្សាទុកជាឯកសារដដែល (ចេញពណ៌សម្គាល់លើអេក្រង់)`
       )
     ) {
       const remaining = sortStudentMasterList(sortedStudents.filter((s) => s.id !== student.id));
@@ -905,7 +910,7 @@ export default function StudentMasterModal({
       });
       setUploadStatus({
         type: 'success',
-        msg: `បានលុប «${student.name}» ពីបញ្ជីសកម្ម & បាលីរង (រក្សាទុកក្នុងប្រវត្តិរូបជាពណ៌សម្គាល់)!`
+        msg: `បានលុប «${student.name}» ពីបញ្ជីសកម្ម & បាលីរង (រក្សាទុកក្នុងប្រវត្តិរូប & រដ្ឋបាលសាលា ជាពណ៌សម្គាល់)!`
       });
     }
   };
@@ -995,7 +1000,7 @@ export default function StudentMasterModal({
     if (draftSummary.graduated > 0) summaryParts.push(`🎓 ចប់ ${toKhmerDigits(draftSummary.graduated)} អង្គ`);
     setUploadStatus({
       type: 'success',
-      msg: `បានសម្រេចលទ្ធផល Test រួចរាល់ (${summaryParts.join(' • ')}) — Sync បញ្ជីមេ & ប្រវត្តិរូបរួចរាល់ (Ctrl+Z ត្រឡប់ក្រោយបាន)!`
+      msg: `បានសម្រេចលទ្ធផល Test រួចរាល់ (${summaryParts.join(' • ')}) — Sync បញ្ជីមេ, ប្រវត្តិរូប & រដ្ឋបាលសាលា រួចរាល់ (Ctrl+Z ត្រឡប់ក្រោយបាន)!`
     });
   };
 
@@ -1830,44 +1835,44 @@ export default function StudentMasterModal({
               <div className="offscreen-print-container" aria-hidden="true">
                 <div
                   id="printable-student-master-document"
-                  className="printable-document printable-document-landscape"
-                  data-orientation="landscape"
+                  className="printable-document"
+                  data-orientation="portrait"
                   style={{ background: '#ffffff', color: '#000000' }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                    <div style={{ width: '40%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>ក្រសួងធម្មការនិងសាសនា</div>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម</div>
+                    <div style={{ width: '50%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>ក្រសួងធម្មការនិងសាសនា</div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម</div>
                     </div>
-                    <div style={{ width: '38%', textAlign: 'center', lineHeight: 1.5 }}>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
+                    <div style={{ width: '45%', textAlign: 'center', lineHeight: 1.5 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
                       <div style={{ marginTop: 2 }}><KhmerRoyalDivider width={108} height={8} color="#000000" /></div>
                     </div>
                   </div>
                   <div style={{ textAlign: 'center', marginBottom: 8 }}>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8 }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>
                       បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
                     </div>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.6 }}>
                       សម្រាប់ឆ្នាំសិក្សា ព.ស.{beStr} គ.ស.{academicYearRange}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2, marginBottom: 5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4, marginBottom: 5 }}>
                     <span>ក្រុងកំពង់ចាម វត្តខេមវ័ន(បឹងស្នាយ)</span>
                     <span>{activeClassRightLabel}</span>
                   </div>
                   <table className="official-grid official-grid-compact" style={{ width: '100%', tableLayout: 'fixed' }}>
                     <colgroup>
                       <col style={{ width: '4.5%' }} />
-                      <col style={{ width: '19.5%' }} />
+                      <col style={{ width: '20%' }} />
                       <col style={{ width: '8%' }} />
-                      <col style={{ width: '11.5%' }} />
+                      <col style={{ width: '12%' }} />
                       <col style={{ width: '5.5%' }} />
                       <col style={{ width: '13.5%' }} />
                       <col style={{ width: '13.5%' }} />
-                      <col style={{ width: '14%' }} />
-                      <col style={{ width: '10%' }} />
+                      <col style={{ width: '13.5%' }} />
+                      <col style={{ width: '9.5%' }} />
                     </colgroup>
                     <thead>
                       <tr>
@@ -1905,29 +1910,29 @@ export default function StudentMasterModal({
               </div>
               </>
             ) : (
-              /* Official A4 Landscape Document Sheet (1:1 identical to រដ្ឋបាលសាលា Screenshot 1!) */
-              <A4SheetScaler orientation="landscape">
+              /* Official A4 Portrait Document Sheet (1:1 identical to រដ្ឋបាលសាលា!) */
+              <A4SheetScaler orientation="portrait">
                 <div
                   id="printable-student-master-document"
-                  className="printable-document printable-document-landscape"
-                  data-orientation="landscape"
+                  className="printable-document"
+                  data-orientation="portrait"
                   style={{ background: '#ffffff', color: '#000000' }}
                 >
                   {/* Official Ministry + Royal Letterhead */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                    <div style={{ width: '40%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>
+                    <div style={{ width: '50%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>
                         ក្រសួងធម្មការនិងសាសនា
                       </div>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>
                         មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម
                       </div>
                     </div>
-                    <div style={{ width: '38%', textAlign: 'center', lineHeight: 1.5 }}>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>
+                    <div style={{ width: '45%', textAlign: 'center', lineHeight: 1.5 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8 }}>
                         ព្រះរាជាណាចក្រកម្ពុជា
                       </div>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>
                         ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
                       </div>
                       <div style={{ marginTop: 2 }}>
@@ -1938,16 +1943,16 @@ export default function StudentMasterModal({
 
                   {/* Centered Official Document Title */}
                   <div style={{ textAlign: 'center', marginBottom: 8 }}>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8 }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>
                       បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
                     </div>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.6 }}>
                       សម្រាប់ឆ្នាំសិក្សា ព.ស.{beStr} គ.ស.{academicYearRange}
                     </div>
                   </div>
 
                   {/* Pagoda Location & Class Sub-header */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2, marginBottom: 5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4, marginBottom: 5 }}>
                     <span>ក្រុងកំពង់ចាម វត្តខេមវ័ន(បឹងស្នាយ)</span>
                     <span>{activeClassRightLabel}</span>
                   </div>
@@ -1959,15 +1964,15 @@ export default function StudentMasterModal({
                   >
                     <colgroup>
                       <col style={{ width: '4.5%' }} />
-                      <col style={{ width: '19.5%' }} />
+                      <col style={{ width: '20%' }} />
                       <col style={{ width: '8%' }} />
-                      <col style={{ width: '11.5%' }} />
+                      <col style={{ width: '12%' }} />
                       <col style={{ width: '5.5%' }} />
                       <col style={{ width: '13.5%' }} />
                       <col style={{ width: '13.5%' }} />
-                      <col style={{ width: '14%' }} />
-                      <col style={{ width: '10%' }} />
-                      <InlineActionCol show={canEdit && !isExportingPdf} width={30} />
+                      <col style={{ width: '13.5%' }} />
+                      <col style={{ width: '9.5%' }} />
+                      <InlineActionCol show={canEdit && !isExportingPdf} width={28} />
                     </colgroup>
                     <thead>
                       <tr>
@@ -1978,7 +1983,7 @@ export default function StudentMasterModal({
                         <th rowSpan={2} style={OFFICIAL_TH_STYLE}>អាយុ</th>
                         <th colSpan={3} style={OFFICIAL_TH_STYLE}>ទីកន្លែងកំណើត</th>
                         <th rowSpan={2} style={OFFICIAL_TH_STYLE}>ផ្សេងៗ</th>
-                        <InlineActionTh show={canEdit && !isExportingPdf} rowSpan={2} width={30} />
+                        <InlineActionTh show={canEdit && !isExportingPdf} rowSpan={2} width={28} />
                       </tr>
                       <tr>
                         <th className="official-subth" style={OFFICIAL_TH_SUB_STYLE}>ឃុំ/សង្កាត់</th>
