@@ -179,6 +179,13 @@ const COMPACT_NUMBER_UNITS = new Set([
   'លៀង',
   'មុខ'
 ]);
+const COMPACT_NUMBER_UNITS_SORTED = Array.from(COMPACT_NUMBER_UNITS).sort((a, b) => b.length - a.length);
+const COMPACT_UNIT_ALT = COMPACT_NUMBER_UNITS_SORTED.join('|');
+const DIGIT_UNIT_TRAILING_RE = new RegExp(`^([\\u17E0-\\u17E90-9]+)(${COMPACT_UNIT_ALT})([\\u1780-\\u17DF]+)$`);
+const COMPACT_UNIT_PREFIX_RE = new RegExp(`^(${COMPACT_UNIT_ALT})([\\u1780-\\u17DF]+)$`);
+const LETTERS_DIGIT_UNIT_TRAILING_RE = new RegExp(
+  `^([\\u1780-\\u17DF]+)([\\u17E0-\\u17E90-9]+)(${COMPACT_UNIT_ALT})([\\u1780-\\u17DF]+)$`
+);
 
 const OPENING_PUNCT_RE = /^[([{«“‘]+$/;
 const CLOSING_PUNCT_RE = /^[)\]}»”’។៕៖ៗ៘៛,;:!?%]+$/;
@@ -324,12 +331,56 @@ function segmentRawKhmerText(str, customSegmenter = null) {
     }
   }
 
-  // Pass 0.5: Pre-split `letters + digits + compactUnit` (e.g. `សិស្ស១អង្គ` -> `សិស្ស` + `១អង្គ`, `ចំនួន១ដង` -> `ចំនួន` + `១ដង`)
-  // BEFORE compound-pair merging so `សមណ` + `សិស្ស` always merges cleanly into `សមណសិស្ស`
+  // Pass 0.5: Pre-split `letters + digits + compactUnit (+ trailing)` and `digits + compactUnit + trailing`
+  // e.g. `១អង្គបាន` -> `១អង្គ` + `បាន`, `សិស្ស១អង្គបាន` -> `សិស្ស` + `១អង្គ` + `បាន`, `ចំនួន១ដង` -> `ចំនួន` + `១ដង`
+  // BEFORE compound-pair merging so `សមណ` + `សិស្ស` always merges cleanly and `១អង្គ` NEVER splits into `១` + `អង្គបាន`!
+  const pushSegmentedTail = (arr, tail) => {
+    if (!tail) return;
+    const subAtomic = tail.split(KHMER_ATOMIC_PROTECTED_RE);
+    for (let si = 0; si < subAtomic.length; si++) {
+      const sp = subAtomic[si];
+      if (!sp) continue;
+      if (si % 2 === 1 && KHMER_ATOMIC_PROTECTED_SET.has(sp)) {
+        arr.push(sp);
+        continue;
+      }
+      if (segmenter) {
+        for (const sub of segmenter.segment(sp)) {
+          if (sub.segment) arr.push(sub.segment);
+        }
+      } else {
+        arr.push(sp);
+      }
+    }
+  };
+
   const preSplit = [];
   for (let i = 0; i < raw.length; i++) {
     const seg = raw[i];
     if (!seg) continue;
+
+    // 1. `សិស្ស១អង្គបាន...` -> `សិស្ស` + `១អង្គ` + segmented(`បាន...`)
+    const lettersDigitUnitTrail = seg.match(LETTERS_DIGIT_UNIT_TRAILING_RE);
+    if (
+      lettersDigitUnitTrail &&
+      !lettersDigitUnitTrail[1].endsWith('ទី') &&
+      !lettersDigitUnitTrail[1].endsWith('លេខ')
+    ) {
+      preSplit.push(lettersDigitUnitTrail[1]);
+      preSplit.push(lettersDigitUnitTrail[2] + lettersDigitUnitTrail[3]);
+      pushSegmentedTail(preSplit, lettersDigitUnitTrail[4]);
+      continue;
+    }
+
+    // 2. `១អង្គបាន...` -> `១អង្គ` + segmented(`បាន...`)
+    const digitUnitTrail = seg.match(DIGIT_UNIT_TRAILING_RE);
+    if (digitUnitTrail) {
+      preSplit.push(digitUnitTrail[1] + digitUnitTrail[2]);
+      pushSegmentedTail(preSplit, digitUnitTrail[3]);
+      continue;
+    }
+
+    // 3. `សិស្ស១អង្គ` -> `សិស្ស` + `១អង្គ`
     const mixedUnitMatch = seg.match(/^([\u1780-\u17DF]+)([\u17E0-\u17E90-9]+)([\u1780-\u17DF]+)$/);
     if (
       mixedUnitMatch &&
@@ -475,14 +526,23 @@ function segmentRawKhmerText(str, customSegmenter = null) {
     healed.push(seg);
   }
 
-  // Pass 2.5: After healing fragment runs (e.g. `អ|ង្គ` -> `អង្គ`), glue any unspaced digit + compactUnit (`១` + `អង្គ` -> `១អង្គ`)
+  // Pass 2.5: After healing fragment runs (e.g. `អ|ង្គ` -> `អង្គ` or `អ|ង្គ|បា|ន` -> `អង្គបាន`),
+  // glue any unspaced digit + compactUnit (`១` + `អង្គ` -> `១អង្គ`, `១` + `អង្គបាន` -> `១អង្គ` + `បាន`)
   const finalSegs = [];
   for (let i = 0; i < healed.length; i++) {
     const seg = healed[i];
     const prev = finalSegs[finalSegs.length - 1];
-    if (prev && KHMER_OR_ASCII_DIGIT_RE.test(prev) && COMPACT_NUMBER_UNITS.has(seg)) {
-      finalSegs[finalSegs.length - 1] = prev + seg;
-      continue;
+    if (prev && KHMER_OR_ASCII_DIGIT_RE.test(prev)) {
+      if (COMPACT_NUMBER_UNITS.has(seg)) {
+        finalSegs[finalSegs.length - 1] = prev + seg;
+        continue;
+      }
+      const unitPrefix = seg.match(COMPACT_UNIT_PREFIX_RE);
+      if (unitPrefix) {
+        finalSegs[finalSegs.length - 1] = prev + unitPrefix[1];
+        finalSegs.push(unitPrefix[2]);
+        continue;
+      }
     }
     finalSegs.push(seg);
   }
@@ -699,6 +759,7 @@ function bumpFontVersion() {
   widthCache.clear();
   layoutLinesCache.clear();
   resolvedFontFamilyCache.clear();
+  osCalibrationCache.clear();
   fontListeners.forEach(fn => {
     try {
       fn(globalFontVersion);
@@ -740,6 +801,33 @@ export function getKhmerFontVersion() {
 const widthCache = new Map();
 const layoutLinesCache = new Map();
 const resolvedFontFamilyCache = new Map();
+const osCalibrationCache = new Map();
+
+// Canonical Windows DirectWrite width of 70-char Khmer Siemreap probe at 15.2px using bundled /fonts/KhmerOSsiemreap.ttf
+// Used to detect minor iOS CoreText advance-width inflation (~0.5%–3.5%) so line breaks stay 100% PC === iPhone!
+const CANONICAL_SIEMREAP_REF_TEXT =
+  'នាយកសាលាបានសម្របសម្រួលនាំសមណសិស្សទៅប្រឡងសិស្សពូកែចំនួន១ដងសមណសិស្ស១អង្គ';
+const CANONICAL_SIEMREAP_REF_PX_AT_15_2 = 583.3594;
+
+function getOsShaperCalibrationRatio(fontFamily, moulFontFamily) {
+  const resolvedBody = resolveCanvasFontFamily(fontFamily);
+  if (!/Khmer OS Siemreap/i.test(resolvedBody)) return 1;
+  const cacheKey = `${globalFontVersion}|${resolvedBody}`;
+  const cached = osCalibrationCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const ctx = getMeasureCtx();
+  if (!ctx) return 1;
+  const liveW = measurePieceWidth(CANONICAL_SIEMREAP_REF_TEXT, 'normal', 15.2, fontFamily, moulFontFamily);
+  if (!liveW || !Number.isFinite(liveW)) return 1;
+
+  // On PC Chrome liveW === 583.3594 -> ratio = 1.0000 (zero effect).
+  // On iOS CoreText if liveW is slightly wider (e.g. 592px -> 1.0148), cap safely at 1.045 so tight lines match PC!
+  const rawRatio = liveW / CANONICAL_SIEMREAP_REF_PX_AT_15_2;
+  const clamped = rawRatio > 1.001 ? Math.min(1.045, rawRatio) : 1;
+  osCalibrationCache.set(cacheKey, clamped);
+  return clamped;
+}
 
 function resolveCanvasFontFamily(family) {
   const s = String(family || KHMER_SIEMREAP_FONT);
@@ -946,8 +1034,9 @@ export function layoutJustifiedLines({
     return { ...tok, width: w };
   });
 
-  // 0.5px tight packing margin keeps razor-edge lines (e.g. 583.4px in 586px) identical across Windows DirectWrite & iOS CoreText
+  // 0.5px tight packing margin + OS CoreText shaper calibration keeps razor-edge lines 100% PC === iPhone
   const SAFETY_PAD_PX = 0.5;
+  const osPackScale = getOsShaperCalibrationRatio(fontFamily, moulFontFamily);
   const lines = [];
   let curTokens = [];
   let curWidth = 0;
@@ -962,11 +1051,11 @@ export function layoutJustifiedLines({
     const tok = queue.shift();
     const lineIdx = lines.length;
     const lineMaxW = getLineBudget(lineIdx);
-    const packLimit = Math.max(50, lineMaxW - SAFETY_PAD_PX);
+    const packLimit = Math.max(50, lineMaxW * osPackScale - SAFETY_PAD_PX);
 
     // If a single token is wider than an entire line (e.g., long dots `........` or URL),
     // slice it on safe Khmer grapheme boundaries so it wraps cleanly with zero overflow!
-    const nextLinePackLimit = Math.max(50, getLineBudget(lineIdx + 1) - SAFETY_PAD_PX);
+    const nextLinePackLimit = Math.max(50, getLineBudget(lineIdx + 1) * osPackScale - SAFETY_PAD_PX);
     const tokSpaceCount = tok.spaceCount ?? (tok.spaceBefore ? 1 : 0);
     if (tok.width > packLimit) {
       const addSpaceIfCur = curTokens.length > 0 ? tokSpaceCount * spaceW : 0;
@@ -1082,14 +1171,19 @@ export function layoutJustifiedLines({
       remaining > ln.lineMaxW * (isNarrow ? 0.30 : 0.38) ||
       (zeroCount > 0 && estZeroExtra > maxAllowedZeroExtra) ||
       (zeroCount === 0 && expCount > 0 && estExpExtra > maxAllowedExpOnlyExtra);
-    const shouldJustify = !isLast && stretchableGaps >= 1 && !tooSparse;
+    const fitScale =
+      ln.naturalWidth > ln.lineMaxW + 0.5
+        ? Number(Math.max(0.95, ln.lineMaxW / ln.naturalWidth).toFixed(4))
+        : 1;
+    const shouldJustify = !isLast && fitScale === 1 && stretchableGaps >= 1 && !tooSparse;
 
     return {
       ...ln,
       isLast,
       remaining,
       shouldJustify,
-      spaceWeight
+      spaceWeight,
+      fitScale
     };
   });
 

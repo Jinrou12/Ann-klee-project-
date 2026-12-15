@@ -65,6 +65,55 @@ export default function KhmerJustifiedLine({
     marginBottom: marginBottom || undefined
   };
 
+  // Micro horizontal fit (only triggers on iOS CoreText when a PC-matching line is 0.1%–4.5% wider than lineMaxW):
+  // keeps exact 1:1 PC line breaks on iPhone with zero right-edge overflow and zero broken Khmer subscripts.
+  const hasMicroFit = typeof line.fitScale === 'number' && line.fitScale > 0.9 && line.fitScale < 0.999;
+  if (hasMicroFit) {
+    return (
+      <div
+        style={{
+          ...typographyStyle,
+          display: 'block',
+          width: '100%',
+          paddingLeft: totalPadLeft || undefined,
+          boxSizing: 'border-box',
+          overflow: 'visible',
+          whiteSpace: 'nowrap',
+          fontFamily: fontFamily || KHMER_SIEMREAP_FONT
+        }}
+      >
+        <span
+          style={{
+            display: 'inline-block',
+            whiteSpace: 'nowrap',
+            transform: `scaleX(${line.fitScale})`,
+            transformOrigin: 'left center'
+          }}
+        >
+          {line.tokens.map((tok, tIdx) => {
+            const gapSpaces = tIdx > 0 ? (tok.spaceCount ?? (tok.spaceBefore ? 1 : 0)) : 0;
+            return (
+              <React.Fragment key={tIdx}>
+                {gapSpaces === 1 ? (
+                  ' '
+                ) : gapSpaces > 1 ? (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      display: 'inline-block',
+                      width: gapSpaces * spaceW
+                    }}
+                  />
+                ) : null}
+                {renderTokenPieces(tok.pieces, moulFontFamily)}
+              </React.Fragment>
+            );
+          })}
+        </span>
+      </div>
+    );
+  }
+
   // Non-last lines with >= 2 tokens: weighted flex spacers snap both left & right edges cleanly
   if (line.shouldJustify) {
     return (
