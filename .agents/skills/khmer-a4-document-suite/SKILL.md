@@ -23,7 +23,7 @@ Battle-tested engineering engine for Cambodian web apps that generate official A
 
 ---
 
-## 1. The 10 Golden Rules (Hard-Won Production Guards)
+## 1. The 11 Golden Rules (Hard-Won Production Guards)
 
 1. **Screen === Native Print === Downloaded PDF Parity (Single-Edge Hairlines)**:
    - **NEVER** use `border-collapse: collapse` with `1px solid #000` on printable tables (`html2canvas` double-draws shared edges into thick muddy bars).
@@ -63,6 +63,11 @@ Battle-tested engineering engine for Cambodian web apps that generate official A
     - Respect strict ECMA-376 child element order in Word XML (`<w:spacing>` -> `<w:ind>` -> `<w:jc>`, `<w:color>` -> `<w:sz>` -> `<w:u>`), include `<w:cs/>` and `<w:lang w:val="km-KH" w:bidi="km-KH"/>`, and never emit `<w:b/>` on `Khmer OS Muol Light`.
     - For Khmer ornamental dividers (`Tacteing` font glyphs like `'3'` or `'ros'`), render the vector SVG path to PNG bytes via offscreen Canvas when embedding into `.xlsx` so mobile Excel viewers (which lack `Tacteing`) show the real ornament instead of literal Latin letters.
     - Format all financial & count figures consistently with comma thousands separators (`140,000៛` / `១៤០,០០០៛`) across UI, PDF, Print, Word, and Excel.
+11. **Canonical Single-A4 Parity (`PC A4 === Mobile A4` 100%)**:
+    - Every A4/Letter sheet MUST render from **one single fixed-width layout** (`794px` portrait / `1123px` landscape / `816px` Letter) scaled purely by CSS `transform: scale(...)` inside `A4SheetScaler` on Mobile. **NEVER** branch font sizes, paddings, margins, headers, or table column widths inside a paper sheet on `isMobile`, `mobileColumnTuning`, or `@media (max-width: ...)`.
+    - **Zero Mobile Floating Controls Over Paper**: Place Mobile view toggles (e.g., Full vs. Summary) in a bar **outside/above** `<A4SheetScaler>` — NEVER `position: absolute` inside the paper container where they overlap document text.
+    - **Cross-OS Font & Line-Break Parity (Windows DirectWrite === iOS CoreText)**: Declare bundled `url('/fonts/*.ttf')` BEFORE `local(...)` in `@font-face`, preload all A4 fonts via `document.fonts.load`, protect atomic Khmer/Pali/calendar words & digit+unit boundaries pre-segmentation with a universal 1-cluster anti-shredding merger, and apply OS CoreText advance-width calibration + `scaleX` micro-fit across ALL A4 body fonts (`Khmer OS Siemreap` & `Khmer OS Battambang`, inspecting the primary font family first).
+    - Always verify PC A4 vs. Mobile A4 side-by-side (`/cmp`) whenever modifying any A4 template.
 
 ---
 

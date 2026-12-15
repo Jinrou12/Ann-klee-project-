@@ -780,6 +780,7 @@ export function initKhmerFontReadyHook() {
     Promise.allSettled([
       document.fonts.load("400 15.2px 'Khmer OS Siemreap'"),
       document.fonts.load("400 15px 'Khmer OS Muol Light'"),
+      document.fonts.load("400 15.2px 'Khmer OS Battambang'"),
       document.fonts.load("400 15px 'Khmer OS Battambang'")
     ]).then(bumpFontVersion);
   }
@@ -803,27 +804,40 @@ const layoutLinesCache = new Map();
 const resolvedFontFamilyCache = new Map();
 const osCalibrationCache = new Map();
 
-// Canonical Windows DirectWrite width of 70-char Khmer Siemreap probe at 15.2px using bundled /fonts/KhmerOSsiemreap.ttf
-// Used to detect minor iOS CoreText advance-width inflation (~0.5%–3.5%) so line breaks stay 100% PC === iPhone!
-const CANONICAL_SIEMREAP_REF_TEXT =
+// Canonical Windows DirectWrite widths of 70-char Khmer probe at 15.2px using bundled /fonts/*.ttf.
+// Used to detect minor iOS CoreText advance-width inflation (~0.5%–3.5%) so line breaks stay 100% PC === iPhone
+// across BOTH Khmer OS Siemreap and Khmer OS Battambang A4 documents!
+const CANONICAL_KHMER_REF_TEXT =
   'នាយកសាលាបានសម្របសម្រួលនាំសមណសិស្សទៅប្រឡងសិស្សពូកែចំនួន១ដងសមណសិស្ស១អង្គ';
 const CANONICAL_SIEMREAP_REF_PX_AT_15_2 = 583.3594;
+const CANONICAL_BATTAMBANG_REF_PX_AT_15_2 = 599.9769;
 
 function getOsShaperCalibrationRatio(fontFamily, moulFontFamily) {
   const resolvedBody = resolveCanvasFontFamily(fontFamily);
-  if (!/Khmer OS Siemreap/i.test(resolvedBody)) return 1;
+  // Inspect ONLY the primary (first) font family in the stack so a Battambang stack with Siemreap fallback
+  // always calibrates against Battambang's canonical PC width (never Siemreap's).
+  const firstFamily = String(resolvedBody.split(',')[0] || resolvedBody).trim();
+  let canonicalRefPx = 0;
+  if (/Khmer OS Battambang|Battambang/i.test(firstFamily)) {
+    canonicalRefPx = CANONICAL_BATTAMBANG_REF_PX_AT_15_2;
+  } else if (/Khmer OS Siemreap|Siemreap/i.test(firstFamily)) {
+    canonicalRefPx = CANONICAL_SIEMREAP_REF_PX_AT_15_2;
+  } else {
+    return 1;
+  }
+
   const cacheKey = `${globalFontVersion}|${resolvedBody}`;
   const cached = osCalibrationCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
   const ctx = getMeasureCtx();
   if (!ctx) return 1;
-  const liveW = measurePieceWidth(CANONICAL_SIEMREAP_REF_TEXT, 'normal', 15.2, fontFamily, moulFontFamily);
+  const liveW = measurePieceWidth(CANONICAL_KHMER_REF_TEXT, 'normal', 15.2, fontFamily, moulFontFamily);
   if (!liveW || !Number.isFinite(liveW)) return 1;
 
-  // On PC Chrome liveW === 583.3594 -> ratio = 1.0000 (zero effect).
-  // On iOS CoreText if liveW is slightly wider (e.g. 592px -> 1.0148), cap safely at 1.045 so tight lines match PC!
-  const rawRatio = liveW / CANONICAL_SIEMREAP_REF_PX_AT_15_2;
+  // On PC Chrome liveW === canonicalRefPx -> ratio = 1.0000 (zero effect).
+  // On iOS CoreText if liveW is slightly wider (e.g. +1% to +4%), cap safely at 1.045 so tight lines match PC!
+  const rawRatio = liveW / canonicalRefPx;
   const clamped = rawRatio > 1.001 ? Math.min(1.045, rawRatio) : 1;
   osCalibrationCache.set(cacheKey, clamped);
   return clamped;

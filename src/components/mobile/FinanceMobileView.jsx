@@ -443,32 +443,31 @@ export default function FinanceMobileView({
 
       {/* 3. List Cards or Official A4 Preview */}
       {mobilePreviewA4 ? (
-        <div style={{ background: '#ffffff', padding: 8, borderRadius: 12, border: '1px solid #e2e8f0', overflow: 'hidden', position: 'relative' }}>
-          {/* Toggle Button: ពេញ ⇄ សង្ខេប — floating top-right of the paper BG */}
-          <button
-            type="button"
-            onClick={() => setFinanceViewType(financeViewType === 'full' ? 'summary' : 'full')}
-            style={{
-              position: 'absolute',
-              top: 12,
-              right: 12,
-              zIndex: 10,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              padding: '4px 10px',
-              borderRadius: 7,
-              fontSize: 11.5,
-              fontWeight: 700,
-              border: '1.5px solid #d97706',
-              background: financeViewType === 'summary' ? '#b45309' : '#fffbeb',
-              color: financeViewType === 'summary' ? '#ffffff' : '#b45309',
-              boxShadow: '0 2px 6px rgba(180,83,9,0.18)'
-            }}
-          >
-            <FileText size={12} />
-            <span>{financeViewType === 'full' ? 'សង្ខេប' : 'ពេញ'}</span>
-          </button>
+        <div style={{ background: '#ffffff', padding: 8, borderRadius: 12, border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+          {/* Toggle Bar: ពេញ ⇄ សង្ខេប — placed cleanly ABOVE A4 paper so it never overlaps document text (Rule 21) */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 6 }}>
+            <button
+              type="button"
+              onClick={() => setFinanceViewType(financeViewType === 'full' ? 'summary' : 'full')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '4px 10px',
+                borderRadius: 7,
+                fontSize: 11.5,
+                fontWeight: 700,
+                border: '1.5px solid #d97706',
+                background: financeViewType === 'summary' ? '#b45309' : '#fffbeb',
+                color: financeViewType === 'summary' ? '#ffffff' : '#b45309',
+                boxShadow: '0 2px 6px rgba(180,83,9,0.18)',
+                cursor: 'pointer'
+              }}
+            >
+              <FileText size={12} />
+              <span>{financeViewType === 'full' ? 'សង្ខេប' : 'ពេញ'}</span>
+            </button>
+          </div>
           <A4SheetScaler orientation={financeViewType === 'summary' ? 'landscape' : 'portrait'}>
             {financeViewType === 'summary' ? (
               <OfficialFinanceSummaryDocument
