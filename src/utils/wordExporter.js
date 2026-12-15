@@ -1601,7 +1601,8 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}, opti
       </w:r>
     </w:p>`;
     const restLeftParas = [
-      wUniformHeaderPara('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
+      wUniformHeaderPara('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
+      wUniformHeaderPara('ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: 11, align: 'center' }),
       wUniformHeaderPara(`លេខ ${displayModel.docNumber || '......................'}ព.ប.ហ.ណ`, { font: FONT_SIEMREAP, sizePt: 11.5, align: 'center' })
     ].join('');
     const borderNone = 'w:val="none" w:sz="0" w:space="0" w:color="auto"';
@@ -1629,7 +1630,8 @@ export async function exportAdminReportToWord(displayModel, _metadata = {}, opti
     const leftSchoolParas = [
       ...(hasLogo ? [wLogoParagraph(isMobileWysiwyg ? 476250 : 460000)] : []),
       wParagraph('សាលាអនុគណក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11.25 : SZ, color: NAVY, align: 'center' }),
-      wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11 : SZ, color: NAVY, align: 'center' }),
+      wParagraph('ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11 : SZ, color: NAVY, align: 'center' }),
+      wParagraph('ក្រុងកំពង់ចាម', { font: FONT_MOUL, sizePt: isMobileWysiwyg ? 11 : SZ, color: NAVY, align: 'center' }),
       wParagraph(`លេខ ${displayModel.docNumber || '......................'}ព.ប.ហ.ណ`, { font: FONT_SIEMREAP, sizePt: isMobileWysiwyg ? 11.25 : SZ, color: NAVY, align: 'center' })
     ].join('');
 
@@ -3188,6 +3190,7 @@ export async function exportAwardReportToWord(reportModel, options = {}) {
             wParagraph('', { font: FONT_MOUL, sizePt: 8, spaceAfter: 40 }),
             wParagraph(header.ministry, { font: FONT_MOUL, sizePt: 10.5, align: 'center' }),
             wParagraph(header.school, { font: FONT_MOUL, sizePt: 10.5, align: 'center' }),
+            ...(header.location ? [wParagraph(header.location, { font: FONT_MOUL, sizePt: 10.5, align: 'center' })] : []),
             wParagraph(header.docNo, { font: FONT_SIEMREAP, sizePt: 10.5, align: 'center' })
           ].join(''),
           { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS }

@@ -134,22 +134,27 @@ const OfficialAwardReportDocument = React.memo(function OfficialAwardReportDocum
             marginBottom: 4
           }}
         >
-          {/* Left: Ministry, School, Doc No (no logo per user instruction) */}
+          {/* Left: Ministry, School, Location, Doc No (no logo per user instruction) */}
           <div
             style={{
               width: '52%',
               textAlign: 'center',
-              paddingTop: 22,
-              lineHeight: 1.55,
+              paddingTop: 18,
+              lineHeight: 1.52,
               color: '#000000'
             }}
           >
             <div style={{ fontFamily: MOUL_FONT, fontSize: 13.5, whiteSpace: 'nowrap' }}>
               {header.ministry}
             </div>
-            <div style={{ fontFamily: MOUL_FONT, fontSize: 13.2, lineHeight: 1.55 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontSize: 13.2, lineHeight: 1.52 }}>
               {header.school}
             </div>
+            {header.location ? (
+              <div style={{ fontFamily: MOUL_FONT, fontSize: 13.2, lineHeight: 1.52 }}>
+                {header.location}
+              </div>
+            ) : null}
             <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13, marginTop: 1 }}>
               {header.docNo}
             </div>

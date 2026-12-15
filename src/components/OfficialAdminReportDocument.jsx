@@ -329,7 +329,10 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
                     សាលាអនុគណក្រុងកំពង់ចាម
                   </div>
                   <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, height: 25, lineHeight: '25px', whiteSpace: 'nowrap' }}>
-                    ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម
+                    ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
+                  </div>
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, height: 25, lineHeight: '25px', whiteSpace: 'nowrap' }}>
+                    ក្រុងកំពង់ចាម
                   </div>
                   <ReportEditableZone
                     editMode={editMode}
@@ -401,7 +404,10 @@ const OfficialAdminReportDocument = React.memo(function OfficialAdminReportDocum
                   សាលាអនុគណក្រុងកំពង់ចាម
                 </div>
                 <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
-                  ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម
+                  ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, whiteSpace: 'nowrap' }}>
+                  ក្រុងកំពង់ចាម
                 </div>
                 <ReportEditableZone
                   editMode={editMode}

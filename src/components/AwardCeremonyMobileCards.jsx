@@ -88,6 +88,9 @@ export function AwardReportMobileCards({
               {header.ministry}
             </div>
             <div style={{ fontFamily: MOUL_FONT, fontSize: 11.5, color: '#334155' }}>{header.school}</div>
+            {header.location ? (
+              <div style={{ fontFamily: MOUL_FONT, fontSize: 11.5, color: '#334155' }}>{header.location}</div>
+            ) : null}
             <div style={{ fontSize: 11.5, color: '#64748b', marginBottom: 8 }}>{header.docNo}</div>
             <div style={{ fontFamily: MOUL_FONT, fontSize: 14, color: '#0f172a' }}>{header.titleLine1}</div>
             <div style={{ fontFamily: MOUL_FONT, fontSize: 13, color: '#0f172a' }}>{header.titleLine2}</div>

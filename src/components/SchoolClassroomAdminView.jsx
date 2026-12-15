@@ -175,7 +175,7 @@ function OfficialSchoolInventoryDoc({
     <div id={id} className="printable-document printable-document-landscape" data-orientation="landscape" style={{ background: '#ffffff', color: '#000000' }}>
         <OfficialSchoolLetterhead
           isLandscape
-          leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម', 'លេខ................................ព.ប.ហ.ណ']}
+          leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ................................ព.ប.ហ.ណ']}
         />
         <div style={{ textAlign: 'center', marginBottom: 8 }}>
           <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>បញ្ជីសារពើភ័ណ្ឌសាលា</div>
@@ -1504,7 +1504,7 @@ export default function SchoolClassroomAdminView({
         fileName: `បញ្ជីសារពើភ័ណ្ឌសាលា_${activeYear}.docx`,
         orientation: 'landscape',
         mobileWysiwyg: isMobile,
-        leftHeaderLines: ['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម'],
+        leftHeaderLines: ['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ................................ព.ប.ហ.ណ'],
         titleLines: ['បញ្ជីសារពើភ័ណ្ឌសាលា', `ឆ្នាំសិក្សា ${academicYearRange}`],
         table: {
           colPercents: [3.5, 12.5, 17, 10.5, 10, 13, 9, 7, 7.5, 10],
@@ -1541,7 +1541,7 @@ export default function SchoolClassroomAdminView({
         fileName: `បញ្ជីសារពើភ័ណ្ឌ_${activeClassLabel}_${activeYear}.docx`,
         orientation: 'portrait',
         mobileWysiwyg: isMobile,
-        leftHeaderLines: ['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង'],
+        leftHeaderLines: ['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ................................ព.ប.ហ.ណ'],
         titleLines: ['បញ្ជីសារពើភ័ណ្ឌ', `ឆ្នាំសិក្សា ${academicYearRange} — ${activeClassLabel}`],
         table: {
           colPercents: [10, 50, 20, 20],
@@ -1918,7 +1918,7 @@ export default function SchoolClassroomAdminView({
         fileName: `បញ្ជីសារពើភ័ណ្ឌសាលា_${activeYear}.xlsx`,
         sheetName: 'សារពើភ័ណ្ឌសាលា',
         orientation: 'landscape',
-        leftHeaderLines: ['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង'],
+        leftHeaderLines: ['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម'],
         titleLines: ['បញ្ជីសារពើភ័ណ្ឌសាលា', `ឆ្នាំសិក្សា ${academicYearRange}`],
         colWidths: [6, 17, 24, 15, 14, 18, 13, 11, 11, 14],
         headers: ['ល.រ', 'តាមប្រភេទ', 'បរិយាយ', 'កាលបរិច្ឆេទ', 'អ្នកប្រើ', 'លេខសម្គាល់', 'លេខតាមចំនួន', 'បរិមាណ', 'តម្លៃសរុប', 'ស្ថានភាព'],

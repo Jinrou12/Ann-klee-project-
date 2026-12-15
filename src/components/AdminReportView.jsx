@@ -3113,6 +3113,9 @@ export default function AdminReportView({
                   <div className="font-moul" style={{ fontSize: 12 }}>
                     ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
                   </div>
+                  <div className="font-moul" style={{ fontSize: 12 }}>
+                    ក្រុងកំពង់ចាម
+                  </div>
                 </div>
               </div>
               <div style={{ fontSize: 11.5, opacity: 0.9, marginBottom: 4 }}>

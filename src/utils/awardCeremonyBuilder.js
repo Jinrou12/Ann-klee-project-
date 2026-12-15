@@ -47,7 +47,8 @@ export const AWARD_FINANCE_SECTION_LABELS = {
 // ============================================================================
 export const DEFAULT_AWARD_REPORT_HEADER = {
   ministry: 'មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម',
-  school: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
+  school: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+  location: 'ក្រុងកំពង់ចាម',
   docNo: 'លេខ....................ព.ប.ហ.ណ',
   titleLine1: 'របាយការណ៍',
   titleLine2: 'ស្ដីពី',
@@ -772,9 +773,26 @@ export function buildAwardReportModel({
           fallbackDots: '....................'
         });
 
+  const rawSavedSchool = saved.header?.school;
+  const hasExplicitLocation = saved.header?.location !== undefined;
+  let resolvedSchool = rawSavedSchool ?? DEFAULT_AWARD_REPORT_HEADER.school;
+  let resolvedLocation = hasExplicitLocation
+    ? saved.header.location
+    : DEFAULT_AWARD_REPORT_HEADER.location;
+  if (!hasExplicitLocation && typeof rawSavedSchool === 'string') {
+    const locMatch = rawSavedSchool.trim().match(/^(.*?)\s*(ក្រុងកំពង់ចាម)$/);
+    if (locMatch && locMatch[1].trim()) {
+      resolvedSchool = locMatch[1].trim();
+      resolvedLocation = locMatch[2];
+    } else if (rawSavedSchool.trim() !== DEFAULT_AWARD_REPORT_HEADER.school) {
+      resolvedLocation = '';
+    }
+  }
+
   const header = {
     ministry: saved.header?.ministry ?? DEFAULT_AWARD_REPORT_HEADER.ministry,
-    school: saved.header?.school ?? DEFAULT_AWARD_REPORT_HEADER.school,
+    school: resolvedSchool,
+    location: resolvedLocation,
     docNo: resolvedDocNo,
     titleLine1: saved.header?.titleLine1 ?? DEFAULT_AWARD_REPORT_HEADER.titleLine1,
     titleLine2: saved.header?.titleLine2 ?? DEFAULT_AWARD_REPORT_HEADER.titleLine2,

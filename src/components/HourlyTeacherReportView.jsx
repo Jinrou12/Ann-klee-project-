@@ -115,7 +115,8 @@ function buildDefaultHourlyTeacherState(monthKey = '2026-06') {
     defaultRate: DEFAULT_HOURLY_RATE_KHR,
     header: {
       ministry: 'មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម',
-      school: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
+      school: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+      location: 'ក្រុងកំពង់ចាម',
       titleLine1: 'របាយការណ៍',
       titleLine2: 'ស្ដីពី',
       titleLine3: `ការចំណាយលើប្រាក់ម៉ោងប្រចាំ ខែ${monthName}`,
@@ -174,7 +175,25 @@ function buildHourlyTeacherModel({ monthKey = '2026-06', adminReports = {}, useK
     };
   });
 
-  const mergedHeader = { ...defaults.header, ...(rawSaved?.header || {}) };
+  const rawSavedHeader = rawSaved?.header || {};
+  const hasExplicitLoc = rawSavedHeader.location !== undefined;
+  let resolvedSchool = rawSavedHeader.school ?? defaults.header.school;
+  let resolvedLocation = hasExplicitLoc ? rawSavedHeader.location : defaults.header.location;
+  if (!hasExplicitLoc && typeof rawSavedHeader.school === 'string') {
+    const locMatch = rawSavedHeader.school.trim().match(/^(.*?)\s*(ក្រុងកំពង់ចាម)$/);
+    if (locMatch && locMatch[1].trim()) {
+      resolvedSchool = locMatch[1].trim();
+      resolvedLocation = locMatch[2];
+    } else if (rawSavedHeader.school.trim() !== defaults.header.school) {
+      resolvedLocation = '';
+    }
+  }
+  const mergedHeader = {
+    ...defaults.header,
+    ...rawSavedHeader,
+    school: resolvedSchool,
+    location: resolvedLocation
+  };
   const mergedSig = { ...defaults.signatures, ...(rawSaved?.signatures || {}) };
 
   return {
@@ -289,6 +308,9 @@ function OfficialHourlyTeacherDocument({
               />
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>{header.ministry}</div>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>{header.school}</div>
+              {header.location ? (
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>{header.location}</div>
+              ) : null}
             </div>
 
             <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
@@ -561,7 +583,12 @@ export default function HourlyTeacherReportView({
       ...def,
       ...saved,
       defaultRate: model.defaultRate,
-      header: { ...def.header, ...(saved.header || {}) },
+      header: {
+        ...def.header,
+        ...(saved.header || {}),
+        school: model.header.school,
+        location: model.header.location
+      },
       rows: model.rows.map((r) => ({
         id: r.id,
         name: r.name,
@@ -795,7 +822,7 @@ export default function HourlyTeacherReportView({
       bodyFont: 'Khmer OS Battambang',
       bodySizePt: 12,
       mobileWysiwyg: isMobile,
-      leftHeaderLines: [liveModel.header.ministry, liveModel.header.school],
+      leftHeaderLines: [liveModel.header.ministry, liveModel.header.school, liveModel.header.location].filter(Boolean),
       titleBlocks: [
         { text: liveModel.header.titleLine1, sizePt: 14, moul: true },
         { text: liveModel.header.titleLine2, sizePt: 12, moul: true },
@@ -842,7 +869,7 @@ export default function HourlyTeacherReportView({
       fileName: `របាយការណ៍គ្រូប្រាក់ម៉ោង_${currentMonthKey}.xlsx`,
       sheetName: 'គ្រូប្រាក់ម៉ោង',
       orientation: 'portrait',
-      leftHeaderLines: [liveModel.header.ministry, liveModel.header.school],
+      leftHeaderLines: [liveModel.header.ministry, liveModel.header.school, liveModel.header.location].filter(Boolean),
       titleLines: [liveModel.header.titleLine1, `${liveModel.header.titleLine2} ${liveModel.header.titleLine3}`],
       colWidths: [8, 28, 16, 20, 16],
       headers: ['ល.រ', 'គោត្តនាម-នាម', 'ម៉ោងបង្រៀន', 'ទឹកប្រាក់សរុប', 'ផ្សេងៗ'],
@@ -1085,6 +1112,10 @@ export default function HourlyTeacherReportView({
                 <div>
                   <label style={labelStyle}>ឈ្មោះសាលា (ឆ្វេង)</label>
                   <input type="text" value={metaDraft.header.school || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, school: e.target.value } }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ទីតាំង / បន្ទាត់ទី ៣ (ឆ្វេង)</label>
+                  <input type="text" value={metaDraft.header.location || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, header: { ...p.header, location: e.target.value } }))} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>ចំណងជើងបន្ទាត់ទី ៣ (ស្ដីពី)</label>

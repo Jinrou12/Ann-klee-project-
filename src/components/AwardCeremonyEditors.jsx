@@ -102,6 +102,10 @@ export function AwardReportEditorContent({ sectionId, draft, setDraft, reportMod
           <input type="text" value={h.school || ''} onChange={(e) => setH('school', e.target.value)} style={inputStyle} />
         </div>
         <div>
+          <label style={labelStyle}>បន្ទាត់ទី ៣ ខាងឆ្វេង (ក្រុង/ទីតាំង)</label>
+          <input type="text" value={h.location || ''} onChange={(e) => setH('location', e.target.value)} style={inputStyle} />
+        </div>
+        <div>
           <label style={labelStyle}>លេខលិខិត</label>
           <input type="text" placeholder="ឧ. ០១៦/២៦ (ទុកទទេ = ចេញចំណុច....)" value={cleanDocNoInput(h.docNo)} onChange={(e) => setH('docNo', e.target.value)} style={inputStyle} />
         </div>

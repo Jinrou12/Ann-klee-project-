@@ -88,9 +88,11 @@ function buildDefaultMeetingState(monthKey = '2026-06') {
     monthKey,
     minutes: {
       leftLine1: 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម',
-      leftLine2: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
+      leftLine2: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+      leftLine3: 'ក្រុងកំពង់ចាម',
       attendanceLeftLine1: 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម',
-      attendanceLeftLine2: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
+      attendanceLeftLine2: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+      attendanceLeftLine3: 'ក្រុងកំពង់ចាម',
       attendanceSignerTitle: 'អ្នកយកវត្តមាន',
       titleLine1: 'កំណត់ហេតុប្រជុំ',
       titleLine2: 'ស្ដីពី',
@@ -178,6 +180,7 @@ function OfficialMeetingMinutesDocument({
               <img src="/logo-red.png" alt="Logo" style={{ width: 68, height: 68, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }} />
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{m.leftLine1}</div>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4 }}>{m.leftLine2}</div>
+              {m.leftLine3 ? <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4 }}>{m.leftLine3}</div> : null}
             </div>
             <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
@@ -295,7 +298,8 @@ function OfficialMeetingAttendanceDocument({
   };
 
   const attLeft1 = m.attendanceLeftLine1 || 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម';
-  const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម';
+  const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+  const attLeft3 = m.attendanceLeftLine3 ?? 'ក្រុងកំពង់ចាម';
   const attSignerTitle = m.attendanceSignerTitle || 'អ្នកយកវត្តមាន';
 
   return (
@@ -316,8 +320,11 @@ function OfficialMeetingAttendanceDocument({
         </div>
 
         <div style={{ marginBottom: 10, lineHeight: 1.55, textAlign: 'left' }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>{attLeft1}</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>{attLeft2}</div>
+          <div style={{ display: 'inline-block', textAlign: 'center' }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>{attLeft1}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>{attLeft2}</div>
+            {attLeft3 ? <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>{attLeft3}</div> : null}
+          </div>
         </div>
 
         <div style={{ textAlign: 'center', marginBottom: 10, lineHeight: 1.65 }}>
@@ -534,15 +541,38 @@ export default function MeetingMinutesView({
   const defaults = useMemo(() => buildDefaultMeetingState(currentMonthKey), [currentMonthKey]);
   const rawSaved = adminReports?.[storageKey] || null;
 
-  const data = useMemo(
-    () => ({
+  const data = useMemo(() => {
+    const rawMin = rawSaved?.minutes || {};
+    const splitLine = (raw2, raw3, def2, def3) => {
+      if (raw3 !== undefined) return { l2: raw2 ?? def2, l3: raw3 };
+      if (typeof raw2 === 'string') {
+        const m = raw2.trim().match(/^(.*?)\s*(ក្រុងកំពង់ចាម)$/);
+        if (m && m[1].trim()) return { l2: m[1].trim(), l3: m[2] };
+        if (raw2.trim() !== def2) return { l2: raw2, l3: '' };
+      }
+      return { l2: raw2 ?? def2, l3: def3 };
+    };
+    const minSplit = splitLine(rawMin.leftLine2, rawMin.leftLine3, defaults.minutes.leftLine2, defaults.minutes.leftLine3);
+    const attSplit = splitLine(
+      rawMin.attendanceLeftLine2,
+      rawMin.attendanceLeftLine3,
+      defaults.minutes.attendanceLeftLine2,
+      defaults.minutes.attendanceLeftLine3
+    );
+    return {
       ...defaults,
       ...(rawSaved || {}),
-      minutes: { ...defaults.minutes, ...(rawSaved?.minutes || {}) },
+      minutes: {
+        ...defaults.minutes,
+        ...rawMin,
+        leftLine2: minSplit.l2,
+        leftLine3: minSplit.l3,
+        attendanceLeftLine2: attSplit.l2,
+        attendanceLeftLine3: attSplit.l3
+      },
       attendees: Array.isArray(rawSaved?.attendees) ? rawSaved.attendees : defaults.attendees
-    }),
-    [defaults, rawSaved]
-  );
+    };
+  }, [defaults, rawSaved]);
 
   const commitData = useCallback(
     (nextData, msg) => {
@@ -717,7 +747,7 @@ export default function MeetingMinutesView({
         logoHeightPx: 68,
         bodySizePt: 11.5,
         mobileWysiwyg: isMobile,
-        leftHeaderLines: [m.leftLine1, m.leftLine2],
+        leftHeaderLines: [m.leftLine1, m.leftLine2, m.leftLine3].filter(Boolean),
         titleLines: [m.titleLine1, m.titleLine2, m.subject, m.schoolSubtitle],
         richParagraphs: [
           m.openingParagraph ? { text: m.openingParagraph, indent: true, align: 'both' } : null,
@@ -751,7 +781,8 @@ export default function MeetingMinutesView({
       });
     } else {
       const attLeft1 = m.attendanceLeftLine1 || 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម';
-      const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម';
+      const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+      const attLeft3 = m.attendanceLeftLine3 ?? 'ក្រុងកំពង់ចាម';
       const attSigner = m.attendanceSignerTitle || 'អ្នកយកវត្តមាន';
       await exportGenericAdminDocToWord({
         fileName: `បញ្ជីវត្តមានអង្គប្រជុំ_${currentMonthKey}.docx`,
@@ -759,7 +790,7 @@ export default function MeetingMinutesView({
         headerLayout: 'kingdom_center_org_left',
         showLogo: false,
         mobileWysiwyg: isMobile,
-        leftHeaderLines: [attLeft1, attLeft2],
+        leftHeaderLines: [attLeft1, attLeft2, attLeft3].filter(Boolean),
         titleBlocks: [
           { text: 'បញ្ជីវត្តមានអង្គប្រជុំ', sizePt: 12, moul: true },
           { text: `ស្ដីពី៖ ${m.subject}`, sizePt: 11, moul: false, align: 'left' }
@@ -792,13 +823,14 @@ export default function MeetingMinutesView({
   const handleDownloadExcel = async () => {
     const m = liveData.minutes;
     const attLeft1 = m.attendanceLeftLine1 || 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម';
-    const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម';
+    const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+    const attLeft3 = m.attendanceLeftLine3 ?? 'ក្រុងកំពង់ចាម';
     const attSigner = m.attendanceSignerTitle || 'អ្នកយកវត្តមាន';
     await exportGenericAdminSheetToExcel({
       fileName: `បញ្ជីវត្តមានអង្គប្រជុំ_${currentMonthKey}.xlsx`,
       sheetName: 'វត្តមានអង្គប្រជុំ',
       orientation: 'portrait',
-      leftHeaderLines: [attLeft1, attLeft2],
+      leftHeaderLines: [attLeft1, attLeft2, attLeft3].filter(Boolean),
       titleLines: ['បញ្ជីវត្តមានអង្គប្រជុំ', `ស្ដីពី៖ ${m.subject}`],
       colWidths: [7, 24, 10, 24, 20, 16],
       headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'តួនាទី', 'លេខទូរសព្ទ', 'ហត្ថលេខា'],
@@ -1034,6 +1066,10 @@ export default function MeetingMinutesView({
                 <div>
                   <label style={labelStyle}>ស្ថាប័នបន្ទាត់ទី ២ (ឆ្វេង)</label>
                   <input type="text" value={minutesDraft.leftLine2 || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, leftLine2: e.target.value }))} style={inputStyle} />
+                </div>
+                <div>
+                  <label style={labelStyle}>ស្ថាប័នបន្ទាត់ទី ៣ (ក្រុង/ទីតាំង)</label>
+                  <input type="text" value={minutesDraft.leftLine3 || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, leftLine3: e.target.value }))} style={inputStyle} />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div>
