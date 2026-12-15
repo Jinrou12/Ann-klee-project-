@@ -1,10 +1,10 @@
 /* Global Design System & Administrative Monastic Styling */
 
 /* Authentic official template fonts (same as the original .docx/.pdf templates),
-   bundled so Mobile renders identically to PC even when the fonts are not installed */
+   prioritizing bundled /fonts/*.ttf BEFORE local() so PC and iPhone/Mobile always share 100% identical glyph metrics */
 @font-face {
   font-family: 'Khmer OS Muol Light';
-  src: local('Khmer OS Muol Light'), url('/fonts/KhmerOSmuollight.ttf') format('truetype');
+  src: url('/fonts/KhmerOSmuollight.ttf') format('truetype'), local('Khmer OS Muol Light');
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -12,7 +12,7 @@
 
 @font-face {
   font-family: 'Khmer OS Siemreap';
-  src: local('Khmer OS Siemreap'), url('/fonts/KhmerOSsiemreap.ttf') format('truetype');
+  src: url('/fonts/KhmerOSsiemreap.ttf') format('truetype'), local('Khmer OS Siemreap');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -20,7 +20,7 @@
 
 @font-face {
   font-family: 'Khmer OS Battambang';
-  src: local('Khmer OS Battambang'), local('Kh Battambang'), url('/fonts/KhmerOSbattambang.ttf') format('truetype');
+  src: url('/fonts/KhmerOSbattambang.ttf') format('truetype'), local('Khmer OS Battambang'), local('Kh Battambang');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -28,7 +28,7 @@
 
 @font-face {
   font-family: 'Tacteing';
-  src: local('Tacteing'), local('Tacteng'), url('/fonts/Tacteing.ttf') format('truetype');
+  src: url('/fonts/Tacteing.ttf') format('truetype'), local('Tacteing'), local('Tacteng');
   font-weight: 400;
   font-style: normal;
   font-display: swap;

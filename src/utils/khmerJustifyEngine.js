@@ -168,10 +168,16 @@ const COMPACT_NUMBER_UNITS = new Set([
   'វត្ត',
   'ច្បាប់',
   'លើក',
+  'ដង',
   'ក្រុម',
   'បន្ទប់',
   'រូប',
-  'ក្បាល'
+  'ក្បាល',
+  'កើត',
+  'រោច',
+  'សន្លឹក',
+  'លៀង',
+  'មុខ'
 ]);
 
 const OPENING_PUNCT_RE = /^[([{«“‘]+$/;
@@ -179,6 +185,47 @@ const CLOSING_PUNCT_RE = /^[)\]}»”’។៕៖ៗ៘៛,;:!?%]+$/;
 const CONNECTOR_PUNCT_RE = /^[.\-/–—]+$/;
 const LEADING_KHMER_MARK_RE = /^[\u17B6-\u17D3\u17DD]/;
 const KHMER_OR_ASCII_DIGIT_RE = /^[\u17E0-\u17E90-9]+$/;
+const SINGLE_KHMER_CLUSTER_RE = /^[\u1780-\u17A2](?:\u17D2[\u1780-\u17A2])*[\u17B6-\u17D3\u17DD]*$/;
+const LONE_KHMER_CONSONANT_RE = /^[\u1780-\u17A2]$/;
+const KHMER_LETTER_TOKEN_RE = /^[\u1780-\u17DD]+$/;
+
+// Genuine 1-cluster standalone Khmer words that MUST NOT be treated as broken ICU fragments
+const STANDALONE_SINGLE_CLUSTER_KHMER = new Set([
+  'ក៏', 'កុំ', 'កែ', 'ខែ', 'គឺ', 'គេ', 'គូ', 'ចុះ', 'ចេះ', 'ចាំ', 'ជា', 'ជុំ',
+  'ដ៏', 'ដាំ', 'ដៃ', 'ដោះ', 'ណា', 'ត', 'តើ', 'តែ', 'ថា', 'ទី', 'ទៅ', 'ទេ',
+  'ធំ', 'នាំ', 'នេះ', 'នោះ', 'នៃ', 'នៅ', 'បើ', 'ពី', 'ពុំ', 'មេ', 'យំ', 'លុះ',
+  'លើ', 'វា', 'សុំ', 'សូម', 'អី', 'អូ', 'អេ', 'អំ', 'ឯ', 'ឱ', 'ឱ្យ', 'ឲ្យ', 'ឬ', 'ឮ',
+  // Genuine standalone 1-cluster subscripted words
+  'ព្រះ', 'គ្រូ', 'ឆ្នាំ', 'ថ្ងៃ', 'ស្ត្រី', 'ស្រី', 'ក្រៅ', 'ក្រោម', 'ផ្ទះ', 'ភ្នំ', 'ខ្ញុំ', 'គ្នា',
+  'ល្អ', 'ថ្មី', 'ខ្លី', 'ខ្លះ', 'ស្ដី', 'ស្តី', 'ស្នើ', 'ធ្វើ', 'ធ្នូ', 'ប្រាំ', 'ផ្លូវ', 'ស្មើ',
+  'ព្រម', 'ស្ដាំ', 'ស្តាំ', 'ស្ទើរ', 'ឡើង', 'ហ្នឹង', 'អ្វី', 'អ៊ំ', 'ប្រើ', 'ប្រែ', 'ផ្ទៃ', 'ក្រម',
+  'ក្រោយ', 'ទ្វេ', 'ផ្ដើម', 'ផ្តើម', 'ផ្សាយ', 'ផ្សារ', 'ស្ដារ', 'ស្រះ', 'ស្លូត', 'ស្វែង'
+]);
+
+// Protected atomic Khmer/Pali/calendar/monastic words that iOS Safari & Chrome ICU Intl.Segmenter
+// must NEVER shred into single-character fragments (automatically sorted longest-first).
+const KHMER_ATOMIC_PROTECTED_WORDS = [
+  'ខែទុតិយាសាឍ', 'ខែទុតិយសាឍ', 'ខែបឋមាសាឍ', 'ខែបឋមសាឍ',
+  'ខែស្រាពណ៍', 'ខែភទ្របទ', 'ខែមិគសិរ', 'ខែផល្គុន', 'ខែពិសាខ', 'ខែវិសាខ',
+  'ខែអាសាឍ', 'ខែអស្សុជ', 'ខែកត្តិក', 'ខែជេស្ឋ', 'ខែបុស្ស', 'ខែមាឃ', 'ខែចេត្រ',
+  'ខែវិច្ឆិកា', 'ខែមិថុនា', 'ខែកក្កដា', 'ខែឧសភា', 'ខែកុម្ភៈ', 'ខែមករា', 'ខែមីនា', 'ខែមេសា', 'ខែសីហា', 'ខែកញ្ញា', 'ខែតុលា', 'ខែធ្នូ',
+  'ទុតិយាសាឍ', 'ទុតិយសាឍ', 'បឋមាសាឍ', 'បឋមសាឍ',
+  'ស្រាពណ៍', 'ភទ្របទ', 'មិគសិរ', 'ផល្គុន', 'ពិសាខ', 'វិសាខ', 'អាសាឍ', 'អស្សុជ', 'កត្តិក', 'ជេស្ឋ', 'បុស្ស', 'មាឃ', 'ចេត្រ',
+  'ពុទ្ធសករាជ', 'គ្រិស្ដសករាជ', 'គ្រិស្តសករាជ', 'សំរឹទ្ធិស័ក', 'អដ្ឋស័ក', 'នព្វស័ក', 'សប្តស័ក', 'ស័ព្ទស័ក', 'ចត្វាស័ក', 'បញ្ចស័ក', 'ត្រីស័ក', 'ទោស័ក', 'ឯកស័ក', 'ឆស័ក',
+  'ពុទ្ធិកបឋមសិក្សា', 'ពុទ្ធិកបឋមសិស្សា', 'ពុទ្ធិកវិទ្យាល័យ', 'ពុទ្ធិកសិក្សា', 'ពុទ្ធិកបឋម',
+  'គណៈគ្រប់គ្រង', 'មន្ទីរធម្មការ', 'សាលាអនុគណ', 'វិញ្ញាបនបត្រ',
+  'បឋមសិក្សា', 'បឋមសិស្សា', 'សមណសិស្ស', 'បេក្ខសមណ', 'សូមអនុញ្ញាត', 'របាយការណ៍',
+  'បណ្ណសរសើរ', 'អនុក្រឹត្យ', 'ក្របខណ្ឌ', 'បច្ចេកទេស', 'បណ្ណារក្ស', 'ជ័យលាភី',
+  'សិស្សពូកែ', 'ប្រឡងជាប់', 'ភារកិច្ច', 'កិត្តិយស', 'កម្មវត្ថុ', 'ព្រះករុណា',
+  'ព្រះមេគណ', 'សីលវ័ន្ត', 'ទេយ្យទាន', 'ទេយ្យវត្ថុ', 'ឯកឧត្តម', 'លោកជំទាវ',
+  'កំពង់ចាម'
+].sort((a, b) => b.length - a.length);
+const KHMER_ATOMIC_PROTECTED_SET = new Set(KHMER_ATOMIC_PROTECTED_WORDS);
+const KHMER_ATOMIC_PROTECTED_RE = new RegExp(`(${KHMER_ATOMIC_PROTECTED_WORDS.join('|')})`, 'g');
+
+function isBrokenKhmerFragment(seg) {
+  return Boolean(seg && SINGLE_KHMER_CLUSTER_RE.test(seg) && !STANDALONE_SINGLE_CLUSTER_KHMER.has(seg));
+}
 
 // Common Khmer compound words that ICU Intl.Segmenter occasionally splits in half
 const KHMER_COMPOUND_PAIRS = new Set([
@@ -196,6 +243,7 @@ const KHMER_COMPOUND_PAIRS = new Set([
   'កម្ម|វត្ថុ',
   'ព្រះ|ករុណា',
   'បឋម|សិក្សា',
+  'បឋម|សិស្សា',
   'សូម|អនុញ្ញាត',
   'គណៈ|គ្រប់គ្រង',
   'របាយ|ការណ៍',
@@ -207,7 +255,15 @@ const KHMER_COMPOUND_PAIRS = new Set([
   'រៀន|សូត្រ',
   'ថ្នាក់|រៀន',
   'ពុទ្ធ|ចក្រ',
-  'ព្រះ|សង្ឃ'
+  'ព្រះ|សង្ឃ',
+  'ជ័យ|លាភី',
+  'សិស្ស|ពូកែ',
+  'ប្រឡង|ជាប់',
+  'ក្រប|ខណ្ឌ',
+  'អនុ|ក្រឹត្យ',
+  'ត្រូវ|នឹង',
+  'ឆ្នាំ|មមី',
+  'ឆ្នាំ|មមែ'
 ]);
 
 // Multi-word Khmer phrases that ICU glues into oversized 70–110px chunks;
@@ -234,45 +290,81 @@ const KHMER_LONG_CHUNK_SPLITS = {
 };
 
 /**
- * Segment a single string into clean Khmer word chunks, repairing common ICU dictionary quirks
- * (e.g. `របស់ក្រ|សួង` -> `របស់|ក្រសួង`, `ទី១កន្លងទៅ` -> `ទី១|កន្លងទៅ`, `សិក្សា២០១២` -> `សិក្សា|២០១២`).
+ * Segment a single string into clean Khmer word chunks, repairing iOS Safari & Chrome ICU quirks
+ * (e.g. `ប|ឋ|ម|សា|ឍ` -> `បឋមសាឍ`, `សមណ|សិស្ស១អង្គ` -> `សមណសិស្ស|១អង្គ`, `របស់ក្រ|សួង` -> `របស់|ក្រសួង`).
  */
 const segmentCache = new Map();
 
-function segmentRawKhmerText(str) {
+function segmentRawKhmerText(str, customSegmenter = null) {
   if (!str) return [];
-  const cached = segmentCache.get(str);
-  if (cached !== undefined) return cached;
-  const segmenter = getKhmerWordSegmenter();
-  let raw;
-  if (segmenter) {
-    raw = Array.from(segmenter.segment(str)).map(s => s.segment);
-  } else {
-    // Graceful fallback: split around whitespace & punctuation while preserving Khmer clusters
-    raw = str.split(/(\s+|[([{«“‘)\]}»”’។៕៖ៗ,;:!?%/\-–—]+)/).filter(Boolean);
+  const useCache = !customSegmenter;
+  if (useCache) {
+    const cached = segmentCache.get(str);
+    if (cached !== undefined) return cached;
+  }
+  const segmenter = customSegmenter || getKhmerWordSegmenter();
+
+  // Pass 0: Protect atomic Khmer/Pali/calendar words BEFORE Intl.Segmenter runs so iOS ICU cannot shred them
+  const raw = [];
+  const atomicParts = str.split(KHMER_ATOMIC_PROTECTED_RE);
+  for (let pi = 0; pi < atomicParts.length; pi++) {
+    const part = atomicParts[pi];
+    if (!part) continue;
+    if (pi % 2 === 1 && KHMER_ATOMIC_PROTECTED_SET.has(part)) {
+      raw.push(part);
+      continue;
+    }
+    if (segmenter) {
+      for (const s of segmenter.segment(part)) {
+        if (s.segment) raw.push(s.segment);
+      }
+    } else {
+      const fallback = part.split(/(\s+|[([{«“‘)\]}»”’។៕៖ៗ,;:!?%/\-–—]+)/).filter(Boolean);
+      for (const f of fallback) raw.push(f);
+    }
   }
 
-  // Pass 1: Refine mixed letter+digit chunks (e.g. `សិក្សា២០១២`, `ទី១កន្លងទៅ`)
-  const refined = [];
+  // Pass 0.5: Pre-split `letters + digits + compactUnit` (e.g. `សិស្ស១អង្គ` -> `សិស្ស` + `១អង្គ`, `ចំនួន១ដង` -> `ចំនួន` + `១ដង`)
+  // BEFORE compound-pair merging so `សមណ` + `សិស្ស` always merges cleanly into `សមណសិស្ស`
+  const preSplit = [];
   for (let i = 0; i < raw.length; i++) {
     const seg = raw[i];
     if (!seg) continue;
+    const mixedUnitMatch = seg.match(/^([\u1780-\u17DF]+)([\u17E0-\u17E90-9]+)([\u1780-\u17DF]+)$/);
+    if (
+      mixedUnitMatch &&
+      !mixedUnitMatch[1].endsWith('ទី') &&
+      !mixedUnitMatch[1].endsWith('លេខ') &&
+      COMPACT_NUMBER_UNITS.has(mixedUnitMatch[3])
+    ) {
+      preSplit.push(mixedUnitMatch[1]);
+      preSplit.push(mixedUnitMatch[2] + mixedUnitMatch[3]);
+      continue;
+    }
+    preSplit.push(seg);
+  }
+
+  // Pass 1: Refine mixed letter+digit chunks and repair ICU compound/dictionary quirks
+  const refined = [];
+  for (let i = 0; i < preSplit.length; i++) {
+    const seg = preSplit[i];
+    if (!seg) continue;
 
     // Repair 3-part ICU glitch `ភារ` + `កិ` + `ច្ច` -> `ភារកិច្ច`
-    if (seg === 'ភារ' && raw[i + 1] === 'កិ' && raw[i + 2] === 'ច្ច') {
+    if (seg === 'ភារ' && preSplit[i + 1] === 'កិ' && preSplit[i + 2] === 'ច្ច') {
       refined.push('ភារកិច្ច');
       i += 2;
       continue;
     }
 
     // Repair ICU mis-split `ជានា` + `យក` -> `ជា` + `នាយក`, and `ជារ` + `ដូវ` -> `ជា` + `រដូវ`
-    if (seg === 'ជានា' && raw[i + 1] === 'យក') {
+    if (seg === 'ជានា' && preSplit[i + 1] === 'យក') {
       refined.push('ជា');
       refined.push('នាយក');
       i += 1;
       continue;
     }
-    if (seg === 'ជារ' && raw[i + 1] === 'ដូវ') {
+    if (seg === 'ជារ' && preSplit[i + 1] === 'ដូវ') {
       refined.push('ជា');
       refined.push('រដូវ');
       i += 1;
@@ -280,13 +372,13 @@ function segmentRawKhmerText(str) {
     }
 
     // Repair ICU glitch `របស់ក្រ` + `សួង` -> `របស់` + `ក្រសួង`, and `ពុទ្ធិកបឋម` + `សិក្សា` -> `ពុទ្ធិក` + `បឋមសិក្សា`
-    if (seg.endsWith('ក្រ') && seg.length > 3 && raw[i + 1] === 'សួង') {
+    if (seg.endsWith('ក្រ') && seg.length > 3 && preSplit[i + 1] === 'សួង') {
       refined.push(seg.slice(0, -3));
       refined.push('ក្រសួង');
       i += 1;
       continue;
     }
-    if (seg.endsWith('បឋម') && seg.length > 3 && raw[i + 1] === 'សិក្សា') {
+    if (seg.endsWith('បឋម') && seg.length > 3 && preSplit[i + 1] === 'សិក្សា') {
       refined.push(seg.slice(0, -3));
       refined.push('បឋមសិក្សា');
       i += 1;
@@ -300,9 +392,9 @@ function segmentRawKhmerText(str) {
       continue;
     }
 
-    // Keep common Khmer compound words & proper names unbroken (`កម្មវត្ថុ`, `ព្រះករុណា`, `បឋមសិក្សា`, ...)
-    if (raw[i + 1] && KHMER_COMPOUND_PAIRS.has(`${seg}|${raw[i + 1]}`)) {
-      refined.push(seg + raw[i + 1]);
+    // Keep common Khmer compound words & proper names unbroken (`កម្មវត្ថុ`, `ព្រះករុណា`, `បឋមសិក្សា`, `សមណសិស្ស`, ...)
+    if (preSplit[i + 1] && KHMER_COMPOUND_PAIRS.has(`${seg}|${preSplit[i + 1]}`)) {
+      refined.push(seg + preSplit[i + 1]);
       i += 1;
       continue;
     }
@@ -315,9 +407,9 @@ function segmentRawKhmerText(str) {
       continue;
     }
 
-    // Split `សិក្សា២០១២` (Khmer letters + digits, except `ទី` + digits and `ថ្ងៃទី` + digits)
+    // Split `សិក្សា២០១២` (Khmer letters + digits, except `ទី` + digits, `ថ្ងៃទី` + digits, and `លេខ` + digits)
     const letterThenDigit = seg.match(/^([\u1780-\u17DF]+)([\u17E0-\u17E90-9]+)$/);
-    if (letterThenDigit && !letterThenDigit[1].endsWith('ទី')) {
+    if (letterThenDigit && !letterThenDigit[1].endsWith('ទី') && !letterThenDigit[1].endsWith('លេខ')) {
       refined.push(letterThenDigit[1]);
       refined.push(letterThenDigit[2]);
       continue;
@@ -334,12 +426,77 @@ function segmentRawKhmerText(str) {
     refined.push(seg);
   }
 
-  if (segmentCache.size > 4000) {
-    segmentCache.clear();
+  // Pass 2: Universal iOS Safari Anti-Shredding Guard
+  // Re-join consecutive single-consonant ICU dictionary misses (e.g. `ប|ឋ|ម|សា|ឍ` -> `បឋមសាឍ`)
+  // and glue lone orphan consonants (e.g. `ឍ` after `បឋមសា`) so unknown Khmer/Pali words never tear apart.
+  const healed = [];
+  for (let i = 0; i < refined.length; i++) {
+    const seg = refined[i];
+    if (!seg) continue;
+
+    // Merge runs of 2+ consecutive broken single-cluster Khmer fragments (e.g. `ប|ឋ|ម|សា|ឍ`, `សា|ឍ`)
+    if (isBrokenKhmerFragment(seg)) {
+      let merged = seg;
+      let j = i + 1;
+      while (j < refined.length && isBrokenKhmerFragment(refined[j])) {
+        merged += refined[j];
+        j += 1;
+      }
+      if (j > i + 1) {
+        // If this fragment run started right after an unspaced Khmer stem (e.g. `បឋម` + `សា|ឍ`), glue onto stem
+        const prev = healed[healed.length - 1];
+        if (prev && KHMER_LETTER_TOKEN_RE.test(prev) && !STANDALONE_SINGLE_CLUSTER_KHMER.has(prev) && merged.length <= 4) {
+          healed[healed.length - 1] = prev + merged;
+        } else {
+          healed.push(merged);
+        }
+        i = j - 1;
+        continue;
+      }
+      // Single lone bare consonant (e.g. trailing `ឍ` or `រ`) right after an unspaced Khmer word -> glue onto previous
+      const prev = healed[healed.length - 1];
+      if (LONE_KHMER_CONSONANT_RE.test(seg) && prev && KHMER_LETTER_TOKEN_RE.test(prev)) {
+        healed[healed.length - 1] = prev + seg;
+        continue;
+      }
+    }
+
+    // Keep `លេខ` + digits (`លេខ២`, `លេខ៦៧`) and digits + compact unit (`១អង្គ`, `២រូប`, `១ដង`) glued when unspaced
+    const prev = healed[healed.length - 1];
+    if (prev && prev.endsWith('លេខ') && KHMER_OR_ASCII_DIGIT_RE.test(seg)) {
+      healed[healed.length - 1] = prev + seg;
+      continue;
+    }
+    if (prev && KHMER_OR_ASCII_DIGIT_RE.test(prev) && COMPACT_NUMBER_UNITS.has(seg)) {
+      healed[healed.length - 1] = prev + seg;
+      continue;
+    }
+
+    healed.push(seg);
   }
-  segmentCache.set(str, refined);
-  return refined;
+
+  // Pass 2.5: After healing fragment runs (e.g. `អ|ង្គ` -> `អង្គ`), glue any unspaced digit + compactUnit (`១` + `អង្គ` -> `១អង្គ`)
+  const finalSegs = [];
+  for (let i = 0; i < healed.length; i++) {
+    const seg = healed[i];
+    const prev = finalSegs[finalSegs.length - 1];
+    if (prev && KHMER_OR_ASCII_DIGIT_RE.test(prev) && COMPACT_NUMBER_UNITS.has(seg)) {
+      finalSegs[finalSegs.length - 1] = prev + seg;
+      continue;
+    }
+    finalSegs.push(seg);
+  }
+
+  if (useCache) {
+    if (segmentCache.size > 4000) {
+      segmentCache.clear();
+    }
+    segmentCache.set(str, finalSegs);
+  }
+  return finalSegs;
 }
+
+export { segmentRawKhmerText };
 
 function appendPieceToToken(token, text, type) {
   const pieces = token.pieces;
@@ -556,6 +713,14 @@ export function initKhmerFontReadyHook() {
   fontHookInitialized = true;
   if (document.fonts.ready) {
     document.fonts.ready.then(bumpFontVersion).catch(() => {});
+  }
+  // Explicitly preload bundled Khmer webfonts so iOS Safari never caches fallback Khmer Sangam MN widths in Canvas 2D
+  if (typeof document.fonts.load === 'function') {
+    Promise.allSettled([
+      document.fonts.load("400 15.2px 'Khmer OS Siemreap'"),
+      document.fonts.load("400 15px 'Khmer OS Muol Light'"),
+      document.fonts.load("400 15px 'Khmer OS Battambang'")
+    ]).then(bumpFontVersion);
   }
   if (typeof document.fonts.addEventListener === 'function') {
     document.fonts.addEventListener('loadingdone', bumpFontVersion);
@@ -781,8 +946,8 @@ export function layoutJustifiedLines({
     return { ...tok, width: w };
   });
 
-  // 2.5px conservative packing margin keeps lines tightly packed while still preventing overflow across DirectWrite/CoreText/FreeType
-  const SAFETY_PAD_PX = 2.5;
+  // 0.5px tight packing margin keeps razor-edge lines (e.g. 583.4px in 586px) identical across Windows DirectWrite & iOS CoreText
+  const SAFETY_PAD_PX = 0.5;
   const lines = [];
   let curTokens = [];
   let curWidth = 0;
@@ -871,12 +1036,12 @@ export function layoutJustifiedLines({
 
   // Mark justification metadata on each line:
   // - Never justify last line or lines without stretchable gaps
-  // - Cap explicit space stretching so explicit spaces NEVER blow up into 15–22px rivers
-  // - Smart sparse guard prevents tearing narrow Mobile lines or overly sparse lines apart
-  const BASE_SPACE_WEIGHT = 1.75;
-  const maxExplicitExtra = Math.min(4.6, fontSize * 0.30);
+  // - Strongly prioritize explicit user-typed spaces (weight 3.2, cap 7.0px) over zero-space Khmer boundaries
+  //   so continuous Khmer prose stays visually cohesive on both PC and iPhone/iOS Safari
+  const BASE_SPACE_WEIGHT = 3.2;
+  const maxExplicitExtra = Math.min(7.0, fontSize * 0.46);
   const isNarrow = maxWidthPx < 460;
-  const maxAllowedZeroExtra = isNarrow ? Math.min(3.2, fontSize * 0.25) : Math.min(5.0, fontSize * 0.33);
+  const maxAllowedZeroExtra = isNarrow ? Math.min(2.6, fontSize * 0.21) : Math.min(3.8, fontSize * 0.26);
   const maxAllowedExpOnlyExtra = isNarrow ? 7.5 : 10.5;
 
   const finalLines = lines.map((ln, idx) => {
