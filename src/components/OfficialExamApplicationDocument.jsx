@@ -5,7 +5,8 @@ import {
   DOC_FONTS,
   DOC_TYPOGRAPHY,
   getSingleLineAutoFitStyle,
-  getLandscapeCellAutoFitStyle
+  getLandscapeCellAutoFitStyle,
+  getDottedBlankStyle
 } from '../utils/documentTypographyStandard';
 import {
   InlineActionCol,
@@ -917,21 +918,21 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
               }}
             >
               <div style={{ width: '48%', textAlign: 'center', paddingTop: 14 }}>
-                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.2 }}>
-                  ថ្ងៃ...................... ខែ.............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០
+                <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+                  ថ្ងៃ................ ខែ........... ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០
                 </div>
-                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.2 }}>
-                  ថ្ងៃទី.............. ខែ........... ឆ្នាំ២០២៦
+                <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+                  ថ្ងៃទី.......... ខែ.......... ឆ្នាំ២០២៦
                 </div>
                 <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, marginTop: 6 }}>
                   អ្នកទទួល
                 </div>
               </div>
               <div style={{ width: '48%', textAlign: 'center' }}>
-                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.5 }}>
+                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: DOC_TYPOGRAPHY.dottedBlank.metaPx, whiteSpace: 'nowrap' }}>
                   ថ្ងៃព្រហស្បតិ៍ ១១កើត ខែអស្សុជ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០
                 </div>
-                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.5 }}>
+                <div style={{ fontFamily: SIEMREAP_FONT, fontSize: DOC_TYPOGRAPHY.dottedBlank.metaPx, whiteSpace: 'nowrap' }}>
                   ធ្វើនៅ ថ្ងៃទី២២ ខែតុលា ឆ្នាំ២០២៦
                 </div>
                 <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, marginTop: 6 }}>

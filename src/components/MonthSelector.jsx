@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Smartphone, Monitor, FileText, LayoutGrid, Award, ChevronLeft, ChevronRight, ArrowRight, Hand, Home } from 'lucide-react';
 import { toKhmerDigits } from '../utils/khmerNumerals';
@@ -697,11 +697,8 @@ function MonthSelector({
     const isRailPlacement = placement === 'rail';
 
     const btnEl = e.currentTarget;
-    const rect = btnEl.getBoundingClientRect();
     const startX = e.clientX;
     const startY = e.clientY;
-    const offsetX = startX - rect.left;
-    const offsetY = startY - rect.top;
 
     // Clear any leftover pending press
     if (pressPendingRef.current?.timer) {
@@ -711,15 +708,13 @@ function MonthSelector({
     const pending = {
       id,
       placement,
+      btnEl,
       pointerId: e.pointerId,
       pointerType: e.pointerType,
       startX,
       startY,
       currentX: startX,
       currentY: startY,
-      offsetX,
-      offsetY,
-      rect,
       cancelled: false,
       timer: null
     };
@@ -746,6 +741,11 @@ function MonthSelector({
       panStateRef.current.dragged = false;
       setIsPanningPc(false);
 
+      // Measure button rect lazily ONLY when long-press reorder actually triggers (0ms forced layout on normal clicks!)
+      const rect = pending.btnEl?.getBoundingClientRect ? pending.btnEl.getBoundingClientRect() : { left: pending.startX, top: pending.startY, width: 140, height: 38 };
+      const offsetX = pending.startX - rect.left;
+      const offsetY = pending.startY - rect.top;
+
       // Gentle tactile feedback on touch devices
       if (pending.pointerType !== 'mouse' && typeof navigator !== 'undefined' && navigator.vibrate) {
         try {
@@ -755,18 +755,18 @@ function MonthSelector({
         }
       }
 
-      const initialLeft = pending.currentX - pending.offsetX;
-      const initialTop = pending.currentY - pending.offsetY;
+      const initialLeft = pending.currentX - offsetX;
+      const initialTop = pending.currentY - offsetY;
 
       reorderActiveRef.current = {
         id: pending.id,
         pointerId: pending.pointerId,
-        offsetX: pending.offsetX,
-        offsetY: pending.offsetY,
+        offsetX,
+        offsetY,
         clientX: pending.currentX,
         clientY: pending.currentY,
-        width: pending.rect.width,
-        height: pending.rect.height,
+        width: rect.width,
+        height: rect.height,
         initialOrder: [...orderRef.current],
         moved: false
       };
@@ -774,8 +774,8 @@ function MonthSelector({
       document.body.classList.add('module-reordering-active');
       setDraggingButton({
         id: pending.id,
-        width: pending.rect.width,
-        height: pending.rect.height,
+        width: rect.width,
+        height: rect.height,
         initialLeft,
         initialTop
       });
@@ -1333,8 +1333,11 @@ function MonthSelector({
   const bridgeEndY = barMidY;
   const bridgeEndX = Math.max(railPoleX + 18, gutterW - rootForkOffsetX + 2);
 
-  // Build smooth organic slightly-undulating path along Box 1's top & bottom edges (6 gentle botanical waves)
-  const buildOrganicFiberPaths = (w, h) => {
+  // Memoize organic SVG fiber paths so normal button clicks never rebuild 28+ bezier strings
+  const fiberPaths = useMemo(() => {
+    if (!showHangingRail) return null;
+    const w = cardW;
+    const h = cardH;
     const midY = h / 2;
     const fx = -rootForkOffsetX;
     const segs = 6;
@@ -1363,7 +1366,6 @@ function MonthSelector({
       topTwin += ` Q ${xm.toFixed(1)} ${twinTop.toFixed(1)} ${x1.toFixed(1)} ${(i % 2 === 0 ? -0.6 : 0.7).toFixed(1)}`;
       botTwin += ` Q ${xm.toFixed(1)} ${(h + twinBot).toFixed(1)} ${x1.toFixed(1)} ${(h + (i % 2 === 0 ? 0.6 : -0.7)).toFixed(1)}`;
 
-      // Delicate curling micro-rootlets sprouting sparingly along top & bottom fibers
       const rxTop = x0 + step * (i % 2 === 0 ? 0.36 : 0.64);
       const dirTop = i % 2 === 0 ? 1 : -1;
       rootlets.push(
@@ -1379,13 +1381,11 @@ function MonthSelector({
       );
     }
 
-    // Graceful curling root tips embracing the right rounded corners of Box 1
     topMain += ` Q ${w} 0 ${w} 12 C ${w} ${(midY - 6).toFixed(1)}, ${(w - 1).toFixed(1)} ${(midY - 3).toFixed(1)}, ${(w - 5.5).toFixed(1)} ${(midY - 6.5).toFixed(1)}`;
     botMain += ` Q ${w} ${h} ${w} ${(h - 12).toFixed(1)} C ${w} ${(midY + 6).toFixed(1)}, ${(w - 1).toFixed(1)} ${(midY + 3).toFixed(1)}, ${(w - 5.5).toFixed(1)} ${(midY + 6.5).toFixed(1)}`;
     topTwin += ` Q ${w - 1.5} 1.2 ${w - 1} 12`;
     botTwin += ` Q ${w - 1.5} ${h - 1.2} ${w - 1} ${(h - 12).toFixed(1)}`;
 
-    // Delicate fork & right-corner wispy tendrils
     rootlets.push(
       `M -4 8 C -9 2, -6 -5, 1 -6.5`,
       `M -4 ${(h - 8).toFixed(1)} C -9 ${(h - 2).toFixed(1)}, -6 ${(h + 5).toFixed(1)}, 1 ${(h + 6.5).toFixed(1)}`,
@@ -1394,13 +1394,11 @@ function MonthSelector({
     );
 
     return { topMain, botMain, topTwin, botTwin, rootlets };
-  };
-
-  const fiberPaths = showHangingRail ? buildOrganicFiberPaths(cardW, cardH) : null;
+  }, [showHangingRail, cardW, cardH]);
 
   const draggingDesc = draggingButton ? getButtonDescriptor(draggingButton.id) : null;
   const portalHost =
-    typeof document !== 'undefined'
+    (draggingButton || reorderToastVisible) && typeof document !== 'undefined'
       ? document.querySelector('.monastic-app') || document.body
       : null;
 

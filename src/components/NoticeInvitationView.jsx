@@ -20,14 +20,16 @@ import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import {
   DOC_FONTS,
-  getSingleLineAutoFitStyle
+  getSingleLineAutoFitStyle,
+  getDottedBlankStyle
 } from '../utils/documentTypographyStandard';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import {
   cleanFillableInput,
   cleanDocNoInput,
   displayFillable,
-  getBookmarkItemLabel
+  getBookmarkItemLabel,
+  isBlankOrDotPlaceholder
 } from '../utils/fillableFieldHelpers';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
@@ -755,7 +757,7 @@ function OfficialNoticeDocument({
                       {docNoDisplay}
                     </span>
                   ) : (
-                    <span style={{ letterSpacing: '0.5px', color: '#000000', padding: '0 3px' }}>
+                    <span style={{ ...getDottedBlankStyle('meta'), color: '#000000', padding: '0 3px' }}>
                       ...................
                     </span>
                   )}
@@ -806,9 +808,9 @@ function OfficialNoticeDocument({
               )}
               <div
                 style={{
-                  fontFamily: MOUL_FONT,
-                  fontWeight: 400,
-                  fontSize: subjectSizePx,
+                  ...(isBlankOrDotPlaceholder(notice.subject)
+                    ? getDottedBlankStyle('body')
+                    : { fontFamily: MOUL_FONT, fontWeight: 400, fontSize: subjectSizePx }),
                   color: titleColor,
                   marginTop: 4
                 }}
@@ -1174,7 +1176,13 @@ function OfficialInvitationDocument({
                       {inv.docSuffix || 'វ.ខ.វ.'}
                     </>
                   ) : (
-                    <>លេខ........................{inv.docSuffix || 'វ.ខ.វ.'}</>
+                    <>
+                      លេខ
+                      <span style={{ ...getDottedBlankStyle('meta'), color: INK }}>
+                        ........................
+                      </span>
+                      {inv.docSuffix || 'វ.ខ.វ.'}
+                    </>
                   )}
                 </div>
               </div>
@@ -1384,7 +1392,9 @@ function OfficialInvitationDocument({
                 {inv.docNo ? (
                   <>លេខ {inv.docNo} {inv.docSuffix || 'ព.ប.ហ.ណ'}</>
                 ) : (
-                  inv.docNoLine || `លេខ........ ${inv.docSuffix || 'ព.ប.ហ.ណ'}`
+                  <span style={{ ...getDottedBlankStyle('meta'), color: INK }}>
+                    {inv.docNoLine || `លេខ........ ${inv.docSuffix || 'ព.ប.ហ.ណ'}`}
+                  </span>
                 )}
               </div>
             </div>

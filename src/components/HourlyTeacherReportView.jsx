@@ -35,8 +35,6 @@ import {
   buildDefaultAggregatedHourlyMeta,
   buildHourlyTeacherPeriodModel
 } from '../utils/hourlyTeacherAnalytics';
-import { getLiveTodayKhmerDates } from '../utils/khmerCalendar';
-import { useLiveTodayKey } from '../utils/useLiveTodayKey';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportGenericAdminSheetToExcel } from '../utils/excelExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
@@ -436,19 +434,9 @@ export default function HourlyTeacherReportView({
     toastRef.current = setTimeout(() => setToastMsg(''), 2600);
   }, []);
 
-  const liveTodayKey = useLiveTodayKey();
-  const liveDateObj = useMemo(() => {
-    const [ty, tm, td] = liveTodayKey.split('-').map(Number);
-    return new Date(ty, tm - 1, td);
-  }, [liveTodayKey]);
-  const liveToday = useMemo(
-    () => getLiveTodayKhmerDates(liveDateObj, { useKhmerNumerals }),
-    [liveDateObj, useKhmerNumerals]
-  );
-
   const model = useMemo(
-    () => buildHourlyTeacherPeriodModel({ monthKey: currentMonthKey, periodMode, adminReports, useKhmerNumerals, liveDate: liveDateObj }),
-    [currentMonthKey, periodMode, adminReports, useKhmerNumerals, liveDateObj]
+    () => buildHourlyTeacherPeriodModel({ monthKey: currentMonthKey, periodMode, adminReports, useKhmerNumerals }),
+    [currentMonthKey, periodMode, adminReports, useKhmerNumerals]
   );
 
   const buildSnapshot = useCallback(() => {
@@ -602,10 +590,9 @@ export default function HourlyTeacherReportView({
       monthKey: currentMonthKey,
       periodMode,
       adminReports: { ...(adminReports || {}), [model.storageKey]: snap },
-      useKhmerNumerals,
-      liveDate: liveDateObj
+      useKhmerNumerals
     });
-  }, [isEditingMeta, metaDraft, isAggregated, model, buildSnapshot, currentMonthKey, periodMode, adminReports, useKhmerNumerals, liveDateObj]);
+  }, [isEditingMeta, metaDraft, isAggregated, model, buildSnapshot, currentMonthKey, periodMode, adminReports, useKhmerNumerals]);
 
   const hasMetaUnsaved = useMemo(() => {
     if (!isEditingMeta || !metaDraft || !metaBaselineJson) return false;
@@ -619,14 +606,14 @@ export default function HourlyTeacherReportView({
       const fresh = {
         defaultRate: snap.defaultRate,
         header: { ...snap.header },
-        signatures: { ...snap.signatures, ...model.signatures }
+        signatures: { ...snap.signatures }
       };
       setMetaDraft(fresh);
       setMetaBaselineJson(JSON.stringify(fresh));
       setIsEditingMeta(true);
       setActiveMetaSection(initialSection);
     },
-    [buildSnapshot, model.signatures]
+    [buildSnapshot]
   );
 
   const selectMetaSection = useCallback(
@@ -1047,32 +1034,6 @@ export default function HourlyTeacherReportView({
             )}
             {metaDraft && activeMetaSection === 'signatures' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 8, background: metaDraft.signatures.autoLiveDate !== false ? '#ecfdf5' : '#fffbeb', border: `1px solid ${metaDraft.signatures.autoLiveDate !== false ? '#86efac' : '#fcd34d'}`, fontSize: 12 }}>
-                  <span style={{ color: metaDraft.signatures.autoLiveDate !== false ? '#065f46' : '#92400e', fontWeight: 700 }}>
-                    {metaDraft.signatures.autoLiveDate !== false ? '✅ Auto តាមថ្ងៃនេះ (ចន្ទគតិ + សុរិយគតិ)' : '✏️ កាលបរិច្ឆេទកំណត់ដោយដៃ'}
-                  </span>
-                  {metaDraft.signatures.autoLiveDate === false && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setMetaDraft((p) => ({
-                          ...p,
-                          signatures: {
-                            ...p.signatures,
-                            autoLiveDate: true,
-                            reporterLunarDate: liveToday.lunarDateText,
-                            approverLunarDate: liveToday.lunarDateText,
-                            reporterSolarDate: liveToday.solarDateMatch,
-                            approverSolarDate: liveToday.solarDateMatch
-                          }
-                        }))
-                      }
-                      style={{ border: '1px solid #059669', background: '#ffffff', color: '#047857', borderRadius: 6, padding: '3px 8px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
-                    >
-                      🔄 Auto ថ្ងៃនេះ
-                    </button>
-                  )}
-                </div>
                 <div>
                   <label style={labelStyle}>ថ្ងៃចន្ទគតិ</label>
                   <input
@@ -1081,7 +1042,7 @@ export default function HourlyTeacherReportView({
                     onChange={(e) =>
                       setMetaDraft((p) => ({
                         ...p,
-                        signatures: { ...p.signatures, autoLiveDate: false, reporterLunarDate: e.target.value, approverLunarDate: e.target.value }
+                        signatures: { ...p.signatures, reporterLunarDate: e.target.value, approverLunarDate: e.target.value }
                       }))
                     }
                     style={inputStyle}
@@ -1095,7 +1056,7 @@ export default function HourlyTeacherReportView({
                     onChange={(e) =>
                       setMetaDraft((p) => ({
                         ...p,
-                        signatures: { ...p.signatures, autoLiveDate: false, reporterSolarDate: e.target.value, approverSolarDate: e.target.value }
+                        signatures: { ...p.signatures, reporterSolarDate: e.target.value, approverSolarDate: e.target.value }
                       }))
                     }
                     style={inputStyle}

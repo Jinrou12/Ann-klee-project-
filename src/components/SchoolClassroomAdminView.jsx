@@ -24,7 +24,8 @@ import {
   DOC_FONTS,
   DOC_TYPOGRAPHY,
   getSingleLineAutoFitStyle,
-  getLandscapeCellAutoFitStyle
+  getLandscapeCellAutoFitStyle,
+  getDottedBlankStyle
 } from '../utils/documentTypographyStandard';
 import {
   INITIAL_SCHOOL_INVENTORY_2026,
@@ -154,16 +155,15 @@ function OfficialSchoolLetterhead({ isLandscape, leftLines = [] }) {
         {leftLines.map((line, i) => {
           const isDocNo = line.startsWith('លេខ');
           const fit = getSingleLineAutoFitStyle(line, {
-            baseFontSize: isDocNo ? 13 : i === 0 ? T.orgLeft.screenPx : T.orgLeft.subLinePx,
-            maxChars: isLandscape ? 42 : 34,
-            minFontSize: 11.8
+            baseFontSize: isDocNo ? T.dottedBlank.metaPx : i === 0 ? T.orgLeft.screenPx : T.orgLeft.subLinePx,
+            maxChars: isLandscape ? 46 : 40,
+            minFontSize: 12.2
           });
           return (
             <div
               key={i}
               style={{
-                fontFamily: isDocNo ? SIEMREAP_FONT : MOUL_FONT,
-                fontWeight: 400,
+                ...(isDocNo ? getDottedBlankStyle('meta') : { fontFamily: MOUL_FONT, fontWeight: 400 }),
                 ...fit
               }}
             >
@@ -227,7 +227,7 @@ function OfficialSchoolInventoryDoc({
     <div id={id} className="printable-document printable-document-landscape" data-orientation="landscape" style={{ background: '#ffffff', color: '#000000' }}>
         <OfficialSchoolLetterhead
           isLandscape
-          leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ................................ព.ប.ហ.ណ']}
+          leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ........................ព.ប.ហ.ណ']}
         />
         <div style={{ textAlign: 'center', marginBottom: 8 }}>
           <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleMain.screenPx }}>បញ្ជីសារពើភ័ណ្ឌសាលា</div>
@@ -370,8 +370,8 @@ function OfficialSchoolInventoryDoc({
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 6, whiteSpace: 'nowrap' }}>នាយកសាលា</div>
           </div>
           <div style={{ width: '46%', textAlign: 'center' }}>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14, whiteSpace: 'nowrap' }}>ថ្ងៃ............... ខែ............. ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}</div>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14, whiteSpace: 'nowrap' }}>ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ{fmt(yNum)}</div>
+            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}</div>
+            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{fmt(yNum)}</div>
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>អ្នកធ្វើតារាង</div>
           </div>
         </div>
@@ -420,7 +420,7 @@ function OfficialClassInventoryDoc({
     <div id={id} className="printable-document" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000' }}>
         <OfficialSchoolLetterhead
           isLandscape={false}
-          leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ................................ព.ប.ហ.ណ']}
+          leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ........................ព.ប.ហ.ណ']}
         />
         <div style={{ textAlign: 'center', marginBottom: 8 }}>
           <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleMain.screenPx }}>បញ្ជីសារពើភ័ណ្ឌ</div>
@@ -540,8 +540,8 @@ function OfficialClassInventoryDoc({
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 6, whiteSpace: 'nowrap' }}>នាយកសាលា</div>
           </div>
           <div style={{ width: '48%', textAlign: 'center' }}>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14, whiteSpace: 'nowrap' }}>ថ្ងៃ............... ខែ............. ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}</div>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14, whiteSpace: 'nowrap' }}>ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ{fmt(yNum)}</div>
+            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}</div>
+            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{fmt(yNum)}</div>
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>គ្រូបន្ទុកថ្នាក់</div>
           </div>
         </div>

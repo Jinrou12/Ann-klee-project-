@@ -2,6 +2,7 @@
 // Pure, read-only extractors & safe Finance link builders that never overwrite locked historical months
 // or user manual overrides.
 import { toKhmerDigits, toArabicDigits, parseKhmerNumber } from './khmerNumerals.js';
+import { isBlankOrDotPlaceholder } from './fillableFieldHelpers.js';
 import { KHMER_SOLAR_MONTHS } from './khmerCalendar.js';
 import { buildAwardFinanceModel } from './awardCeremonyBuilder.js';
 import { buildExamApplicationModel, getExamApplicationStorageKey } from './examApplicationBuilder.js';
@@ -284,7 +285,7 @@ export function buildSharedTeacherRoster({ year = '2026', monthKey = '', adminRe
 
   const upsert = (entry) => {
     const name = normalizeNameKey(entry?.name);
-    if (!name) return;
+    if (!name || isBlankOrDotPlaceholder(name)) return;
     if (!byName.has(name)) {
       byName.set(name, {
         name,

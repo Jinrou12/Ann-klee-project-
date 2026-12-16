@@ -42,7 +42,7 @@ function renderTokenPieces(pieces, moulFontFamily) {
  * Shared by BOTH <KhmerJustifiedText /> and multi-page A4 line-by-line paragraph flow
  * so single-block and cross-page split paragraphs are 100% pixel-identical.
  */
-export default function KhmerJustifiedLine({
+function KhmerJustifiedLine({
   line,
   spaceW = 5,
   leftIndent = 0,
@@ -193,4 +193,6 @@ export default function KhmerJustifiedLine({
     </div>
   );
 }
+
+export default React.memo(KhmerJustifiedLine);
 

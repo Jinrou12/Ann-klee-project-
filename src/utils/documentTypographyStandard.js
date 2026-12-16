@@ -153,20 +153,54 @@ export const DOC_TYPOGRAPHY = Object.freeze({
     screenPx: 12.5,
     wordPt: 9.5,
     font: DOC_FONTS.SIEMREAP
+  }),
+  /**
+   * Canonical Dotted Blank Placeholder Standard (Rule 22):
+   * Ensures every fillable `........` line across all 7 new document modules has uniform
+   * dot size & thickness (Khmer OS Siemreap Regular 400, zero Bold/Muol swelling,
+   * zero letter-spacing drift) on Screen (PC & Mobile /mp), Print, PDF, and Word.
+   */
+  dottedBlank: Object.freeze({
+    bodyPx: 15,
+    bodyWordPt: 11.5,
+    metaPx: 14,
+    metaWordPt: 10.5,
+    font: DOC_FONTS.SIEMREAP,
+    fontWeight: 400,
+    letterSpacing: 0
   })
 });
+
+/**
+ * Return canonical CSS inline style for dotted blank placeholders (`body` = 15px, `meta` = 14px).
+ */
+export function getDottedBlankStyle(variant = 'body') {
+  const D = DOC_TYPOGRAPHY.dottedBlank;
+  return {
+    fontFamily: D.font,
+    fontWeight: D.fontWeight,
+    fontSize: variant === 'meta' ? D.metaPx : D.bodyPx,
+    letterSpacing: D.letterSpacing,
+    fontSynthesis: 'none'
+  };
+}
 
 /**
  * Single-Line Auto-Fit Guard (Rule 22):
  * Keeps designated 1-line official fields (kingdom, motto, dates, short cells) on a single line.
  * If text is slightly longer than expected, steps fontSize down gently (up to minFontSize)
  * instead of wrapping onto an awkward 2nd line.
+ * Dot-aware: narrow `.` blank runs are weighted by real visual width (~0.38x) so dotted dates
+ * and document numbers keep their crisp standard 14px size without unnecessary shrinking.
  */
 export function getSingleLineAutoFitStyle(
   text = '',
   { baseFontSize = 14.5, maxChars = 46, minFontSize = 12.5 } = {}
 ) {
-  const len = String(text ?? '').trim().length;
+  const trimmed = String(text ?? '').trim();
+  const len = /\.{4,}/.test(trimmed)
+    ? trimmed.replace(/\.{4,}/g, (m) => '.'.repeat(Math.ceil(m.length * 0.38))).length
+    : trimmed.length;
   let fontSize = baseFontSize;
   if (len > maxChars && maxChars > 0) {
     const ratio = maxChars / len;

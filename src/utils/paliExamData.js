@@ -1,6 +1,6 @@
 // Source: បញ្ជីឈ្មោះបាលីរង_ក្រុងកំពង់ចាម_ឆ្នាំ២០២៦_២០២៧_.xlsx
 import { toKhmerDigits, toArabicDigits } from './khmerNumerals';
-import { getBuddhistEra, getKhmerZodiac, getKhmerSak, KHMER_SOLAR_MONTHS, getLiveTodayKhmerDates } from './khmerCalendar';
+import { getBuddhistEra, getKhmerZodiac, getKhmerSak, KHMER_SOLAR_MONTHS } from './khmerCalendar';
 import { INITIAL_STUDENT_PROFILES_2026 } from './studentHistoryData';
 import { normalizeStudentGrade, normalizeStudentNameKey } from './studentMaster';
 
@@ -363,8 +363,7 @@ export function buildPaliExamModel({
   year = '2026',
   adminReports = {},
   studentMaster = [],
-  useKhmerNumerals = true,
-  liveDate = null
+  useKhmerNumerals = true
 } = {}) {
   const storageKey = getPaliExamStorageKey(year);
   const base = buildDefaultPaliExamState(year);
@@ -379,21 +378,7 @@ export function buildPaliExamModel({
   };
 
   const header = { ...base.header, ...(saved?.header || {}) };
-  const mergedSig = { ...base.signatures, ...(saved?.signatures || {}) };
-  const isAutoLiveDate = mergedSig.autoLiveDate !== false;
-  const liveToday = isAutoLiveDate
-    ? getLiveTodayKhmerDates(liveDate || new Date(), { useKhmerNumerals })
-    : null;
-  const signatures = isAutoLiveDate
-    ? {
-        ...mergedSig,
-        autoLiveDate: true,
-        approverLunarDate: liveToday.lunarDateText,
-        approverSolarDate: liveToday.solarDateMake,
-        preparerLunarDate: liveToday.lunarDateText,
-        preparerSolarDate: liveToday.solarDateMake
-      }
-    : { ...mergedSig, autoLiveDate: false };
+  const signatures = { ...base.signatures, ...(saved?.signatures || {}) };
 
   let rawRows = [];
   const hasLiveMaster = Array.isArray(studentMaster) && studentMaster.length > 0;

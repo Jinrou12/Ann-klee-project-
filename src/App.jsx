@@ -163,34 +163,55 @@ export default function App() {
   const [queue, setQueue] = useState(() => getOfflineQueue());
   const [trainingCount, setTrainingCount] = useState(() => getStoredTrainingDataset().length);
 
-  // Active view states + Keep-Alive LRU cache (PC keeps up to 10 visited modules, Mobile keeps last 4 to save RAM)
+  // Active view states + Keep-Alive LRU cache (PC keeps up to 6 visited modules, Mobile keeps last 4 to save RAM)
+  // CRITICAL PERF: `mountedModes` preserves STABLE DOM insertion order so switching cached modules NEVER detaches/re-appends
+  // 1,100+ node DOM subtrees via appendChild; recency order is tracked purely in `mountedLruRef`.
   const [appMode, setAppMode] = useState('main'); // 'main' | 'admin_report' | 'award_ceremony' | ...
   const [visualAppMode, setVisualAppMode] = useState('main');
   const visualAppModeRef = useRef('main');
   const [mountedModes, setMountedModes] = useState(['main']);
   const mountedModesRef = useRef(['main']);
+  const mountedLruRef = useRef(['main']);
   const [isModeTransitionPending, startModeTransition] = useTransition();
   const [historyTabRequest, setHistoryTabRequest] = useState(null);
   const [activeTab, setActiveTab] = useState('leave'); // 'leave' | 'idcard' | 'finance' | 'upload' | 'summary'
   const [visualActiveTab, setVisualActiveTab] = useState('leave');
 
-  const touchMountedMode = useCallback((modeId, limit) => {
+  const recordLruVisit = useCallback((modeId) => {
+    const nextLru = mountedLruRef.current.filter((m) => m !== modeId);
+    nextLru.push(modeId);
+    mountedLruRef.current = nextLru;
+  }, []);
+
+  const ensureMountedMode = useCallback((modeId, limit) => {
+    recordLruVisit(modeId);
+    // Already mounted -> keep DOM order 100% frozen (0 appendChild DOM moves, 0 redundant setMountedModes!)
+    if (mountedModesRef.current.includes(modeId)) return;
     setMountedModes((prev) => {
-      const filtered = prev.filter((m) => m !== modeId);
-      filtered.push(modeId);
-      const nextList = filtered.length > limit ? filtered.slice(filtered.length - limit) : filtered;
+      if (prev.includes(modeId)) return prev;
+      let nextList = [...prev, modeId];
+      while (nextList.length > limit) {
+        // Evict the least-recently-used mode (never evicting modeId) while keeping remaining DOM nodes in place!
+        const evictId = mountedLruRef.current.find((id) => id !== modeId && nextList.includes(id)) || nextList[0];
+        nextList = nextList.filter((m) => m !== evictId);
+        mountedLruRef.current = mountedLruRef.current.filter((m) => m !== evictId);
+      }
       mountedModesRef.current = nextList;
       return nextList;
     });
-  }, []);
+  }, [recordLruVisit]);
 
   useEffect(() => {
-    const limit = isMobile ? 4 : 10;
+    const limit = isMobile ? 4 : 6;
     setMountedModes((prev) => {
       if (prev.length <= limit) return prev;
-      const filtered = prev.filter((m) => m !== appMode);
-      filtered.push(appMode);
-      const nextList = filtered.slice(filtered.length - limit);
+      let nextList = [...prev];
+      while (nextList.length > limit) {
+        const evictId = mountedLruRef.current.find((id) => id !== appMode && nextList.includes(id)) || nextList.find((m) => m !== appMode);
+        if (!evictId) break;
+        nextList = nextList.filter((m) => m !== evictId);
+        mountedLruRef.current = mountedLruRef.current.filter((m) => m !== evictId);
+      }
       mountedModesRef.current = nextList;
       return nextList;
     });
@@ -202,13 +223,13 @@ export default function App() {
       : nextOrUpdater;
     if (next === visualAppModeRef.current) return;
     visualAppModeRef.current = next;
-    const limit = isMobileRef.current ? 4 : 10;
+    const limit = isMobileRef.current ? 4 : 6;
 
     if (mountedModesRef.current.includes(next)) {
-      // Already cached in Keep-Alive -> flip button + paper synchronously in 1 single frame (~16ms)
+      // Already cached in Keep-Alive -> update LRU ref ONLY (0 DOM moves!) and flip visibility in 1 frame
+      recordLruVisit(next);
       setVisualAppMode(next);
       setAppMode(next);
-      touchMountedMode(next, limit);
       return;
     }
 
@@ -216,10 +237,10 @@ export default function App() {
     // then mount the new module cleanly inside transition
     setVisualAppMode(next);
     startModeTransition(() => {
-      touchMountedMode(next, limit);
+      ensureMountedMode(next, limit);
       setAppMode(next);
     });
-  }, [touchMountedMode, startModeTransition]);
+  }, [recordLruVisit, ensureMountedMode, startModeTransition]);
 
   const switchActiveTab = useCallback((nextTab) => {
     setVisualActiveTab(nextTab);
@@ -3931,35 +3952,39 @@ export default function App() {
         </div>
       )}
 
-      {/* Modals */}
-      <StudentMasterModal
-        isOpen={isStudentModalOpen}
-        onClose={() => setIsStudentModalOpen(false)}
-        students={appState.studentMaster}
-        graduatedStudents={appState.adminReports?.[STUDENT_GRADUATED_REPORT_KEY]?.students || []}
-        adminReports={appState.adminReports}
-        activeYear={activeYear}
-        isMobile={isMobile}
-        onUpdateStudents={mutateStudents}
-        onOpenBirthCertScan={() => {
-          setIsStudentModalOpen(false);
-          setHistoryTabRequest((prev) => ({ tab: 'scan', seq: (prev?.seq || 0) + 1 }));
-          switchAppMode('history_profile');
-        }}
-        canEdit={canEditStudentMaster}
-        canUploadExcel={canExportOffice}
-        canReset={isOwner}
-      />
+      {/* Modals (mounted strictly while open so closed modals never re-run hooks/memos on module switches) */}
+      {isStudentModalOpen && (
+        <StudentMasterModal
+          isOpen={isStudentModalOpen}
+          onClose={() => setIsStudentModalOpen(false)}
+          students={appState.studentMaster}
+          graduatedStudents={appState.adminReports?.[STUDENT_GRADUATED_REPORT_KEY]?.students || EMPTY_ARRAY}
+          adminReports={appState.adminReports}
+          activeYear={activeYear}
+          isMobile={isMobile}
+          onUpdateStudents={mutateStudents}
+          onOpenBirthCertScan={() => {
+            setIsStudentModalOpen(false);
+            setHistoryTabRequest((prev) => ({ tab: 'scan', seq: (prev?.seq || 0) + 1 }));
+            switchAppMode('history_profile');
+          }}
+          canEdit={canEditStudentMaster}
+          canUploadExcel={canExportOffice}
+          canReset={isOwner}
+        />
+      )}
 
-      <ApiKeyModal
-        isOpen={isApiKeyModalOpen}
-        onClose={() => setIsApiKeyModalOpen(false)}
-        onKeySaved={key => {
-          localEditVersionRef.current += 1;
-          setApiKey(key);
-        }}
-        onTelegramConfigSaved={mutateTelegramConfig}
-      />
+      {isApiKeyModalOpen && (
+        <ApiKeyModal
+          isOpen={isApiKeyModalOpen}
+          onClose={() => setIsApiKeyModalOpen(false)}
+          onKeySaved={key => {
+            localEditVersionRef.current += 1;
+            setApiKey(key);
+          }}
+          onTelegramConfigSaved={mutateTelegramConfig}
+        />
+      )}
     </div>
   );
 }

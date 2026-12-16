@@ -31,7 +31,7 @@ import KhmerJustifiedLine from './KhmerJustifiedLine';
  * - moulFontFamily: monastic title font family
  * - style: extra outer container styles (margins, padding, color, etc.)
  */
-export default function KhmerJustifiedText({
+function KhmerJustifiedText({
   text = '',
   boldPhrases = null,
   highlightMonasticTitles = false,
@@ -248,4 +248,6 @@ export default function KhmerJustifiedText({
     </div>
   );
 }
+
+export default React.memo(KhmerJustifiedText);
 

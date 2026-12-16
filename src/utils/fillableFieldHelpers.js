@@ -45,6 +45,19 @@ export function displayFillable(val, fallbackDots = '........................') 
 }
 
 /**
+ * Format a fillable field for inline Khmer markdown (`**bold**` or `==moul==`):
+ * - When blank/dotted, omits markers so blank dots ALWAYS render in uniform Regular Siemreap (never fat/bold dots)
+ * - When real user text is entered, wraps with the chosen marker (`**` or `==`)
+ */
+export function formatFillableInline(val, fallbackDots = '........................', marker = '**') {
+  const rendered = displayFillable(val, fallbackDots);
+  if (isBlankOrDotPlaceholder(val) || !marker) {
+    return rendered;
+  }
+  return `${marker}${rendered}${marker}`;
+}
+
+/**
  * Extract just the user-typed code from a document number line like "លេខ៖ ០១៦/២៦ ព.ប.ហ.ណ"
  * or return '' if it is still blank/dotted (e.g. "លេខ៖ .....................ព.ប.ហ.ណ").
  */

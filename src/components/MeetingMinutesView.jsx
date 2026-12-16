@@ -28,7 +28,8 @@ import {
   DOC_FONTS,
   DOC_A4_METRICS,
   DOC_TYPOGRAPHY,
-  getSingleLineAutoFitStyle
+  getSingleLineAutoFitStyle,
+  getDottedBlankStyle
 } from '../utils/documentTypographyStandard';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
@@ -79,8 +80,8 @@ function buildBlankAttendanceRows(monthKey = '2026-06', count = DEFAULT_BLANK_AT
 function buildAttendanceBlankDates(monthKey = '2026-06', useKhmerNumerals = true) {
   const dates = getMonthEndReportDates(monthKey, { useKhmerNumerals });
   return {
-    blankLunar: `ថ្ងៃ........................ខែ................ឆ្នាំ${dates.zodiac} ${dates.sak} ព.ស.${dates.beYear}`,
-    blankSolar: `កំពង់ចាម ត្រូវនឹងថ្ងៃទី...........ខែ..........ឆ្នាំ${dates.yearKhmer}`,
+    blankLunar: `ថ្ងៃ................ ខែ........... ឆ្នាំ${dates.zodiac} ${dates.sak} ព.ស.${dates.beYear}`,
+    blankSolar: `កំពង់ចាម ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ${dates.yearKhmer}`,
     monthLunar: dates.lunarDateText,
     monthSolar: dates.solarDateTextFinance
   };
@@ -797,11 +798,12 @@ function OfficialMeetingAttendanceDocument({
                 {attSubject2 ? <div>{attSubject2}</div> : null}
               </div>
             ) : (
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.2, textAlign: 'left', lineHeight: 1.65 }}>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.2, textAlign: 'left', lineHeight: 1.56 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', width: '100%' }}>
                   <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>ស្ដីពី៖</span>
                   <span
                     style={{
+                      ...getDottedBlankStyle('body'),
                       flex: 1,
                       minWidth: 0,
                       display: 'block',
@@ -814,6 +816,7 @@ function OfficialMeetingAttendanceDocument({
                 </div>
                 <div
                   style={{
+                    ...getDottedBlankStyle('body'),
                     width: '100%',
                     overflow: 'hidden',
                     whiteSpace: 'nowrap'
@@ -988,16 +991,16 @@ function OfficialMeetingAttendanceDocument({
           <div style={{ width: '54%', textAlign: 'center' }}>
             <div
               style={{
-                fontFamily: SIEMREAP_FONT,
-                ...getSingleLineAutoFitStyle(attLunarDisplay, { baseFontSize: 14, maxChars: 54, minFontSize: 12 })
+                ...(isBlankOrDotPlaceholder(attLunarDisplay) ? getDottedBlankStyle('meta') : { fontFamily: SIEMREAP_FONT, fontWeight: 400 }),
+                ...getSingleLineAutoFitStyle(attLunarDisplay, { baseFontSize: DOC_TYPOGRAPHY.dottedBlank.metaPx, maxChars: 54, minFontSize: 12.2 })
               }}
             >
               {attLunarDisplay}
             </div>
             <div
               style={{
-                fontFamily: SIEMREAP_FONT,
-                ...getSingleLineAutoFitStyle(attSolarDisplay, { baseFontSize: 14, maxChars: 48, minFontSize: 12 })
+                ...(isBlankOrDotPlaceholder(attSolarDisplay) ? getDottedBlankStyle('meta') : { fontFamily: SIEMREAP_FONT, fontWeight: 400 }),
+                ...getSingleLineAutoFitStyle(attSolarDisplay, { baseFontSize: DOC_TYPOGRAPHY.dottedBlank.metaPx, maxChars: 50, minFontSize: 12.2 })
               }}
             >
               {attSolarDisplay}

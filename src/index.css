@@ -3332,7 +3332,6 @@ body.student-master-modal-open .monastic-app .exam-right-bookmarks-rail .exam-bo
 /* Scoped Keep-Alive panel isolation for instant module switching (zero impact on visible layouts or print/PDF) */
 .agy-keepalive-panel.agy-keepalive-hidden {
   display: none !important;
-  content-visibility: hidden;
 }
 
 @media print {
@@ -3368,4 +3367,605 @@ body.student-master-modal-open .monastic-app .exam-right-bookmarks-rail .exam-bo
   100% {
     transform: translateX(320%);
   }
+}
+
+/* ============================================================================
+   OPT-IN 3D ROMDUOL A BOTANICAL BOOKMARK RAIL (PC Tucked Under Right Paper Edge
+   + Mobile Tucked Under Top Edge) — Strictly Isolated (Rules 8, 11, 15, 18)
+   Zero modifications to existing .right-paper-bookmark-* or legacy modules!
+   ============================================================================ */
+.monastic-app .teacher-hr-romduol-paper-host .printable-document {
+  position: relative;
+  z-index: 12;
+}
+
+.monastic-app .teacher-hr-romduol-mobile-body {
+  position: relative;
+  z-index: 10;
+}
+
+.monastic-app .romduol-3d-bookmark-rail {
+  position: absolute;
+  left: calc(100% - 20px);
+  top: -8px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+  user-select: none;
+}
+
+.monastic-app .romduol-3d-crown-wrap {
+  position: relative;
+  margin-left: 9.5px; /* 9.5 + 14.5 (12.3% stem center of 118px) = 24.0px stem axis */
+  margin-bottom: -10px;
+  width: 118px;
+  height: 106px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.monastic-app .romduol-3d-crown-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.18));
+}
+
+.monastic-app .romduol-3d-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  z-index: 6;
+}
+
+/* Straight 3D green botanical stem — 1:1 twin of left 3D Lotus sidebar, auto-stretches with tab count */
+.monastic-app .romduol-3d-stem-shaft {
+  position: absolute;
+  left: 21.8px; /* centered at 24.0px axis -> 100% + 4px outside paper edge */
+  top: 0;
+  bottom: -10px;
+  width: 4.4px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #35521d 0%, #5e8431 28%, #98be58 50%, #648a35 76%, #314b1a 100%);
+  box-shadow: 1px 0 4px rgba(15, 23, 42, 0.2);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.monastic-app .romduol-3d-tabs-scroll {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 10px 6px 20px; /* places 8px node at 20..28px -> 0.0px flush with white A4 paper right edge! */
+  max-height: 480px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  pointer-events: auto;
+}
+
+.monastic-app .romduol-3d-row {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Slim 3D green bamboo-sheath node (turns luminous brushed gold on active tab) */
+.monastic-app .romduol-3d-node {
+  position: relative;
+  width: 8px;
+  height: 30px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #245d20 0%, #52a13f 35%, #b3e87d 54%, #438e33 78%, #1e4f1a 100%);
+  border: 0.6px solid rgba(24, 72, 22, 0.75);
+  box-shadow: 1px 1px 3px rgba(15, 23, 42, 0.22);
+  flex-shrink: 0;
+  z-index: 5;
+  transition: background 0.18s ease, filter 0.18s ease;
+}
+
+.monastic-app .romduol-3d-node.is-active {
+  background: linear-gradient(90deg, #9a6715 0%, #e5b23a 35%, #fef08a 55%, #c2871e 80%, #7d4e0d 100%);
+  border-color: #85520d;
+  box-shadow: 0 0 7px rgba(217, 160, 40, 0.45);
+}
+
+/* GPU-composited golden glow overlay (animates opacity only -> 0ms main-thread repaint, no filter ancestor!) */
+.monastic-app .romduol-3d-node.is-active::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 11px rgba(250, 204, 21, 0.78);
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.monastic-app .romduol-3d-rib-shadow {
+  display: inline-flex;
+  transition: transform 0.22s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.monastic-app .romduol-3d-row:hover .romduol-3d-rib-shadow {
+  transform: translateX(4px);
+}
+
+.monastic-app .romduol-3d-rib-shadow.is-active {
+  filter: drop-shadow(1px 3px 6px rgba(136, 19, 55, 0.26));
+}
+
+.monastic-app .romduol-3d-row.is-active:hover .romduol-3d-rib-shadow.is-active {
+  transform: translateX(1px);
+}
+
+/* Swallowtail-notched luxury silk ribbons harmonizing 1:1 with left Lotus sidebar */
+.monastic-app .romduol-3d-rib {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  margin-left: 1px;
+  padding: 0 14px 0 0;
+  border: none;
+  font-family: inherit;
+  font-size: 12.2px;
+  line-height: 1.3;
+  white-space: nowrap;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 50%, 100% 100%, 0 100%);
+  transition: width 0.16s ease, background 0.16s ease;
+}
+
+.monastic-app .romduol-3d-rib-add {
+  width: 136px;
+  padding: 0 18px 0 11px;
+  background: linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%);
+  color: #475569;
+  font-weight: 800;
+  border-top: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+  cursor: pointer;
+  justify-content: flex-start;
+}
+
+.monastic-app .romduol-3d-rib.is-idle {
+  width: 152px;
+  background: linear-gradient(180deg, #fffefb 0%, #f7f3e8 100%);
+  color: #3f3626;
+  border-top: 1px solid #e2d8c3;
+  border-bottom: 1px solid #e2d8c3;
+}
+
+.monastic-app .romduol-3d-rib.is-active {
+  width: 164px;
+  background: linear-gradient(180deg, #d82b5a 0%, #b51744 55%, #8f1136 100%);
+  color: #ffffff;
+}
+
+.monastic-app .romduol-3d-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 10px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12.2px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.monastic-app .romduol-3d-rib.is-active .romduol-3d-tab-btn {
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.monastic-app .romduol-3d-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background: #c5a255;
+  flex-shrink: 0;
+}
+
+.monastic-app .romduol-3d-rib.is-active .romduol-3d-dot {
+  background: #fde68a;
+}
+
+.monastic-app .romduol-3d-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monastic-app .romduol-3d-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  height: 24px;
+  margin-right: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  opacity: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: width 0.14s ease, opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.monastic-app .romduol-3d-row:hover .romduol-3d-del,
+.monastic-app .romduol-3d-row.is-active .romduol-3d-del {
+  width: 22px;
+  margin-right: 1px;
+  opacity: 1;
+}
+
+.monastic-app .romduol-3d-rib.is-active .romduol-3d-del {
+  color: #ffe4e6;
+}
+
+.monastic-app .romduol-3d-del:hover {
+  background: rgba(220, 38, 38, 0.15);
+  color: #dc2626;
+}
+
+.monastic-app .romduol-3d-rib.is-active .romduol-3d-del:hover {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.monastic-app .romduol-3d-tassel-wrap {
+  position: relative;
+  margin-left: 6px; /* 6.0 + 18.0 (41% ring center of 44px) = 24.0px stem axis */
+  margin-top: 2px;
+  width: 44px;
+  height: 134px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.monastic-app .romduol-3d-tassel-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.22));
+}
+
+/* Compact ribbon width on 1280px–1460px laptops so bookmark never clips viewport right edge */
+@media screen and (max-width: 1460px) {
+  .monastic-app .romduol-3d-rib-add {
+    width: 118px;
+  }
+  .monastic-app .romduol-3d-rib.is-idle {
+    width: 128px;
+  }
+  .monastic-app .romduol-3d-rib.is-active {
+    width: 138px;
+  }
+}
+
+/* Eye-Care Dark Mode for 3D Romduol Bookmark (PC) */
+.monastic-app[data-theme="dark"] .romduol-3d-crown-img {
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
+}
+
+.monastic-app[data-theme="dark"] .romduol-3d-tassel-img {
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.48));
+}
+
+.monastic-app[data-theme="dark"] .romduol-3d-rib-add {
+  background: linear-gradient(180deg, #3a4c63 0%, #2f3e52 100%) !important;
+  color: #e2e8f0 !important;
+  border-top-color: rgba(255, 255, 255, 0.14);
+  border-bottom-color: rgba(0, 0, 0, 0.3);
+}
+
+.monastic-app[data-theme="dark"] .romduol-3d-rib.is-idle {
+  background: linear-gradient(180deg, #354559 0%, #2b394b 100%) !important;
+  color: #f1ede2 !important;
+  border-top-color: rgba(253, 230, 138, 0.22);
+  border-bottom-color: rgba(0, 0, 0, 0.32);
+}
+
+.monastic-app[data-theme="dark"] .romduol-3d-rib.is-idle .romduol-3d-dot {
+  background: #d4b05c;
+}
+
+.monastic-app[data-theme="dark"] .romduol-3d-rib-shadow.is-active {
+  filter: drop-shadow(0 3px 8px rgba(216, 43, 90, 0.44));
+}
+
+/* MOBILE: Horizontal 3D Romduol Bookmark Strip tucked cleanly under top edge of card / A4 desk */
+.monastic-app .romduol-3d-bookmark-mobile {
+  position: relative;
+  z-index: 4;
+  margin-bottom: -14px; /* cancels parent 12px flex gap + tucks 2px flush beneath top edge of card / A4 desk */
+  padding: 2px 6px 0 6px;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.monastic-app .romduol-3d-bookmark-mobile::-webkit-scrollbar {
+  display: none;
+}
+
+.monastic-app .romduol-3d-mobile-track {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 100%;
+  padding-bottom: 2px;
+}
+
+.monastic-app .romduol-3d-mobile-stem {
+  position: absolute;
+  left: 9px;
+  right: 4px;
+  bottom: 2px;
+  height: 3.5px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #21571e 0%, #a8df74 50%, #1d4d1a 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.monastic-app .romduol-3d-mobile-crown {
+  width: 42px;
+  height: 38px;
+  object-fit: contain;
+  flex-shrink: 0;
+  position: relative;
+  bottom: -4px;
+  z-index: 4;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.2));
+}
+
+.monastic-app .romduol-3d-mobile-tabs {
+  position: relative;
+  z-index: 5;
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding-bottom: 3px;
+}
+
+.monastic-app .romduol-3d-mobile-tab-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  border-radius: 8px 8px 0 0;
+  overflow: hidden;
+  border: 1px solid #ddd2bc;
+  border-bottom: none;
+  background: linear-gradient(180deg, #fffefb 0%, #f5f0e2 100%);
+  box-shadow: 0 -1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.monastic-app .romduol-3d-mobile-tab-wrap.is-active {
+  border-color: #9f1239;
+  background: linear-gradient(180deg, #dc2e5e 0%, #9f1239 100%);
+  box-shadow: 0 -2px 7px rgba(159, 18, 57, 0.28);
+}
+
+.monastic-app .romduol-3d-mobile-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  color: #3f3626;
+  font-family: inherit;
+  font-size: 11.8px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.monastic-app .romduol-3d-mobile-tab.is-active {
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.monastic-app .romduol-3d-mobile-tab.is-active .romduol-3d-dot {
+  background: #fde68a;
+}
+
+.monastic-app .romduol-3d-mobile-tab-add {
+  flex-shrink: 0;
+  border-radius: 8px 8px 0 0;
+  border: 1px solid #cbd5e1;
+  border-bottom: none;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  color: #475569;
+  font-weight: 800;
+  box-shadow: 0 -1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.monastic-app .romduol-3d-mobile-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 30px;
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(0, 0, 0, 0.14);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+/* Eye-Care Dark Mode for Mobile 3D Romduol Strip */
+.monastic-app[data-theme="dark"] .romduol-3d-mobile-tab-add {
+  background: linear-gradient(180deg, #3a4c63 0%, #2f3e52 100%) !important;
+  border-color: #4a5f7a !important;
+  color: #e2e8f0 !important;
+}
+
+.monastic-app[data-theme="dark"] .romduol-3d-mobile-tab-wrap:not(.is-active) {
+  background: linear-gradient(180deg, #354559 0%, #2b394b 100%) !important;
+  border-color: rgba(253, 230, 138, 0.24) !important;
+}
+
+.monastic-app[data-theme="dark"] .romduol-3d-mobile-tab-wrap:not(.is-active) .romduol-3d-mobile-tab {
+  color: #f1ede2 !important;
+}
+
+@media print {
+  .monastic-app .romduol-3d-bookmark-rail,
+  .monastic-app .romduol-3d-bookmark-mobile {
+    display: none !important;
+  }
+}
+
+/* ============================================================================
+   PC-ONLY SUBTLE LIVING BOTANICAL MOTION FOR 3D ROMDUOL A BOOKMARK (/pc)
+   Mirrors the left 3D Pink Lotus gentle breeze & pendulum craft (60fps GPU)
+   ============================================================================ */
+.monastic-app .romduol-3d-bookmark-rail .romduol-3d-crown-impulse,
+.monastic-app .romduol-3d-bookmark-rail .romduol-3d-tassel-impulse {
+  width: 100%;
+  height: 100%;
+}
+
+.monastic-app .romduol-3d-bookmark-rail .romduol-3d-crown-impulse {
+  transform-origin: 12.3% 96%;
+}
+
+.monastic-app .romduol-3d-bookmark-rail .romduol-3d-tassel-impulse {
+  transform-origin: 41% 4%;
+}
+
+/* Smooth spring hover & active glide on PC ribbons and slim botanical nodes */
+.monastic-app .romduol-3d-bookmark-rail .romduol-3d-rib-shadow {
+  transition: transform 0.24s cubic-bezier(0.22, 1.35, 0.36, 1), filter 0.2s ease;
+}
+
+.monastic-app .romduol-3d-bookmark-rail .romduol-3d-row:hover .romduol-3d-rib-shadow {
+  transform: translateX(4px);
+}
+
+.monastic-app .romduol-3d-bookmark-rail .romduol-3d-row:hover .romduol-3d-node:not(.is-active) {
+  filter: brightness(1.14) saturate(1.1);
+  box-shadow: 0 0 6px rgba(132, 204, 22, 0.42);
+}
+
+@keyframes romduolCrownBreeze {
+  0%, 100% {
+    transform: rotate(-1.2deg) scale(1);
+  }
+  38% {
+    transform: rotate(1.6deg) scale(1.016);
+  }
+  70% {
+    transform: rotate(0.4deg) scale(1.008);
+  }
+}
+
+@keyframes romduolTasselSway {
+  0%, 100% {
+    transform: rotate(-1.8deg) translateY(0);
+  }
+  50% {
+    transform: rotate(2.1deg) translateY(1.2px);
+  }
+}
+
+@keyframes romduolActiveNodeGlow {
+  0%, 100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes romduolCrownNod0 {
+  0% { transform: rotate(0deg); }
+  26% { transform: rotate(3.2deg) scale(1.02); }
+  58% { transform: rotate(-1.7deg) scale(0.995); }
+  82% { transform: rotate(0.7deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes romduolCrownNod1 {
+  0% { transform: rotate(0deg); }
+  26% { transform: rotate(3.2deg) scale(1.02); }
+  58% { transform: rotate(-1.7deg) scale(0.995); }
+  82% { transform: rotate(0.7deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes romduolTasselSwing0 {
+  0% { transform: translateY(0) rotate(0deg); }
+  24% { transform: translateY(3px) rotate(-5deg); }
+  54% { transform: translateY(-0.5px) rotate(3.4deg); }
+  78% { transform: translateY(0.5px) rotate(-1.4deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+
+@keyframes romduolTasselSwing1 {
+  0% { transform: translateY(0) rotate(0deg); }
+  24% { transform: translateY(3px) rotate(-5deg); }
+  54% { transform: translateY(-0.5px) rotate(3.4deg); }
+  78% { transform: translateY(0.5px) rotate(-1.4deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .monastic-app .romduol-3d-bookmark-rail {
+    contain: layout style;
+  }
+
+  .monastic-app .romduol-3d-bookmark-rail .romduol-3d-crown-img {
+    transform-origin: 12.3% 96%;
+    animation: romduolCrownBreeze 6s ease-in-out infinite;
+  }
+
+  .monastic-app .romduol-3d-bookmark-rail .romduol-3d-tassel-img {
+    transform-origin: 41% 4%;
+    animation: romduolTasselSway 5s ease-in-out infinite;
+  }
+
+  .monastic-app .romduol-3d-bookmark-rail .romduol-3d-node.is-active::after {
+    animation: romduolActiveNodeGlow 3.6s ease-in-out infinite;
+  }
+
+  .monastic-app .romduol-3d-bookmark-rail .romduol-3d-crown-impulse[data-pulse-parity="0"] {
+    animation: romduolCrownNod0 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .monastic-app .romduol-3d-bookmark-rail .romduol-3d-crown-impulse[data-pulse-parity="1"] {
+    animation: romduolCrownNod1 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .monastic-app .romduol-3d-bookmark-rail .romduol-3d-tassel-impulse[data-pulse-parity="0"] {
+    animation: romduolTasselSwing0 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .monastic-app .romduol-3d-bookmark-rail .romduol-3d-tassel-impulse[data-pulse-parity="1"] {
+    animation: romduolTasselSwing1 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+/* Pause decorative idle motion while modal is open or during print/PDF */
+body.student-master-modal-open .monastic-app .romduol-3d-bookmark-rail .romduol-3d-crown-img,
+body.student-master-modal-open .monastic-app .romduol-3d-bookmark-rail .romduol-3d-tassel-img,
+body.student-master-modal-open .monastic-app .romduol-3d-bookmark-rail .romduol-3d-node.is-active::after {
+  animation-play-state: paused !important;
 }

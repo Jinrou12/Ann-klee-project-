@@ -37,8 +37,6 @@ import {
   buildPaliExamModel,
   buildDefaultPaliExamState
 } from '../utils/paliExamData';
-import { getLiveTodayKhmerDates } from '../utils/khmerCalendar';
-import { useLiveTodayKey } from '../utils/useLiveTodayKey';
 import { exportElementToPdf } from '../utils/pdfExporter';
 import {
   exportExamApplicationToWord,
@@ -163,26 +161,15 @@ export default function ExamApplicationView({
     toastTimerRef.current = setTimeout(() => setToastMsg(''), 2800);
   }, []);
 
-  const liveTodayKey = useLiveTodayKey();
-  const liveDateObj = useMemo(() => {
-    const [ty, tm, td] = liveTodayKey.split('-').map(Number);
-    return new Date(ty, tm - 1, td);
-  }, [liveTodayKey]);
-  const liveToday = useMemo(
-    () => getLiveTodayKhmerDates(liveDateObj, { useKhmerNumerals }),
-    [liveDateObj, useKhmerNumerals]
-  );
-
   const paliModel = useMemo(
     () =>
       buildPaliExamModel({
         year: activeYear,
         adminReports,
         studentMaster,
-        useKhmerNumerals,
-        liveDate: liveDateObj
+        useKhmerNumerals
       }),
-    [activeYear, adminReports, studentMaster, useKhmerNumerals, liveDateObj]
+    [activeYear, adminReports, studentMaster, useKhmerNumerals]
   );
 
   const examModel = useMemo(
@@ -191,10 +178,9 @@ export default function ExamApplicationView({
         year: activeYear,
         adminReports,
         livePaliCount: paliModel.rows.length,
-        useKhmerNumerals,
-        liveDate: liveDateObj
+        useKhmerNumerals
       }),
-    [activeYear, adminReports, paliModel.rows.length, useKhmerNumerals, liveDateObj]
+    [activeYear, adminReports, paliModel.rows.length, useKhmerNumerals]
   );
 
   const isPaliTrack = examTrack === 'pali';
@@ -486,11 +472,11 @@ export default function ExamApplicationView({
     const snap = buildStorageSnapshot();
     setMetaDraft({
       header: { ...snap.header },
-      signatures: { ...snap.signatures, ...examModel.signatures }
+      signatures: { ...snap.signatures }
     });
     setActiveMetaSection('header');
     setMetaModalOpen(true);
-  }, [buildStorageSnapshot, closeAllDrawers, examModel.signatures]);
+  }, [buildStorageSnapshot, closeAllDrawers]);
 
   const handleSaveMetaDraft = useCallback(() => {
     if (!metaDraft) return;
@@ -717,11 +703,11 @@ export default function ExamApplicationView({
     const snap = buildPaliSnapshot();
     setPaliMetaDraft({
       header: { ...snap.header },
-      signatures: { ...snap.signatures, ...paliModel.signatures }
+      signatures: { ...snap.signatures }
     });
     setActivePaliMetaSection('header');
     setPaliMetaOpen(true);
-  }, [buildPaliSnapshot, closeAllDrawers, paliModel.signatures]);
+  }, [buildPaliSnapshot, closeAllDrawers]);
 
   const handleSavePaliMeta = useCallback(() => {
     if (!paliMetaDraft) return;
@@ -754,10 +740,9 @@ export default function ExamApplicationView({
       year: activeYear,
       adminReports: { ...(adminReports || {}), [examModel.storageKey]: snap },
       livePaliCount: paliModel.rows.length,
-      useKhmerNumerals,
-      liveDate: liveDateObj
+      useKhmerNumerals
     });
-  }, [metaModalOpen, metaDraft, examModel, buildStorageSnapshot, activeYear, adminReports, paliModel.rows.length, useKhmerNumerals, liveDateObj]);
+  }, [metaModalOpen, metaDraft, examModel, buildStorageSnapshot, activeYear, adminReports, paliModel.rows.length, useKhmerNumerals]);
 
   const livePaliModel = useMemo(() => {
     if (!paliMetaOpen || !paliMetaDraft) return paliModel;
@@ -768,10 +753,9 @@ export default function ExamApplicationView({
       year: activeYear,
       adminReports: { ...(adminReports || {}), [paliModel.storageKey]: snap },
       studentMaster,
-      useKhmerNumerals,
-      liveDate: liveDateObj
+      useKhmerNumerals
     });
-  }, [paliMetaOpen, paliMetaDraft, paliModel, buildPaliSnapshot, activeYear, adminReports, studentMaster, useKhmerNumerals, liveDateObj]);
+  }, [paliMetaOpen, paliMetaDraft, paliModel, buildPaliSnapshot, activeYear, adminReports, studentMaster, useKhmerNumerals]);
 
   const handleDownloadPdf = useCallback(async () => {
     const target = isPaliTrack
@@ -2490,32 +2474,6 @@ export default function ExamApplicationView({
             )}
             {activeMetaSection === 'signatures' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 8, background: metaDraft.signatures.autoLiveDate !== false ? '#ecfdf5' : '#fffbeb', border: `1px solid ${metaDraft.signatures.autoLiveDate !== false ? '#86efac' : '#fcd34d'}`, fontSize: 12 }}>
-                  <span style={{ color: metaDraft.signatures.autoLiveDate !== false ? '#065f46' : '#92400e', fontWeight: 700 }}>
-                    {metaDraft.signatures.autoLiveDate !== false ? '✅ Auto តាមថ្ងៃនេះ (ចន្ទគតិ + សុរិយគតិ)' : '✏️ កាលបរិច្ឆេទកំណត់ដោយដៃ'}
-                  </span>
-                  {metaDraft.signatures.autoLiveDate === false && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setMetaDraft((p) => ({
-                          ...p,
-                          signatures: {
-                            ...p.signatures,
-                            autoLiveDate: true,
-                            approverLunarDate: liveToday.lunarDateText,
-                            approverSolarDate: liveToday.solarDateMake,
-                            preparerLunarDate: liveToday.lunarDateText,
-                            preparerSolarDate: liveToday.solarDateMake
-                          }
-                        }))
-                      }
-                      style={{ border: '1px solid #059669', background: '#ffffff', color: '#047857', borderRadius: 6, padding: '3px 8px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
-                    >
-                      🔄 Auto ថ្ងៃនេះ
-                    </button>
-                  )}
-                </div>
                 <div style={{ fontSize: 13, fontWeight: 800, color: '#3730a3' }}>ហត្ថលេខាខាងឆ្វេង (អ្នកឯកភាព)</div>
                 <div>
                   <label style={fieldLabelStyle}>ឃ្លាឯកភាព</label>
@@ -2523,11 +2481,11 @@ export default function ExamApplicationView({
                 </div>
                 <div>
                   <label style={fieldLabelStyle}>ថ្ងៃចន្ទគតិ (ឆ្វេង)</label>
-                  <input type="text" value={metaDraft.signatures.approverLunarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, autoLiveDate: false, approverLunarDate: e.target.value } }))} style={fieldInputStyle} />
+                  <input type="text" value={metaDraft.signatures.approverLunarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverLunarDate: e.target.value } }))} style={fieldInputStyle} />
                 </div>
                 <div>
                   <label style={fieldLabelStyle}>ថ្ងៃសុរិយគតិ (ឆ្វេង)</label>
-                  <input type="text" value={metaDraft.signatures.approverSolarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, autoLiveDate: false, approverSolarDate: e.target.value } }))} style={fieldInputStyle} />
+                  <input type="text" value={metaDraft.signatures.approverSolarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, approverSolarDate: e.target.value } }))} style={fieldInputStyle} />
                 </div>
                 <div>
                   <label style={fieldLabelStyle}>តួនាទី (ឆ្វេង)</label>
@@ -2536,11 +2494,11 @@ export default function ExamApplicationView({
                 <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 10, fontSize: 13, fontWeight: 800, color: '#3730a3' }}>ហត្ថលេខាខាងស្ដាំ (អ្នកធ្វើតារាង)</div>
                 <div>
                   <label style={fieldLabelStyle}>ថ្ងៃចន្ទគតិ (ស្ដាំ)</label>
-                  <input type="text" value={metaDraft.signatures.preparerLunarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, autoLiveDate: false, preparerLunarDate: e.target.value } }))} style={fieldInputStyle} />
+                  <input type="text" value={metaDraft.signatures.preparerLunarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, preparerLunarDate: e.target.value } }))} style={fieldInputStyle} />
                 </div>
                 <div>
                   <label style={fieldLabelStyle}>ថ្ងៃសុរិយគតិ (ស្ដាំ)</label>
-                  <input type="text" value={metaDraft.signatures.preparerSolarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, autoLiveDate: false, preparerSolarDate: e.target.value } }))} style={fieldInputStyle} />
+                  <input type="text" value={metaDraft.signatures.preparerSolarDate || ''} onChange={(e) => setMetaDraft((p) => ({ ...p, signatures: { ...p.signatures, preparerSolarDate: e.target.value } }))} style={fieldInputStyle} />
                 </div>
                 <div>
                   <label style={fieldLabelStyle}>តួនាទី (ស្ដាំ)</label>
@@ -2678,34 +2636,6 @@ export default function ExamApplicationView({
           drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-              {activePaliMetaSection === 'signatures' && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 8, background: paliMetaDraft.signatures.autoLiveDate !== false ? '#ecfdf5' : '#fffbeb', border: `1px solid ${paliMetaDraft.signatures.autoLiveDate !== false ? '#86efac' : '#fcd34d'}`, fontSize: 12 }}>
-                  <span style={{ color: paliMetaDraft.signatures.autoLiveDate !== false ? '#065f46' : '#92400e', fontWeight: 700 }}>
-                    {paliMetaDraft.signatures.autoLiveDate !== false ? '✅ Auto តាមថ្ងៃនេះ (ចន្ទគតិ + សុរិយគតិ)' : '✏️ កាលបរិច្ឆេទកំណត់ដោយដៃ'}
-                  </span>
-                  {paliMetaDraft.signatures.autoLiveDate === false && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPaliMetaDraft((p) => ({
-                          ...p,
-                          signatures: {
-                            ...p.signatures,
-                            autoLiveDate: true,
-                            approverLunarDate: liveToday.lunarDateText,
-                            approverSolarDate: liveToday.solarDateMake,
-                            preparerLunarDate: liveToday.lunarDateText,
-                            preparerSolarDate: liveToday.solarDateMake
-                          }
-                        }))
-                      }
-                      style={{ border: '1px solid #059669', background: '#ffffff', color: '#047857', borderRadius: 6, padding: '3px 8px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
-                    >
-                      🔄 Auto ថ្ងៃនេះ
-                    </button>
-                  )}
-                </div>
-              )}
               {(activePaliMetaSection === 'header'
                 ? [
                     ['header', 'ministry', 'ក្រសួង'],
@@ -2733,11 +2663,7 @@ export default function ExamApplicationView({
                     onChange={(e) =>
                       setPaliMetaDraft((prev) => ({
                         ...prev,
-                        [section]: {
-                          ...prev[section],
-                          ...(section === 'signatures' && /LunarDate|SolarDate/.test(key) ? { autoLiveDate: false } : {}),
-                          [key]: e.target.value
-                        }
+                        [section]: { ...prev[section], [key]: e.target.value }
                       }))
                     }
                     style={fieldInputStyle}

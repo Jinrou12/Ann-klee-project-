@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Send,
   FileText,
@@ -36,7 +36,7 @@ import { loadAuthSession } from '../utils/auth';
 /**
  * Reusable «✈️ Telegram ▾» Button, Floating Menu & PWA-Safe Native Link Modal (/mp)
  */
-export default function TelegramSendMenu({
+function TelegramSendMenu({
   onExportPdf,
   onExportWord,
   onExportExcel,
@@ -311,7 +311,10 @@ export default function TelegramSendMenu({
   const subscribers = Array.isArray(tgConfig.subscribers) ? tgConfig.subscribers : [];
   const configured = Boolean(tgConfig.botToken && subscribers.length > 0);
   const isAllSelected = tgConfig.targetMode === 'ALL' || tgConfig.chatId === 'ALL';
-  const deepLinks = getTelegramDeepLinks(linkModal?.linkToken || null);
+  const deepLinks = useMemo(
+    () => (linkModal ? getTelegramDeepLinks(linkModal.linkToken || null) : null),
+    [linkModal]
+  );
 
   const livePercent = Math.max(0, Math.min(100, Number(sendProgress.percent) || 0));
   const formatNameUpper =
@@ -1052,3 +1055,5 @@ export default function TelegramSendMenu({
     </>
   );
 }
+
+export default React.memo(TelegramSendMenu);

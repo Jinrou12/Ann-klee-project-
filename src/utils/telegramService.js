@@ -77,19 +77,29 @@ const deleteCookie = (key) => {
   }
 };
 
+let cachedDeviceId = null;
+
 /**
  * Get or generate a persistent unique Device ID (e.g. "dev_8f92k1a4") for this specific phone/PC
+ * Cached in module memory so rendering menus never hits synchronous localStorage/cookie I/O repeatedly.
  */
 export function getOrCreateDeviceId() {
   if (typeof window === 'undefined') return 'dev_server';
+  if (cachedDeviceId) return cachedDeviceId;
   try {
     let devId = localStorage.getItem(DEVICE_ID_STORAGE_KEY) || readCookie(DEVICE_ID_STORAGE_KEY);
-    if (!devId || !/^dev_[a-z0-9]+$/i.test(devId)) {
+    const hadValid = Boolean(devId && /^dev_[a-z0-9]+$/i.test(devId));
+    if (!hadValid) {
       const rand = Math.random().toString(36).slice(2, 7) + Date.now().toString(36).slice(-4);
       devId = `dev_${rand.toLowerCase()}`;
     }
-    localStorage.setItem(DEVICE_ID_STORAGE_KEY, devId);
-    writeCookie(DEVICE_ID_STORAGE_KEY, devId);
+    if (!hadValid || !localStorage.getItem(DEVICE_ID_STORAGE_KEY)) {
+      localStorage.setItem(DEVICE_ID_STORAGE_KEY, devId);
+    }
+    if (!hadValid || !readCookie(DEVICE_ID_STORAGE_KEY)) {
+      writeCookie(DEVICE_ID_STORAGE_KEY, devId);
+    }
+    cachedDeviceId = devId;
     return devId;
   } catch {
     return 'dev_local';

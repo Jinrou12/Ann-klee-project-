@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 
@@ -8,7 +8,7 @@ import { toKhmerDigits } from '../utils/khmerNumerals';
  * of the A4 paper on PC (away from the left app navigation rail) and collapsing automatically
  * when the docked right Edit Drawer is open so the two never overlap.
  */
-export default function RightPaperBookmarkRail({
+function RightPaperBookmarkRail({
   items = [],
   activeId = '',
   onSelect,
@@ -23,6 +23,7 @@ export default function RightPaperBookmarkRail({
   side = 'right', // 'right' | 'left'
   allowDeleteSingle = false,
   accent = 'rose', // 'rose' | 'violet' | 'indigo' | 'emerald' | 'sky'
+  variant = 'classic', // 'classic' | 'romduol-3d' (strictly opt-in so locked modules stay 100% untouched)
   getLabel = (item) => item?.label || 'ក្រដាសទទេ',
   maxLabelChars = 22
 }) {
@@ -106,6 +107,196 @@ export default function RightPaperBookmarkRail({
   );
   const isLeft = side === 'left';
   const clsPrefix = isLeft ? 'left-paper-bookmark' : 'right-paper-bookmark';
+
+  // PC-only subtle botanical impulse parity when switching/adding sheets in romduol-3d variant
+  const [romduolPulseSeq, setRomduolPulseSeq] = useState(0);
+  const romduolPrevKeyRef = useRef(`${activeId}::${items.length}`);
+  useEffect(() => {
+    const nextKey = `${activeId}::${items.length}`;
+    if (variant === 'romduol-3d' && !isMobile && romduolPrevKeyRef.current !== nextKey) {
+      setRomduolPulseSeq((s) => s + 1);
+    }
+    romduolPrevKeyRef.current = nextKey;
+  }, [variant, isMobile, activeId, items.length]);
+  const romduolPulseParity = romduolPulseSeq === 0 ? 'none' : String(romduolPulseSeq % 2);
+
+  // OPT-IN 3D ROMDUOL A BOTANICAL BOOKMARK RAIL (PC tucked under right paper edge + Mobile tucked under top edge)
+  if (variant === 'romduol-3d') {
+    if (isMobile) {
+      return (
+        <div
+          className="no-print romduol-3d-bookmark-mobile"
+          role="tablist"
+          aria-label="បញ្ជីក្រដាសឯកសារ (ផ្ការំដួល 3D)"
+        >
+          <div className="romduol-3d-mobile-track">
+            <div className="romduol-3d-mobile-stem" aria-hidden="true" />
+            <img
+              src="/assets/bookmark-3d/romduol-crown-3d.png"
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="romduol-3d-mobile-crown"
+            />
+            <div className="romduol-3d-mobile-tabs">
+              {canEdit && typeof onAddNew === 'function' && (
+                <button
+                  type="button"
+                  onClick={onAddNew}
+                  className="romduol-3d-mobile-tab romduol-3d-mobile-tab-add"
+                  title="បង្កើតក្រដាសទម្រង់ថ្មី"
+                >
+                  <Plus size={12.5} />
+                  <span>{addLabel.replace(/^\+\s*/, '')}</span>
+                </button>
+              )}
+
+              {items.map((item, idx) => {
+                const isActive = item.id === activeId;
+                const fullLabel = String(getLabel(item, idx) || 'ក្រដាសទទេ').trim();
+                const label = trimLabel(fullLabel);
+                return (
+                  <div
+                    key={item.id}
+                    className={`romduol-3d-mobile-tab-wrap${isActive ? ' is-active' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      title={`${fmtNum(idx + 1)}. ${fullLabel}`}
+                      onClick={() => onSelect && onSelect(item.id)}
+                      className={`romduol-3d-mobile-tab${isActive ? ' is-active' : ''}`}
+                    >
+                      <span className="romduol-3d-dot" aria-hidden="true" />
+                      <span>{fmtNum(idx + 1)}. {label}</span>
+                    </button>
+                    {isActive && canDeleteAny && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDelete(item);
+                        }}
+                        title="លុបក្រដាសនេះ"
+                        aria-label="លុបក្រដាសនេះ"
+                        className="romduol-3d-mobile-del"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // PC: Hide cleanly while docked Right Edit Drawer is open so the two never collide
+    if (isDrawerOpen) return null;
+
+    return (
+      <div
+        className="no-print romduol-3d-bookmark-rail"
+        role="tablist"
+        aria-label={groupLabel ? `បញ្ជីក្រដាស ${groupLabel}` : 'បញ្ជីក្រដាសឯកសារ (ផ្ការំដួល 3D)'}
+      >
+        {/* Top: Real 3D Right-Facing Cambodian Romduol Flower tucked softly beneath top-right paper edge */}
+        <div className="romduol-3d-crown-wrap" aria-hidden="true">
+          <div className="romduol-3d-crown-impulse" data-pulse-parity={romduolPulseParity}>
+            <img
+              src="/assets/bookmark-3d/romduol-crown-3d.png"
+              alt=""
+              draggable={false}
+              className="romduol-3d-crown-img"
+            />
+          </div>
+        </div>
+
+        {/* Middle: Continuous Straight 3D Botanical Stem + Slim Nodes + Swallowtail Silk Ribbons */}
+        <div className="romduol-3d-body">
+          <div className="romduol-3d-stem-shaft" aria-hidden="true" />
+          <div className="romduol-3d-tabs-scroll">
+            {canEdit && typeof onAddNew === 'function' && (
+              <div className="romduol-3d-row">
+                <span className="romduol-3d-node" aria-hidden="true" />
+                <span className="romduol-3d-rib-shadow">
+                  <button
+                    type="button"
+                    onClick={onAddNew}
+                    title="បង្កើតក្រដាសទម្រង់ថ្មី"
+                    className="romduol-3d-rib romduol-3d-rib-add"
+                  >
+                    <span className="romduol-3d-text">{addLabel}</span>
+                  </button>
+                </span>
+              </div>
+            )}
+
+            {items.map((item, idx) => {
+              const isActive = item.id === activeId;
+              const fullLabel = String(getLabel(item, idx) || 'ក្រដាសទទេ').trim();
+              const label = trimLabel(fullLabel);
+              return (
+                <div
+                  key={item.id}
+                  className={`romduol-3d-row${isActive ? ' is-active' : ''}`}
+                >
+                  <span className={`romduol-3d-node${isActive ? ' is-active' : ''}`} aria-hidden="true" />
+                  <span className={`romduol-3d-rib-shadow${isActive ? ' is-active' : ''}`}>
+                    <div className={`romduol-3d-rib${isActive ? ' is-active' : ' is-idle'}`}>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        title={`${fmtNum(idx + 1)}. ${fullLabel}`}
+                        onClick={() => onSelect && onSelect(item.id)}
+                        className="romduol-3d-tab-btn"
+                      >
+                        <span className="romduol-3d-dot" aria-hidden="true" />
+                        <span className="romduol-3d-text">
+                          {fmtNum(idx + 1)}. {label}
+                        </span>
+                      </button>
+
+                      {canDeleteAny && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDelete(item);
+                          }}
+                          title="លុបក្រដាសនេះ"
+                          aria-label="លុបក្រដាសនេះ"
+                          className="romduol-3d-del"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Bottom: Real 3D Amber Bead + White Pearl + Gold Filigree Cap + Gentle Silk Tassel */}
+        <div className="romduol-3d-tassel-wrap" aria-hidden="true">
+          <div className="romduol-3d-tassel-impulse" data-pulse-parity={romduolPulseParity}>
+            <img
+              src="/assets/bookmark-3d/romduol-tassel-3d.png"
+              alt=""
+              draggable={false}
+              className="romduol-3d-tassel-img"
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // MOBILE: Sleek horizontal scrollable bookmark strip (never clips off the right edge of 375px screens)
   if (isMobile) {
@@ -398,3 +589,5 @@ export default function RightPaperBookmarkRail({
     </div>
   );
 }
+
+export default React.memo(RightPaperBookmarkRail);

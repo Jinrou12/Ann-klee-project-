@@ -7,7 +7,8 @@ import { formatOfficialDocNo } from '../utils/fillableFieldHelpers';
 import {
   DOC_FONTS,
   DOC_TYPOGRAPHY,
-  getSingleLineAutoFitStyle
+  getSingleLineAutoFitStyle,
+  getDottedBlankStyle
 } from '../utils/documentTypographyStandard';
 
 const MOUL_FONT = DOC_FONTS.MOUL;
@@ -294,9 +295,7 @@ function RulesPageHeaderAndPreamble({ rules }) {
         ))}
         <div
           style={{
-            fontFamily: SIEMREAP_FONT,
-            fontWeight: 400,
-            fontSize: 13.5,
+            ...getDottedBlankStyle('meta'),
             lineHeight: 1.5,
             marginTop: 1
           }}

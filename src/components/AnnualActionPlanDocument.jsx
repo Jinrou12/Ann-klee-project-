@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import DraggableOfficialStampBlock from './DraggableOfficialStampBlock';
 import { toKhmerDigits } from '../utils/khmerNumerals';
-import { formatOfficialDocNo } from '../utils/fillableFieldHelpers';
+import { formatOfficialDocNo, isBlankOrDotPlaceholder } from '../utils/fillableFieldHelpers';
 import {
   DOC_FONTS,
   DOC_TYPOGRAPHY,
   getSingleLineAutoFitStyle,
-  getLandscapeCellAutoFitStyle
+  getLandscapeCellAutoFitStyle,
+  getDottedBlankStyle
 } from '../utils/documentTypographyStandard';
 import {
   InlineActionCol,
@@ -276,7 +277,7 @@ export default function AnnualActionPlanDocument({
       >
         {/* Left: Director Approval */}
         <div style={{ width: '42%', textAlign: 'center', position: 'relative' }}>
-          <div style={{ whiteSpace: 'nowrap' }}>{formatOfficialDocNo(plan.leftRefLine, { prefix: 'លេខ ', suffix: ' ប.ព.ហ.ណ', fallbackDots: '...........................' })}</div>
+          <div style={{ whiteSpace: 'nowrap', ...(isBlankOrDotPlaceholder(plan.leftRefLine) ? getDottedBlankStyle('meta') : {}) }}>{formatOfficialDocNo(plan.leftRefLine, { prefix: 'លេខ ', suffix: ' ប.ព.ហ.ណ', fallbackDots: '........................' })}</div>
           <div style={{ whiteSpace: 'nowrap' }}>{plan.leftApproveLine || 'បានឃើញនិងឯកភាព អនុម័ត'}</div>
           <DraggableOfficialStampBlock
             variant="action_plan"

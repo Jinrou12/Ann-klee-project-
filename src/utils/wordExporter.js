@@ -4591,6 +4591,26 @@ export async function exportGenericAdminDocToWord({
         const list = padTop && lines.length > 0 ? [wParagraph('', { sizePt: 8, spaceAfter: 80 })] : [];
         lines.forEach((item) => {
           const obj = typeof item === 'object' ? item : { text: String(item || '') };
+          if (Array.isArray(obj.runs) && obj.runs.length > 0) {
+            list.push(
+              wMultiRunParagraph(
+                obj.runs.map((r) => ({
+                  text: r.text || '',
+                  font: r.moul ? FONT_MOUL : r.font || resolvedBodyFont,
+                  sizePt: r.sizePt || obj.sizePt || 10.5,
+                  bold: Boolean(r.bold),
+                  italic: Boolean(r.italic),
+                  underline: r.underline || false,
+                  color: normWordHexColor(r.color, normWordHexColor(obj.color, bodyHex))
+                })),
+                {
+                  align: obj.align || 'center',
+                  spaceBefore: obj.spaceBefore || 0
+                }
+              )
+            );
+            return;
+          }
           list.push(
             wParagraph(obj.text || '', {
               font: obj.moul ? FONT_MOUL : resolvedBodyFont,
@@ -4682,5 +4702,517 @@ export async function exportGenericAdminDocToWord({
     pageMargins,
     ...(headerXml ? { headerXml, headerMedia } : {}),
     ...(footerXml ? { footerXml } : {})
+  });
+}
+
+/**
+ * Pure OpenXML builder for the Single Document Blueprint Engine (ប្លង់កណ្ដាលតែ ១).
+ * Translates the EXACT same blueprint rendered by <AdminBlueprintSheet /> into 1:1 Word XML:
+ * - Supports `kingdom_center`, `kingdom_center_org_left_photo` (with crisp bordered `រូបថត ៤×៦` box!),
+ *   and `two_col_official` headers
+ * - Supports `titleBlock`, `sectionHeading`, `justified`, `plainLines`, `bulletList`,
+ *   `infoGrid` (aligned 2-col bold grid + Muol/Bold/Dotted runs + indented subLines),
+ *   `hangingField` (aligned hanging Muol label + `៖` column), and `signatures`
+ * Zero impact on any legacy or locked Word exporters above.
+ */
+export function buildAdminBlueprintWordXml(blueprint) {
+  if (!blueprint) return { bodyXml: '', pageSize: { w: 11906, h: 16838 }, pageMargins: { top: 680, right: 680, bottom: 640, left: 680, header: 360, footer: 360 } };
+
+  const isLandscape = blueprint.orientation === 'landscape';
+  const bodyPt = Number(blueprint.bodySizePt) || 11.5;
+  const metaPt = 10.5;
+  const pageSize = isLandscape
+    ? { w: 16838, h: 11906, orient: 'landscape' }
+    : { w: 11906, h: 16838 };
+  const pageMargins = isLandscape
+    ? { top: 600, right: 580, bottom: 600, left: 580, header: 360, footer: 360 }
+    : { top: 680, right: 680, bottom: 640, left: 680, header: 360, footer: 360 };
+  const contentW = pageSize.w - pageMargins.left - pageMargins.right;
+
+  const mapTypedRuns = (runs = [], defaultSizePt = bodyPt) =>
+    runs
+      .filter((r) => r && r.text)
+      .map((r) => {
+        if (r.kind === 'moul') {
+          return { text: r.text, font: FONT_MOUL, sizePt: r.sizePt || defaultSizePt, bold: false, color: '000000' };
+        }
+        if (r.kind === 'mottoMoul') {
+          return { text: r.text, font: FONT_MOUL, sizePt: r.sizePt || 10.8, bold: false, color: '000000' };
+        }
+        if (r.kind === 'bold') {
+          return { text: r.text, font: FONT_SIEMREAP, sizePt: r.sizePt || defaultSizePt, bold: true, color: '000000' };
+        }
+        if (r.kind === 'dottedMeta') {
+          return { text: r.text, font: FONT_SIEMREAP, sizePt: r.sizePt || metaPt, bold: false, color: '000000' };
+        }
+        if (r.kind === 'dotted') {
+          return { text: r.text, font: FONT_SIEMREAP, sizePt: r.sizePt || defaultSizePt, bold: false, color: '000000' };
+        }
+        return { text: r.text, font: FONT_SIEMREAP, sizePt: r.sizePt || defaultSizePt, bold: false, color: '000000' };
+      });
+
+  const buildBorderedPhotoBoxCell = (photoBox, widthDxa) => {
+    const label = photoBox?.label || 'រូបថត ៤×៦';
+    const borderSpec = 'w:val="single" w:sz="6" w:space="0" w:color="475569"';
+    const pXml = wParagraph(label, {
+      font: FONT_SIEMREAP,
+      sizePt: 9.5,
+      align: 'center',
+      color: '64748B'
+    });
+    return `<w:tc>
+      <w:tcPr>
+        <w:tcW w:w="${widthDxa}" w:type="dxa"/>
+        <w:tcBorders>
+          <w:top ${borderSpec}/>
+          <w:left ${borderSpec}/>
+          <w:bottom ${borderSpec}/>
+          <w:right ${borderSpec}/>
+        </w:tcBorders>
+        <w:tcMar>
+          <w:top w:w="40" w:type="dxa"/>
+          <w:left w:w="40" w:type="dxa"/>
+          <w:bottom w:w="40" w:type="dxa"/>
+          <w:right w:w="40" w:type="dxa"/>
+        </w:tcMar>
+        <w:vAlign w:val="center"/>
+      </w:tcPr>
+      ${pXml}
+    </w:tc>`;
+  };
+
+  const parts = [];
+  const hdr = blueprint.header;
+
+  // 1. Header
+  if (hdr) {
+    if (hdr.layout === 'kingdom_center') {
+      parts.push(
+        wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 12, align: 'center', color: '000000' }),
+        wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 11, align: 'center', color: '000000' }),
+        wTacteingDividerParagraph({ sizePt: 26, color: '000000' })
+      );
+    } else if (hdr.layout === 'kingdom_center_org_left_photo') {
+      parts.push(
+        wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 12, align: 'center', color: '000000' }),
+        wParagraph('ជាតិ   សាសនា   ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 11, align: 'center', color: '000000' }),
+        wTacteingDividerParagraph({ sizePt: 26, color: '000000' })
+      );
+      const photoW = 1220; // ~78px (21.5mm) authentic 4x6 photo box proportion on A4
+      const gapW = 400;
+      const leftW = contentW - photoW - gapW;
+      const leftBlocks = (hdr.leftLines || []).map((ln) =>
+        wParagraph(ln.text || '', {
+          font: FONT_MOUL,
+          sizePt: ln.isMain ? 10.5 : 10.2,
+          align: 'left',
+          color: '000000',
+          spaceAfter: 20
+        })
+      );
+      parts.push(
+        wTable(
+          [leftW, gapW, photoW],
+          [
+            `<w:tr>
+              <w:trPr><w:trHeight w:val="1480" w:hRule="atLeast"/></w:trPr>
+              ${wCell(leftBlocks.join('') || wParagraph('', { sizePt: 8 }), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+              ${wCell(wParagraph('', { sizePt: 6 }), { widthDxa: gapW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+              ${buildBorderedPhotoBoxCell(hdr.photoBox, photoW)}
+            </w:tr>`
+          ],
+          { bordered: false }
+        )
+      );
+    } else if (hdr.layout === 'two_col_official') {
+      const leftW = Math.round(contentW * 0.54);
+      const rightW = contentW - leftW;
+      const leftBlocks = [wParagraph('', { sizePt: 8, spaceAfter: 60 })];
+      (hdr.leftLines || []).forEach((ln) => {
+        leftBlocks.push(
+          wParagraph(ln.text || '', {
+            font: FONT_MOUL,
+            sizePt: ln.isMain ? 10.5 : 10.2,
+            align: 'center',
+            color: '000000'
+          })
+        );
+      });
+      if (hdr.docNoLine) {
+        leftBlocks.push(
+          wParagraph(hdr.docNoLine, {
+            font: FONT_SIEMREAP,
+            sizePt: metaPt,
+            align: 'center',
+            color: '000000',
+            spaceBefore: 20
+          })
+        );
+      }
+      const rightBlocks = [
+        wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 11.8, align: 'center', color: '000000' }),
+        wParagraph('ជាតិ  សាសនា  ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 10.8, align: 'center', color: '000000' }),
+        wTacteingDividerParagraph({ sizePt: 26, color: '000000' })
+      ];
+      parts.push(
+        wTable(
+          [leftW, rightW],
+          [
+            `<w:tr>
+              ${wCell(leftBlocks.join(''), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+              ${wCell(rightBlocks.join(''), { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+            </w:tr>`
+          ],
+          { bordered: false }
+        )
+      );
+    }
+  }
+
+  const renderSigLineWord = (item) => {
+    if (!item) return '';
+    if (item.kind === 'runs' && Array.isArray(item.runs)) {
+      return wMultiRunParagraph(mapTypedRuns(item.runs, metaPt), {
+        align: 'center',
+        spaceBefore: item.marginTop ? item.marginTop * 12 : 0
+      });
+    }
+    const isMoul = item.kind === 'mottoMoul' || item.kind === 'sigTitle';
+    const sizePt =
+      item.kind === 'sigTitle'
+        ? 11.2
+        : item.kind === 'mottoMoul'
+          ? 10.8
+          : item.kind === 'dateFilled'
+            ? 10.8
+            : metaPt;
+    return wParagraph(item.text || '', {
+      font: isMoul ? FONT_MOUL : FONT_SIEMREAP,
+      sizePt,
+      align: 'center',
+      color: '000000',
+      spaceBefore: item.marginTop ? item.marginTop * 12 : 0
+    });
+  };
+
+  // 2. Body Blocks (1:1 order with <AdminBlueprintSheet />)
+  (blueprint.blocks || []).forEach((blk) => {
+    if (!blk) return;
+
+    if (blk.type === 'titleBlock') {
+      const lines = blk.lines || [];
+      lines.forEach((ln, idx) => {
+        const sizePt = ln.role === 'titleMain' ? 12 : ln.role === 'titleSchool' ? 10.8 : 11.2;
+        parts.push(
+          wParagraph(ln.text || '', {
+            font: FONT_MOUL,
+            sizePt,
+            align: 'center',
+            color: '000000',
+            spaceBefore: idx === 0 ? Math.max(40, (blk.marginTop || 0) * 10) : (ln.marginTop || 0) * 10,
+            spaceAfter: idx === lines.length - 1 ? Math.max(60, (blk.marginBottom ?? 10) * 8) : 20
+          })
+        );
+      });
+      return;
+    }
+
+    if (blk.type === 'sectionHeading') {
+      parts.push(
+        wParagraph(blk.text || '', {
+          font: FONT_MOUL,
+          sizePt: 11.2,
+          align: 'left',
+          color: '000000',
+          spaceBefore: Math.max(40, (blk.marginTop || 0) * 10),
+          spaceAfter: 30
+        })
+      );
+      return;
+    }
+
+    if (blk.type === 'justified') {
+      const rawText = String(blk.text ?? '');
+      if (!rawText.trim()) return;
+      const firstLineTwips = blk.firstLineIndent ? Math.round(blk.firstLineIndent * 15) : 0;
+      const runs = buildHighlightedRuns(rawText, [], bodyPt, FONT_SIEMREAP, false).map((r) => ({
+        ...r,
+        color: '000000'
+      }));
+      parts.push(
+        wMultiRunParagraph(runs, {
+          align: 'both',
+          firstLine: firstLineTwips,
+          spaceBefore: blk.marginTop ? blk.marginTop * 10 : 0,
+          spaceAfter: Math.max(40, (blk.marginBottom ?? 8) * 8),
+          lineSpacing: 276
+        })
+      );
+      return;
+    }
+
+    if (blk.type === 'plainLines') {
+      const indentLeft = Number(blk.leftIndentTwips) || (blk.paddingLeft ? Math.round(blk.paddingLeft * 15) : 0);
+      const lines = blk.lines || [];
+      lines.forEach((ln, idx) => {
+        const isLast = idx === lines.length - 1;
+        const spaceAfter = isLast ? Math.max(40, (blk.marginBottom ?? 6) * 8) : 25;
+        if (Array.isArray(ln.runs)) {
+          parts.push(
+            wMultiRunParagraph(mapTypedRuns(ln.runs, bodyPt), {
+              align: 'left',
+              indentLeft,
+              spaceAfter,
+              lineSpacing: 276
+            })
+          );
+        } else {
+          parts.push(
+            wParagraph(ln.text || '', {
+              font: FONT_SIEMREAP,
+              sizePt: bodyPt,
+              bold: Boolean(blk.bold || ln.bold),
+              align: 'left',
+              color: '000000',
+              indentLeft,
+              spaceAfter,
+              lineSpacing: 276
+            })
+          );
+        }
+      });
+      return;
+    }
+
+    if (blk.type === 'bulletList') {
+      if (blk.heading) {
+        parts.push(
+          wParagraph(blk.heading, {
+            font: FONT_SIEMREAP,
+            sizePt: bodyPt,
+            bold: true,
+            align: 'left',
+            color: '000000',
+            spaceBefore: Math.max(40, (blk.marginTop || 0) * 8),
+            spaceAfter: 25
+          })
+        );
+      }
+      const indentLeft = Number(blk.leftIndentTwips) || 420;
+      const items = blk.items || [];
+      items.forEach((it, idx) => {
+        const spaceAfter = idx === items.length - 1 ? 50 : 20;
+        if (Array.isArray(it.runs)) {
+          parts.push(
+            wMultiRunParagraph(mapTypedRuns(it.runs, bodyPt), {
+              align: 'left',
+              indentLeft,
+              spaceAfter,
+              lineSpacing: 276
+            })
+          );
+        } else {
+          parts.push(
+            wParagraph(it.text || '', {
+              font: FONT_SIEMREAP,
+              sizePt: bodyPt,
+              align: 'left',
+              color: '000000',
+              indentLeft,
+              spaceAfter,
+              lineSpacing: 276
+            })
+          );
+        }
+      });
+      return;
+    }
+
+    if (blk.type === 'infoGrid') {
+      const padLeft = blk.paddingX ? Math.round(blk.paddingX * 15) : 90;
+      const labelW = Number(blk.labelWidthTwips) || 2650;
+      const colonW = 240;
+      const valW = Math.max(2000, contentW - padLeft - labelW - colonW);
+      const rowsXml = (blk.rows || []).map((row) => {
+        const lblXml = wParagraph(row.label || '', {
+          font: FONT_SIEMREAP,
+          sizePt: bodyPt,
+          bold: Boolean(blk.boldLabels),
+          align: 'left',
+          color: '000000',
+          spaceAfter: 35,
+          lineSpacing: 276
+        });
+        const colonXml = wParagraph('៖', {
+          font: FONT_SIEMREAP,
+          sizePt: bodyPt,
+          align: 'center',
+          color: '000000',
+          spaceAfter: 35,
+          lineSpacing: 276
+        });
+        const valParas = [];
+        if (Array.isArray(row.valueRuns)) {
+          valParas.push(
+            wMultiRunParagraph(mapTypedRuns(row.valueRuns, bodyPt), {
+              align: 'left',
+              spaceAfter: (row.subLines || []).length > 0 ? 15 : 35,
+              lineSpacing: 276
+            })
+          );
+        } else {
+          valParas.push(
+            wParagraph(row.valueText || '', {
+              font: FONT_SIEMREAP,
+              sizePt: bodyPt,
+              align: 'left',
+              color: '000000',
+              spaceAfter: (row.subLines || []).length > 0 ? 15 : 35,
+              lineSpacing: 276
+            })
+          );
+        }
+        (row.subLines || []).forEach((sl, sIdx, arr) => {
+          valParas.push(
+            wParagraph(sl, {
+              font: FONT_SIEMREAP,
+              sizePt: bodyPt,
+              align: 'left',
+              color: '000000',
+              spaceAfter: sIdx === arr.length - 1 ? 35 : 15,
+              lineSpacing: 276
+            })
+          );
+        });
+        return `<w:tr>
+          ${wCell(wParagraph('', { sizePt: 6 }), { widthDxa: padLeft, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+          ${wCell(lblXml, { widthDxa: labelW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+          ${wCell(colonXml, { widthDxa: colonW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+          ${wCell(valParas.join(''), { widthDxa: valW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+        </w:tr>`;
+      });
+      if (rowsXml.length > 0) {
+        parts.push(wTable([padLeft, labelW, colonW, valW], rowsXml, { bordered: false }));
+      }
+      return;
+    }
+
+    if (blk.type === 'hangingField') {
+      const labelW = Number(blk.labelWidthTwips) || 1320;
+      const colonW = 240;
+      const valW = Math.max(2000, contentW - labelW - colonW);
+      const lblXml = wParagraph(blk.label || '', {
+        font: blk.labelMoul ? FONT_MOUL : FONT_SIEMREAP,
+        sizePt: blk.labelMoul ? 11.2 : bodyPt,
+        bold: !blk.labelMoul,
+        align: 'left',
+        color: '000000',
+        spaceAfter: Math.max(40, (blk.marginBottom ?? 10) * 6),
+        lineSpacing: 276
+      });
+      const colonXml = wParagraph('៖', {
+        font: FONT_SIEMREAP,
+        sizePt: bodyPt,
+        align: 'center',
+        color: '000000',
+        spaceAfter: Math.max(40, (blk.marginBottom ?? 10) * 6),
+        lineSpacing: 276
+      });
+      let valXml;
+      if (Array.isArray(blk.valueRuns)) {
+        valXml = wMultiRunParagraph(mapTypedRuns(blk.valueRuns, bodyPt), {
+          align: 'left',
+          spaceAfter: Math.max(40, (blk.marginBottom ?? 10) * 6),
+          lineSpacing: 276
+        });
+      } else {
+        const raw = String(blk.inlineFormattedText ?? blk.valueText ?? '');
+        const runs = buildHighlightedRuns(raw, [], bodyPt, FONT_SIEMREAP, false).map((r) => ({
+          ...r,
+          color: '000000'
+        }));
+        valXml = wMultiRunParagraph(runs, {
+          align: 'left',
+          spaceAfter: Math.max(40, (blk.marginBottom ?? 10) * 6),
+          lineSpacing: 276
+        });
+      }
+      parts.push(
+        wTable(
+          [labelW, colonW, valW],
+          [
+            `<w:tr>
+              ${wCell(lblXml, { widthDxa: labelW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+              ${wCell(colonXml, { widthDxa: colonW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+              ${wCell(valXml, { widthDxa: valW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+            </w:tr>`
+          ],
+          { bordered: false }
+        )
+      );
+      return;
+    }
+
+    if (blk.type === 'signatures') {
+      parts.push(wParagraph('', { sizePt: 8, spaceAfter: 80 }));
+      if (blk.layout === 'center_date_dual' && Array.isArray(blk.centerDateLines)) {
+        blk.centerDateLines.forEach((ln, idx, arr) => {
+          parts.push(
+            wParagraph(ln.text || '', {
+              font: FONT_SIEMREAP,
+              sizePt: ln.kind === 'dateFilled' ? 10.8 : metaPt,
+              align: 'center',
+              color: '000000',
+              spaceAfter: idx === arr.length - 1 ? 100 : 20
+            })
+          );
+        });
+      }
+      const leftLines = blk.leftLines || [];
+      const rightLines = blk.rightLines || [];
+      const hasLeft = leftLines.length > 0;
+      const leftW = hasLeft ? Math.round(contentW * ((blk.leftWidthPct || 48) / 100)) : Math.round(contentW * 0.44);
+      const rightW = contentW - leftW;
+      const padLeftTop = Boolean(hasLeft && (blk.leftPadTop ?? 0) > 0);
+      const leftXml = hasLeft
+        ? [
+            ...(padLeftTop ? [wParagraph('', { sizePt: 8, spaceAfter: 80 })] : []),
+            ...leftLines.map(renderSigLineWord)
+          ].join('')
+        : wParagraph('', { sizePt: 8 });
+      const rightXml =
+        rightLines.length > 0 ? rightLines.map(renderSigLineWord).join('') : wParagraph('', { sizePt: 8 });
+      parts.push(
+        wTable(
+          [leftW, rightW],
+          [
+            `<w:tr>
+              ${wCell(leftXml, { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+              ${wCell(rightXml, { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+            </w:tr>`
+          ],
+          { bordered: false }
+        )
+      );
+    }
+  });
+
+  return { bodyXml: parts.join(''), pageSize, pageMargins };
+}
+
+export async function exportAdminBlueprintToWord(
+  blueprint,
+  { fileName = 'ឯកសាររដ្ឋបាល.docx', mobileWysiwyg = false } = {}
+) {
+  if (!blueprint) return;
+  const [tacteingOdttf, embeddedFonts] = await Promise.all([
+    mobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    mobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
+  ]);
+  const { bodyXml, pageSize, pageMargins } = buildAdminBlueprintWordXml(blueprint);
+  downloadDocxDocument(bodyXml, fileName, null, {
+    ...(mobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
+    pageSize,
+    pageMargins
   });
 }
