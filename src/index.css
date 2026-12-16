@@ -319,6 +319,15 @@ html[data-theme="dark"] .admin-a4-page-sheet .inline-a4-cell-input {
   word-break: normal;
 }
 
+/* html2canvas PDF Guard for multi-row merged headers (.official-grid-compact — exclusively 7 new modules):
+   keep table/row/cell backgrounds transparent during PDF capture so Row 2's <tr> never overpaints
+   the bottom half & bottom border of rowSpan={2}/rowSpan={3} header cells from Row 1. */
+.printable-document.pdf-rendering-active table.official-grid.official-grid-compact,
+.printable-document.pdf-rendering-active table.official-grid.official-grid-compact :is(thead, tbody, tfoot, tr, th, td) {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
 .printable-document table.official-grid td:not(.no-print) {
   font-weight: 400 !important;
 }

@@ -4062,6 +4062,10 @@ export async function exportGenericAdminDocToWord({
   logoHeightPx = 76,
   watermarkLogoPath = '',
   headerLayout = '', // '' (default 2-col) | 'kingdom_center_org_left'
+  headerColPercents = null, // optional [left%, gap%, right%] for exact Screen letterhead parity
+  leftHeaderSizePt = 0,
+  leftDocNoSizePt = 0,
+  customPageMargins = null, // optional { top, right, bottom, left, header, footer } in dxa
   centeredKingdomHeader = false,
   hideRoyalHeader = false,
   defaultColor = '000000',
@@ -4114,9 +4118,11 @@ export async function exportGenericAdminDocToWord({
   const pageSize = isLandscape
     ? { w: 16838, h: 11906, orient: 'landscape' }
     : { w: 11906, h: 16838 };
-  const pageMargins = isLandscape
-    ? { top: 600, right: 580, bottom: 600, left: 580, header: 360, footer: 360 }
-    : { top: 680, right: 680, bottom: 640, left: 680, header: 360, footer: 360 };
+  const pageMargins = customPageMargins
+    ? { header: 360, footer: 360, ...customPageMargins }
+    : isLandscape
+      ? { top: 600, right: 580, bottom: 600, left: 580, header: 360, footer: 360 }
+      : { top: 680, right: 680, bottom: 640, left: 680, header: 360, footer: 360 };
   const contentW = pageSize.w - pageMargins.left - pageMargins.right;
 
   // Optional behind-text header watermark (for Notice Logo BG or Internal Rules diagonal BG)
@@ -4187,8 +4193,11 @@ export async function exportGenericAdminDocToWord({
         wTacteingDividerParagraph({ sizePt: 26, color: hdrHex })
       );
     } else {
-      const leftW = Math.round(contentW * (isLandscape ? 0.44 : 0.5));
-      const rightW = contentW - leftW;
+      const hasThreeColHeader =
+        Array.isArray(headerColPercents) && headerColPercents.length === 3;
+      const [leftW, gapW, rightW] = hasThreeColHeader
+        ? fitColumns(headerColPercents, contentW)
+        : [Math.round(contentW * (isLandscape ? 0.44 : 0.5)), 0, contentW - Math.round(contentW * (isLandscape ? 0.44 : 0.5))];
       const leftBlocks = [];
       if (hasLogo) {
         leftBlocks.push(wLogoParagraph(logoCxEmu, { align: 'center', heightEmu: logoCyEmu }));
@@ -4200,7 +4209,9 @@ export async function exportGenericAdminDocToWord({
         leftBlocks.push(
           wParagraph(line, {
             font: isNumLine ? FONT_SIEMREAP : FONT_MOUL,
-            sizePt: isNumLine ? 10 : isLandscape ? 10 : 9.8,
+            sizePt: isNumLine
+              ? (leftDocNoSizePt || 10)
+              : (leftHeaderSizePt || (isLandscape ? 10 : 9.8)),
             align: 'center',
             color: hdrHex
           })
@@ -4212,16 +4223,28 @@ export async function exportGenericAdminDocToWord({
         wTacteingDividerParagraph({ sizePt: 26, color: hdrHex })
       ];
       parts.push(
-        wTable(
-          [leftW, rightW],
-          [
-            `<w:tr>
-              ${wCell(leftBlocks.join(''), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
-              ${wCell(rightBlocks.join(''), { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
-            </w:tr>`
-          ],
-          { bordered: false }
-        )
+        hasThreeColHeader
+          ? wTable(
+              [leftW, gapW, rightW],
+              [
+                `<w:tr>
+                  ${wCell(leftBlocks.join(''), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+                  ${wCell(wParagraph('', { sizePt: 4 }), { widthDxa: gapW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+                  ${wCell(rightBlocks.join(''), { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+                </w:tr>`
+              ],
+              { bordered: false }
+            )
+          : wTable(
+              [leftW, rightW],
+              [
+                `<w:tr>
+                  ${wCell(leftBlocks.join(''), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+                  ${wCell(rightBlocks.join(''), { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+                </w:tr>`
+              ],
+              { bordered: false }
+            )
       );
     }
   }
@@ -4555,8 +4578,11 @@ export async function exportGenericAdminDocToWord({
     const hasLeft = (signatures.leftLines || []).length > 0;
     const hasRight = (signatures.rightLines || []).length > 0;
     if (hasLeft || hasRight) {
-      const leftW = hasLeft ? Math.round(contentW / 2) : Math.round(contentW * 0.42);
-      const rightW = contentW - leftW;
+      const gapPct = Number(signatures.gapPercent) || 0;
+      const useSigGap = hasLeft && hasRight && gapPct > 0 && gapPct < 40;
+      const [leftW, gapW, rightW] = useSigGap
+        ? fitColumns([(100 - gapPct) / 2, gapPct, (100 - gapPct) / 2], contentW)
+        : [hasLeft ? Math.round(contentW / 2) : Math.round(contentW * 0.42), 0, contentW - (hasLeft ? Math.round(contentW / 2) : Math.round(contentW * 0.42))];
       const renderSigCol = (lines = [], padTop = false) => {
         const list = padTop && lines.length > 0 ? [wParagraph('', { sizePt: 8, spaceAfter: 80 })] : [];
         lines.forEach((item) => {
@@ -4577,16 +4603,28 @@ export async function exportGenericAdminDocToWord({
         return list.length > 0 ? list.join('') : wParagraph('', { sizePt: 8 });
       };
       parts.push(
-        wTable(
-          [leftW, rightW],
-          [
-            `<w:tr>
-              ${wCell(renderSigCol(signatures.leftLines, hasLeft && !signatures.noLeftPadTop), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
-              ${wCell(renderSigCol(signatures.rightLines, false), { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
-            </w:tr>`
-          ],
-          { bordered: false }
-        )
+        useSigGap
+          ? wTable(
+              [leftW, gapW, rightW],
+              [
+                `<w:tr>
+                  ${wCell(renderSigCol(signatures.leftLines, hasLeft && !signatures.noLeftPadTop), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+                  ${wCell(wParagraph('', { sizePt: 4 }), { widthDxa: gapW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+                  ${wCell(renderSigCol(signatures.rightLines, false), { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+                </w:tr>`
+              ],
+              { bordered: false }
+            )
+          : wTable(
+              [leftW, rightW],
+              [
+                `<w:tr>
+                  ${wCell(renderSigCol(signatures.leftLines, hasLeft && !signatures.noLeftPadTop), { widthDxa: leftW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+                  ${wCell(renderSigCol(signatures.rightLines, false), { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_MARGINS })}
+                </w:tr>`
+              ],
+              { bordered: false }
+            )
       );
     }
   }

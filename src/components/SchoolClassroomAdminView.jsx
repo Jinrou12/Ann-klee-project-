@@ -1603,11 +1603,38 @@ export default function SchoolClassroomAdminView({
         fileName: `បញ្ជីសារពើភ័ណ្ឌសាលា_${activeYear}.docx`,
         orientation: 'landscape',
         mobileWysiwyg: isMobile,
+        customPageMargins: { top: 850, right: 850, bottom: 850, left: 850, header: 360, footer: 360 },
+        headerColPercents: [40, 22, 38],
+        kingdomSizePt: 10.8,
+        mottoSizePt: 10,
+        leftHeaderSizePt: 9.2,
+        leftDocNoSizePt: 9,
         leftHeaderLines: ['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ................................ព.ប.ហ.ណ'],
-        titleLines: ['បញ្ជីសារពើភ័ណ្ឌសាលា', `ឆ្នាំសិក្សា ${academicYearRange}`],
+        titleBlocks: [
+          { text: 'បញ្ជីសារពើភ័ណ្ឌសាលា', sizePt: 11, moul: true, align: 'center', spaceBefore: 60, spaceAfter: 0 },
+          { text: `ឆ្នាំសិក្សា ${academicYearRange}`, sizePt: 9.5, moul: true, align: 'center', spaceBefore: 0, spaceAfter: 80 }
+        ],
         table: {
+          fontSizePt: 8.6,
+          headerFontSizePt: 8.3,
           colPercents: [3.5, 12.5, 17, 10.5, 10, 13, 9, 7, 7.5, 10],
-          headers: ['ល.រ', 'តាមប្រភេទ', 'បរិយាយ', 'កាលបរិច្ឆេទ', 'អ្នកប្រើ', 'លេខសម្គាល់', 'លេខកូដ', 'បរិមាណ', 'តម្លៃ', 'ស្ថានភាព'],
+          headerRows: [
+            [
+              { text: 'ល.រ', rowSpan: 2 },
+              { text: 'តាមប្រភេទ', rowSpan: 2 },
+              { text: 'បរិយាយ', rowSpan: 2 },
+              { text: 'កាលបរិច្ឆេទ', rowSpan: 2 },
+              { text: 'អត្តសញ្ញាណកម្ម', colSpan: 3 },
+              { text: 'បរិមាណ', rowSpan: 2 },
+              { text: 'តម្លៃសរុប', rowSpan: 2 },
+              { text: 'ស្ថានភាព', rowSpan: 2 }
+            ],
+            [
+              { text: 'អ្នកប្រើ', sub: true, sizePt: 8.1 },
+              { text: 'លេខសម្គាល់', sub: true, sizePt: 8.1 },
+              { text: 'លេខតាមចំនួន', sub: true, sizePt: 8.1 }
+            ]
+          ],
           rows: filteredSchoolInv.map((r, i) => [
             { text: fmtNum(i + 1), align: 'center' },
             { text: r.category, align: 'left' },
@@ -1627,11 +1654,15 @@ export default function SchoolClassroomAdminView({
           ]
         },
         signatures: {
-          leftLines: [{ text: 'បានឃើញ និងឯកភាព', moul: true }, { text: 'នាយកសាលា', moul: true, spaceBefore: 50 }],
+          gapPercent: 8,
+          leftLines: [
+            { text: 'បានឃើញ និងឯកភាព', moul: true, sizePt: 9.4 },
+            { text: 'នាយកសាលា', moul: true, sizePt: 9.6, spaceBefore: 50 }
+          ],
           rightLines: [
-            { text: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}` },
-            { text: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${fmtNum(yNum)}` },
-            { text: 'អ្នកធ្វើតារាង', moul: true, spaceBefore: 50 }
+            { text: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}`, sizePt: 9 },
+            { text: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${fmtNum(yNum)}`, sizePt: 9 },
+            { text: 'អ្នកធ្វើតារាង', moul: true, sizePt: 9.6, spaceBefore: 40 }
           ]
         }
       });
@@ -1640,9 +1671,21 @@ export default function SchoolClassroomAdminView({
         fileName: `បញ្ជីសារពើភ័ណ្ឌ_${activeClassLabel}_${activeYear}.docx`,
         orientation: 'portrait',
         mobileWysiwyg: isMobile,
+        customPageMargins: { top: 794, right: 680, bottom: 794, left: 680, header: 360, footer: 360 },
+        headerColPercents: [50, 5, 45],
+        kingdomSizePt: 10.5,
+        mottoSizePt: 9.6,
+        leftHeaderSizePt: 8.9,
+        leftDocNoSizePt: 8.9,
         leftHeaderLines: ['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ................................ព.ប.ហ.ណ'],
-        titleLines: ['បញ្ជីសារពើភ័ណ្ឌ', `ឆ្នាំសិក្សា ${academicYearRange} — ${activeClassLabel}`],
+        titleBlocks: [
+          { text: 'បញ្ជីសារពើភ័ណ្ឌ', sizePt: 11, moul: true, align: 'center', spaceBefore: 60, spaceAfter: 0 },
+          { text: `ឆ្នាំសិក្សា ${academicYearRange}`, sizePt: 9.6, moul: true, align: 'center', spaceBefore: 0, spaceAfter: 40 },
+          { text: activeClassLabel, sizePt: 9.8, moul: true, align: 'left', spaceBefore: 20, spaceAfter: 60 }
+        ],
         table: {
+          fontSizePt: 9.6,
+          headerFontSizePt: 10.5,
           colPercents: [10, 50, 20, 20],
           headers: ['ល.រ', 'ឈ្មោះសម្ភារៈ', 'ចំនួន', 'ផ្សេងៗ'],
           rows: activeClassInvItems.map((r, i) => [
@@ -1653,8 +1696,16 @@ export default function SchoolClassroomAdminView({
           ])
         },
         signatures: {
-          leftLines: [{ text: 'បានឃើញ និងឯកភាព', moul: true }, { text: 'នាយកសាលា', moul: true, spaceBefore: 50 }],
-          rightLines: [{ text: 'គ្រូបន្ទុកថ្នាក់', moul: true, spaceBefore: 60 }]
+          gapPercent: 4,
+          leftLines: [
+            { text: 'បានឃើញ និងឯកភាព', moul: true, sizePt: 9.4 },
+            { text: 'នាយកសាលា', moul: true, sizePt: 9.8, spaceBefore: 50 }
+          ],
+          rightLines: [
+            { text: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}`, sizePt: 9 },
+            { text: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${fmtNum(yNum)}`, sizePt: 9 },
+            { text: 'គ្រូបន្ទុកថ្នាក់', moul: true, sizePt: 9.8, spaceBefore: 40 }
+          ]
         }
       });
     } else if (mainTab === 'internal_rules') {
@@ -2017,15 +2068,37 @@ export default function SchoolClassroomAdminView({
         fileName: `បញ្ជីសារពើភ័ណ្ឌសាលា_${activeYear}.xlsx`,
         sheetName: 'សារពើភ័ណ្ឌសាលា',
         orientation: 'landscape',
-        leftHeaderLines: ['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម'],
+        headerLeftEndCol: 3,
+        headerRightStartCol: 6,
+        styleDocNoAsSiemreap: true,
+        wrapHeaders: true,
+        repeatHeaderRows: true,
+        leftHeaderLines: ['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ................................ព.ប.ហ.ណ'],
         titleLines: ['បញ្ជីសារពើភ័ណ្ឌសាលា', `ឆ្នាំសិក្សា ${academicYearRange}`],
-        colWidths: [6, 17, 24, 15, 14, 18, 13, 11, 11, 14],
-        headers: ['ល.រ', 'តាមប្រភេទ', 'បរិយាយ', 'កាលបរិច្ឆេទ', 'អ្នកប្រើ', 'លេខសម្គាល់', 'លេខតាមចំនួន', 'បរិមាណ', 'តម្លៃសរុប', 'ស្ថានភាព'],
+        colWidths: [6, 17, 25, 15, 14, 18, 15, 11, 12, 15],
+        headerRows: [
+          [
+            { text: 'ល.រ', rowSpan: 2 },
+            { text: 'តាមប្រភេទ', rowSpan: 2 },
+            { text: 'បរិយាយ', rowSpan: 2 },
+            { text: 'កាលបរិច្ឆេទ', rowSpan: 2 },
+            { text: 'អត្តសញ្ញាណកម្ម', colSpan: 3 },
+            { text: 'បរិមាណ', rowSpan: 2 },
+            { text: 'តម្លៃសរុប', rowSpan: 2 },
+            { text: 'ស្ថានភាព', rowSpan: 2 }
+          ],
+          [
+            { text: 'អ្នកប្រើ', sub: true },
+            { text: 'លេខសម្គាល់', sub: true },
+            { text: 'លេខតាមចំនួន', sub: true }
+          ]
+        ],
         colAligns: ['center', 'left', 'left', 'center', 'center', 'center', 'center', 'center', 'right', 'center'],
         rows: filteredSchoolInv.map((r, i) => [fmtNum(i + 1), r.category, r.description, fmtNum(r.date), r.location, r.assetCode, r.serialCode, fmtNum(r.quantity), fmtNum(r.priceText), r.condition]),
         footerRow: [`សរុបសម្ភារៈ (${fmtNum(filteredSchoolInv.length)} មុខ)`, '', '', '', '', '', '', '', totalUsdFormatted, ''],
         footerMergeCols: [0, 7],
         signatures: {
+          alignTitlesLevel: true,
           leftSeen: 'បានឃើញ និងឯកភាព',
           leftTitle: 'នាយកសាលា',
           rightLunar: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}`,
@@ -2037,11 +2110,24 @@ export default function SchoolClassroomAdminView({
       const sheets = CLASS_KEYS.map((cls) => ({
         sheetName: cls.label,
         orientation: 'portrait',
-        titleLines: ['បញ្ជីសារពើភ័ណ្ឌ', `${cls.label} — ឆ្នាំសិក្សា ${academicYearRange}`],
-        colWidths: [8, 40, 16, 18],
+        styleDocNoAsSiemreap: true,
+        wrapHeaders: true,
+        repeatHeaderRows: true,
+        leftHeaderLines: ['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ................................ព.ប.ហ.ណ'],
+        titleLines: ['បញ្ជីសារពើភ័ណ្ឌ', `ឆ្នាំសិក្សា ${academicYearRange}`],
+        tableLeadLabel: cls.label,
+        colWidths: [8, 42, 20, 22],
         headers: ['ល.រ', 'ឈ្មោះសម្ភារៈ', 'ចំនួន', 'ផ្សេងៗ'],
         colAligns: ['center', 'left', 'center', 'center'],
-        rows: (data.classInventories?.[cls.id] || []).map((r, i) => [fmtNum(i + 1), r.name, fmtNum(r.quantity), r.note || ''])
+        rows: (data.classInventories?.[cls.id] || []).map((r, i) => [fmtNum(i + 1), r.name, fmtNum(r.quantity), r.note || '']),
+        signatures: {
+          alignTitlesLevel: true,
+          leftSeen: 'បានឃើញ និងឯកភាព',
+          leftTitle: 'នាយកសាលា',
+          rightLunar: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}`,
+          rightSolar: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${fmtNum(yNum)}`,
+          rightTitle: 'គ្រូបន្ទុកថ្នាក់'
+        }
       }));
       await exportMultiSheetAdminExcel(sheets, `បញ្ជីសារពើភ័ណ្ឌ៤ថ្នាក់_${activeYear}.xlsx`);
     } else if (mainTab === 'action_plan') {

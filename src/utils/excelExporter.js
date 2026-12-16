@@ -3515,6 +3515,7 @@ function downloadMultiSheetStyledXlsx(sheets = [], fileName = 'Workbook.xlsx') {
   const drawingOverrides = [];
   const workbookSheetsXml = [];
   const workbookRelsXml = [];
+  const definedNamesXml = [];
   let hasAnyPng = false;
   let globalMediaIdx = 0;
 
@@ -3594,6 +3595,14 @@ function downloadMultiSheetStyledXlsx(sheets = [], fileName = 'Workbook.xlsx') {
     workbookSheetsXml.push(
       `    <sheet name="${escapeXml(safeName)}" sheetId="${sNum}" r:id="rId${sNum}"/>`
     );
+    if (Array.isArray(sheet.repeatRows) && sheet.repeatRows.length === 2) {
+      const rStart = Math.max(1, Math.floor(Number(sheet.repeatRows[0]) || 1));
+      const rEnd = Math.max(rStart, Math.floor(Number(sheet.repeatRows[1]) || rStart));
+      const quotedSheet = `'${safeName.replace(/'/g, "''")}'`;
+      definedNamesXml.push(
+        `    <definedName name="_xlnm.Print_Titles" localSheetId="${idx}">${escapeXml(quotedSheet)}!$${rStart}:$${rEnd}</definedName>`
+      );
+    }
     workbookRelsXml.push(
       `  <Relationship Id="rId${sNum}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${sNum}.xml"/>`
     );
@@ -3698,11 +3707,16 @@ ${drawingOverrides.join('\n')}
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`;
 
+  const definedNamesBlockXml =
+    definedNamesXml.length > 0
+      ? `\n  <definedNames>\n${definedNamesXml.join('\n')}\n  </definedNames>`
+      : '';
+
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
 ${workbookSheetsXml.join('\n')}
-  </sheets>
+  </sheets>${definedNamesBlockXml}
 </workbook>`;
 
   const finalEntries = [
@@ -4185,33 +4199,35 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
   const extraImages = [];
   const leftEnd = Math.max(0, Math.floor(numCols / 2) - 1);
   const rightStart = Math.min(numCols - 1, leftEnd + 1);
+  const hdrLeftEnd = typeof spec.headerLeftEndCol === 'number' ? spec.headerLeftEndCol : leftEnd;
+  const hdrRightStart = typeof spec.headerRightStartCol === 'number' ? spec.headerRightStartCol : rightStart;
 
   if (Array.isArray(spec.leftHeaderLines) && spec.leftHeaderLines.length > 0) {
     const mkRow = (map) => new Array(numCols).fill(null).map((_, i) => map[i] || { v: '', s: 0 });
-    rows.push({ height: 24, cells: mkRow({ [rightStart]: { v: 'ព្រះរាជាណាចក្រកម្ពុជា', s: 2 } }) });
-    merges.push(`${cellRef(1, rightStart)}:${cellRef(1, numCols - 1)}`);
+    rows.push({ height: 24, cells: mkRow({ [hdrRightStart]: { v: 'ព្រះរាជាណាចក្រកម្ពុជា', s: 2 } }) });
+    merges.push(`${cellRef(1, hdrRightStart)}:${cellRef(1, numCols - 1)}`);
 
     rows.push({
       height: 22,
       cells: mkRow({
         0: { v: stripGenericExcelMarkers(spec.leftHeaderLines[0] || ''), s: 1 },
-        [rightStart]: { v: 'ជាតិ   សាសនា   ព្រះមហាក្សត្រ', s: 25 }
+        [hdrRightStart]: { v: 'ជាតិ   សាសនា   ព្រះមហាក្សត្រ', s: 25 }
       })
     });
-    if (leftEnd > 0) merges.push(`${cellRef(2, 0)}:${cellRef(2, leftEnd)}`);
-    merges.push(`${cellRef(2, rightStart)}:${cellRef(2, numCols - 1)}`);
+    if (hdrLeftEnd > 0) merges.push(`${cellRef(2, 0)}:${cellRef(2, hdrLeftEnd)}`);
+    merges.push(`${cellRef(2, hdrRightStart)}:${cellRef(2, numCols - 1)}`);
 
     rows.push({
       height: 22,
       cells: mkRow({
         0: { v: stripGenericExcelMarkers(spec.leftHeaderLines[1] || ''), s: 1 },
-        [rightStart]: { v: dividerPng ? '' : '3', s: dividerPng ? 0 : 24 }
+        [hdrRightStart]: { v: dividerPng ? '' : '3', s: dividerPng ? 0 : 24 }
       })
     });
-    if (leftEnd > 0) merges.push(`${cellRef(3, 0)}:${cellRef(3, leftEnd)}`);
-    merges.push(`${cellRef(3, rightStart)}:${cellRef(3, numCols - 1)}`);
+    if (hdrLeftEnd > 0) merges.push(`${cellRef(3, 0)}:${cellRef(3, hdrLeftEnd)}`);
+    merges.push(`${cellRef(3, hdrRightStart)}:${cellRef(3, numCols - 1)}`);
     if (dividerPng) {
-      const anchor = computeSpanCenterAnchor(colWidths, rightStart, numCols - 1, 1020000);
+      const anchor = computeSpanCenterAnchor(colWidths, hdrRightStart, numCols - 1, 1020000);
       extraImages.push({
         name: 'Royal Divider',
         bytes: dividerPng,
@@ -4226,11 +4242,13 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
     spec.leftHeaderLines.slice(2).forEach((extraLine) => {
       if (!String(extraLine || '').trim()) return;
       const rn = rows.length + 1;
+      const cleanLine = stripGenericExcelMarkers(extraLine);
+      const isDocNo = Boolean(spec.styleDocNoAsSiemreap && cleanLine.trim().startsWith('លេខ'));
       rows.push({
         height: 20,
-        cells: mkRow({ 0: { v: stripGenericExcelMarkers(extraLine), s: 1 } })
+        cells: mkRow({ 0: { v: cleanLine, s: isDocNo ? 13 : 1 } })
       });
-      if (leftEnd > 0) merges.push(`${cellRef(rn, 0)}:${cellRef(rn, leftEnd)}`);
+      if (hdrLeftEnd > 0) merges.push(`${cellRef(rn, 0)}:${cellRef(rn, hdrLeftEnd)}`);
     });
   }
 
@@ -4240,9 +4258,19 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
     merges.push(`${cellRef(rn, 0)}:${cellRef(rn, numCols - 1)}`);
   });
 
+  if (spec.tableLeadLabel && String(spec.tableLeadLabel).trim()) {
+    const rn = rows.length + 1;
+    rows.push({ height: 23, cells: [{ v: stripGenericExcelMarkers(spec.tableLeadLabel), s: 33 }] });
+    merges.push(`${cellRef(rn, 0)}:${cellRef(rn, numCols - 1)}`);
+  }
+
+  let headerStartRow = 0;
+  let headerEndRow = 0;
   if (Array.isArray(spec.headerRows) && spec.headerRows.length > 0) {
     const startRowNum = rows.length + 1;
     const numHRows = spec.headerRows.length;
+    headerStartRow = startRowNum;
+    headerEndRow = startRowNum + numHRows - 1;
     const grid = Array.from({ length: numHRows }, () =>
       Array.from({ length: numCols }, () => null)
     );
@@ -4254,7 +4282,9 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
         const cellSpec = typeof rawCell === 'object' && rawCell !== null ? rawCell : { text: String(rawCell ?? '') };
         const cSpan = Math.max(1, Number(cellSpec.colSpan) || 1);
         const rSpan = Math.max(1, Number(cellSpec.rowSpan) || 1);
-        const styleIdx = cellSpec.sub ? 17 : 4;
+        const styleIdx = cellSpec.sub
+          ? (spec.wrapHeaders ? 11 : 17)
+          : (spec.wrapHeaders ? 16 : 4);
         for (let dr = 0; dr < rSpan; dr++) {
           for (let dc = 0; dc < cSpan; dc++) {
             const rr = rIdx + dr;
@@ -4277,12 +4307,17 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
     });
     grid.forEach((gRow, rIdx) => {
       rows.push({
-        height: rIdx === 0 ? 24 : 22,
-        cells: gRow.map((c) => c || { v: '', s: 4 })
+        height: rIdx === 0 ? (spec.wrapHeaders ? 26 : 24) : (spec.wrapHeaders ? 24 : 22),
+        cells: gRow.map((c) => c || { v: '', s: spec.wrapHeaders ? 16 : 4 })
       });
     });
   } else if (Array.isArray(spec.headers) && spec.headers.length > 0) {
-    rows.push({ height: 24, cells: spec.headers.map((h) => ({ v: stripGenericExcelMarkers(h), s: 4 })) });
+    headerStartRow = rows.length + 1;
+    headerEndRow = headerStartRow;
+    rows.push({
+      height: spec.wrapHeaders ? 26 : 24,
+      cells: spec.headers.map((h) => ({ v: stripGenericExcelMarkers(h), s: spec.wrapHeaders ? 16 : 4 }))
+    });
   }
 
   const alignStyleMap = { left: 6, center: 5, right: 7 };
@@ -4321,21 +4356,29 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
 
   if (spec.signatures) {
     const sig = spec.signatures;
+    const sigLeftEnd = typeof sig.leftEndCol === 'number' ? sig.leftEndCol : leftEnd;
+    const sigRightStart = typeof sig.rightStartCol === 'number' ? sig.rightStartCol : rightStart;
     rows.push({ height: 12, cells: [] });
     const pushPair = (lTxt, lS, rTxt, rS) => {
       const rn = rows.length + 1;
       const cells = new Array(numCols).fill(null).map(() => ({ v: '', s: 0 }));
       cells[0] = { v: lTxt || '', s: lS };
-      cells[rightStart] = { v: rTxt || '', s: rS };
+      cells[sigRightStart] = { v: rTxt || '', s: rS };
       rows.push({ height: 21, cells });
-      if (leftEnd > 0) merges.push(`${cellRef(rn, 0)}:${cellRef(rn, leftEnd)}`);
-      merges.push(`${cellRef(rn, rightStart)}:${cellRef(rn, numCols - 1)}`);
+      if (sigLeftEnd > 0) merges.push(`${cellRef(rn, 0)}:${cellRef(rn, sigLeftEnd)}`);
+      merges.push(`${cellRef(rn, sigRightStart)}:${cellRef(rn, numCols - 1)}`);
     };
-    if (sig.rightLunar) pushPair('', 0, sig.rightLunar, 13);
-    if (sig.leftSeen || sig.rightSolar) pushPair(sig.leftSeen || '', 1, sig.rightSolar || '', 13);
-    if (sig.leftLunar || sig.rightTitle) pushPair(sig.leftLunar || '', 13, sig.rightTitle || '', 25);
-    if (sig.leftSolar) pushPair(sig.leftSolar || '', 13, '', 0);
-    if (sig.leftTitle) pushPair(sig.leftTitle || '', 25, '', 0);
+    if (sig.alignTitlesLevel && !sig.leftLunar && !sig.leftSolar) {
+      if (sig.rightLunar) pushPair('', 0, sig.rightLunar, 13);
+      if (sig.leftSeen || sig.rightSolar) pushPair(sig.leftSeen || '', 1, sig.rightSolar || '', 13);
+      if (sig.leftTitle || sig.rightTitle) pushPair(sig.leftTitle || '', 25, sig.rightTitle || '', 25);
+    } else {
+      if (sig.rightLunar) pushPair('', 0, sig.rightLunar, 13);
+      if (sig.leftSeen || sig.rightSolar) pushPair(sig.leftSeen || '', 1, sig.rightSolar || '', 13);
+      if (sig.leftLunar || sig.rightTitle) pushPair(sig.leftLunar || '', 13, sig.rightTitle || '', 25);
+      if (sig.leftSolar) pushPair(sig.leftSolar || '', 13, '', 0);
+      if (sig.leftTitle) pushPair(sig.leftTitle || '', 25, '', 0);
+    }
   }
 
   return {
@@ -4344,7 +4387,10 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
     rows,
     merges,
     orientation: spec.orientation === 'landscape' ? 'landscape' : 'portrait',
-    extraImages
+    extraImages,
+    ...(spec.repeatHeaderRows && headerStartRow > 0 && headerEndRow >= headerStartRow
+      ? { repeatRows: [headerStartRow, headerEndRow] }
+      : {})
   };
 }
 
