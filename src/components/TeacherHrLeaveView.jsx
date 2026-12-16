@@ -14,6 +14,12 @@ import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
 import ReportEditableZone from './ReportEditableZone';
 import KhmerRichTextarea from './KhmerRichTextarea';
 import KhmerInlineFormatted from './KhmerInlineFormatted';
+import KhmerJustifiedText from './KhmerJustifiedText';
+import {
+  DOC_FONTS,
+  DOC_TYPOGRAPHY,
+  getSingleLineAutoFitStyle
+} from '../utils/documentTypographyStandard';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import { toKhmerDigits } from '../utils/khmerNumerals';
@@ -28,8 +34,8 @@ import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
 import { buildSharedTeacherRoster } from '../utils/crossModuleSync';
 
-const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
-const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
+const MOUL_FONT = DOC_FONTS.MOUL;
 
 const APP_EDIT_SECTIONS = [
   { id: 'personal', shortLabel: 'ព័ត៌មានផ្ទាល់ខ្លួន', label: 'ព័ត៌មានផ្ទាល់ខ្លួនគ្រូ (ឈ្មោះ ភេទ ថ្ងៃកំណើត)' },
@@ -237,18 +243,24 @@ function OfficialTeacherAppDoc({
     isMobile
   };
 
+  const T = DOC_TYPOGRAPHY;
+  const dualLunarFit = (txt) => getSingleLineAutoFitStyle(txt, { baseFontSize: 13.8, maxChars: 42, minFontSize: 11.8 });
+  const singleLunarFit = (txt) => getSingleLineAutoFitStyle(txt, { baseFontSize: T.signatureDate.screenPx, maxChars: 48, minFontSize: 12.2 });
+
   return (
     <div
       id={id}
       className="printable-document"
       data-orientation="portrait"
       data-print-unwrap-zones="true"
-      style={{ background: '#ffffff', color: '#000000', fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.88 }}
+      style={{ background: '#ffffff', color: '#000000', fontFamily: SIEMREAP_FONT, fontSize: T.body.screenPx, lineHeight: T.body.lineHeight }}
     >
-        {/* Kingdom & Motto Center Header (Matches original .doc) */}
-        <div style={{ textAlign: 'center', lineHeight: 1.5, marginBottom: 10 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>
+        {/* Kingdom & Motto Center Header (App Standard Rule 22) */}
+        <div style={{ textAlign: 'center', lineHeight: T.kingdom.lineHeight, marginBottom: 8 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.kingdom.screenPx, whiteSpace: 'nowrap' }}>
+            ព្រះរាជាណាចក្រកម្ពុជា
+          </div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, whiteSpace: 'nowrap' }}>
             ជាតិ{'\u00A0\u00A0\u00A0'}សាសនា{'\u00A0\u00A0\u00A0'}ព្រះមហាក្សត្រ
           </div>
           <div style={{ marginTop: 2 }}>
@@ -258,34 +270,45 @@ function OfficialTeacherAppDoc({
 
         {/* PART 1: ពាក្យសុំបម្រើការងារ */}
         {formPart === 'request' && (
-          <div data-print-unwrap="true" style={{ fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.85 }}>
+          <div data-print-unwrap="true" style={{ fontFamily: SIEMREAP_FONT, fontSize: T.body.screenPx, lineHeight: T.body.lineHeight }}>
             <ReportEditableZone {...zoneProps} sectionId="personal" label="ព័ត៌មានផ្ទាល់ខ្លួន">
-              <div style={{ textAlign: 'center', marginBottom: 14, lineHeight: 1.65 }}>
-                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>ពាក្យសុំបម្រើការងារ</div>
-                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>
+              <div style={{ textAlign: 'center', marginBottom: 12, lineHeight: T.titleMain.lineHeight }}>
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleMain.screenPx }}>ពាក្យសុំបម្រើការងារ</div>
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleSub.screenPx }}>
                   ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ{yKh}
                 </div>
               </div>
 
-              <p style={{ textIndent: '36px', margin: '0 0 12px' }}>
-                ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ <strong>{fNameKh}</strong> ភេទ {fGender} សញ្ជាតិ{fNat} ថ្ងៃខែឆ្នាំកំណើត៖ {fDob} បច្ចុប្បន្នស្នាក់នៅ {fAddr}។
-              </p>
+              <div style={{ marginBottom: 10 }}>
+                <KhmerJustifiedText
+                  text={`ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ **${fNameKh}** ភេទ ${fGender} សញ្ជាតិ${fNat} ថ្ងៃខែឆ្នាំកំណើត៖ ${fDob} បច្ចុប្បន្នស្នាក់នៅ ${fAddr}។`}
+                  maxWidthPx={703}
+                  firstLineIndent={T.body.firstLineIndentPx}
+                  fontSize={T.body.screenPx}
+                  lineHeight={T.body.lineHeight}
+                />
+              </div>
             </ReportEditableZone>
 
-            <div style={{ textAlign: 'center', margin: '10px 0 12px', lineHeight: 1.7 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2 }}>សូមក្រាបថ្វាយបង្គំចូលមក</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>
+            <div style={{ textAlign: 'center', margin: '8px 0 10px', lineHeight: 1.65 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleSub.screenPx }}>សូមក្រាបថ្វាយបង្គំចូលមក</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleSchool.screenPx }}>
                 ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម
               </div>
             </div>
 
-            <p style={{ margin: '0 0 10px' }}>
-              <strong style={{ fontFamily: MOUL_FONT, fontWeight: 400 }}>កម្មវត្ថុ៖ </strong>
-              សំណើសុំចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្តប្រចាំឆ្នាំ{yKh} ក្នុងក្រុមគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម។
-            </p>
+            <div style={{ marginBottom: 10 }}>
+              <KhmerJustifiedText
+                text={`==កម្មវត្ថុ៖== សំណើសុំចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្តប្រចាំឆ្នាំ${yKh} ក្នុងក្រុមគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម។`}
+                maxWidthPx={703}
+                firstLineIndent={0}
+                fontSize={T.body.screenPx}
+                lineHeight={T.body.lineHeight}
+              />
+            </div>
 
-            <div style={{ margin: '10px 0 6px', fontWeight: 700 }}>សូមជូនភ្ជាប់មកជាមួយនូវ ៖</div>
-            <div style={{ paddingLeft: 28, lineHeight: 1.85 }}>
+            <div style={{ margin: '8px 0 4px', fontWeight: 700, fontSize: T.body.screenPx }}>សូមជូនភ្ជាប់មកជាមួយនូវ ៖</div>
+            <div style={{ paddingLeft: 28, lineHeight: 1.76, fontSize: T.body.screenPx }}>
               <div>- ប្រវត្តិរូបសង្ខេប ចំនួន ០២ ច្បាប់</div>
               <div>- កិច្ចសន្យា ចំនួន ០២ ច្បាប់</div>
               <div>- អត្តសញ្ញាណប័ណ្ណ (ថតចម្លង) ចំនួន ០២ ច្បាប់</div>
@@ -295,18 +318,18 @@ function OfficialTeacherAppDoc({
             </div>
 
             <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
-              <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 24, lineHeight: 1.65 }}>
-                <div style={{ width: '48%', textAlign: 'center', paddingTop: 20 }}>
-                  <div style={{ fontSize: 12 }}>លេខ............................</div>
-                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>បានឃើញ និងឯកភាព</div>
-                  <div style={{ fontSize: 11.8 }}>{fDirLunar}</div>
-                  <div style={{ fontSize: 11.8 }}>{fDirSolar}</div>
-                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.6, marginTop: 4 }}>ព្រះនាយកសាលា</div>
+              <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 18, lineHeight: T.signatureDate.lineHeight }}>
+                <div style={{ width: '49%', textAlign: 'center', paddingTop: 18 }}>
+                  <div style={{ fontSize: 14 }}>លេខ............................</div>
+                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, whiteSpace: 'nowrap' }}>បានឃើញ និងឯកភាព</div>
+                  <div style={{ ...dualLunarFit(fDirLunar) }}>{fDirLunar}</div>
+                  <div style={{ ...dualLunarFit(fDirSolar) }}>{fDirSolar}</div>
+                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>ព្រះនាយកសាលា</div>
                 </div>
-                <div style={{ width: '48%', textAlign: 'center' }}>
-                  <div style={{ fontSize: 11.8 }}>{fLunar}</div>
-                  <div style={{ fontSize: 11.8 }}>{fSolar}</div>
-                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.6, marginTop: 4 }}>ហត្ថលេខាសាមីខ្លួន</div>
+                <div style={{ width: '49%', textAlign: 'center' }}>
+                  <div style={{ ...dualLunarFit(fLunar) }}>{fLunar}</div>
+                  <div style={{ ...dualLunarFit(fSolar) }}>{fSolar}</div>
+                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>ហត្ថលេខាសាមីខ្លួន</div>
                 </div>
               </div>
             </ReportEditableZone>
@@ -315,34 +338,39 @@ function OfficialTeacherAppDoc({
 
         {/* PART 2: ប្រវត្តិរូបសង្ខេប (CV) */}
         {formPart === 'cv' && (
-          <div data-print-unwrap="true" style={{ fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.88 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-              <div style={{ lineHeight: 1.55 }}>
-                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម</div>
-                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង</div>
+          <div data-print-unwrap="true" style={{ fontFamily: SIEMREAP_FONT, fontSize: T.body.screenPx, lineHeight: 1.72 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
+              <div style={{ lineHeight: T.orgLeft.lineHeight }}>
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle('មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម', { baseFontSize: T.orgLeft.screenPx, maxChars: 36, minFontSize: 12.5 }) }}>
+                  មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle('សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { baseFontSize: T.orgLeft.subLinePx, maxChars: 38, minFontSize: 12.2 }) }}>
+                  សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
+                </div>
               </div>
               <div
                 style={{
-                  width: 82,
-                  height: 102,
+                  width: 78,
+                  height: 96,
                   border: '1px solid #475569',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: 11,
-                  color: '#64748b'
+                  fontSize: 12,
+                  color: '#64748b',
+                  flexShrink: 0
                 }}
               >
                 រូបថត ៤×៦
               </div>
             </div>
 
-            <div style={{ textAlign: 'center', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, marginBottom: 12 }}>
+            <div style={{ textAlign: 'center', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleMain.screenPx, marginBottom: 8 }}>
               ប្រវត្តិរូបសង្ខេប
             </div>
 
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13, marginBottom: 4 }}>ក. ព័ត៌មានផ្ទាល់ខ្លួន</div>
-            <div style={{ paddingLeft: 14, marginBottom: 12 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.sectionHeading.screenPx, marginBottom: 3 }}>ក. ព័ត៌មានផ្ទាល់ខ្លួន</div>
+            <div style={{ paddingLeft: 14, marginBottom: 8 }}>
               <ReportEditableZone {...zoneProps} sectionId="personal" label="ព័ត៌មានផ្ទាល់ខ្លួន">
                 <div>- គោត្តនាម និងនាម៖ <strong>{fNameKh}</strong> {'\u00A0\u00A0'} ភេទ៖ {fGender} {'\u00A0\u00A0'} សញ្ជាតិ៖ {fNat}</div>
                 <div>- អក្សរពុម្ពឡាតាំង៖ {fNameLatin}</div>
@@ -358,24 +386,32 @@ function OfficialTeacherAppDoc({
             </div>
 
             <ReportEditableZone {...zoneProps} sectionId="contact" label="ទំនាក់ទំនង">
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13, marginBottom: 4 }}>ខ. ព័ត៌មានទំនាក់ទំនង</div>
-              <div style={{ paddingLeft: 14, marginBottom: 16 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.sectionHeading.screenPx, marginBottom: 3 }}>ខ. ព័ត៌មានទំនាក់ទំនង</div>
+              <div style={{ paddingLeft: 14, marginBottom: 10 }}>
                 <div>- អាសយដ្ឋានបច្ចុប្បន្ន៖ {fAddr}</div>
                 <div>- លេខទូរស័ព្ទ៖ {fPhone}</div>
                 <div>- អ៊ីម៉ែល (ប្រសិនបើមាន)៖ {fEmail}</div>
               </div>
             </ReportEditableZone>
 
-            <p style={{ textIndent: '36px', margin: '8px 0 18px' }}>
-              ខ្ញុំបាទ/នាងខ្ញុំ/អាត្មាភាព សូមធានាអះអាងចំពោះព័ត៌មានខាងលើថា ពិតជាត្រឹមត្រូវប្រាកដមែន។
-            </p>
+            <div style={{ margin: '6px 0 12px' }}>
+              <KhmerJustifiedText
+                text="ខ្ញុំបាទ/នាងខ្ញុំ/អាត្មាភាព សូមធានាអះអាងចំពោះព័ត៌មានខាងលើថា ពិតជាត្រឹមត្រូវប្រាកដមែន។"
+                maxWidthPx={703}
+                firstLineIndent={T.body.firstLineIndentPx}
+                fontSize={T.body.screenPx}
+                lineHeight={1.72}
+              />
+            </div>
 
             <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
               <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <div style={{ width: '50%', textAlign: 'center', lineHeight: 1.65 }}>
-                  <div style={{ fontSize: 12 }}>{fLunar}</div>
-                  <div style={{ fontSize: 12 }}>{fSolar}</div>
-                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>ហត្ថលេខាសាមីខ្លួន</div>
+                <div style={{ width: '54%', textAlign: 'center', lineHeight: T.signatureDate.lineHeight }}>
+                  <div style={{ ...singleLunarFit(fLunar) }}>{fLunar}</div>
+                  <div style={{ ...singleLunarFit(fSolar) }}>{fSolar}</div>
+                  <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>
+                    ហត្ថលេខាសាមីខ្លួន
+                  </div>
                 </div>
               </div>
             </ReportEditableZone>
@@ -384,49 +420,79 @@ function OfficialTeacherAppDoc({
 
         {/* PART 3: កិច្ចសន្យាបម្រើការងារ */}
         {formPart === 'contract' && (
-          <div data-print-unwrap="true" style={{ fontFamily: SIEMREAP_FONT, fontSize: 13, lineHeight: 1.9 }}>
-            <div style={{ textAlign: 'center', marginBottom: 14, lineHeight: 1.65 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>កិច្ចសន្យាបម្រើការងារ</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>
+          <div data-print-unwrap="true" style={{ fontFamily: SIEMREAP_FONT, fontSize: T.body.screenPx, lineHeight: T.body.lineHeight }}>
+            <div style={{ textAlign: 'center', marginBottom: 12, lineHeight: T.titleMain.lineHeight }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleMain.screenPx }}>កិច្ចសន្យាបម្រើការងារ</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleSub.screenPx }}>
                 ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ{yKh}
               </div>
             </div>
 
-            <p style={{ textIndent: '36px', margin: '0 0 10px' }}>
-              ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ត្រូវបានទទួលស្គាល់ថាជា <strong>ភាគី «ក»</strong> ។
-            </p>
+            <div style={{ marginBottom: 8 }}>
+              <KhmerJustifiedText
+                text="ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ត្រូវបានទទួលស្គាល់ថាជា **ភាគី «ក»** ។"
+                maxWidthPx={703}
+                firstLineIndent={T.body.firstLineIndentPx}
+                fontSize={T.body.screenPx}
+                lineHeight={T.body.lineHeight}
+              />
+            </div>
             <ReportEditableZone {...zoneProps} sectionId="personal" label="ព័ត៌មានផ្ទាល់ខ្លួន">
-              <p style={{ textIndent: '36px', margin: '0 0 12px' }}>
-                ឈ្មោះ <strong>{fNameKh}</strong> ភេទ {fGender} អាយុ {fAge} ឆ្នាំ សញ្ជាតិ{fNat} មានអាសយដ្ឋានបច្ចុប្បន្ននៅ {fAddr} ត្រូវបានទទួលស្គាល់ថាជា <strong>ភាគី «ខ»</strong> ។
-              </p>
+              <div style={{ marginBottom: 10 }}>
+                <KhmerJustifiedText
+                  text={`ឈ្មោះ **${fNameKh}** ភេទ ${fGender} អាយុ ${fAge} ឆ្នាំ សញ្ជាតិ${fNat} មានអាសយដ្ឋានបច្ចុប្បន្ននៅ ${fAddr} ត្រូវបានទទួលស្គាល់ថាជា **ភាគី «ខ»** ។`}
+                  maxWidthPx={703}
+                  firstLineIndent={T.body.firstLineIndentPx}
+                  fontSize={T.body.screenPx}
+                  lineHeight={T.body.lineHeight}
+                />
+              </div>
             </ReportEditableZone>
-            <div style={{ fontWeight: 700, marginBottom: 8 }}>ភាគីទាំងពីរបានព្រមព្រៀងគ្នាធ្វើកិច្ចសន្យា ដូចខាងក្រោម ៖</div>
+            <div style={{ fontWeight: 700, marginBottom: 8, fontSize: T.body.screenPx }}>ភាគីទាំងពីរបានព្រមព្រៀងគ្នាធ្វើកិច្ចសន្យា ដូចខាងក្រោម ៖</div>
 
-            <p style={{ textIndent: '30px', margin: '0 0 8px' }}>
-              <strong>ប្រការ ១៖ </strong>ភាគី «ក» បានយល់ព្រមឱ្យភាគី «ខ» ចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្ត សម្រាប់ឆ្នាំសិក្សា {yKh} ។
-            </p>
-            <p style={{ textIndent: '30px', margin: '0 0 8px' }}>
-              <strong>ប្រការ ២៖ </strong>ភាគី «ខ» ត្រូវអនុវត្តភារកិច្ចរបស់ខ្លួន ក្នុងមុខងារជាគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដោយគោរពតាមបទបញ្ជាផ្ទៃក្នុង វិន័យ និងកាលវិភាគបង្រៀនរបស់សាលាឱ្យបានខ្ជាប់ខ្ជួន។
-            </p>
-            <p style={{ textIndent: '30px', margin: '0 0 16px' }}>
-              <strong>ប្រការ ៣៖ </strong>កិច្ចសន្យានេះធ្វើឡើងចំនួន ០២ ច្បាប់ដើម មានតម្លៃស្មើគ្នាចំពោះមុខច្បាប់ និងមានសុពលភាពចាប់ពីថ្ងៃចុះហត្ថលេខានេះតទៅ។
-            </p>
+            <div style={{ marginBottom: 8 }}>
+              <KhmerJustifiedText
+                text={`**ប្រការ ១៖** ភាគី «ក» បានយល់ព្រមឱ្យភាគី «ខ» ចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្ត សម្រាប់ឆ្នាំសិក្សា ${yKh} ។`}
+                maxWidthPx={703}
+                firstLineIndent={30}
+                fontSize={T.body.screenPx}
+                lineHeight={T.body.lineHeight}
+              />
+            </div>
+            <div style={{ marginBottom: 8 }}>
+              <KhmerJustifiedText
+                text="**ប្រការ ២៖** ភាគី «ខ» ត្រូវអនុវត្តភារកិច្ចរបស់ខ្លួន ក្នុងមុខងារជាគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដោយគោរពតាមបទបញ្ជាផ្ទៃក្នុង វិន័យ និងកាលវិភាគបង្រៀនរបស់សាលាឱ្យបានខ្ជាប់ខ្ជួន។"
+                maxWidthPx={703}
+                firstLineIndent={30}
+                fontSize={T.body.screenPx}
+                lineHeight={T.body.lineHeight}
+              />
+            </div>
+            <div style={{ marginBottom: 14 }}>
+              <KhmerJustifiedText
+                text="**ប្រការ ៣៖** កិច្ចសន្យានេះធ្វើឡើងចំនួន ០២ ច្បាប់ដើម មានតម្លៃស្មើគ្នាចំពោះមុខច្បាប់ និងមានសុពលភាពចាប់ពីថ្ងៃចុះហត្ថលេខានេះតទៅ។"
+                maxWidthPx={703}
+                firstLineIndent={30}
+                fontSize={T.body.screenPx}
+                lineHeight={T.body.lineHeight}
+              />
+            </div>
 
             <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
               <div className="signature-block avoid-break">
-                <div style={{ textAlign: 'center', fontSize: 12.2, lineHeight: 1.65, marginBottom: 14 }}>
-                  <div>{fLunar}</div>
-                  <div>{fSolar}</div>
+                <div style={{ textAlign: 'center', lineHeight: T.signatureDate.lineHeight, marginBottom: 12 }}>
+                  <div style={{ ...singleLunarFit(fLunar) }}>{fLunar}</div>
+                  <div style={{ ...singleLunarFit(fSolar) }}>{fSolar}</div>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', marginTop: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', textAlign: 'center', marginTop: 8 }}>
                   <div style={{ width: '46%' }}>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>ភាគី «ក»</div>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5, marginTop: 4 }}>ព្រះនាយកសាលា</div>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.signatureTitle.screenPx }}>ភាគី «ក»</div>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, marginTop: 4 }}>ព្រះនាយកសាលា</div>
                   </div>
                   <div style={{ width: '46%' }}>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>ភាគី «ខ»</div>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5, marginTop: 4 }}>សាមីខ្លួន</div>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.signatureTitle.screenPx }}>ភាគី «ខ»</div>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, marginTop: 4 }}>សាមីខ្លួន</div>
                   </div>
                 </div>
               </div>
@@ -459,8 +525,9 @@ function OfficialAdminCertificateDoc({
   const fCertUsage = displayFillable(cert.usageParagraph, '...............................................................................................................................។');
   const fCertLunar = displayFillable(cert.lunarDate, 'ថ្ងៃ..................... ខែ............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
   const fCertSolar = displayFillable(cert.solarDate, 'កំពង់ចាម ថ្ងៃទី.......... ខែ.......... ឆ្នាំ២០២៦');
-  const rowStyle = { display: 'flex', gap: 8, fontFamily: SIEMREAP_FONT, fontSize: 13.2, lineHeight: 1.9, marginBottom: 4 };
-  const lblStyle = { width: 162, flexShrink: 0, fontWeight: 700 };
+  const T = DOC_TYPOGRAPHY;
+  const rowStyle = { display: 'flex', gap: 8, fontFamily: SIEMREAP_FONT, fontSize: T.body.screenPx, lineHeight: 1.78, marginBottom: 4 };
+  const lblStyle = { width: 178, flexShrink: 0, fontWeight: 700 };
   const zoneProps = {
     editMode,
     canEdit,
@@ -470,30 +537,36 @@ function OfficialAdminCertificateDoc({
   };
 
   return (
-    <div id={id} className="printable-document" data-orientation="portrait" data-print-unwrap-zones="true" style={{ background: '#ffffff', color: '#000000' }}>
+    <div id={id} className="printable-document" data-orientation="portrait" data-print-unwrap-zones="true" style={{ background: '#ffffff', color: '#000000', fontFamily: SIEMREAP_FONT, fontSize: T.body.screenPx }}>
         <ReportEditableZone {...zoneProps} sectionId="header" label="ក្បាល & លេខលិខិត">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
-            <div style={{ width: '50%', textAlign: 'center', paddingTop: 22, lineHeight: 1.55 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{cert.ministryLine}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{cert.schoolLine}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>{cert.districtLine}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12, marginTop: 2 }}>{fCertDocNo}</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+            <div style={{ width: '54%', textAlign: 'center', paddingTop: 18, lineHeight: T.orgLeft.lineHeight }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(cert.ministryLine, { baseFontSize: T.orgLeft.screenPx, maxChars: 34, minFontSize: 12.2 }) }}>
+                {cert.ministryLine}
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(cert.schoolLine, { baseFontSize: T.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>
+                {cert.schoolLine}
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(cert.districtLine, { baseFontSize: T.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>
+                {cert.districtLine}
+              </div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.8, marginTop: 2 }}>{fCertDocNo}</div>
             </div>
-            <div style={{ width: '46%', textAlign: 'center', lineHeight: 1.5 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
-              <div style={{ marginTop: 2 }}><KhmerRoyalDivider width={110} height={8} color="#000000" /></div>
+            <div style={{ width: '44%', textAlign: 'center', lineHeight: T.kingdom.lineHeight }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.kingdom.screenPx, whiteSpace: 'nowrap' }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, whiteSpace: 'nowrap' }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
+              <div style={{ marginTop: 2 }}><KhmerRoyalDivider width={114} height={8} color="#000000" /></div>
             </div>
           </div>
 
-          <div style={{ textAlign: 'center', marginBottom: 16, lineHeight: 1.7 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>វិញ្ញាបនបត្ររដ្ឋបាល</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2, marginTop: 4 }}>{cert.certifierLine}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2 }}>សូមបញ្ជាក់ថា៖</div>
+          <div style={{ textAlign: 'center', marginBottom: 14, lineHeight: T.titleMain.lineHeight }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleMain.screenPx }}>វិញ្ញាបនបត្ររដ្ឋបាល</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleSchool.screenPx, marginTop: 4 }}>{cert.certifierLine}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleSub.screenPx }}>សូមបញ្ជាក់ថា៖</div>
           </div>
         </ReportEditableZone>
 
-        <div style={{ padding: '0 8px' }}>
+        <div style={{ padding: '0 6px' }}>
           <ReportEditableZone {...zoneProps} sectionId="teacher" label="ព័ត៌មានគ្រូ">
             <div style={rowStyle}>
               <span style={lblStyle}>នាមត្រកូលនិងនាមខ្លួន</span>
@@ -528,19 +601,21 @@ function OfficialAdminCertificateDoc({
         </div>
 
         <ReportEditableZone {...zoneProps} sectionId="confirm" label="ឃ្លាបញ្ជាក់">
-          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.2, lineHeight: 1.9, marginTop: 12 }}>
-            <p style={{ textIndent: '38px', margin: '0 0 8px' }}><KhmerInlineFormatted text={fCertConfirm} /></p>
-            <p style={{ textIndent: '38px', margin: '0 0 8px' }}><KhmerInlineFormatted text={fCertUsage} /></p>
-            <p style={{ textIndent: '38px', margin: '0 0 18px' }}><KhmerInlineFormatted text={cert.validityParagraph || ''} /></p>
+          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <KhmerJustifiedText text={fCertConfirm} maxWidthPx={703} firstLineIndent={T.body.firstLineIndentPx} fontSize={T.body.screenPx} lineHeight={T.body.lineHeight} />
+            <KhmerJustifiedText text={fCertUsage} maxWidthPx={703} firstLineIndent={T.body.firstLineIndentPx} fontSize={T.body.screenPx} lineHeight={T.body.lineHeight} />
+            {cert.validityParagraph ? (
+              <KhmerJustifiedText text={cert.validityParagraph} maxWidthPx={703} firstLineIndent={T.body.firstLineIndentPx} fontSize={T.body.screenPx} lineHeight={T.body.lineHeight} />
+            ) : null}
           </div>
         </ReportEditableZone>
 
         <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
-          <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 18 }}>
-            <div style={{ width: '54%', textAlign: 'center', lineHeight: 1.7 }}>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.5 }}>{fCertLunar}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.5 }}>{fCertSolar}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.5, marginTop: 6 }}>{cert.signerTitle}</div>
+          <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+            <div style={{ width: '54%', textAlign: 'center', lineHeight: T.signatureDate.lineHeight }}>
+              <div style={{ fontFamily: SIEMREAP_FONT, ...getSingleLineAutoFitStyle(fCertLunar, { baseFontSize: T.signatureDate.screenPx, maxChars: 48, minFontSize: 12.2 }) }}>{fCertLunar}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, ...getSingleLineAutoFitStyle(fCertSolar, { baseFontSize: T.signatureDate.screenPx, maxChars: 46, minFontSize: 12.2 }) }}>{fCertSolar}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.signatureTitle.screenPx, marginTop: 5, whiteSpace: 'nowrap' }}>{cert.signerTitle}</div>
             </div>
           </div>
         </ReportEditableZone>
@@ -582,74 +657,102 @@ function OfficialTeacherLeaveDoc({
   const fLunar = displayFillable(leave.lunarDate, 'ថ្ងៃ.......................... ខែ............... ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០');
   const fSolar = displayFillable(leave.solarDate, 'កំពង់ចាម ថ្ងៃទី.......... ខែ.......... ឆ្នាំ២០២៦');
 
+  const T = DOC_TYPOGRAPHY;
+  const leaveLunarFit = getSingleLineAutoFitStyle(fLunar, { baseFontSize: T.signatureDate.screenPx, maxChars: 48, minFontSize: 12.2 });
+  const leaveSolarFit = getSingleLineAutoFitStyle(fSolar, { baseFontSize: T.signatureDate.screenPx, maxChars: 44, minFontSize: 12.2 });
+
   return (
-    <div id={id} className="printable-document" data-orientation="portrait" data-print-unwrap-zones="true" style={{ background: '#ffffff', color: '#000000' }}>
-        {/* Authentic 2-Column Letterhead matching source 08. ពាក្យសុំច្បាប់ គ្រូ.docx */}
+    <div id={id} className="printable-document" data-orientation="portrait" data-print-unwrap-zones="true" style={{ background: '#ffffff', color: '#000000', fontFamily: SIEMREAP_FONT, fontSize: T.body.screenPx }}>
+        {/* Authentic 2-Column Letterhead unified to App Standard Rule 22 */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
-          <div style={{ width: '54%', textAlign: 'center', paddingTop: 20, lineHeight: 1.55 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>{ministryLine}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>{schoolLine}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>{districtLine}</div>
+          <div style={{ width: '54%', textAlign: 'center', paddingTop: 18, lineHeight: T.orgLeft.lineHeight }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(ministryLine, { baseFontSize: T.orgLeft.screenPx, maxChars: 34, minFontSize: 12.2 }) }}>
+              {ministryLine}
+            </div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(schoolLine, { baseFontSize: T.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>
+              {schoolLine}
+            </div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(districtLine, { baseFontSize: T.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>
+              {districtLine}
+            </div>
           </div>
-          <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 18.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
-            <div style={{ marginTop: 2 }}><KhmerRoyalDivider width={118} height={9} color="#000000" /></div>
+          <div style={{ width: '44%', textAlign: 'center', lineHeight: T.kingdom.lineHeight }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.kingdom.screenPx, whiteSpace: 'nowrap' }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, whiteSpace: 'nowrap' }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
+            <div style={{ marginTop: 2 }}><KhmerRoyalDivider width={114} height={8} color="#000000" /></div>
           </div>
         </div>
 
-        <div style={{ textAlign: 'center', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16.5, marginBottom: 14 }}>
+        <div style={{ textAlign: 'center', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleMain.screenPx, marginBottom: 14 }}>
           ពាក្យសុំច្បាប់ឈប់សម្រាក
         </div>
 
-        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 16, lineHeight: 1.9 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: T.body.screenPx, lineHeight: T.body.lineHeight }}>
           <ReportEditableZone {...zoneProps} sectionId="teacher" label="ព័ត៌មានគ្រូ">
-            <p style={{ textIndent: '44px', margin: '0 0 12px' }}>
-              ខ្ញុំព្រះករុណា/ខ្ញុំបាទ/ឈ្មោះ <strong style={{ fontWeight: 700, fontSynthesis: 'weight' }}>{fTeacherName}</strong> ភេទ {fGender} ជា {fPosition} ពុទ្ធិកបឋមសិក្សាដែល {fSubject} នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម។
-            </p>
+            <div style={{ marginBottom: 12 }}>
+              <KhmerJustifiedText
+                text={`ខ្ញុំព្រះករុណា/ខ្ញុំបាទ/ឈ្មោះ **${fTeacherName}** ភេទ ${fGender} ជា ${fPosition} ពុទ្ធិកបឋមសិក្សាដែល ${fSubject} នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម។`}
+                maxWidthPx={703}
+                firstLineIndent={T.body.firstLineIndentPx}
+                fontSize={T.body.screenPx}
+                lineHeight={T.body.lineHeight}
+              />
+            </div>
           </ReportEditableZone>
 
-          <div style={{ textAlign: 'center', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16, lineHeight: 1.72, margin: '10px 0 14px' }}>
+          <div style={{ textAlign: 'center', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleSub.screenPx, lineHeight: 1.65, margin: '10px 0 14px' }}>
             <div>សូមក្រាបថ្វាយបង្គំ</div>
-            <div>ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង កំពង់ចាម</div>
+            <div style={{ fontSize: T.titleSchool.screenPx }}>ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង កំពង់ចាម</div>
           </div>
 
           <ReportEditableZone {...zoneProps} sectionId="leave_detail" label="រយៈពេល & មូលហេតុ">
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
-              <span style={{ fontFamily: MOUL_FONT, fontWeight: 400, width: 92, flexShrink: 0 }}>កម្មវត្ថុ</span>
+              <span style={{ fontFamily: MOUL_FONT, fontWeight: 400, width: 88, flexShrink: 0, fontSize: T.sectionHeading.screenPx }}>កម្មវត្ថុ</span>
               <span style={{ flex: 1 }}>
                 ៖ សំណើសុំច្បាប់ឈប់សម្រាកពីការងារចំនួន <strong>{cleanDays}</strong> ថ្ងៃ គិតចាប់ពី {fFromDate} ដល់ {fToDate} ។
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 14 }}>
-              <span style={{ fontFamily: MOUL_FONT, fontWeight: 400, width: 92, flexShrink: 0 }}>មូលហេតុ</span>
+              <span style={{ fontFamily: MOUL_FONT, fontWeight: 400, width: 88, flexShrink: 0, fontSize: T.sectionHeading.screenPx }}>មូលហេតុ</span>
               <span style={{ flex: 1 }}>
                 ៖ <KhmerInlineFormatted text={fReason} />
               </span>
             </div>
           </ReportEditableZone>
 
-          <p style={{ textIndent: '44px', margin: '0 0 10px' }}>
-            អាស្រ័យហេតុដូចបានប្រគេនជូនតាមកម្មវត្ថុខាងលើ សូម <strong style={{ fontWeight: 700, fontSynthesis: 'weight' }}>ព្រះនាយក</strong> មេត្តាអនុញ្ញាតច្បាប់ឱ្យខ្ញុំព្រះករុណា ខ្ញុំបាទ/នាងខ្ញុំ ដោយក្ដីអនុគ្រោះ។
-          </p>
-          <p style={{ textIndent: '44px', margin: '0 0 22px' }}>
-            សូមព្រះនាយក ព្រះមេត្តា ទទួលនូវការគោរពដ៏ខ្ពង់ខ្ពស់បំផុតអំពីខ្ញុំព្រះករុណា ខ្ញុំបាទ/នាងខ្ញុំ។
-          </p>
+          <div style={{ marginBottom: 10 }}>
+            <KhmerJustifiedText
+              text="អាស្រ័យហេតុដូចបានប្រគេនជូនតាមកម្មវត្ថុខាងលើ សូម **ព្រះនាយក** មេត្តាអនុញ្ញាតច្បាប់ឱ្យខ្ញុំព្រះករុណា ខ្ញុំបាទ/នាងខ្ញុំ ដោយក្ដីអនុគ្រោះ។"
+              maxWidthPx={703}
+              firstLineIndent={T.body.firstLineIndentPx}
+              fontSize={T.body.screenPx}
+              lineHeight={T.body.lineHeight}
+            />
+          </div>
+          <div style={{ marginBottom: 20 }}>
+            <KhmerJustifiedText
+              text="សូមព្រះនាយក ព្រះមេត្តា ទទួលនូវការគោរពដ៏ខ្ពង់ខ្ពស់បំផុតអំពីខ្ញុំព្រះករុណា ខ្ញុំបាទ/នាងខ្ញុំ។"
+              maxWidthPx={703}
+              firstLineIndent={T.body.firstLineIndentPx}
+              fontSize={T.body.screenPx}
+              lineHeight={T.body.lineHeight}
+            />
+          </div>
         </div>
 
         <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
-          <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18, lineHeight: 1.72 }}>
-            <div style={{ width: '48%', textAlign: 'center', paddingTop: 20 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>បានឃើញនិង................</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15.5, marginTop: 2 }}>
+          <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18, lineHeight: T.signatureDate.lineHeight }}>
+            <div style={{ width: '46%', textAlign: 'center', paddingTop: 18 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, whiteSpace: 'nowrap' }}>បានឃើញនិង................</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: T.signatureDate.screenPx, marginTop: 2, whiteSpace: 'nowrap' }}>
                 អនុញ្ញាតច្បាប់ចំនួន{fApprovedDays}ថ្ងៃ
               </div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5, marginTop: 6 }}>នាយកសាលា</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.signatureTitle.screenPx, marginTop: 6, whiteSpace: 'nowrap' }}>នាយកសាលា</div>
             </div>
-            <div style={{ width: '50%', textAlign: 'center' }}>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15 }}>{fLunar}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15 }}>{fSolar}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5, marginTop: 6 }}>ហត្ថលេខាសាមីខ្លួន</div>
+            <div style={{ width: '52%', textAlign: 'center' }}>
+              <div style={{ fontFamily: SIEMREAP_FONT, ...leaveLunarFit }}>{fLunar}</div>
+              <div style={{ fontFamily: SIEMREAP_FONT, ...leaveSolarFit }}>{fSolar}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.signatureTitle.screenPx, marginTop: 6, whiteSpace: 'nowrap' }}>ហត្ថលេខាសាមីខ្លួន</div>
             </div>
           </div>
         </ReportEditableZone>
@@ -1137,9 +1240,10 @@ export default function TeacherHrLeaveView({
         fileName: `${fileBase}.docx`,
         orientation: 'portrait',
         centeredKingdomHeader: false,
-        kingdomSizePt: 14,
-        mottoSizePt: 12,
-        bodySizePt: 12,
+        kingdomSizePt: DOC_TYPOGRAPHY.kingdom.wordPt,
+        mottoSizePt: DOC_TYPOGRAPHY.motto.wordPt,
+        leftHeaderSizePt: DOC_TYPOGRAPHY.orgLeft.wordPt,
+        bodySizePt: DOC_TYPOGRAPHY.body.wordPt,
         mobileWysiwyg: isMobile,
         leftHeaderLines: [
           liveLeave.ministryLine || 'មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម',
@@ -1171,14 +1275,14 @@ export default function TeacherHrLeaveView({
         ],
         signatures: {
           leftLines: [
-            { text: 'បានឃើញនិង................', moul: true, sizePt: 12 },
-            { text: `អនុញ្ញាតច្បាប់ចំនួន${fApprDays}ថ្ងៃ`, sizePt: 12 },
-            { text: 'នាយកសាលា', moul: true, sizePt: 12, spaceBefore: 60 }
+            { text: 'បានឃើញនិង................', moul: true, sizePt: DOC_TYPOGRAPHY.motto.wordPt },
+            { text: `អនុញ្ញាតច្បាប់ចំនួន${fApprDays}ថ្ងៃ`, sizePt: DOC_TYPOGRAPHY.signatureDate.wordPt },
+            { text: 'នាយកសាលា', moul: true, sizePt: DOC_TYPOGRAPHY.signatureTitle.wordPt, spaceBefore: 60 }
           ],
           rightLines: [
-            { text: fLunar, sizePt: 12 },
-            { text: fSolar, sizePt: 12 },
-            { text: 'ហត្ថលេខាសាមីខ្លួន', moul: true, sizePt: 12, spaceBefore: 60 }
+            { text: fLunar, sizePt: DOC_TYPOGRAPHY.signatureDate.wordPt },
+            { text: fSolar, sizePt: DOC_TYPOGRAPHY.signatureDate.wordPt },
+            { text: 'ហត្ថលេខាសាមីខ្លួន', moul: true, sizePt: DOC_TYPOGRAPHY.signatureTitle.wordPt, spaceBefore: 60 }
           ]
         }
       });
@@ -1287,11 +1391,11 @@ export default function TeacherHrLeaveView({
 
         {/* Row 2 (Centered): Clean Actions + Joined Export Pill Strip (Archive list moved to Right Bookmark Ribbon) */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: 11 }}>
-          {canEdit && isMobile && (
+          {canEdit && (
             <button
               type="button"
               onClick={() => (isEditing ? closeEditMode(false) : openEditor(false))}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: isEditing ? '#0f172a' : '#e11d48', border: 'none', color: '#ffffff', padding: '7px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: isEditing ? '#0f172a' : '#e11d48', border: 'none', color: '#ffffff', padding: isMobile ? '7px 12px' : '8px 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
             >
               <Edit3 size={14} /> {isEditing ? 'បិទ Edit Mode' : 'បំពេញ/កែព័ត៌មាន'}
             </button>

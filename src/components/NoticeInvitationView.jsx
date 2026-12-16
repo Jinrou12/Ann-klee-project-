@@ -18,6 +18,10 @@ import KhmerJustifiedText from './KhmerJustifiedText';
 import DraggableOfficialStampBlock from './DraggableOfficialStampBlock';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
+import {
+  DOC_FONTS,
+  getSingleLineAutoFitStyle
+} from '../utils/documentTypographyStandard';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import {
   cleanFillableInput,
@@ -28,9 +32,9 @@ import {
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
 
-const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
-const BATTAMBANG_FONT = "'Khmer OS Battambang', 'Khmer OS Siemreap', 'Battambang', sans-serif";
-const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
+const BATTAMBANG_FONT = DOC_FONTS.BATTAMBANG;
+const MOUL_FONT = DOC_FONTS.MOUL;
 
 const NOTICE_EDIT_SECTIONS = [
   { id: 'header', shortLabel: 'ក្បាល & លេខលិខិត', label: 'ក្បាលឯកសារ លេខលិខិត Logo & Watermark' },
@@ -931,10 +935,10 @@ function OfficialNoticeDocument({
               style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4, marginRight: -10 }}
             >
               <div style={{ width: '63%', textAlign: 'center', lineHeight: 1.62 }}>
-                <div style={{ fontFamily: BATTAMBANG_FONT, fontSize: 15.5, color: '#000000', position: 'relative', zIndex: 2 }}>
+                <div style={{ fontFamily: BATTAMBANG_FONT, color: '#000000', position: 'relative', zIndex: 2, ...getSingleLineAutoFitStyle(notice.lunarDate, { baseFontSize: 15.5, maxChars: 48, minFontSize: 13 }) }}>
                   {notice.lunarDate}
                 </div>
-                <div style={{ fontFamily: BATTAMBANG_FONT, fontSize: 15.5, color: '#000000', position: 'relative', zIndex: 2 }}>
+                <div style={{ fontFamily: BATTAMBANG_FONT, color: '#000000', position: 'relative', zIndex: 2, ...getSingleLineAutoFitStyle(notice.solarDate, { baseFontSize: 15.5, maxChars: 46, minFontSize: 13 }) }}>
                   {notice.solarDate}
                 </div>
                 <DraggableOfficialStampBlock
@@ -2308,15 +2312,13 @@ export default function NoticeInvitationView({
               >
                 <Stamp size={14} /> {currentShowStamp ? 'ត្រា៖ បើក' : 'ត្រា៖ បិទ'}
               </button>
-              {isMobile && (
-                <button
-                  type="button"
-                  onClick={() => (isEditing ? closeEditMode(false) : openEditor(false))}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: isEditing ? '#0f172a' : '#7c3aed', border: 'none', color: '#ffffff', padding: '7px 11px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                >
-                  <Edit3 size={14} /> {isEditing ? 'បិទ Edit Mode' : 'កែខ្លឹមសារ'}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => (isEditing ? closeEditMode(false) : openEditor(false))}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: isEditing ? '#0f172a' : '#7c3aed', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+              >
+                <Edit3 size={14} /> {isEditing ? 'បិទ Edit Mode' : 'កែខ្លឹមសារ'}
+              </button>
             </div>
           )}
 

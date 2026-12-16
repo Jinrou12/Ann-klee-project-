@@ -4,10 +4,15 @@ import KhmerJustifiedText from './KhmerJustifiedText';
 import DraggableOfficialStampBlock from './DraggableOfficialStampBlock';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { formatOfficialDocNo } from '../utils/fillableFieldHelpers';
+import {
+  DOC_FONTS,
+  DOC_TYPOGRAPHY,
+  getSingleLineAutoFitStyle
+} from '../utils/documentTypographyStandard';
 
-const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
-const BATTAMBANG_FONT = "'Khmer OS Battambang', 'Battambang', 'Khmer OS Siemreap', sans-serif";
-const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
+const MOUL_FONT = DOC_FONTS.MOUL;
+const BATTAMBANG_FONT = DOC_FONTS.BATTAMBANG;
+const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
 
 const NAVY = '#002060';
 const PAGE_W = 794;
@@ -79,7 +84,7 @@ function RulesBlockRow({ block, canEdit = false, onEditBlock = null }) {
           ...(interactiveProps.style || {}),
           fontFamily: MOUL_FONT,
           fontWeight: 400,
-          fontSize: 14.8,
+          fontSize: DOC_TYPOGRAPHY.sectionHeading.screenPx,
           lineHeight: 1.65,
           color: '#000000',
           marginTop: 7,
@@ -102,7 +107,7 @@ function RulesBlockRow({ block, canEdit = false, onEditBlock = null }) {
             ...(interactiveProps.style || {}),
             fontFamily: MOUL_FONT,
             fontWeight: 400,
-            fontSize: 14.8,
+            fontSize: DOC_TYPOGRAPHY.sectionHeading.screenPx,
             lineHeight: 1.65,
             color: '#000000',
             marginTop: 6,
@@ -122,8 +127,8 @@ function RulesBlockRow({ block, canEdit = false, onEditBlock = null }) {
           ...(interactiveProps.style || {}),
           fontFamily: BATTAMBANG_FONT,
           fontWeight: 400,
-          fontSize: 14.8,
-          lineHeight: 1.72,
+          fontSize: DOC_TYPOGRAPHY.body.screenPx,
+          lineHeight: 1.74,
           color: '#000000',
           marginTop: 5,
           marginBottom: 2
@@ -131,11 +136,11 @@ function RulesBlockRow({ block, canEdit = false, onEditBlock = null }) {
       >
         <KhmerJustifiedText
           text={`==${label}==  ${block.text || ''}`}
-          font={BATTAMBANG_FONT}
-          moulFont={MOUL_FONT}
-          fontSize={14.8}
-          lineHeight={1.72}
-          firstLineIndentPx={0}
+          fontFamily={BATTAMBANG_FONT}
+          moulFontFamily={MOUL_FONT}
+          fontSize={DOC_TYPOGRAPHY.body.screenPx}
+          lineHeight={1.74}
+          firstLineIndent={0}
           style={{ width: '100%' }}
         />
       </div>
@@ -150,8 +155,8 @@ function RulesBlockRow({ block, canEdit = false, onEditBlock = null }) {
           ...(interactiveProps.style || {}),
           fontFamily: BATTAMBANG_FONT,
           fontWeight: 700,
-          fontSize: 14.8,
-          lineHeight: 1.68,
+          fontSize: DOC_TYPOGRAPHY.body.screenPx,
+          lineHeight: 1.7,
           color: '#000000',
           paddingLeft: 18,
           marginTop: 4,
@@ -171,8 +176,8 @@ function RulesBlockRow({ block, canEdit = false, onEditBlock = null }) {
           ...(interactiveProps.style || {}),
           fontFamily: BATTAMBANG_FONT,
           fontWeight: 400,
-          fontSize: 14.8,
-          lineHeight: 1.72,
+          fontSize: DOC_TYPOGRAPHY.body.screenPx,
+          lineHeight: 1.74,
           color: '#000000',
           paddingLeft: 26,
           marginBottom: 2
@@ -180,11 +185,11 @@ function RulesBlockRow({ block, canEdit = false, onEditBlock = null }) {
       >
         <KhmerJustifiedText
           text={block.text || ''}
-          font={BATTAMBANG_FONT}
-          moulFont={MOUL_FONT}
-          fontSize={14.8}
-          lineHeight={1.72}
-          firstLineIndentPx={0}
+          fontFamily={BATTAMBANG_FONT}
+          moulFontFamily={MOUL_FONT}
+          fontSize={DOC_TYPOGRAPHY.body.screenPx}
+          lineHeight={1.74}
+          firstLineIndent={0}
           style={{ width: '100%' }}
         />
       </div>
@@ -203,8 +208,8 @@ function RulesBlockRow({ block, canEdit = false, onEditBlock = null }) {
           paddingLeft: 20,
           fontFamily: BATTAMBANG_FONT,
           fontWeight: 400,
-          fontSize: 14.8,
-          lineHeight: 1.72,
+          fontSize: DOC_TYPOGRAPHY.body.screenPx,
+          lineHeight: 1.74,
           color: '#000000',
           marginBottom: 2
         }}
@@ -213,11 +218,11 @@ function RulesBlockRow({ block, canEdit = false, onEditBlock = null }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <KhmerJustifiedText
             text={block.text || ''}
-            font={BATTAMBANG_FONT}
-            moulFont={MOUL_FONT}
-            fontSize={14.8}
-            lineHeight={1.72}
-            firstLineIndentPx={0}
+            fontFamily={BATTAMBANG_FONT}
+            moulFontFamily={MOUL_FONT}
+            fontSize={DOC_TYPOGRAPHY.body.screenPx}
+            lineHeight={1.74}
+            firstLineIndent={0}
             style={{ width: '100%' }}
           />
         </div>
@@ -232,19 +237,19 @@ function RulesBlockRow({ block, canEdit = false, onEditBlock = null }) {
         ...(interactiveProps.style || {}),
         fontFamily: BATTAMBANG_FONT,
         fontWeight: 400,
-        fontSize: 14.8,
-        lineHeight: 1.72,
+        fontSize: DOC_TYPOGRAPHY.body.screenPx,
+        lineHeight: 1.74,
         color: '#000000',
         marginBottom: 2
       }}
     >
       <KhmerJustifiedText
         text={block.text || ''}
-        font={BATTAMBANG_FONT}
-        moulFont={MOUL_FONT}
-        fontSize={14.8}
-        lineHeight={1.72}
-        firstLineIndentPx={0}
+        fontFamily={BATTAMBANG_FONT}
+        moulFontFamily={MOUL_FONT}
+        fontSize={DOC_TYPOGRAPHY.body.screenPx}
+        lineHeight={1.74}
+        firstLineIndent={0}
         style={{ width: '100%' }}
       />
     </div>
@@ -347,8 +352,8 @@ function RulesPageHeaderAndPreamble({ rules }) {
               paddingLeft: 14,
               fontFamily: BATTAMBANG_FONT,
               fontWeight: 400,
-              fontSize: 14.5,
-              lineHeight: 1.68,
+              fontSize: DOC_TYPOGRAPHY.body.screenPx,
+              lineHeight: 1.7,
               color: '#000000'
             }}
           >
@@ -356,11 +361,11 @@ function RulesPageHeaderAndPreamble({ rules }) {
             <div style={{ flex: 1, minWidth: 0 }}>
               <KhmerJustifiedText
                 text={item}
-                font={BATTAMBANG_FONT}
-                moulFont={MOUL_FONT}
-                fontSize={14.5}
-                lineHeight={1.68}
-                firstLineIndentPx={0}
+                fontFamily={BATTAMBANG_FONT}
+                moulFontFamily={MOUL_FONT}
+                fontSize={DOC_TYPOGRAPHY.body.screenPx}
+                lineHeight={1.7}
+                firstLineIndent={0}
                 style={{ width: '100%' }}
               />
             </div>
@@ -403,8 +408,12 @@ function RulesClosingSignatureAndCc({ rules, canDragStamp = false, onChangeStamp
             position: 'relative'
           }}
         >
-          <div>{rules.signatureLunar}</div>
-          <div>{rules.signatureSolar}</div>
+          <div style={{ ...getSingleLineAutoFitStyle(rules.signatureLunar, { baseFontSize: DOC_TYPOGRAPHY.signatureDate.screenPx, maxChars: 48, minFontSize: 12.2 }) }}>
+            {rules.signatureLunar}
+          </div>
+          <div style={{ ...getSingleLineAutoFitStyle(rules.signatureSolar, { baseFontSize: DOC_TYPOGRAPHY.signatureDate.screenPx, maxChars: 46, minFontSize: 12.2 }) }}>
+            {rules.signatureSolar}
+          </div>
           <DraggableOfficialStampBlock
             variant="rules"
             signerTitle={rules.signatureRole || 'ព្រះនាយក'}

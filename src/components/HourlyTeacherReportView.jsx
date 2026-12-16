@@ -14,7 +14,12 @@ import JoinedExportBar from './JoinedExportBar';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
 import ReportEditableZone from './ReportEditableZone';
 import KhmerRichTextarea from './KhmerRichTextarea';
-import KhmerInlineFormatted from './KhmerInlineFormatted';
+import KhmerJustifiedText from './KhmerJustifiedText';
+import {
+  DOC_FONTS,
+  DOC_TYPOGRAPHY,
+  getSingleLineAutoFitStyle
+} from '../utils/documentTypographyStandard';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import {
@@ -41,9 +46,9 @@ import {
   InlineCellInput
 } from './InlineTableEditKit';
 
-const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
-const BATTAMBANG_FONT = "'Khmer OS Battambang', 'Khmer OS Siemreap', 'Battambang', sans-serif";
-const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
+const BATTAMBANG_FONT = DOC_FONTS.BATTAMBANG;
+const MOUL_FONT = DOC_FONTS.MOUL;
 
 const HOURLY_META_SECTIONS = [
   { id: 'header', shortLabel: 'អត្រា & ចំណងជើង', label: 'អត្រាប្រាក់ម៉ោង និងក្បាលឯកសារ' },
@@ -60,24 +65,26 @@ const HOURLY_AGG_META_SECTIONS = [
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 15.5,
+  fontSize: DOC_TYPOGRAPHY.tableStandard.headerPx,
   lineHeight: 1.48,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '8px 5px',
+  padding: '7px 5px',
+  height: DOC_TYPOGRAPHY.tableStandard.minRowHeightPx,
   color: '#000000',
-  background: '#ffffff'
+  background: 'transparent'
 };
 
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 15.5,
+  fontSize: DOC_TYPOGRAPHY.tableStandard.cellPx,
   lineHeight: 1.5,
   verticalAlign: 'middle',
-  padding: '7px 8px',
+  padding: '6px 8px',
+  height: DOC_TYPOGRAPHY.tableStandard.minRowHeightPx,
   color: '#000000',
-  background: '#ffffff'
+  background: 'transparent'
 };
 
 function OfficialHourlyTeacherDocument({
@@ -128,60 +135,66 @@ function OfficialHourlyTeacherDocument({
       data-orientation="portrait"
       style={{ background: '#ffffff', color: '#000000', boxSizing: 'border-box' }}
     >
-        {/* Top Letterhead & Title */}
+        {/* Top Letterhead & Title (App Standard Rule 22) */}
         <ReportEditableZone {...zoneProps} sectionId="header" label="អត្រា & ចំណងជើង">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-            <div style={{ width: '54%', textAlign: 'center', paddingTop: 14, lineHeight: 1.5 }}>
+            <div style={{ width: '55%', textAlign: 'center', paddingTop: 12, lineHeight: DOC_TYPOGRAPHY.orgLeft.lineHeight }}>
               <img
                 src="/logo-red.png"
                 alt="Logo សាលា"
-                style={{ width: 92, height: 92, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }}
+                style={{ width: 84, height: 84, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }}
               />
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>{header.ministry}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>{header.school}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(header.ministry, { baseFontSize: DOC_TYPOGRAPHY.orgLeft.screenPx, maxChars: 34, minFontSize: 12.2 }) }}>
+                {header.ministry}
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(header.school, { baseFontSize: DOC_TYPOGRAPHY.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>
+                {header.school}
+              </div>
               {header.location ? (
-                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>{header.location}</div>
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(header.location, { baseFontSize: DOC_TYPOGRAPHY.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>
+                  {header.location}
+                </div>
               ) : null}
             </div>
 
-            <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>
+            <div style={{ width: '43%', textAlign: 'center', lineHeight: DOC_TYPOGRAPHY.kingdom.lineHeight }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.kingdom.screenPx, whiteSpace: 'nowrap' }}>
+                ព្រះរាជាណាចក្រកម្ពុជា
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.motto.screenPx, whiteSpace: 'nowrap' }}>
                 ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
               </div>
               <div style={{ marginTop: 2 }}>
-                <KhmerRoyalDivider width={120} height={10} color="#000000" />
+                <KhmerRoyalDivider width={116} height={9} color="#000000" />
               </div>
             </div>
           </div>
 
-          <div style={{ textAlign: 'center', marginBottom: 14, lineHeight: 1.6 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 18.7 }}>{header.titleLine1}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>{header.titleLine2}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>{header.titleLine3}</div>
+          <div style={{ textAlign: 'center', marginBottom: 12, lineHeight: DOC_TYPOGRAPHY.titleMain.lineHeight }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleMain.screenPx }}>{header.titleLine1}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSub.screenPx }}>{header.titleLine2}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSchool.screenPx }}>{header.titleLine3}</div>
           </div>
         </ReportEditableZone>
 
-        {/* Intro Paragraph (Battambang 12pt=16px with Bold month/year matching source .docx) */}
+        {/* Intro Paragraph (App Standard 15px Justified) */}
         <ReportEditableZone {...zoneProps} sectionId="intro" label="កថាខណ្ឌនាំមុខ">
-          <p
-            style={{
-              fontFamily: BATTAMBANG_FONT,
-              fontSize: 16,
-              lineHeight: 1.8,
-              textIndent: '48px',
-              margin: '0 0 12px',
-              textAlign: 'left'
-            }}
-          >
-            <KhmerInlineFormatted text={header.introText || ''} />
-          </p>
+          <div style={{ marginBottom: 12 }}>
+            <KhmerJustifiedText
+              text={header.introText || ''}
+              maxWidthPx={703}
+              firstLineIndent={DOC_TYPOGRAPHY.body.firstLineIndentPx}
+              fontSize={DOC_TYPOGRAPHY.body.screenPx}
+              lineHeight={DOC_TYPOGRAPHY.body.lineHeight}
+              fontFamily={BATTAMBANG_FONT}
+            />
+          </div>
         </ReportEditableZone>
 
         {/* Table Heading */}
         <div style={{ textAlign: 'center', marginBottom: 8, lineHeight: 1.5 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>តារាង</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>របាយការណ៍</div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSub.screenPx }}>តារាង</div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSub.screenPx }}>របាយការណ៍</div>
         </div>
 
         {/* 5-Column Official Table */}
@@ -318,7 +331,7 @@ function OfficialHourlyTeacherDocument({
           </tbody>
         </table>
 
-        {/* Dual Signatures (Exact 12pt=16px, Siemreap Bold on បានឃើញ និងឯកភាព) */}
+        {/* Dual Signatures (App Standard Rule 22 — Single-Line Auto-Fit Dates) */}
         <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
           <div
             className="signature-block avoid-break"
@@ -326,23 +339,33 @@ function OfficialHourlyTeacherDocument({
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'flex-start',
-              marginTop: 22,
-              lineHeight: 1.62
+              marginTop: 20,
+              lineHeight: DOC_TYPOGRAPHY.signatureDate.lineHeight
             }}
           >
             <div style={{ width: '49%', textAlign: 'center', paddingTop: 18 }}>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 700, fontSize: 15.5, fontSynthesis: 'weight' }}>{signatures.approverSeenLine}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8 }}>{signatures.approverLunarDate}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8 }}>{signatures.approverSolarDate}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5, marginTop: 4 }}>
+              <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 700, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, fontSynthesis: 'weight', whiteSpace: 'nowrap' }}>
+                {signatures.approverSeenLine}
+              </div>
+              <div style={{ fontFamily: SIEMREAP_FONT, ...getSingleLineAutoFitStyle(signatures.approverLunarDate, { baseFontSize: 14, maxChars: 42, minFontSize: 12 }) }}>
+                {signatures.approverLunarDate}
+              </div>
+              <div style={{ fontFamily: SIEMREAP_FONT, ...getSingleLineAutoFitStyle(signatures.approverSolarDate, { baseFontSize: 14, maxChars: 40, minFontSize: 12 }) }}>
+                {signatures.approverSolarDate}
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>
                 {signatures.approverTitle}
               </div>
             </div>
 
             <div style={{ width: '49%', textAlign: 'center' }}>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8 }}>{signatures.reporterLunarDate}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8 }}>{signatures.reporterSolarDate}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5, marginTop: 4 }}>
+              <div style={{ fontFamily: SIEMREAP_FONT, ...getSingleLineAutoFitStyle(signatures.reporterLunarDate, { baseFontSize: 14, maxChars: 42, minFontSize: 12 }) }}>
+                {signatures.reporterLunarDate}
+              </div>
+              <div style={{ fontFamily: SIEMREAP_FONT, ...getSingleLineAutoFitStyle(signatures.reporterSolarDate, { baseFontSize: 14, maxChars: 40, minFontSize: 12 }) }}>
+                {signatures.reporterSolarDate}
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>
                 {signatures.reporterTitle}
               </div>
             </div>
@@ -861,29 +884,27 @@ export default function HourlyTeacherReportView({
                     <span>បន្ថែមគ្រូ</span>
                   </button>
                 )}
-                {(isMobile || isAggregated) && (
-                  <button
-                    type="button"
-                    onClick={() => (isEditingMeta ? closeMetaEditMode(false) : openMetaModal(null))}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      background: isEditingMeta ? '#0f172a' : '#f8fafc',
-                      border: isEditingMeta ? 'none' : '1px solid #cbd5e1',
-                      color: isEditingMeta ? '#ffffff' : '#334155',
-                      padding: isMobile ? '7px 10px' : '8px 12px',
-                      borderRadius: 8,
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      fontFamily: 'inherit',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <Settings size={14} />
-                    <span>{isEditingMeta ? 'បិទ Edit Mode' : isAggregated ? 'កែក្បាល/ហត្ថលេខា' : 'អត្រាម៉ោង/ក្បាល'}</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => (isEditingMeta ? closeMetaEditMode(false) : openMetaModal(null))}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    background: isEditingMeta ? '#0f172a' : '#f8fafc',
+                    border: isEditingMeta ? 'none' : '1px solid #cbd5e1',
+                    color: isEditingMeta ? '#ffffff' : '#334155',
+                    padding: isMobile ? '7px 10px' : '8px 12px',
+                    borderRadius: 8,
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Settings size={14} />
+                  <span>{isEditingMeta ? 'បិទ Edit Mode' : isAggregated ? 'កែក្បាល/ហត្ថលេខា' : 'អត្រាម៉ោង/ក្បាល'}</span>
+                </button>
                 {canEditRows && currentMonthKey !== '2026-06' && model.totalHours === 0 && (
                   <button
                     type="button"

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import {
   ClipboardList,
   Users,
@@ -6,21 +6,37 @@ import {
   Edit3,
   Trash2,
   ArrowLeft,
-  CheckCircle2
+  CheckCircle2,
+  RotateCcw,
+  UserPlus,
+  FileText
 } from 'lucide-react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
 import JoinedExportBar from './JoinedExportBar';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
-import ReportEditableZone from './ReportEditableZone';
+import ReportEditableZone, { renderBlocksWithEditZones } from './ReportEditableZone';
 import KhmerRichTextarea from './KhmerRichTextarea';
 import KhmerInlineFormatted from './KhmerInlineFormatted';
+import KhmerJustifiedLine from './KhmerJustifiedLine';
+import {
+  subscribeKhmerFontReady,
+  getKhmerFontVersion,
+  computeKhmerParagraphFlowLines
+} from '../utils/khmerJustifyEngine';
+import {
+  DOC_FONTS,
+  DOC_A4_METRICS,
+  DOC_TYPOGRAPHY,
+  getSingleLineAutoFitStyle
+} from '../utils/documentTypographyStandard';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import { INITIAL_PRIMARY_STATS_2026 } from '../utils/schoolAdminData';
 import { buildSharedTeacherRoster } from '../utils/crossModuleSync';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { KHMER_SOLAR_MONTHS, getMonthEndReportDates } from '../utils/khmerCalendar';
+import { cleanFillableInput, isBlankOrDotPlaceholder } from '../utils/fillableFieldHelpers';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportGenericAdminSheetToExcel } from '../utils/excelExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
@@ -32,8 +48,67 @@ import {
   InlineCellSelect
 } from './InlineTableEditKit';
 
-const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
-const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
+const MOUL_FONT = DOC_FONTS.MOUL;
+const MINUTES_A4 = DOC_A4_METRICS.portrait;
+const DEFAULT_BLANK_ATTENDANCE_ROWS = 18;
+const ATTENDANCE_DOTTED_LINE_FILL = '.'.repeat(240);
+const ATTENDANCE_DOTTED_LINE_1_EXCEL = `ស្ដីពី៖${'.'.repeat(191)}`;
+const ATTENDANCE_DOTTED_LINE_2_EXCEL = '.'.repeat(200);
+const ATTENDANCE_DOTTED_LINE_1_WORD = `ស្ដីពី៖${'.'.repeat(162)}`;
+const ATTENDANCE_DOTTED_LINE_2_WORD = '.'.repeat(172);
+
+function buildBlankAttendanceRows(monthKey = '2026-06', count = DEFAULT_BLANK_ATTENDANCE_ROWS) {
+  return Array.from({ length: count }, (_, idx) => ({
+    id: `att-${monthKey}-blank-${idx + 1}`,
+    name: '',
+    gender: '',
+    role: '',
+    status: 'វត្តមាន',
+    phone: '',
+    note: ''
+  }));
+}
+
+function buildAttendanceBlankDates(monthKey = '2026-06', useKhmerNumerals = true) {
+  const dates = getMonthEndReportDates(monthKey, { useKhmerNumerals });
+  return {
+    blankLunar: `ថ្ងៃ........................ខែ................ឆ្នាំ${dates.zodiac} ${dates.sak} ព.ស.${dates.beYear}`,
+    blankSolar: `កំពង់ចាម ត្រូវនឹងថ្ងៃទី...........ខែ..........ឆ្នាំ${dates.yearKhmer}`,
+    monthLunar: dates.lunarDateText,
+    monthSolar: dates.solarDateTextFinance
+  };
+}
+
+function resolveAttendanceDateDisplay(rawVal, fallbackDotted) {
+  const s = String(rawVal ?? '').trim();
+  if (!s) return fallbackDotted;
+  if (isBlankOrDotPlaceholder(s)) {
+    // Keep explicit structured dotted template if user saved one, otherwise default source format
+    return /ថ្ងៃ|កំពង់ចាម/.test(s) ? s : fallbackDotted;
+  }
+  return s;
+}
+
+function isUntouchedLegacyAutoStaff(attendees, liveSchoolStaff) {
+  if (!Array.isArray(attendees) || attendees.length === 0) return false;
+  const baselineSources = [
+    INITIAL_PRIMARY_STATS_2026.managementStaff || [],
+    Array.isArray(liveSchoolStaff) ? liveSchoolStaff : []
+  ].filter((src) => src.length > 0);
+  return baselineSources.some((src) => {
+    if (attendees.length !== src.length) return false;
+    return attendees.every((att, idx) => {
+      const ref = src[idx];
+      return (
+        String(att?.name || '').trim() === String(ref?.name || '').trim() &&
+        !String(att?.phone || '').trim() &&
+        !String(att?.note || '').trim() &&
+        (att?.status || 'វត្តមាន') === 'វត្តមាន'
+      );
+    });
+  });
+}
 
 const MINUTES_EDIT_SECTIONS = [
   { id: 'title', shortLabel: 'ប្រធានបទ', label: 'ក្បាលឯកសារ និងប្រធានបទប្រជុំ' },
@@ -44,6 +119,16 @@ const MINUTES_EDIT_SECTIONS = [
   { id: 'closing', shortLabel: 'បិទអង្គប្រជុំ', label: 'ការអានកំណត់ហេតុឡើងវិញ និងម៉ោងបញ្ចប់' },
   { id: 'signatures', shortLabel: 'ហត្ថលេខា', label: 'កាលបរិច្ឆេទ និងហត្ថលេខា' }
 ];
+
+const MINUTES_SECTION_LABELS = Object.fromEntries(
+  MINUTES_EDIT_SECTIONS.map((s) => [s.id, s.shortLabel || s.label])
+);
+
+function formatDiscussionWithBoldLead(text = '') {
+  const s = String(text ?? '');
+  if (!s.trim() || /^\*\*/.test(s.trim())) return s;
+  return s.replace(/^(\s*)(របៀបវារៈទី[០-៩0-9]+\s*៖)/, '$1**$2**');
+}
 
 function makeMinutesDraft(minutes) {
   return {
@@ -73,19 +158,13 @@ function buildDefaultMeetingState(monthKey = '2026-06') {
   const monthName = KHMER_SOLAR_MONTHS[m - 1] || 'មិថុនា';
   const dates = getMonthEndReportDates(monthKey);
 
-  const attendees = INITIAL_PRIMARY_STATS_2026.managementStaff.map((st, idx) => ({
-    id: `att-${monthKey}-${idx + 1}`,
-    name: st.name,
-    gender: st.gender,
-    role: st.role || 'គ្រូបង្រៀន',
-    status: 'វត្តមាន', // 'វត្តមាន' | 'សុំច្បាប់' | 'អវត្តមាន'
-    phone: '',
-    note: ''
-  }));
+  const attendees = buildBlankAttendanceRows(monthKey, DEFAULT_BLANK_ATTENDANCE_ROWS);
 
   return {
     id: `admin-${getMeetingMinutesStorageKey(monthKey)}`,
     meetingMinutesV1: true,
+    attendanceTemplateV2: true,
+    attendanceCustomized: false,
     monthKey,
     minutes: {
       leftLine1: 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម',
@@ -94,6 +173,10 @@ function buildDefaultMeetingState(monthKey = '2026-06') {
       attendanceLeftLine1: 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម',
       attendanceLeftLine2: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
       attendanceLeftLine3: 'ក្រុងកំពង់ចាម',
+      attendanceSubject: '',
+      attendanceSubjectLine2: '',
+      attendanceLunarDate: '',
+      attendanceSolarDate: '',
       attendanceSignerTitle: 'អ្នកយកវត្តមាន',
       titleLine1: 'កំណត់ហេតុប្រជុំ',
       titleLine2: 'ស្ដីពី',
@@ -131,27 +214,30 @@ function buildDefaultMeetingState(monthKey = '2026-06') {
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 14.5,
+  fontSize: 14,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '7px 4px',
+  padding: '5px 4px',
+  height: 34,
   color: '#000000',
-  background: '#ffffff'
+  background: 'transparent'
 };
 
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 14.5,
+  fontSize: 14,
   verticalAlign: 'middle',
-  padding: '6px 6px',
+  padding: '4px 6px',
+  height: 34,
   color: '#000000',
-  background: '#ffffff'
+  background: 'transparent'
 };
 
 function OfficialMeetingMinutesDocument({
   id = 'printable-meeting-minutes-document',
   data,
+  useKhmerNumerals = true,
   editMode = false,
   canEdit = false,
   activeEditSection = null,
@@ -159,111 +245,462 @@ function OfficialMeetingMinutesDocument({
   isMobile = false
 }) {
   const m = data.minutes;
-  const zoneProps = {
-    editMode,
-    canEdit,
-    activeSectionId: activeEditSection,
-    onSelectSection: onSelectEditSection,
-    isMobile
-  };
+  const measureContainerRef = useRef(null);
+  const measureHeaderRef = useRef(null);
+  const [measuredHeights, setMeasuredHeights] = useState(null);
+  const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState(290);
+  const [fontVersion, setFontVersion] = useState(() => getKhmerFontVersion());
+
+  useEffect(() => subscribeKhmerFontReady(setFontVersion), []);
+
+  const fmt = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
+  const T = DOC_TYPOGRAPHY;
+
+  const { page1HeaderNode, flowBlocks } = useMemo(() => {
+    if (!m || fontVersion < 0) return { page1HeaderNode: null, flowBlocks: [] };
+
+    const leftLine1Fit = getSingleLineAutoFitStyle(m.leftLine1, {
+      baseFontSize: T.orgLeft.screenPx,
+      maxChars: 34,
+      minFontSize: 12.2
+    });
+    const leftLine2Fit = getSingleLineAutoFitStyle(m.leftLine2, {
+      baseFontSize: T.orgLeft.subLinePx,
+      maxChars: 36,
+      minFontSize: 12
+    });
+    const leftLine3Fit = getSingleLineAutoFitStyle(m.leftLine3, {
+      baseFontSize: T.orgLeft.subLinePx,
+      maxChars: 36,
+      minFontSize: 12
+    });
+
+    const headerNode = (
+      <ReportEditableZone
+        editMode={editMode}
+        canEdit={canEdit}
+        sectionId="title"
+        label={MINUTES_SECTION_LABELS.title}
+        activeSectionId={activeEditSection}
+        onSelectSection={onSelectEditSection}
+        isMobile={isMobile}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+          <div style={{ width: '55%', textAlign: 'center', paddingTop: 10, lineHeight: T.orgLeft.lineHeight }}>
+            <img
+              src="/logo-red.png"
+              alt="Logo"
+              style={{ width: 68, height: 68, objectFit: 'contain', display: 'block', margin: '0 auto 5px' }}
+            />
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...leftLine1Fit }}>{m.leftLine1}</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...leftLine2Fit }}>{m.leftLine2}</div>
+            {m.leftLine3 ? (
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...leftLine3Fit }}>{m.leftLine3}</div>
+            ) : null}
+          </div>
+          <div style={{ width: '43%', textAlign: 'center', lineHeight: T.kingdom.lineHeight }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.kingdom.screenPx, whiteSpace: 'nowrap' }}>
+              ព្រះរាជាណាចក្រកម្ពុជា
+            </div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, whiteSpace: 'nowrap' }}>
+              ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+            </div>
+            <div style={{ marginTop: 2 }}>
+              <KhmerRoyalDivider width={114} height={8} color="#000000" />
+            </div>
+          </div>
+        </div>
+
+        <div style={{ textAlign: 'center', marginBottom: 12, lineHeight: T.titleMain.lineHeight }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleMain.screenPx }}>{m.titleLine1}</div>
+          {m.titleLine2 ? (
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleSub.screenPx }}>{m.titleLine2}</div>
+          ) : null}
+          {m.subject ? (
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleSub.screenPx }}>{m.subject}</div>
+          ) : null}
+          {m.schoolSubtitle ? (
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.titleSchool.screenPx }}>
+              {m.schoolSubtitle}
+            </div>
+          ) : null}
+        </div>
+      </ReportEditableZone>
+    );
+
+    const blocks = [];
+    const pushFlowParagraphs = (paragraphs, { idPrefix, editSectionId, marginBottom = T.body.paragraphGapPx }) => {
+      const cleanParas = (paragraphs || []).filter((p) => String(p ?? '').trim().length > 0);
+      if (!cleanParas.length) return;
+      const lineItems = computeKhmerParagraphFlowLines({
+        paragraphs: cleanParas,
+        idPrefix,
+        maxWidthPx: MINUTES_A4.contentWidthPx,
+        firstLineIndent: T.body.firstLineIndentPx,
+        fontSize: T.body.screenPx,
+        lineHeight: T.body.lineHeight,
+        fontFamily: SIEMREAP_FONT,
+        moulFontFamily: MOUL_FONT,
+        paragraphMarginBottom: marginBottom,
+        blankLineHeightPx: 18
+      });
+      lineItems.forEach((item) => {
+        if (item.kind === 'blank') {
+          blocks.push({
+            id: item.id,
+            editSectionId,
+            isFlowLine: true,
+            estPx: item.estPx,
+            node: <div key={item.id} aria-hidden="true" style={{ height: item.heightPx }} />
+          });
+        } else {
+          blocks.push({
+            id: item.id,
+            editSectionId,
+            isFlowLine: true,
+            estPx: item.estPx,
+            node: (
+              <KhmerJustifiedLine
+                key={item.id}
+                line={item.line}
+                spaceW={item.spaceW}
+                leftIndent={item.leftIndent}
+                marginBottom={item.marginBottom}
+                fontSize={T.body.screenPx}
+                lineHeight={T.body.lineHeight}
+                fontFamily={SIEMREAP_FONT}
+                moulFontFamily={MOUL_FONT}
+              />
+            )
+          });
+        }
+      });
+    };
+
+    // 1. Opening paragraph
+    pushFlowParagraphs([m.openingParagraph], { idPrefix: 'min-open', editSectionId: 'opening' });
+
+    // 2. Agenda items (indented bold list)
+    const agendaList = (m.agendaItems || []).filter((item) => String(item || '').trim().length > 0);
+    agendaList.forEach((item, idx) => {
+      const isLast = idx === agendaList.length - 1;
+      blocks.push({
+        id: `min-agenda-${idx}`,
+        editSectionId: 'agenda',
+        estPx: 30,
+        node: (
+          <div
+            key={`min-agenda-${idx}`}
+            style={{
+              paddingLeft: 42,
+              fontFamily: SIEMREAP_FONT,
+              fontSize: T.body.screenPx,
+              fontWeight: 700,
+              lineHeight: 1.72,
+              marginBottom: isLast ? 8 : 2
+            }}
+          >
+            <KhmerInlineFormatted text={item} />
+          </div>
+        )
+      });
+    });
+
+    // 3. Preface paragraph
+    if (String(m.prefaceParagraph || '').trim()) {
+      pushFlowParagraphs([m.prefaceParagraph], { idPrefix: 'min-preface', editSectionId: 'preface' });
+    } else if (editMode) {
+      blocks.push({
+        id: 'min-preface-empty',
+        editSectionId: 'preface',
+        estPx: 26,
+        node: <div key="min-preface-empty" style={{ minHeight: 24, marginBottom: 6 }} />
+      });
+    }
+
+    // 4. Discussions
+    const discList = (m.discussions || [])
+      .map((d) => formatDiscussionWithBoldLead(d))
+      .filter((d) => String(d || '').trim().length > 0);
+    if (discList.length > 0) {
+      pushFlowParagraphs(discList, { idPrefix: 'min-disc', editSectionId: 'discussions' });
+    } else if (editMode) {
+      blocks.push({
+        id: 'min-disc-empty',
+        editSectionId: 'discussions',
+        estPx: 26,
+        node: <div key="min-disc-empty" style={{ minHeight: 24, marginBottom: 6 }} />
+      });
+    }
+
+    // 5. Closing & End-time paragraphs
+    const closingParas = [m.closingParagraph, m.endTimeParagraph].filter((p) => String(p || '').trim().length > 0);
+    if (closingParas.length > 0) {
+      pushFlowParagraphs(closingParas, { idPrefix: 'min-close', editSectionId: 'closing', marginBottom: 8 });
+    } else if (editMode) {
+      blocks.push({
+        id: 'min-close-empty',
+        editSectionId: 'closing',
+        estPx: 26,
+        node: <div key="min-close-empty" style={{ minHeight: 24, marginBottom: 6 }} />
+      });
+    }
+
+    // 6. Dual Signatures (atomic block — never split mid-signature)
+    const lunarFit = getSingleLineAutoFitStyle(m.lunarDate, {
+      baseFontSize: T.signatureDate.screenPx,
+      maxChars: 48,
+      minFontSize: 12.5
+    });
+    const solarFit = getSingleLineAutoFitStyle(m.solarDate, {
+      baseFontSize: T.signatureDate.screenPx,
+      maxChars: 46,
+      minFontSize: 12.5
+    });
+    blocks.push({
+      id: 'min-signatures',
+      editSectionId: 'signatures',
+      estPx: 145,
+      node: (
+        <div
+          key="min-signatures"
+          className="signature-block avoid-break"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            marginTop: 18,
+            paddingBottom: 24,
+            lineHeight: T.signatureDate.lineHeight
+          }}
+        >
+          <div style={{ width: '44%', textAlign: 'center', paddingTop: 22 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, whiteSpace: 'nowrap' }}>
+              {m.chairSeenLine}
+            </div>
+            <div
+              style={{
+                fontFamily: MOUL_FONT,
+                fontWeight: 400,
+                fontSize: T.signatureTitle.screenPx,
+                marginTop: 6,
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {m.chairTitle}
+            </div>
+          </div>
+          <div style={{ width: '54%', textAlign: 'center' }}>
+            <div style={{ fontFamily: SIEMREAP_FONT, ...lunarFit }}>{m.lunarDate}</div>
+            <div style={{ fontFamily: SIEMREAP_FONT, ...solarFit }}>{m.solarDate}</div>
+            <div
+              style={{
+                fontFamily: MOUL_FONT,
+                fontWeight: 400,
+                fontSize: T.signatureTitle.screenPx,
+                marginTop: 5,
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {m.secretaryTitle}
+            </div>
+          </div>
+        </div>
+      )
+    });
+
+    return { page1HeaderNode: headerNode, flowBlocks: blocks };
+  }, [m, fontVersion, editMode, canEdit, activeEditSection, onSelectEditSection, isMobile, T]);
+
+  useLayoutEffect(() => {
+    const measureNow = () => {
+      const el = measureContainerRef.current;
+      if (!el) return;
+      const children = Array.from(el.children);
+      const elRect = el.getBoundingClientRect();
+      const scaleFactor = el.offsetWidth > 0 && elRect.width > 0 ? elRect.width / el.offsetWidth : 1;
+      const getH = (node) => {
+        if (!node) return 0;
+        const r = node.getBoundingClientRect();
+        return scaleFactor > 0 ? r.height / scaleFactor : r.height;
+      };
+      const heights = children.map(getH);
+      setMeasuredHeights((prev) => {
+        if (prev && prev.length === heights.length && prev.every((v, i) => Math.abs(v - heights[i]) <= 0.5)) {
+          return prev;
+        }
+        return heights;
+      });
+      if (measureHeaderRef.current) {
+        const hdrH = Math.max(200, getH(measureHeaderRef.current));
+        setMeasuredHeaderHeight((prev) => (Math.abs(prev - hdrH) > 0.5 ? hdrH : prev));
+      }
+    };
+    measureNow();
+    if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(measureNow).catch(() => {});
+    }
+  }, [flowBlocks, fontVersion]);
+
+  const pages = useMemo(() => {
+    if (!page1HeaderNode) return [];
+    const maxPageH = MINUTES_A4.maxContentHeightPx;
+    const firstPageAvailablePx = Math.max(240, maxPageH - measuredHeaderHeight - 6);
+    const allPages = [[{ id: '__p1_header__', node: page1HeaderNode }]];
+    let currentPage = allPages[0];
+    let usedPx = 0;
+    let currentLimitPx = firstPageAvailablePx;
+
+    const getBlockH = (idx) => {
+      const blk = flowBlocks[idx];
+      if (measuredHeights && measuredHeights[idx] > 0) {
+        return blk?.isFlowLine ? measuredHeights[idx] : measuredHeights[idx] + 2;
+      }
+      return blk?.estPx || 28;
+    };
+
+    for (let i = 0; i < flowBlocks.length; i++) {
+      const blk = flowBlocks[i];
+      const h = getBlockH(i);
+      if (usedPx > 0 && usedPx + h > currentLimitPx) {
+        currentPage = [];
+        allPages.push(currentPage);
+        usedPx = 0;
+        currentLimitPx = maxPageH;
+      }
+      currentPage.push({
+        id: blk.id,
+        editSectionId: blk.editSectionId,
+        node: blk.node
+      });
+      usedPx += h;
+    }
+    return allPages;
+  }, [page1HeaderNode, flowBlocks, measuredHeights, measuredHeaderHeight]);
+
+  const totalPages = pages.length;
+
   return (
     <div
       id={id}
-      className="printable-document"
+      className="admin-multi-page-wrapper"
       data-orientation="portrait"
-      data-print-unwrap-zones="true"
-      style={{ background: '#ffffff', color: '#000000', fontFamily: SIEMREAP_FONT, fontSize: 12.8, lineHeight: 1.85 }}
+      style={{
+        width: `${MINUTES_A4.widthPx}px`,
+        margin: '0 auto',
+        background: 'transparent',
+        padding: 0,
+        boxShadow: 'none',
+        position: 'relative',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 18
+      }}
     >
-        {/* Letterhead & Title */}
-        <ReportEditableZone {...zoneProps} sectionId="title" label="ប្រធានបទ">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-            <div style={{ width: '52%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
-              <img src="/logo-red.png" alt="Logo" style={{ width: 68, height: 68, objectFit: 'contain', display: 'block', margin: '0 auto 4px' }} />
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{m.leftLine1}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4 }}>{m.leftLine2}</div>
-              {m.leftLine3 ? <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4 }}>{m.leftLine3}</div> : null}
-            </div>
-            <div style={{ width: '44%', textAlign: 'center', lineHeight: 1.5 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
-              <div style={{ marginTop: 2 }}>
-                <KhmerRoyalDivider width={106} height={8} color="#000000" />
-              </div>
-            </div>
-          </div>
-
-          <div style={{ textAlign: 'center', marginBottom: 12, lineHeight: 1.6 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2 }}>{m.titleLine1}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{m.titleLine2}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>{m.subject}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12 }}>{m.schoolSubtitle}</div>
-          </div>
-        </ReportEditableZone>
-
-        {/* Body */}
-        <div data-print-unwrap="true" style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.8, lineHeight: 1.85 }}>
-          <ReportEditableZone {...zoneProps} sectionId="opening" label="សេចក្ដីផ្ដើម">
-            <p style={{ textIndent: '34px', margin: '0 0 8px' }}>
-              <KhmerInlineFormatted text={m.openingParagraph} />
-            </p>
-          </ReportEditableZone>
-
-          <ReportEditableZone {...zoneProps} sectionId="agenda" label="របៀបវារៈ">
-            <div style={{ paddingLeft: 42, marginBottom: 10 }}>
-              {(m.agendaItems || []).map((item, idx) => (
-                <div key={idx} style={{ fontWeight: 700, marginBottom: 2 }}>
-                  <KhmerInlineFormatted text={item} />
-                </div>
-              ))}
-            </div>
-          </ReportEditableZone>
-
-          {(m.prefaceParagraph || editMode) && (
-            <ReportEditableZone {...zoneProps} sectionId="preface" label="កិច្ចចាប់ផ្ដើម">
-              <p style={{ textIndent: '34px', margin: '0 0 8px', minHeight: editMode ? 22 : undefined }}>
-                <KhmerInlineFormatted text={m.prefaceParagraph} />
-              </p>
-            </ReportEditableZone>
-          )}
-
-          <ReportEditableZone {...zoneProps} sectionId="discussions" label="ខ្លឹមសារពិភាក្សា">
-            {(m.discussions || []).map((disc, idx) => (
-              <p key={idx} style={{ textIndent: '34px', margin: '0 0 8px', whiteSpace: 'pre-line' }}>
-                <KhmerInlineFormatted text={disc} />
-              </p>
-            ))}
-          </ReportEditableZone>
-
-          {(m.closingParagraph || m.endTimeParagraph || editMode) && (
-            <ReportEditableZone {...zoneProps} sectionId="closing" label="បិទអង្គប្រជុំ">
-              {m.closingParagraph && (
-                <p style={{ textIndent: '34px', margin: '0 0 8px' }}>
-                  <KhmerInlineFormatted text={m.closingParagraph} />
-                </p>
-              )}
-              {m.endTimeParagraph && (
-                <p style={{ textIndent: '34px', margin: '0 0 14px' }}>
-                  <KhmerInlineFormatted text={m.endTimeParagraph} />
-                </p>
-              )}
-            </ReportEditableZone>
-          )}
+      {/* Hidden DOM Measurement Probe (exact 682px inner width matching 794 - 56*2) */}
+      <div
+        aria-hidden="true"
+        className="admin-a4-measure-probe"
+        style={{
+          position: 'fixed',
+          top: 0,
+          left: -10000,
+          width: MINUTES_A4.contentWidthPx,
+          minWidth: MINUTES_A4.contentWidthPx,
+          maxWidth: MINUTES_A4.contentWidthPx,
+          visibility: 'hidden',
+          pointerEvents: 'none',
+          fontFamily: SIEMREAP_FONT,
+          fontSize: T.body.screenPx,
+          lineHeight: T.body.lineHeight
+        }}
+      >
+        <div ref={measureHeaderRef} style={{ display: 'flow-root' }}>
+          {page1HeaderNode}
         </div>
+        <div ref={measureContainerRef}>
+          {flowBlocks.map((b) => (
+            <div key={`m-${b.id}`} style={{ display: 'flow-root' }}>
+              {b.node}
+            </div>
+          ))}
+        </div>
+      </div>
 
-        {/* Dual Signatures */}
-        <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
-          <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 20, lineHeight: 1.65 }}>
-            <div style={{ width: '48%', textAlign: 'center', paddingTop: 18 }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{m.chairSeenLine}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 6 }}>{m.chairTitle}</div>
+      {/* Rendered Pure-White Discrete A4 Pages (Word-Style Line-by-Line Pagination) */}
+      {pages.map((pageBlocks, idx) => {
+        const pageNum = idx + 1;
+        const isLastPage = pageNum === totalPages;
+        return (
+          <div
+            key={pageNum}
+            className={`admin-a4-page-sheet${isLastPage ? ' is-last-page' : ''}`}
+            data-orientation="portrait"
+            style={{
+              position: 'relative',
+              width: MINUTES_A4.widthPx,
+              minWidth: MINUTES_A4.widthPx,
+              maxWidth: MINUTES_A4.widthPx,
+              height: MINUTES_A4.heightPx,
+              minHeight: MINUTES_A4.heightPx,
+              maxHeight: MINUTES_A4.heightPx,
+              background: '#ffffff',
+              overflow: 'hidden',
+              boxShadow: '0 10px 28px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.06)',
+              borderRadius: 2,
+              boxSizing: 'border-box',
+              fontFamily: SIEMREAP_FONT,
+              fontSize: T.body.screenPx,
+              lineHeight: T.body.lineHeight,
+              color: '#000000',
+              margin: '0 auto',
+              flexShrink: 0,
+              WebkitPrintColorAdjust: 'exact',
+              printColorAdjust: 'exact'
+            }}
+          >
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                padding: `${MINUTES_A4.padTopPx}px ${MINUTES_A4.padRightPx}px ${MINUTES_A4.padBottomPx}px ${MINUTES_A4.padLeftPx}px`,
+                width: '100%',
+                height: '100%',
+                boxSizing: 'border-box',
+                overflow: 'hidden'
+              }}
+            >
+              {renderBlocksWithEditZones(pageBlocks, {
+                editMode,
+                canEdit,
+                activeSectionId: activeEditSection,
+                onSelectSection: onSelectEditSection,
+                sectionLabels: MINUTES_SECTION_LABELS,
+                isMobile
+              })}
             </div>
-            <div style={{ width: '48%', textAlign: 'center' }}>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{m.lunarDate}</div>
-              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12 }}>{m.solarDate}</div>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 4 }}>{m.secretaryTitle}</div>
-            </div>
+
+            {totalPages > 1 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  bottom: 18,
+                  left: 0,
+                  right: 0,
+                  textAlign: 'center',
+                  fontFamily: SIEMREAP_FONT,
+                  fontSize: T.pageFooter.screenPx,
+                  color: '#000000',
+                  pointerEvents: 'none'
+                }}
+              >
+                ទំព័រទី{fmt(pageNum)} នៃ{fmt(totalPages)}
+              </div>
+            )}
           </div>
-        </ReportEditableZone>
+        );
+      })}
     </div>
   );
 }
@@ -271,10 +708,12 @@ function OfficialMeetingMinutesDocument({
 function OfficialMeetingAttendanceDocument({
   id = 'printable-meeting-attendance-document',
   data,
+  currentMonthKey = '2026-06',
   useKhmerNumerals,
   canEdit = false,
   onInlineSaveAttendee = null,
-  onDeleteAttendee = null
+  onDeleteAttendee = null,
+  onOpenHeaderEdit = null
 }) {
   const [editingRowId, setEditingRowId] = useState(null);
   const [rowDraft, setRowDraft] = useState(null);
@@ -283,6 +722,7 @@ function OfficialMeetingAttendanceDocument({
   const fmt = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
 
   const canInline = Boolean(canEdit && onInlineSaveAttendee);
+  const canEditHeader = Boolean(canEdit && onOpenHeaderEdit);
   const activeDraft =
     canInline && rowDraft && attendees.some((a) => a.id === rowDraft.rowId) ? rowDraft : null;
   const activeEditingId = activeDraft ? editingRowId : null;
@@ -302,6 +742,12 @@ function OfficialMeetingAttendanceDocument({
   const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
   const attLeft3 = m.attendanceLeftLine3 ?? 'ក្រុងកំពង់ចាម';
   const attSignerTitle = m.attendanceSignerTitle || 'អ្នកយកវត្តមាន';
+  const attSubject1 = cleanFillableInput(m.attendanceSubject).trim();
+  const attSubject2 = cleanFillableInput(m.attendanceSubjectLine2).trim();
+  const hasTypedSubject = Boolean(attSubject1 || attSubject2);
+  const blankDates = buildAttendanceBlankDates(currentMonthKey, useKhmerNumerals);
+  const attLunarDisplay = resolveAttendanceDateDisplay(m.attendanceLunarDate, blankDates.blankLunar);
+  const attSolarDisplay = resolveAttendanceDateDisplay(m.attendanceSolarDate, blankDates.blankSolar);
 
   return (
     <div
@@ -309,29 +755,67 @@ function OfficialMeetingAttendanceDocument({
       className="printable-document"
       data-orientation="portrait"
       data-print-unwrap-zones="true"
-      style={{ background: '#ffffff', color: '#000000', fontFamily: SIEMREAP_FONT, fontSize: 12.8, lineHeight: 1.85 }}
+      style={{ background: '#ffffff', color: '#000000', fontFamily: SIEMREAP_FONT, fontSize: 12.8, lineHeight: 1.7 }}
     >
         {/* Authentic Top-Centered Kingdom + Left-Below Ministry/School (Source 03. តារាងវត្តមានចុះវត្តមានប្រជុំ.xlsx) */}
-        <div style={{ textAlign: 'center', lineHeight: 1.5, marginBottom: 4 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
-          <div style={{ marginTop: 2 }}>
-            <KhmerRoyalDivider width={116} height={9} color="#000000" />
+        <div
+          onDoubleClick={canEditHeader ? onOpenHeaderEdit : undefined}
+          title={canEditHeader ? 'ចុចពីរដងដើម្បីកែក្បាលឯកសារ និងប្រធានបទ' : undefined}
+          style={canEditHeader ? { cursor: 'pointer' } : undefined}
+        >
+          <div style={{ textAlign: 'center', lineHeight: 1.45, marginBottom: 2 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
+            <div style={{ marginTop: 1 }}>
+              <KhmerRoyalDivider width={116} height={9} color="#000000" />
+            </div>
           </div>
-        </div>
 
-        <div style={{ marginBottom: 10, lineHeight: 1.55, textAlign: 'left' }}>
-          <div style={{ display: 'inline-block', textAlign: 'center' }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>{attLeft1}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>{attLeft2}</div>
-            {attLeft3 ? <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>{attLeft3}</div> : null}
+          <div style={{ marginBottom: 4, lineHeight: 1.42, textAlign: 'left' }}>
+            <div style={{ display: 'inline-block', textAlign: 'center' }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{attLeft1}</div>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{attLeft2}</div>
+              {attLeft3 ? <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{attLeft3}</div> : null}
+            </div>
           </div>
-        </div>
 
-        <div style={{ textAlign: 'center', marginBottom: 10, lineHeight: 1.65 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>បញ្ជីវត្តមានអង្គប្រជុំ</div>
-          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8, textAlign: 'left', marginTop: 4 }}>
-            ស្ដីពី៖ {m.subject}
+          <div style={{ textAlign: 'center', marginBottom: 6 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15, lineHeight: 1.5, marginBottom: 3 }}>
+              បញ្ជីវត្តមានអង្គប្រជុំ
+            </div>
+
+            {hasTypedSubject ? (
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.2, textAlign: 'left', lineHeight: 1.65 }}>
+                <div>ស្ដីពី៖ {attSubject1}</div>
+                {attSubject2 ? <div>{attSubject2}</div> : null}
+              </div>
+            ) : (
+              <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.2, textAlign: 'left', lineHeight: 1.65 }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', width: '100%' }}>
+                  <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>ស្ដីពី៖</span>
+                  <span
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      display: 'block',
+                      overflow: 'hidden',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {ATTENDANCE_DOTTED_LINE_FILL}
+                  </span>
+                </div>
+                <div
+                  style={{
+                    width: '100%',
+                    overflow: 'hidden',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {ATTENDANCE_DOTTED_LINE_FILL}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -341,11 +825,11 @@ function OfficialMeetingAttendanceDocument({
         >
           <colgroup>
             <col style={{ width: '7%' }} />
-            <col style={{ width: '25%' }} />
-            <col style={{ width: '10%' }} />
-            <col style={{ width: '23%' }} />
-            <col style={{ width: '19%' }} />
-            <col style={{ width: '16%' }} />
+            <col style={{ width: '22.4%' }} />
+            <col style={{ width: '9.3%' }} />
+            <col style={{ width: '25.5%' }} />
+            <col style={{ width: '20.6%' }} />
+            <col style={{ width: '15.2%' }} />
             <InlineActionCol show={canInline} width={30} />
           </colgroup>
           <thead>
@@ -370,7 +854,7 @@ function OfficialMeetingAttendanceDocument({
                   focus,
                   values: {
                     name: a.name || '',
-                    gender: a.gender || 'បព្វជិត',
+                    gender: a.gender || '',
                     role: a.role || '',
                     phone: a.phone || '',
                     status: a.status || 'វត្តមាន',
@@ -398,7 +882,7 @@ function OfficialMeetingAttendanceDocument({
                   style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
                 >
                   <td style={{ ...tdStyle, textAlign: 'center' }}>{fmt(idx + 1)}</td>
-                  <td style={{ ...tdStyle, textAlign: 'left', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
+                  <td style={{ ...tdStyle, textAlign: 'left', padding: isEditing ? '2px 4px' : tdStyle.padding }}>
                     {isEditing && activeDraft ? (
                       <InlineCellInput
                         align="left"
@@ -412,12 +896,12 @@ function OfficialMeetingAttendanceDocument({
                       a.name
                     )}
                   </td>
-                  <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '3px 3px' : tdStyle.padding }}>
+                  <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '2px 3px' : tdStyle.padding }}>
                     {isEditing && activeDraft ? (
                       <InlineCellSelect
                         align="center"
                         value={activeDraft.values.gender}
-                        options={['បព្វជិត', 'ប្រុស', 'ស្រី']}
+                        options={['', 'បព្វជិត', 'ប្រុស', 'ស្រី']}
                         onChange={(v) => setVal('gender', v)}
                         onEnter={commitEdit}
                         onEscape={closeEdit}
@@ -427,7 +911,7 @@ function OfficialMeetingAttendanceDocument({
                       a.gender
                     )}
                   </td>
-                  <td style={{ ...tdStyle, textAlign: 'left', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
+                  <td style={{ ...tdStyle, textAlign: 'left', padding: isEditing ? '2px 4px' : tdStyle.padding }}>
                     {isEditing && activeDraft ? (
                       <InlineCellInput
                         align="left"
@@ -441,7 +925,7 @@ function OfficialMeetingAttendanceDocument({
                       a.role
                     )}
                   </td>
-                  <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
+                  <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '2px 4px' : tdStyle.padding }}>
                     {isEditing && activeDraft ? (
                       <InlineCellInput
                         align="center"
@@ -455,7 +939,7 @@ function OfficialMeetingAttendanceDocument({
                       a.phone || ''
                     )}
                   </td>
-                  <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '3px 4px' : tdStyle.padding }}>
+                  <td style={{ ...tdStyle, textAlign: 'center', padding: isEditing ? '2px 4px' : tdStyle.padding }}>
                     {isEditing && activeDraft ? (
                       <InlineCellInput
                         align="center"
@@ -482,11 +966,38 @@ function OfficialMeetingAttendanceDocument({
         </table>
 
         {/* Single Right-Side Signature Block (Exact match to source 03 drawing1.xml: អ្នកយកវត្តមាន) */}
-        <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 22, lineHeight: 1.65 }}>
+        <div
+          className="signature-block avoid-break"
+          onDoubleClick={canEditHeader ? onOpenHeaderEdit : undefined}
+          title={canEditHeader ? 'ចុចពីរដងដើម្បីកែកាលបរិច្ឆេទ និងហត្ថលេខា' : undefined}
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            marginTop: 14,
+            lineHeight: 1.55,
+            ...(canEditHeader ? { cursor: 'pointer' } : {})
+          }}
+        >
           <div style={{ width: '54%', textAlign: 'center' }}>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.5 }}>{m.lunarDate}</div>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.5 }}>{m.solarDate}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15, marginTop: 4 }}>{attSignerTitle}</div>
+            <div
+              style={{
+                fontFamily: SIEMREAP_FONT,
+                ...getSingleLineAutoFitStyle(attLunarDisplay, { baseFontSize: 14, maxChars: 54, minFontSize: 12 })
+              }}
+            >
+              {attLunarDisplay}
+            </div>
+            <div
+              style={{
+                fontFamily: SIEMREAP_FONT,
+                ...getSingleLineAutoFitStyle(attSolarDisplay, { baseFontSize: 14, maxChars: 48, minFontSize: 12 })
+              }}
+            >
+              {attSolarDisplay}
+            </div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, marginTop: 4, whiteSpace: 'nowrap' }}>
+              {attSignerTitle}
+            </div>
           </div>
         </div>
     </div>
@@ -527,6 +1038,7 @@ export default function MeetingMinutesView({
   const [minutesDraft, setMinutesDraft] = useState(null);
   const [minutesBaselineJson, setMinutesBaselineJson] = useState('');
   const [attModal, setAttModal] = useState(null);
+  const [attHeaderModal, setAttHeaderModal] = useState(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const toastRef = useRef(null);
@@ -545,24 +1057,11 @@ export default function MeetingMinutesView({
     [activeYear, currentMonthKey, adminReports]
   );
   const liveSchoolStaff = adminReports?.[`school-classroom-admin-${activeYear}`]?.stats?.managementStaff;
-  const defaults = useMemo(() => {
-    const base = buildDefaultMeetingState(currentMonthKey);
-    if (Array.isArray(liveSchoolStaff) && liveSchoolStaff.length > 0) {
-      return {
-        ...base,
-        attendees: liveSchoolStaff.map((st, idx) => ({
-          id: `att-${currentMonthKey}-${idx + 1}`,
-          name: st.name || '',
-          gender: st.gender || 'បព្វជិត',
-          role: st.role || 'គ្រូបង្រៀន',
-          status: 'វត្តមាន',
-          phone: st.phone || '',
-          note: ''
-        }))
-      };
-    }
-    return base;
-  }, [currentMonthKey, liveSchoolStaff]);
+  const schoolStaffList = useMemo(() => {
+    if (Array.isArray(liveSchoolStaff) && liveSchoolStaff.length > 0) return liveSchoolStaff;
+    return INITIAL_PRIMARY_STATS_2026.managementStaff || [];
+  }, [liveSchoolStaff]);
+  const defaults = useMemo(() => buildDefaultMeetingState(currentMonthKey), [currentMonthKey]);
   const rawSaved = adminReports?.[storageKey] || null;
 
   const data = useMemo(() => {
@@ -583,6 +1082,15 @@ export default function MeetingMinutesView({
       defaults.minutes.attendanceLeftLine2,
       defaults.minutes.attendanceLeftLine3
     );
+    const shouldUpgradeLegacyAutoStaff =
+      Boolean(rawSaved) &&
+      !rawSaved.attendanceTemplateV2 &&
+      !rawSaved.attendanceCustomized &&
+      isUntouchedLegacyAutoStaff(rawSaved.attendees, liveSchoolStaff);
+    const resolvedAttendees =
+      Array.isArray(rawSaved?.attendees) && !shouldUpgradeLegacyAutoStaff
+        ? rawSaved.attendees
+        : defaults.attendees;
     return {
       ...defaults,
       ...(rawSaved || {}),
@@ -594,9 +1102,9 @@ export default function MeetingMinutesView({
         attendanceLeftLine2: attSplit.l2,
         attendanceLeftLine3: attSplit.l3
       },
-      attendees: Array.isArray(rawSaved?.attendees) ? rawSaved.attendees : defaults.attendees
+      attendees: resolvedAttendees
     };
-  }, [defaults, rawSaved]);
+  }, [defaults, rawSaved, liveSchoolStaff]);
 
   const commitData = useCallback(
     (nextData, msg) => {
@@ -608,7 +1116,107 @@ export default function MeetingMinutesView({
   );
 
   const fmtNum = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
-  const presentCount = data.attendees.filter((a) => a.status === 'វត្តមាន').length;
+  const filledAttendees = useMemo(
+    () => data.attendees.filter((a) => String(a?.name || '').trim().length > 0),
+    [data.attendees]
+  );
+  const filledCount = filledAttendees.length;
+  const presentCount = filledAttendees.filter((a) => a.status === 'វត្តមាន').length;
+
+  const openAttendanceHeaderEditor = useCallback(() => {
+    const m = data.minutes;
+    setAttModal(null);
+    setAttHeaderModal({
+      attendanceLeftLine1: m.attendanceLeftLine1 || 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម',
+      attendanceLeftLine2: m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+      attendanceLeftLine3: m.attendanceLeftLine3 ?? 'ក្រុងកំពង់ចាម',
+      attendanceSubject: cleanFillableInput(m.attendanceSubject),
+      attendanceSubjectLine2: cleanFillableInput(m.attendanceSubjectLine2),
+      attendanceLunarDate: cleanFillableInput(m.attendanceLunarDate),
+      attendanceSolarDate: cleanFillableInput(m.attendanceSolarDate),
+      attendanceSignerTitle: m.attendanceSignerTitle || 'អ្នកយកវត្តមាន'
+    });
+  }, [data.minutes]);
+
+  const handleSaveAttendanceHeader = () => {
+    if (!attHeaderModal) return;
+    commitData(
+      {
+        ...data,
+        attendanceTemplateV2: true,
+        attendanceCustomized: true,
+        minutes: {
+          ...data.minutes,
+          attendanceLeftLine1: String(attHeaderModal.attendanceLeftLine1 || '').trim() || 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម',
+          attendanceLeftLine2: String(attHeaderModal.attendanceLeftLine2 || '').trim() || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+          attendanceLeftLine3: String(attHeaderModal.attendanceLeftLine3 ?? '').trim(),
+          attendanceSubject: String(attHeaderModal.attendanceSubject || '').trim(),
+          attendanceSubjectLine2: String(attHeaderModal.attendanceSubjectLine2 || '').trim(),
+          attendanceLunarDate: String(attHeaderModal.attendanceLunarDate || '').trim(),
+          attendanceSolarDate: String(attHeaderModal.attendanceSolarDate || '').trim(),
+          attendanceSignerTitle: String(attHeaderModal.attendanceSignerTitle || '').trim() || 'អ្នកយកវត្តមាន'
+        }
+      },
+      'បានរក្សាទុកក្បាល និងប្រធានបទបញ្ជីវត្តមាន'
+    );
+    setAttHeaderModal(null);
+  };
+
+  const handleLoadSchoolStaffToAttendance = () => {
+    if (!schoolStaffList.length) return;
+    if (
+      filledCount > 0 &&
+      !window.confirm(`ជំនួសបញ្ជីបច្ចុប្បន្នដោយឈ្មោះគ្រូ/គណៈគ្រប់គ្រងសាលាទាំង ${fmtNum(schoolStaffList.length)} អង្គ/នាក់?`)
+    ) {
+      return;
+    }
+    const pulled = schoolStaffList.map((st, idx) => ({
+      id: `att-${currentMonthKey}-staff-${idx + 1}`,
+      name: st.name || '',
+      gender: st.gender || 'បព្វជិត',
+      role: st.role || 'គ្រូបង្រៀន',
+      status: 'វត្តមាន',
+      phone: st.phone || '',
+      note: ''
+    }));
+    commitData(
+      { ...data, attendanceTemplateV2: true, attendanceCustomized: true, attendees: pulled },
+      `បានទាញឈ្មោះគ្រូសាលា ${fmtNum(pulled.length)} អង្គ/នាក់`
+    );
+  };
+
+  const handleResetBlankAttendance = () => {
+    const hasHeaderText = Boolean(
+      cleanFillableInput(data.minutes.attendanceSubject).trim() ||
+        cleanFillableInput(data.minutes.attendanceSubjectLine2).trim() ||
+        cleanFillableInput(data.minutes.attendanceLunarDate).trim() ||
+        cleanFillableInput(data.minutes.attendanceSolarDate).trim()
+    );
+    if (
+      (filledCount > 0 || hasHeaderText) &&
+      !window.confirm('សម្អាតបញ្ជីវត្តមានត្រឡប់ជាក្រដាសទទេ ១:១ (១៨ ជួរ + ស្ដីពី៖ ចុចៗ ២ ជួរ)?')
+    ) {
+      return;
+    }
+    commitData(
+      {
+        ...data,
+        attendanceTemplateV2: true,
+        attendanceCustomized: true,
+        minutes: {
+          ...data.minutes,
+          attendanceSubject: '',
+          attendanceSubjectLine2: '',
+          attendanceLunarDate: '',
+          attendanceSolarDate: ''
+        },
+        attendees: buildBlankAttendanceRows(currentMonthKey, DEFAULT_BLANK_ATTENDANCE_ROWS)
+      },
+      'បានប្ដូរជាក្រដាសទទេ ១:១ (១៨ ជួរ)'
+    );
+    setAttModal(null);
+    setAttHeaderModal(null);
+  };
 
   const cycleAttendeeStatus = (attId) => {
     const order = ['វត្តមាន', 'សុំច្បាប់', 'អវត្តមាន'];
@@ -617,7 +1225,7 @@ export default function MeetingMinutesView({
       const nextStatus = order[(order.indexOf(a.status) + 1) % order.length];
       return { ...a, status: nextStatus };
     });
-    commitData({ ...data, attendees: nextAtt });
+    commitData({ ...data, attendanceTemplateV2: true, attendanceCustomized: true, attendees: nextAtt });
   };
 
   const handleSaveAttendee = () => {
@@ -628,38 +1236,67 @@ export default function MeetingMinutesView({
       return;
     }
     const cleanForm = { ...attModal.form, name };
-    const nextAtt = attModal.isNew
-      ? [...data.attendees, cleanForm]
-      : data.attendees.map((a) => (a.id === cleanForm.id ? cleanForm : a));
-    commitData({ ...data, attendees: nextAtt }, attModal.isNew ? 'បានបន្ថែមឈ្មោះចូលរួមប្រជុំ' : 'បានរក្សាទុកការកែប្រែ');
+    let nextAtt;
+    if (attModal.isNew) {
+      const firstBlankIdx = data.attendees.findIndex(
+        (a) =>
+          !String(a?.name || '').trim() &&
+          !String(a?.role || '').trim() &&
+          !String(a?.phone || '').trim() &&
+          !String(a?.note || '').trim()
+      );
+      if (firstBlankIdx >= 0) {
+        nextAtt = data.attendees.map((a, idx) => (idx === firstBlankIdx ? { ...cleanForm, id: a.id } : a));
+      } else {
+        nextAtt = [...data.attendees, cleanForm];
+      }
+    } else {
+      nextAtt = data.attendees.map((a) => (a.id === cleanForm.id ? cleanForm : a));
+    }
+    commitData(
+      { ...data, attendanceTemplateV2: true, attendanceCustomized: true, attendees: nextAtt },
+      attModal.isNew ? 'បានបន្ថែមឈ្មោះចូលរួមប្រជុំ' : 'បានរក្សាទុកការកែប្រែ'
+    );
     setAttModal(null);
   };
 
   const handleInlineSaveAttendee = (attId, values) => {
     const name = String(values?.name || '').trim();
-    if (!name) {
-      showToast('ឈ្មោះមិនអាចទទេបានទេ');
-      return;
-    }
+    const role = String(values?.role || '').trim();
+    const phone = String(values?.phone || '').trim();
+    const note = String(values?.note || '').trim();
+    const gender = String(values?.gender || '').trim();
     const nextAtt = data.attendees.map((a) =>
       a.id === attId
         ? {
             ...a,
             name,
-            gender: values.gender || 'បព្វជិត',
-            role: String(values.role || '').trim(),
-            phone: String(values.phone || '').trim(),
+            gender: !name && !role && !phone && !note ? '' : gender,
+            role,
+            phone,
             status: values.status || 'វត្តមាន',
-            note: String(values.note || '').trim()
+            note
           }
         : a
     );
-    commitData({ ...data, attendees: nextAtt }, 'បានរក្សាទុកការកែប្រែវត្តមាន');
+    commitData(
+      { ...data, attendanceTemplateV2: true, attendanceCustomized: true, attendees: nextAtt },
+      'បានរក្សាទុកការកែប្រែវត្តមាន'
+    );
   };
 
   const handleDeleteAttendee = (att) => {
-    if (!window.confirm(`លុបឈ្មោះ «${att.name}» ចេញពីបញ្ជីវត្តមាន?`)) return;
-    commitData({ ...data, attendees: data.attendees.filter((a) => a.id !== att.id) }, 'បានលុបឈ្មោះចេញពីបញ្ជីវត្តមាន');
+    const label = String(att?.name || '').trim() ? `ឈ្មោះ «${att.name}»` : 'ជួរទទេនេះ';
+    if (!window.confirm(`លុប${label} ចេញពីបញ្ជីវត្តមាន?`)) return;
+    commitData(
+      {
+        ...data,
+        attendanceTemplateV2: true,
+        attendanceCustomized: true,
+        attendees: data.attendees.filter((a) => a.id !== att.id)
+      },
+      'បានលុបជួរចេញពីបញ្ជីវត្តមាន'
+    );
     if (attModal?.form?.id === att.id) setAttModal(null);
   };
 
@@ -667,8 +1304,11 @@ export default function MeetingMinutesView({
     if (subTab === 'minutes' && isEditingMinutes && minutesDraft) {
       return { ...data, minutes: serializeMinutesDraft(minutesDraft) };
     }
+    if (subTab === 'attendance' && attHeaderModal) {
+      return { ...data, minutes: { ...data.minutes, ...attHeaderModal } };
+    }
     return data;
-  }, [data, subTab, isEditingMinutes, minutesDraft]);
+  }, [data, subTab, isEditingMinutes, minutesDraft, attHeaderModal]);
 
   const hasMinutesUnsaved = useMemo(() => {
     if (!isEditingMinutes || !minutesDraft || !minutesBaselineJson) return false;
@@ -724,7 +1364,8 @@ export default function MeetingMinutesView({
   const isAnyDrawerOpen = Boolean(
     canEdit &&
       !isExportingPdf &&
-      ((subTab === 'minutes' && isEditingMinutes && activeMinutesSection) || (subTab === 'attendance' && attModal))
+      ((subTab === 'minutes' && isEditingMinutes && activeMinutesSection) ||
+        (subTab === 'attendance' && (attModal || attHeaderModal)))
   );
 
   const pcDockedLayout = useMemo(
@@ -762,6 +1403,7 @@ export default function MeetingMinutesView({
   const handleDownloadWord = async () => {
     const m = liveData.minutes;
     if (subTab === 'minutes') {
+      const T = DOC_TYPOGRAPHY;
       await exportGenericAdminDocToWord({
         fileName: `កំណត់ហេតុប្រជុំ_${currentMonthKey}.docx`,
         orientation: 'portrait',
@@ -769,10 +1411,18 @@ export default function MeetingMinutesView({
         logoPath: '/logo-red.png',
         logoWidthPx: 68,
         logoHeightPx: 68,
-        bodySizePt: 11.5,
+        kingdomSizePt: T.kingdom.wordPt,
+        mottoSizePt: T.motto.wordPt,
+        leftHeaderSizePt: T.orgLeft.wordPt,
+        bodySizePt: T.body.wordPt,
         mobileWysiwyg: isMobile,
         leftHeaderLines: [m.leftLine1, m.leftLine2, m.leftLine3].filter(Boolean),
-        titleLines: [m.titleLine1, m.titleLine2, m.subject, m.schoolSubtitle],
+        titleBlocks: [
+          m.titleLine1 ? { text: m.titleLine1, sizePt: T.titleMain.wordPt, moul: true, spaceBefore: 60, spaceAfter: 10 } : null,
+          m.titleLine2 ? { text: m.titleLine2, sizePt: T.titleSub.wordPt, moul: true, spaceBefore: 0, spaceAfter: 10 } : null,
+          m.subject ? { text: m.subject, sizePt: T.titleSub.wordPt, moul: true, spaceBefore: 0, spaceAfter: 10 } : null,
+          m.schoolSubtitle ? { text: m.schoolSubtitle, sizePt: T.titleSchool.wordPt, moul: true, spaceBefore: 0, spaceAfter: 90 } : null
+        ].filter(Boolean),
         richParagraphs: [
           m.openingParagraph ? { text: m.openingParagraph, indent: true, align: 'both' } : null,
           ...(m.agendaItems || []).filter(Boolean).map((item) => ({
@@ -784,7 +1434,7 @@ export default function MeetingMinutesView({
           })),
           m.prefaceParagraph ? { text: m.prefaceParagraph, indent: true, align: 'both', spaceBefore: 40 } : null,
           ...(m.discussions || []).filter(Boolean).map((disc) => ({
-            text: disc,
+            text: formatDiscussionWithBoldLead(disc),
             indent: true,
             align: 'both'
           })),
@@ -793,13 +1443,13 @@ export default function MeetingMinutesView({
         ].filter(Boolean),
         signatures: {
           leftLines: [
-            { text: m.chairSeenLine, moul: true },
-            { text: m.chairTitle, moul: true, spaceBefore: 60 }
+            { text: m.chairSeenLine, moul: true, sizePt: T.motto.wordPt },
+            { text: m.chairTitle, moul: true, sizePt: T.signatureTitle.wordPt, spaceBefore: 60 }
           ],
           rightLines: [
-            { text: m.lunarDate },
-            { text: m.solarDate },
-            { text: m.secretaryTitle, moul: true, spaceBefore: 50 }
+            { text: m.lunarDate, sizePt: T.signatureDate.wordPt },
+            { text: m.solarDate, sizePt: T.signatureDate.wordPt },
+            { text: m.secretaryTitle, moul: true, sizePt: T.signatureTitle.wordPt, spaceBefore: 50 }
           ]
         }
       });
@@ -808,26 +1458,43 @@ export default function MeetingMinutesView({
       const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
       const attLeft3 = m.attendanceLeftLine3 ?? 'ក្រុងកំពង់ចាម';
       const attSigner = m.attendanceSignerTitle || 'អ្នកយកវត្តមាន';
+      const attSub1 = cleanFillableInput(m.attendanceSubject).trim();
+      const attSub2 = cleanFillableInput(m.attendanceSubjectLine2).trim();
+      const hasTypedSub = Boolean(attSub1 || attSub2);
+      const blankDates = buildAttendanceBlankDates(currentMonthKey, useKhmerNumerals);
+      const attLunar = resolveAttendanceDateDisplay(m.attendanceLunarDate, blankDates.blankLunar);
+      const attSolar = resolveAttendanceDateDisplay(m.attendanceSolarDate, blankDates.blankSolar);
+      const wordTitleBlocks = [
+        { text: 'បញ្ជីវត្តមានអង្គប្រជុំ', sizePt: 11.5, moul: true, spaceBefore: 20, spaceAfter: 30 },
+        hasTypedSub
+          ? { text: `ស្ដីពី៖ ${attSub1}`, sizePt: 11, moul: false, align: 'left', spaceBefore: 0, spaceAfter: attSub2 ? 10 : 60 }
+          : { text: ATTENDANCE_DOTTED_LINE_1_WORD, sizePt: 11, moul: false, align: 'left', spaceBefore: 0, spaceAfter: 10 },
+        ...(hasTypedSub
+          ? attSub2
+            ? [{ text: attSub2, sizePt: 11, moul: false, align: 'left', spaceBefore: 0, spaceAfter: 60 }]
+            : []
+          : [{ text: ATTENDANCE_DOTTED_LINE_2_WORD, sizePt: 11, moul: false, align: 'left', spaceBefore: 0, spaceAfter: 60 }])
+      ];
       await exportGenericAdminDocToWord({
         fileName: `បញ្ជីវត្តមានអង្គប្រជុំ_${currentMonthKey}.docx`,
         orientation: 'portrait',
         headerLayout: 'kingdom_center_org_left',
         showLogo: false,
+        customPageMargins: { top: 540, right: 640, bottom: 480, left: 640, header: 300, footer: 300 },
         mobileWysiwyg: isMobile,
         leftHeaderLines: [attLeft1, attLeft2, attLeft3].filter(Boolean),
-        titleBlocks: [
-          { text: 'បញ្ជីវត្តមានអង្គប្រជុំ', sizePt: 12, moul: true },
-          { text: `ស្ដីពី៖ ${m.subject}`, sizePt: 11, moul: false, align: 'left' }
-        ],
+        titleBlocks: wordTitleBlocks,
         table: {
-          colPercents: [7, 25, 10, 23, 19, 16],
+          colPercents: [7, 22.4, 9.3, 25.5, 20.6, 15.2],
           fontSizePt: 11,
+          headerFontSizePt: 11,
+          rowHeightTwips: 460,
           headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'តួនាទី', 'លេខទូរសព្ទ', 'ហត្ថលេខា'],
           rows: data.attendees.map((a, i) => [
             { text: fmtNum(i + 1), align: 'center' },
-            { text: a.name, align: 'left' },
-            { text: a.gender, align: 'center' },
-            { text: a.role, align: 'left' },
+            { text: a.name || '', align: 'left' },
+            { text: a.gender || '', align: 'center' },
+            { text: a.role || '', align: 'left' },
             { text: a.phone || '', align: 'center' },
             { text: a.note || '', align: 'center' }
           ])
@@ -835,9 +1502,9 @@ export default function MeetingMinutesView({
         signatures: {
           leftLines: [],
           rightLines: [
-            { text: m.lunarDate, sizePt: 11 },
-            { text: m.solarDate, sizePt: 11 },
-            { text: attSigner, moul: true, sizePt: 11, spaceBefore: 50 }
+            { text: attLunar, sizePt: 11 },
+            { text: attSolar, sizePt: 11 },
+            { text: attSigner, moul: true, sizePt: 11, spaceBefore: 40 }
           ]
         }
       });
@@ -850,19 +1517,33 @@ export default function MeetingMinutesView({
     const attLeft2 = m.attendanceLeftLine2 || 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
     const attLeft3 = m.attendanceLeftLine3 ?? 'ក្រុងកំពង់ចាម';
     const attSigner = m.attendanceSignerTitle || 'អ្នកយកវត្តមាន';
+    const attSub1 = cleanFillableInput(m.attendanceSubject).trim();
+    const attSub2 = cleanFillableInput(m.attendanceSubjectLine2).trim();
+    const hasTypedSub = Boolean(attSub1 || attSub2);
+    const blankDates = buildAttendanceBlankDates(currentMonthKey, useKhmerNumerals);
+    const attLunar = resolveAttendanceDateDisplay(m.attendanceLunarDate, blankDates.blankLunar);
+    const attSolar = resolveAttendanceDateDisplay(m.attendanceSolarDate, blankDates.blankSolar);
+    const subtitleLeftLines = hasTypedSub
+      ? [`ស្ដីពី៖ ${attSub1}`, ...(attSub2 ? [attSub2] : [])]
+      : [ATTENDANCE_DOTTED_LINE_1_EXCEL, ATTENDANCE_DOTTED_LINE_2_EXCEL];
     await exportGenericAdminSheetToExcel({
       fileName: `បញ្ជីវត្តមានអង្គប្រជុំ_${currentMonthKey}.xlsx`,
       sheetName: 'វត្តមានអង្គប្រជុំ',
       orientation: 'portrait',
+      headerLayout: 'kingdom_center_org_left',
+      headerLeftEndCol: 2,
       leftHeaderLines: [attLeft1, attLeft2, attLeft3].filter(Boolean),
-      titleLines: ['បញ្ជីវត្តមានអង្គប្រជុំ', `ស្ដីពី៖ ${m.subject}`],
-      colWidths: [7, 24, 10, 24, 20, 16],
+      titleLines: ['បញ្ជីវត្តមានអង្គប្រជុំ'],
+      subtitleLeftLines,
+      colWidths: [7, 22.5, 9.5, 25.6, 20.6, 15.3],
+      minRowHeight: 27,
       headers: ['ល.រ', 'គោត្តនាម-នាម', 'ភេទ', 'តួនាទី', 'លេខទូរសព្ទ', 'ហត្ថលេខា'],
-      rows: data.attendees.map((a, i) => [fmtNum(i + 1), a.name, a.gender, a.role, a.phone || '', a.note || '']),
+      rows: data.attendees.map((a, i) => [fmtNum(i + 1), a.name || '', a.gender || '', a.role || '', a.phone || '', a.note || '']),
       colAligns: ['center', 'left', 'center', 'left', 'center', 'center'],
       signatures: {
-        rightLunar: m.lunarDate,
-        rightSolar: m.solarDate,
+        rightStartCol: 3,
+        rightLunar: attLunar,
+        rightSolar: attSolar,
         rightTitle: attSigner
       }
     });
@@ -895,7 +1576,9 @@ export default function MeetingMinutesView({
                   វត្តមានប្រជុំ/កំណត់ហេតុ
                 </h2>
                 <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
-                  វត្តមាន {fmtNum(presentCount)}/{fmtNum(data.attendees.length)} អង្គ/នាក់
+                  {filledCount > 0
+                    ? `វត្តមាន ${fmtNum(presentCount)}/${fmtNum(filledCount)} អង្គ/នាក់`
+                    : `ក្រដាសទទេ ១:១ (${fmtNum(data.attendees.length)} ជួរ)`}
                 </div>
               </div>
             </div>
@@ -924,7 +1607,14 @@ export default function MeetingMinutesView({
         >
           {[
             { id: 'minutes', label: 'កំណត់ហេតុប្រជុំ', icon: ClipboardList },
-            { id: 'attendance', label: `បញ្ជីវត្តមានប្រជុំ (${fmtNum(presentCount)}/${fmtNum(data.attendees.length)})`, icon: Users }
+            {
+              id: 'attendance',
+              label:
+                filledCount > 0
+                  ? `បញ្ជីវត្តមានប្រជុំ (${fmtNum(presentCount)}/${fmtNum(filledCount)})`
+                  : `បញ្ជីវត្តមានប្រជុំ (ទទេ ${fmtNum(data.attendees.length)} ជួរ)`,
+              icon: Users
+            }
           ].map((tab) => {
             const Icon = tab.icon;
             const active = subTab === tab.id;
@@ -937,6 +1627,7 @@ export default function MeetingMinutesView({
                 onClick={() => {
                   setSubTab(tab.id);
                   setAttModal(null);
+                  setAttHeaderModal(null);
                   if (tab.id !== 'minutes') closeMinutesEditMode(true);
                 }}
                 style={{
@@ -967,9 +1658,9 @@ export default function MeetingMinutesView({
 
         {/* Row 2 (Centered): Actions + Joined Export Pill Strip */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: 11 }}>
-          {canEdit && (subTab === 'attendance' || (isMobile && subTab === 'minutes')) && (
+          {canEdit && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              {isMobile && subTab === 'minutes' && (
+              {subTab === 'minutes' && (
                 <button
                   type="button"
                   onClick={() => (isEditingMinutes ? closeMinutesEditMode(false) : openMinutesEditor())}
@@ -980,7 +1671,7 @@ export default function MeetingMinutesView({
                     background: isEditingMinutes ? '#0f172a' : '#0891b2',
                     border: 'none',
                     color: '#ffffff',
-                    padding: '7px 11px',
+                    padding: isMobile ? '7px 11px' : '8px 13px',
                     borderRadius: 8,
                     fontSize: 12.5,
                     fontWeight: 700,
@@ -992,18 +1683,46 @@ export default function MeetingMinutesView({
                 </button>
               )}
               {subTab === 'attendance' && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setAttModal({
-                      isNew: true,
-                      form: { id: `att-${Date.now()}`, name: '', gender: 'បព្វជិត', role: 'គ្រូបង្រៀន', status: 'វត្តមាន', note: '' }
-                    })
-                  }
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#0891b2', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                >
-                  <Plus size={14} /> បន្ថែមសមាសភាព
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={openAttendanceHeaderEditor}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#0f766e', border: 'none', color: '#ffffff', padding: isMobile ? '7px 10px' : '8px 12px', borderRadius: 8, fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                  >
+                    <Edit3 size={13} /> កែប្រធានបទ/ក្បាល
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLoadSchoolStaffToAttendance}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#f0f9ff', border: '1px solid #7dd3fc', color: '#0369a1', padding: isMobile ? '6px 10px' : '7px 12px', borderRadius: 8, fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                    title="ទាញឈ្មោះគ្រូ/គណៈគ្រប់គ្រងពីរដ្ឋបាលសាលា"
+                  >
+                    <UserPlus size={13} /> ទាញឈ្មោះគ្រូ ({fmtNum(schoolStaffList.length)})
+                  </button>
+                  {filledCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleResetBlankAttendance}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', padding: isMobile ? '6px 10px' : '7px 11px', borderRadius: 8, fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                      title="សម្អាតត្រឡប់ជាក្រដាសទទេ ១:១ (១៨ ជួរ + ចុចៗ ២ ជួរ)"
+                    >
+                      <RotateCcw size={13} /> ក្រដាសទទេ
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttHeaderModal(null);
+                      setAttModal({
+                        isNew: true,
+                        form: { id: `att-${Date.now()}`, name: '', gender: 'បព្វជិត', role: 'គ្រូបង្រៀន', status: 'វត្តមាន', phone: '', note: '' }
+                      });
+                    }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#0891b2', border: 'none', color: '#ffffff', padding: isMobile ? '7px 10px' : '8px 12px', borderRadius: 8, fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                  >
+                    <Plus size={14} /> បន្ថែមសមាសភាព
+                  </button>
+                </>
               )}
             </div>
           )}
@@ -1021,10 +1740,10 @@ export default function MeetingMinutesView({
           />
         </div>
 
-        {/* Quick 1-click attendance checklist on PC when on attendance tab */}
-        {!isMobile && subTab === 'attendance' && canEdit && (
+        {/* Quick 1-click attendance checklist on PC when on attendance tab and at least 1 attendee has a name */}
+        {!isMobile && subTab === 'attendance' && canEdit && filledCount > 0 && (
           <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {data.attendees.map((a) => {
+            {filledAttendees.map((a) => {
               const colorMap = {
                 'វត្តមាន': { bg: '#ecfdf5', border: '#6ee7b7', text: '#065f46' },
                 'សុំច្បាប់': { bg: '#fffbeb', border: '#fcd34d', text: '#92400e' },
@@ -1203,6 +1922,133 @@ export default function MeetingMinutesView({
         </>
       )}
 
+      {/* Docked Drawer for Editing Attendance Header / Subject / Dates (Zero dark backdrop!) */}
+      {canEdit && subTab === 'attendance' && attHeaderModal && !isExportingPdf && (
+        <ReportSectionDrawer
+          isOpen
+          isMobile={isMobile}
+          sections={[{ id: 'attHeader', label: 'កែក្បាល • ប្រធានបទ • កាលបរិច្ឆេទ (វត្តមាន)' }]}
+          activeSectionId="attHeader"
+          onSelectSection={() => {}}
+          onSave={handleSaveAttendanceHeader}
+          onCancel={() => setAttHeaderModal(null)}
+          theme="sky"
+          headerHeight={headerHeight}
+          drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div>
+              <label style={labelStyle}>ប្រធានបទ (ស្ដីពី៖) — ជួរទី ១ (ទុកទទេ = ចេញចុចៗ ២ ជួរ ១:១)</label>
+              <input
+                type="text"
+                placeholder="ទុកទទេ = ស្ដីពី៖.................................."
+                value={attHeaderModal.attendanceSubject}
+                onChange={(e) => setAttHeaderModal((p) => ({ ...p, attendanceSubject: e.target.value }))}
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <label style={labelStyle}>ប្រធានបទ — ជួរទី ២ (បើមានបន្តជួរទី ២)</label>
+              <input
+                type="text"
+                placeholder="ទុកទទេ = ចេញបន្ទាត់ចុចៗជួរទី ២"
+                value={attHeaderModal.attendanceSubjectLine2}
+                onChange={(e) => setAttHeaderModal((p) => ({ ...p, attendanceSubjectLine2: e.target.value }))}
+                style={inputStyle}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  const bd = buildAttendanceBlankDates(currentMonthKey, useKhmerNumerals);
+                  setAttHeaderModal((p) => ({
+                    ...p,
+                    attendanceSubject: data.minutes.subject || '',
+                    attendanceLunarDate: bd.monthLunar,
+                    attendanceSolarDate: bd.monthSolar
+                  }));
+                }}
+                style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid #99f6e4', background: '#f0fdfa', color: '#0f766e', fontSize: 11.8, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+              >
+                បំពេញប្រធានបទ & ថ្ងៃខែនេះ
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setAttHeaderModal((p) => ({
+                    ...p,
+                    attendanceSubject: '',
+                    attendanceSubjectLine2: '',
+                    attendanceLunarDate: '',
+                    attendanceSolarDate: ''
+                  }))
+                }
+                style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#475569', fontSize: 11.8, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+              >
+                ទុកទទេ (ចុចៗ ១:១)
+              </button>
+            </div>
+            <div>
+              <label style={labelStyle}>ថ្ងៃចន្ទគតិ (ទុកទទេ = ចេញចុចៗតាម File ដើម)</label>
+              <input
+                type="text"
+                placeholder="ទុកទទេ = ថ្ងៃ...............ខែ............ឆ្នាំ..."
+                value={attHeaderModal.attendanceLunarDate}
+                onChange={(e) => setAttHeaderModal((p) => ({ ...p, attendanceLunarDate: e.target.value }))}
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <label style={labelStyle}>ថ្ងៃសុរិយគតិ (ទុកទទេ = ចេញចុចៗតាម File ដើម)</label>
+              <input
+                type="text"
+                placeholder="ទុកទទេ = កំពង់ចាម ត្រូវនឹងថ្ងៃទី.......ខែ.......ឆ្នាំ..."
+                value={attHeaderModal.attendanceSolarDate}
+                onChange={(e) => setAttHeaderModal((p) => ({ ...p, attendanceSolarDate: e.target.value }))}
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <label style={labelStyle}>តួនាទីអ្នកចុះហត្ថលេខា</label>
+              <input
+                type="text"
+                value={attHeaderModal.attendanceSignerTitle}
+                onChange={(e) => setAttHeaderModal((p) => ({ ...p, attendanceSignerTitle: e.target.value }))}
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <label style={labelStyle}>ស្ថាប័នបន្ទាត់ទី ១ (ឆ្វេង)</label>
+              <input
+                type="text"
+                value={attHeaderModal.attendanceLeftLine1}
+                onChange={(e) => setAttHeaderModal((p) => ({ ...p, attendanceLeftLine1: e.target.value }))}
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <label style={labelStyle}>ស្ថាប័នបន្ទាត់ទី ២ (ឆ្វេង)</label>
+              <input
+                type="text"
+                value={attHeaderModal.attendanceLeftLine2}
+                onChange={(e) => setAttHeaderModal((p) => ({ ...p, attendanceLeftLine2: e.target.value }))}
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <label style={labelStyle}>ស្ថាប័នបន្ទាត់ទី ៣ (ក្រុង/ទីតាំង)</label>
+              <input
+                type="text"
+                value={attHeaderModal.attendanceLeftLine3}
+                onChange={(e) => setAttHeaderModal((p) => ({ ...p, attendanceLeftLine3: e.target.value }))}
+                style={inputStyle}
+              />
+            </div>
+          </div>
+        </ReportSectionDrawer>
+      )}
+
       {/* Docked Drawer for Adding / Editing Meeting Attendee (Zero dark backdrop!) */}
       {canEdit && subTab === 'attendance' && attModal && !isExportingPdf && (
         <ReportSectionDrawer
@@ -1325,55 +2171,80 @@ export default function MeetingMinutesView({
             </div>
           ) : (
             <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-              {data.attendees.map((a, idx) => (
-                <div key={a.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '9px 11px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <div>
-                    <div style={{ fontSize: 13.8, fontWeight: 800, color: '#0f172a' }}>{fmtNum(idx + 1)}. {a.name}</div>
-                    <div style={{ fontSize: 12, color: '#64748b' }}>{a.role} ({a.gender})</div>
+              {filledCount === 0 ? (
+                <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '16px 14px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+                  <div style={{ width: 42, height: 42, borderRadius: 12, background: '#f0fdfa', color: '#0f766e', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <FileText size={20} />
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <button
-                      type="button"
-                      onClick={() => canEdit && cycleAttendeeStatus(a.id)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        padding: '5px 10px',
-                        borderRadius: 999,
-                        border: 'none',
-                        background: a.status === 'វត្តមាន' ? '#059669' : a.status === 'សុំច្បាប់' ? '#d97706' : '#dc2626',
-                        color: '#ffffff',
-                        fontSize: 11.8,
-                        fontWeight: 700,
-                        fontFamily: 'inherit',
-                        cursor: canEdit ? 'pointer' : 'default'
-                      }}
-                    >
-                      <CheckCircle2 size={12} /> {a.status}
-                    </button>
-                    {canEdit && (
-                      <>
-                        <button type="button" onClick={() => setAttModal({ isNew: false, form: { ...a } })} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <Edit3 size={13} />
-                        </button>
-                        <button type="button" onClick={() => handleDeleteAttendee(a)} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} title="លុប">
-                          <Trash2 size={13} color="#dc2626" />
-                        </button>
-                      </>
-                    )}
+                  <div style={{ fontSize: 14, fontWeight: 800, color: '#0f172a' }}>
+                    ក្រដាសទទេ ១:១ ({fmtNum(data.attendees.length)} ជួរ • ស្ដីពី៖ ចុចៗ ២ ជួរ)
+                  </div>
+                  <div style={{ fontSize: 12.2, color: '#64748b', lineHeight: 1.55 }}>
+                    រួចរាល់សម្រាប់មើល A4 ព្រីន ឬទាញយកភ្លាមៗ តាមទម្រង់ File Excel ដើម។ ឬចុច «ទាញឈ្មោះគ្រូ» ដើម្បីបំពេញឈ្មោះគ្រូសាលាស្វ័យប្រវត្តិ។
                   </div>
                 </div>
-              ))}
+              ) : (
+                filledAttendees.map((a, idx) => (
+                  <div key={a.id} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 12, padding: '9px 11px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div>
+                      <div style={{ fontSize: 13.8, fontWeight: 800, color: '#0f172a' }}>{fmtNum(idx + 1)}. {a.name}</div>
+                      <div style={{ fontSize: 12, color: '#64748b' }}>
+                        {[a.role, a.gender ? `(${a.gender})` : ''].filter(Boolean).join(' ')}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={() => canEdit && cycleAttendeeStatus(a.id)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '5px 10px',
+                          borderRadius: 999,
+                          border: 'none',
+                          background: a.status === 'វត្តមាន' ? '#059669' : a.status === 'សុំច្បាប់' ? '#d97706' : '#dc2626',
+                          color: '#ffffff',
+                          fontSize: 11.8,
+                          fontWeight: 700,
+                          fontFamily: 'inherit',
+                          cursor: canEdit ? 'pointer' : 'default'
+                        }}
+                      >
+                        <CheckCircle2 size={12} /> {a.status}
+                      </button>
+                      {canEdit && (
+                        <>
+                          <button type="button" onClick={() => setAttModal({ isNew: false, form: { ...a } })} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                            <Edit3 size={13} />
+                          </button>
+                          <button type="button" onClick={() => handleDeleteAttendee(a)} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} title="លុប">
+                            <Trash2 size={13} color="#dc2626" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           )}
           </div>
 
           <div className="offscreen-print-container" aria-hidden="true">
             {subTab === 'minutes' ? (
-              <OfficialMeetingMinutesDocument id="offscreen-meeting-minutes-document" data={liveData} />
+              <OfficialMeetingMinutesDocument
+                id="offscreen-meeting-minutes-document"
+                data={liveData}
+                useKhmerNumerals={useKhmerNumerals}
+              />
             ) : (
-              <OfficialMeetingAttendanceDocument id="offscreen-meeting-attendance-document" data={data} useKhmerNumerals={useKhmerNumerals} />
+              <OfficialMeetingAttendanceDocument
+                id="offscreen-meeting-attendance-document"
+                data={liveData}
+                currentMonthKey={currentMonthKey}
+                useKhmerNumerals={useKhmerNumerals}
+              />
             )}
           </div>
         </>
@@ -1390,6 +2261,7 @@ export default function MeetingMinutesView({
               <OfficialMeetingMinutesDocument
                 id="printable-meeting-minutes-document"
                 data={liveData}
+                useKhmerNumerals={useKhmerNumerals}
                 editMode={canEdit && isEditingMinutes && !isExportingPdf}
                 canEdit={canEdit && !isExportingPdf}
                 activeEditSection={activeMinutesSection}
@@ -1399,11 +2271,13 @@ export default function MeetingMinutesView({
             ) : (
               <OfficialMeetingAttendanceDocument
                 id="printable-meeting-attendance-document"
-                data={data}
+                data={liveData}
+                currentMonthKey={currentMonthKey}
                 useKhmerNumerals={useKhmerNumerals}
                 canEdit={canEdit && !isExportingPdf}
                 onInlineSaveAttendee={handleInlineSaveAttendee}
                 onDeleteAttendee={handleDeleteAttendee}
+                onOpenHeaderEdit={openAttendanceHeaderEditor}
               />
             )}
           </A4SheetScaler>

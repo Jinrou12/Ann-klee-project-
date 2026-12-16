@@ -3236,7 +3236,7 @@ export default function App() {
                     useKhmerNumerals={appState.meta.useKhmerNumerals}
                     isMobile={isMobile}
                     mobilePreviewA4={mobilePreviewA4}
-                    canEdit={hourlyPeriodMode === 'month' ? canEditCurrentMonth : (isOwner || isAdmin || canEditCurrentMonth)}
+                    canEdit={isOwner || isAdmin || canEditCurrentMonth}
                     canDownloadPdf={canDownloadPdf}
                     canExportOffice={canExportOffice}
                     onPrint={handlePrint}
@@ -3299,6 +3299,8 @@ export default function App() {
                   appState.meta.useKhmerNumerals,
                   isMobile,
                   mobilePreviewA4,
+                  isOwner,
+                  isAdmin,
                   canEditCurrentMonth,
                   canDownloadPdf,
                   canExportOffice,
@@ -3314,7 +3316,7 @@ export default function App() {
                     useKhmerNumerals={appState.meta.useKhmerNumerals}
                     isMobile={isMobile}
                     mobilePreviewA4={mobilePreviewA4}
-                    canEdit={canEditCurrentMonth}
+                    canEdit={isOwner || isAdmin || canEditCurrentMonth}
                     canDownloadPdf={canDownloadPdf}
                     canExportOffice={canExportOffice}
                     onPrint={handlePrint}

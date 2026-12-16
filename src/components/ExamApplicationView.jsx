@@ -1508,7 +1508,7 @@ export default function ExamApplicationView({
               </button>
             )}
 
-            {canEdit && isMobile && (
+            {canEdit && (
               <button
                 type="button"
                 onClick={isPaliTrack ? openPaliMetaModal : openMetaModal}
@@ -1519,7 +1519,7 @@ export default function ExamApplicationView({
                   background: '#f8fafc',
                   border: '1px solid #cbd5e1',
                   color: '#334155',
-                  padding: '7px 10px',
+                  padding: isMobile ? '7px 10px' : '8px 12px',
                   borderRadius: 8,
                   fontSize: 12.5,
                   fontWeight: 700,

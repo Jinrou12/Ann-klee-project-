@@ -3,6 +3,11 @@ import KhmerRoyalDivider from './KhmerRoyalDivider';
 import { buildPaliExamModel } from '../utils/paliExamData';
 import { EXAM_GENDERS, EXAM_MONTH_OPTIONS } from '../utils/examApplicationBuilder';
 import {
+  DOC_FONTS,
+  DOC_TYPOGRAPHY,
+  getSingleLineAutoFitStyle
+} from '../utils/documentTypographyStandard';
+import {
   InlineActionCol,
   InlineActionTh,
   InlineActionTd,
@@ -10,19 +15,19 @@ import {
   InlineCellSelect
 } from './InlineTableEditKit';
 
-const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
-const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
+const MOUL_FONT = DOC_FONTS.MOUL;
 
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 11.4,
+  fontSize: 12,
   lineHeight: 1.5,
   textAlign: 'center',
   verticalAlign: 'middle',
   padding: '5px 2.5px',
   color: '#000000',
-  background: '#ffffff',
+  background: 'transparent',
   boxSizing: 'border-box'
 };
 
@@ -30,7 +35,7 @@ const thSubStyle = {
   ...thStyle,
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 10.8,
+  fontSize: 11.4,
   lineHeight: 1.48,
   padding: '4.5px 2px'
 };
@@ -38,10 +43,11 @@ const thSubStyle = {
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 12.2,
+  fontSize: DOC_TYPOGRAPHY.tableCompact.cellPx,
   lineHeight: 1.52,
   padding: '4.5px 3px',
   color: '#000000',
+  background: 'transparent',
   verticalAlign: 'middle',
   boxSizing: 'border-box'
 };
@@ -111,22 +117,22 @@ export default function PaliExamListDocument({
           color: '#000000'
         }}
       >
-        <div style={{ width: '44%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>
+        <div style={{ width: '48%', textAlign: 'center', paddingTop: 14, lineHeight: DOC_TYPOGRAPHY.orgLeft.lineHeight }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(header.ministry, { baseFontSize: DOC_TYPOGRAPHY.orgLeft.screenPx, maxChars: 34, minFontSize: 12.2 }) }}>
             {header.ministry}
           </div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(header.department, { baseFontSize: DOC_TYPOGRAPHY.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>
             {header.department}
           </div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(header.provinceLine, { baseFontSize: DOC_TYPOGRAPHY.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>
             {header.provinceLine}
           </div>
         </div>
-        <div style={{ width: '50%', textAlign: 'center', lineHeight: 1.5 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>
+        <div style={{ width: '48%', textAlign: 'center', lineHeight: DOC_TYPOGRAPHY.kingdom.lineHeight }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.kingdom.screenPx, whiteSpace: 'nowrap' }}>
             ព្រះរាជាណាចក្រកម្ពុជា
           </div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.motto.screenPx, whiteSpace: 'nowrap' }}>
             ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
           </div>
           <div style={{ display: 'flex', justifyContent: 'center', marginTop: 2 }}>
@@ -136,11 +142,11 @@ export default function PaliExamListDocument({
       </div>
 
       {/* Centered Document Title */}
-      <div style={{ textAlign: 'center', marginBottom: 6, lineHeight: 1.55, color: '#000000' }}>
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15 }}>
+      <div style={{ textAlign: 'center', marginBottom: 6, lineHeight: DOC_TYPOGRAPHY.titleMain.lineHeight, color: '#000000' }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleMain.screenPx }}>
           {header.docTitle}
         </div>
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSub.screenPx }}>
           {header.academicYearLine}
         </div>
       </div>
@@ -149,7 +155,7 @@ export default function PaliExamListDocument({
         style={{
           fontFamily: MOUL_FONT,
           fontWeight: 400,
-          fontSize: 14,
+          fontSize: DOC_TYPOGRAPHY.titleSchool.screenPx,
           marginBottom: 5,
           color: '#000000'
         }}
@@ -326,20 +332,28 @@ export default function PaliExamListDocument({
           breakInside: 'avoid'
         }}
       >
-        <div style={{ width: '48%', textAlign: 'center', paddingTop: 12 }}>
-          <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400, fontSize: 14 }}>
+        <div style={{ width: '49%', textAlign: 'center', paddingTop: 12 }}>
+          <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureDate.screenPx, whiteSpace: 'nowrap' }}>
             {signatures.approverSeenLine}
           </div>
-          <div style={{ fontSize: 14 }}>{signatures.approverLunarDate}</div>
-          <div style={{ fontSize: 14 }}>{signatures.approverSolarDate}</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, marginTop: 4 }}>
+          <div style={{ ...getSingleLineAutoFitStyle(signatures.approverLunarDate, { baseFontSize: 14, maxChars: 42, minFontSize: 12 }) }}>
+            {signatures.approverLunarDate}
+          </div>
+          <div style={{ ...getSingleLineAutoFitStyle(signatures.approverSolarDate, { baseFontSize: 14, maxChars: 40, minFontSize: 12 }) }}>
+            {signatures.approverSolarDate}
+          </div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>
             {signatures.approverTitle}
           </div>
         </div>
-        <div style={{ width: '46%', textAlign: 'center' }}>
-          <div style={{ fontSize: 14 }}>{signatures.preparerLunarDate}</div>
-          <div style={{ fontSize: 14 }}>{signatures.preparerSolarDate}</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, marginTop: 4 }}>
+        <div style={{ width: '49%', textAlign: 'center' }}>
+          <div style={{ ...getSingleLineAutoFitStyle(signatures.preparerLunarDate, { baseFontSize: 14, maxChars: 42, minFontSize: 12 }) }}>
+            {signatures.preparerLunarDate}
+          </div>
+          <div style={{ ...getSingleLineAutoFitStyle(signatures.preparerSolarDate, { baseFontSize: 14, maxChars: 40, minFontSize: 12 }) }}>
+            {signatures.preparerSolarDate}
+          </div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>
             {signatures.preparerTitle}
           </div>
         </div>

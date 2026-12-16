@@ -4485,7 +4485,11 @@ export async function exportGenericAdminDocToWord({
           return wCell(cellBody, { widthDxa: colWidths[i] || 1000 });
         })
         .join('');
-      rowsXml.push(`<w:tr>${cells}</w:tr>`);
+      const trPrXml =
+        Number(table.rowHeightTwips) > 0
+          ? `<w:trPr><w:trHeight w:val="${Math.round(Number(table.rowHeightTwips))}" w:hRule="atLeast"/><w:cantSplit/></w:trPr>`
+          : '';
+      rowsXml.push(`<w:tr>${trPrXml}${cells}</w:tr>`);
     });
 
     if (Array.isArray(table.footerRow) && table.footerRow.length > 0) {

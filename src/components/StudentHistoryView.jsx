@@ -19,6 +19,11 @@ import JoinedExportBar from './JoinedExportBar';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
 import { HistorySectionEditorContent } from './ReportSectionEditors';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
+import {
+  DOC_FONTS,
+  DOC_TYPOGRAPHY,
+  getLandscapeCellAutoFitStyle
+} from '../utils/documentTypographyStandard';
 import { INITIAL_STUDENT_PROFILES_2026 } from '../utils/studentHistoryData';
 import { normalizeStudentNameKey } from '../utils/studentMaster';
 import { buildSchoolHistoryModel, SCHOOL_HISTORY_STORAGE_KEY } from '../utils/schoolHistoryBuilder';
@@ -34,8 +39,8 @@ import {
   InlineCellSelect
 } from './InlineTableEditKit';
 
-const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
-const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
+const MOUL_FONT = DOC_FONTS.MOUL;
 
 const GRADE_TABS = [
   { id: 'k', label: 'ថ្នាក់មត្តេយ្យ', short: 'មត្តេយ្យ' },
@@ -110,32 +115,33 @@ function getStudentHistoryStorageKey(year = '2026') {
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 10.8,
-  lineHeight: 1.52,
+  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.headerPx,
+  lineHeight: 1.44,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '5.5px 3px',
+  padding: '4.5px 2.5px',
   color: '#000000',
-  background: '#ffffff'
+  background: 'transparent'
 };
 
 const thSubStyle = {
   ...thStyle,
   fontFamily: SIEMREAP_FONT,
   fontWeight: 700,
-  fontSize: 10.6,
-  lineHeight: 1.48,
-  padding: '4.5px 3px'
+  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.subHeaderPx,
+  lineHeight: 1.4,
+  padding: '4px 2px'
 };
 
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 11.2,
-  lineHeight: 1.52,
+  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.cellPx,
+  lineHeight: DOC_TYPOGRAPHY.tableLandscapeCompact.lineHeight,
   verticalAlign: 'middle',
-  padding: '4.5px 4px',
-  color: '#000000'
+  padding: DOC_TYPOGRAPHY.tableLandscapeCompact.padding,
+  color: '#000000',
+  background: 'transparent'
 };
 
 function OfficialStudentProfilesDoc({
@@ -176,17 +182,17 @@ function OfficialStudentProfilesDoc({
   return (
     <div id={id} className="printable-document printable-document-landscape" data-orientation="landscape" style={{ background: '#ffffff', color: '#000000' }}>
         <div style={{ textAlign: 'center', marginBottom: 10 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleMain.screenPx }}>
             ប្រវត្តិរូបសមណសិស្ស {gradeLabel} ឆ្នាំសិក្សា {academicYearRange}
           </div>
-          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12, marginTop: 2 }}>
+          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: DOC_TYPOGRAPHY.titleSchool.screenPx, marginTop: 2 }}>
             សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម
           </div>
         </div>
 
         <table
-          className={`official-grid official-grid-compact${showActionCol ? ' has-inline-action-col' : ''}`}
-          style={{ width: '100%', tableLayout: 'fixed', background: '#ffffff' }}
+          className={`official-grid official-grid-compact new-module-print-table${showActionCol ? ' has-inline-action-col' : ''}`}
+          style={{ width: '100%', tableLayout: 'fixed', background: 'transparent' }}
         >
           <colgroup>
             <col style={{ width: '3.5%' }} />
@@ -250,8 +256,12 @@ function OfficialStudentProfilesDoc({
               };
               const setVal = (field, val) =>
                 setRowDraft((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
-              const renderCell = (field, displayText, align = 'center', kind = 'text', extraTdStyle = null) => (
-                <td style={{ ...tdStyle, textAlign: align, ...(extraTdStyle || {}), padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+              const renderCell = (field, displayText, align = 'center', kind = 'text', colPx = 90, extraTdStyle = null) => {
+                const fit = !isEditing
+                  ? getLandscapeCellAutoFitStyle(displayText, { colPx })
+                  : undefined;
+                return (
+                <td style={{ ...tdStyle, ...(fit || {}), textAlign: align, ...(extraTdStyle || {}), padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                   {isEditing && activeDraft ? (
                     kind === 'gender' ? (
                       <InlineCellSelect
@@ -290,7 +300,8 @@ function OfficialStudentProfilesDoc({
                     displayText
                   )}
                 </td>
-              );
+                );
+              };
               const nameKey = normalizeStudentNameKey(r?.name);
               const isRemoved = Boolean(
                 r.removedFromActive ||
@@ -323,17 +334,17 @@ function OfficialStudentProfilesDoc({
                   }
                   style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
                 >
-                  <td style={{ ...tdStyle, textAlign: 'center' }}>{fmt(idx + 1)}</td>
-                  {renderCell('name', r.name, 'left')}
-                  {renderCell('gender', r.gender, 'center', 'gender')}
-                  {renderCell('status', r.status, 'center', 'status')}
-                  {renderCell('dob', fmt(r.dob), 'center', 'text', { whiteSpace: 'nowrap', fontSize: 10.6 })}
-                  {renderCell('age', fmt(r.age), 'center')}
-                  {renderCell('village', r.village, 'center')}
-                  {renderCell('commune', r.commune, 'center')}
-                  {renderCell('district', r.district, 'center')}
-                  {renderCell('province', r.province, 'center')}
-                  <td style={{ ...tdStyle, textAlign: 'left', fontSize: 10.2, lineHeight: 1.38, padding: isEditing ? '2px 2px' : '3.5px 4px' }}>
+                  <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
+                  {renderCell('name', r.name, 'left', 'text', 132)}
+                  {renderCell('gender', r.gender, 'center', 'gender', 54)}
+                  {renderCell('status', r.status, 'center', 'status', 44)}
+                  {renderCell('dob', fmt(r.dob), 'center', 'text', 84)}
+                  {renderCell('age', fmt(r.age), 'center', 'text', 38)}
+                  {renderCell('village', r.village, 'center', 'text', 94)}
+                  {renderCell('commune', r.commune, 'center', 'text', 88)}
+                  {renderCell('district', r.district, 'center', 'text', 88)}
+                  {renderCell('province', r.province, 'center', 'text', 88)}
+                  <td style={{ ...tdStyle, textAlign: 'left', fontSize: 10, lineHeight: 1.36, padding: isEditing ? '2px 2px' : '3px 3.5px' }}>
                     {isEditing && activeDraft ? (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                         <InlineCellInput
@@ -358,14 +369,20 @@ function OfficialStudentProfilesDoc({
                       </div>
                     ) : r.fatherName || r.motherName ? (
                       <div>
-                        {r.fatherName && <div>ឪ៖ {r.fatherName}</div>}
-                        {r.motherName && <div>ម៖ {r.motherName}</div>}
+                        {r.fatherName && <div style={getLandscapeCellAutoFitStyle(`ឪ៖ ${r.fatherName}`, { colPx: 132, baseFontSize: 10, minFontSize: 8.8 })}>ឪ៖ {r.fatherName}</div>}
+                        {r.motherName && <div style={getLandscapeCellAutoFitStyle(`ម៖ ${r.motherName}`, { colPx: 132, baseFontSize: 10, minFontSize: 8.8 })}>ម៖ {r.motherName}</div>}
                       </div>
                     ) : (
                       ''
                     )}
                   </td>
-                  {renderCell('guardianPhone', fmt(r.guardianPhone), 'center', 'text', { whiteSpace: 'nowrap', fontSize: 10.5 })}
+                  {renderCell(
+                    'guardianPhone',
+                    fmt(r.guardianPhone),
+                    'center',
+                    'text',
+                    102
+                  )}
                   <InlineActionTd
                     show={showActionCol}
                     isEditing={isEditing}
@@ -378,7 +395,7 @@ function OfficialStudentProfilesDoc({
           </tbody>
         </table>
 
-        <div className="signature-block avoid-break" style={{ marginTop: 8, fontFamily: SIEMREAP_FONT, fontSize: 12 }}>
+        <div className="signature-block avoid-break" style={{ marginTop: 10, fontFamily: SIEMREAP_FONT, fontSize: DOC_TYPOGRAPHY.signatureDate.screenPx }}>
           សរុបសមណសិស្ស{gradeLabel}៖ <strong>{fmt(rows.length)} អង្គ/នាក់</strong> (សិស្សថ្មី <strong>{fmt(newCount)}</strong> • សិស្សចាស់ <strong>{fmt(oldCount)}</strong>)
         </div>
     </div>
@@ -1136,7 +1153,7 @@ export default function StudentHistoryView({
         {/* Row 2 (Centered): Actions + Joined Export Pill Strip */}
         {!isScanTab && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: 11 }}>
-            {canEdit && (isProfilesTab || (isMobile && isSchoolHistoryTab)) && (
+            {canEdit && (isProfilesTab || isSchoolHistoryTab) && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 {isProfilesTab && (
                   <>
@@ -1158,7 +1175,7 @@ export default function StudentHistoryView({
                     </button>
                   </>
                 )}
-                {isMobile && isSchoolHistoryTab && (
+                {isSchoolHistoryTab && (
                   <button
                     type="button"
                     onClick={() => (isEditingHistory ? handleCloseHistoryEditor() : handleOpenHistoryEditor())}
@@ -1169,7 +1186,7 @@ export default function StudentHistoryView({
                       background: isEditingHistory ? '#0284c7' : '#f8fafc',
                       border: `1px solid ${isEditingHistory ? '#0369a1' : '#cbd5e1'}`,
                       color: isEditingHistory ? '#ffffff' : '#1e293b',
-                      padding: '7px 11px',
+                      padding: isMobile ? '7px 11px' : '8px 13px',
                       borderRadius: 8,
                       fontSize: 12.5,
                       fontWeight: 700,

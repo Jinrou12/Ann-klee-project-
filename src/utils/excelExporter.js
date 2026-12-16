@@ -4202,7 +4202,41 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
   const hdrLeftEnd = typeof spec.headerLeftEndCol === 'number' ? spec.headerLeftEndCol : leftEnd;
   const hdrRightStart = typeof spec.headerRightStartCol === 'number' ? spec.headerRightStartCol : rightStart;
 
-  if (Array.isArray(spec.leftHeaderLines) && spec.leftHeaderLines.length > 0) {
+  if (spec.headerLayout === 'kingdom_center_org_left') {
+    const mkRow = (map) => new Array(numCols).fill(null).map((_, i) => map[i] || { v: '', s: 0 });
+    rows.push({ height: 22, cells: [{ v: 'ព្រះរាជាណាចក្រកម្ពុជា', s: 1 }] });
+    merges.push(`${cellRef(1, 0)}:${cellRef(1, numCols - 1)}`);
+
+    rows.push({ height: 21, cells: [{ v: 'ជាតិ   សាសនា   ព្រះមហាក្សត្រ', s: 25 }] });
+    merges.push(`${cellRef(2, 0)}:${cellRef(2, numCols - 1)}`);
+
+    const divRowNum = rows.length + 1;
+    rows.push({ height: 15, cells: [{ v: dividerPng ? '' : '3', s: dividerPng ? 0 : 24 }] });
+    merges.push(`${cellRef(divRowNum, 0)}:${cellRef(divRowNum, numCols - 1)}`);
+    if (dividerPng) {
+      const anchor = computeSpanCenterAnchor(colWidths, 0, numCols - 1, 1080000);
+      extraImages.push({
+        name: 'Royal Divider',
+        bytes: dividerPng,
+        col: anchor.col,
+        colOff: anchor.colOff,
+        row: divRowNum - 1,
+        rowOff: 18000,
+        cx: 1080000,
+        cy: 58000
+      });
+    }
+
+    (spec.leftHeaderLines || []).forEach((line) => {
+      if (!String(line || '').trim()) return;
+      const rn = rows.length + 1;
+      rows.push({
+        height: 19,
+        cells: mkRow({ 0: { v: stripGenericExcelMarkers(line), s: 1 } })
+      });
+      if (hdrLeftEnd > 0) merges.push(`${cellRef(rn, 0)}:${cellRef(rn, hdrLeftEnd)}`);
+    });
+  } else if (Array.isArray(spec.leftHeaderLines) && spec.leftHeaderLines.length > 0) {
     const mkRow = (map) => new Array(numCols).fill(null).map((_, i) => map[i] || { v: '', s: 0 });
     rows.push({ height: 24, cells: mkRow({ [hdrRightStart]: { v: 'ព្រះរាជាណាចក្រកម្ពុជា', s: 2 } }) });
     merges.push(`${cellRef(1, hdrRightStart)}:${cellRef(1, numCols - 1)}`);
@@ -4255,6 +4289,14 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
   (spec.titleLines || []).forEach((line, idx) => {
     const rn = rows.length + 1;
     rows.push({ height: idx === 0 ? 25 : 22, cells: [{ v: stripGenericExcelMarkers(line), s: idx === 0 ? 2 : 1 }] });
+    merges.push(`${cellRef(rn, 0)}:${cellRef(rn, numCols - 1)}`);
+  });
+
+  (spec.subtitleLeftLines || []).forEach((line) => {
+    const txt = stripGenericExcelMarkers(line);
+    if (!txt.trim()) return;
+    const rn = rows.length + 1;
+    rows.push({ height: 22, cells: [{ v: txt, s: 0 }] });
     merges.push(`${cellRef(rn, 0)}:${cellRef(rn, numCols - 1)}`);
   });
 
@@ -4321,10 +4363,11 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
   }
 
   const alignStyleMap = { left: 6, center: 5, right: 7 };
+  const baseRowHeight = Number(spec.minRowHeight) > 0 ? Number(spec.minRowHeight) : 22;
   (spec.rows || []).forEach((r) => {
     const cleanedRow = r.map((val) => stripGenericExcelMarkers(val));
     rows.push({
-      height: estimateTableRowHeight(cleanedRow, colWidths, 22),
+      height: estimateTableRowHeight(cleanedRow, colWidths, baseRowHeight),
       cells: cleanedRow.map((val, cIdx) => {
         const a = (spec.colAligns && spec.colAligns[cIdx]) || 'center';
         return { v: val, s: alignStyleMap[a] ?? 5 };

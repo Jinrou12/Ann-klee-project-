@@ -2,6 +2,12 @@ import React from 'react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import { EXAM_GENDERS, EXAM_MONTH_OPTIONS } from '../utils/examApplicationBuilder';
 import {
+  DOC_FONTS,
+  DOC_TYPOGRAPHY,
+  getSingleLineAutoFitStyle,
+  getLandscapeCellAutoFitStyle
+} from '../utils/documentTypographyStandard';
+import {
   InlineActionCol,
   InlineActionTh,
   InlineActionTd,
@@ -10,8 +16,8 @@ import {
   InlineCellSelect
 } from './InlineTableEditKit';
 
-const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
-const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
+const MOUL_FONT = DOC_FONTS.MOUL;
 
 const CANDIDATE_COLS = [
   { key: 'no', width: '3.8%' },
@@ -52,13 +58,13 @@ const FEE_COLS = [
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 12.2,
+  fontSize: DOC_TYPOGRAPHY.tableCompact.headerPx,
   lineHeight: 1.5,
   textAlign: 'center',
   verticalAlign: 'middle',
   padding: '5.5px 3px',
   color: '#000000',
-  background: '#ffffff',
+  background: 'transparent',
   boxSizing: 'border-box'
 };
 
@@ -66,7 +72,9 @@ const thRosterStyle = {
   ...thStyle,
   fontFamily: SIEMREAP_FONT,
   fontWeight: 700,
-  fontSize: 12.2,
+  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.headerPx,
+  lineHeight: 1.44,
+  padding: '4.5px 2.5px',
   fontSynthesis: 'weight'
 };
 
@@ -74,9 +82,9 @@ const thSubStyle = {
   ...thStyle,
   fontFamily: SIEMREAP_FONT,
   fontWeight: 700,
-  fontSize: 11.8,
-  lineHeight: 1.48,
-  padding: '4.5px 2.5px',
+  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.subHeaderPx,
+  lineHeight: 1.4,
+  padding: '4px 2px',
   fontSynthesis: 'weight'
 };
 
@@ -84,7 +92,7 @@ const thSummarySubStyle = {
   ...thStyle,
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 12.2,
+  fontSize: 12.6,
   lineHeight: 1.48,
   padding: '5px 3px'
 };
@@ -92,18 +100,18 @@ const thSummarySubStyle = {
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 12.6,
-  lineHeight: 1.5,
+  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.cellPx,
+  lineHeight: DOC_TYPOGRAPHY.tableLandscapeCompact.lineHeight,
   verticalAlign: 'middle',
-  padding: '4.5px 4px',
+  padding: DOC_TYPOGRAPHY.tableLandscapeCompact.padding,
   color: '#000000',
-  background: '#ffffff',
+  background: 'transparent',
   boxSizing: 'border-box'
 };
 
 const tdPortraitStyle = {
   ...tdStyle,
-  fontSize: 14.2,
+  fontSize: DOC_TYPOGRAPHY.tableStandard.cellPx,
   lineHeight: 1.55,
   padding: '7px 7px'
 };
@@ -115,6 +123,7 @@ const tdBoldPortraitStyle = {
 };
 
 function OfficialExamLetterhead({ header, isLandscape }) {
+  const T = DOC_TYPOGRAPHY;
   return (
     <div
       style={{
@@ -128,19 +137,19 @@ function OfficialExamLetterhead({ header, isLandscape }) {
       {/* Left: Ministry / Department / Province */}
       <div
         style={{
-          width: isLandscape ? '38%' : '46%',
+          width: isLandscape ? '42%' : '50%',
           textAlign: 'center',
-          paddingTop: isLandscape ? 16 : 20,
-          lineHeight: 1.55
+          paddingTop: isLandscape ? 16 : 18,
+          lineHeight: T.orgLeft.lineHeight
         }}
       >
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: isLandscape ? 13 : 12.8 }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(header.ministry, { baseFontSize: T.orgLeft.screenPx, maxChars: 34, minFontSize: 12.2 }) }}>
           {header.ministry}
         </div>
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: isLandscape ? 12.6 : 12.4 }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(header.department, { baseFontSize: T.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>
           {header.department}
         </div>
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: isLandscape ? 12.4 : 12.2 }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle(header.provinceLine, { baseFontSize: T.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>
           {header.provinceLine}
         </div>
       </div>
@@ -150,17 +159,17 @@ function OfficialExamLetterhead({ header, isLandscape }) {
         style={{
           width: isLandscape ? '38%' : '46%',
           textAlign: 'center',
-          lineHeight: 1.5
+          lineHeight: T.kingdom.lineHeight
         }}
       >
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: isLandscape ? 14.5 : 14.2 }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.kingdom.screenPx, whiteSpace: 'nowrap' }}>
           ព្រះរាជាណាចក្រកម្ពុជា
         </div>
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: isLandscape ? 13.5 : 13.2 }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, whiteSpace: 'nowrap' }}>
           ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
         </div>
         <div style={{ marginTop: 2 }}>
-          <KhmerRoyalDivider width={isLandscape ? 116 : 108} height={8} color="#000000" />
+          <KhmerRoyalDivider width={isLandscape ? 116 : 112} height={8} color="#000000" />
         </div>
       </div>
     </div>
@@ -168,6 +177,13 @@ function OfficialExamLetterhead({ header, isLandscape }) {
 }
 
 function OfficialExamSignatures({ signatures, isLandscape }) {
+  const T = DOC_TYPOGRAPHY;
+  const dateFit = (txt) =>
+    getSingleLineAutoFitStyle(txt, {
+      baseFontSize: isLandscape ? 14 : T.signatureDate.screenPx,
+      maxChars: isLandscape ? 52 : 44,
+      minFontSize: 12
+    });
   return (
     <div
       className="signature-block avoid-break"
@@ -175,7 +191,7 @@ function OfficialExamSignatures({ signatures, isLandscape }) {
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'flex-start',
-        marginTop: isLandscape ? 16 : 24,
+        marginTop: isLandscape ? 16 : 22,
         color: '#000000',
         pageBreakInside: 'avoid',
         breakInside: 'avoid'
@@ -184,27 +200,28 @@ function OfficialExamSignatures({ signatures, isLandscape }) {
       {/* Left: Approver (ព្រះគ្រូអនុគណក្រុងកំពង់ចាម) */}
       <div
         style={{
-          width: '46%',
+          width: '48%',
           textAlign: 'center',
           paddingTop: 14,
-          lineHeight: 1.65
+          lineHeight: T.signatureDate.lineHeight
         }}
       >
-        <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400, fontSize: isLandscape ? 13.5 : 14 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400, fontSize: isLandscape ? 14 : T.signatureDate.screenPx, whiteSpace: 'nowrap' }}>
           {signatures.approverSeenLine}
         </div>
-        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 13.5 : 14 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, ...dateFit(signatures.approverLunarDate) }}>
           {signatures.approverLunarDate}
         </div>
-        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 13.5 : 14 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, ...dateFit(signatures.approverSolarDate) }}>
           {signatures.approverSolarDate}
         </div>
         <div
           style={{
             fontFamily: MOUL_FONT,
             fontWeight: 400,
-            fontSize: isLandscape ? 13.8 : 14.5,
-            marginTop: 4
+            fontSize: T.signatureTitle.screenPx,
+            marginTop: 4,
+            whiteSpace: 'nowrap'
           }}
         >
           {signatures.approverTitle}
@@ -214,23 +231,24 @@ function OfficialExamSignatures({ signatures, isLandscape }) {
       {/* Right: Preparer (អ្នកធ្វើតារាង) */}
       <div
         style={{
-          width: '46%',
+          width: '48%',
           textAlign: 'center',
-          lineHeight: 1.65
+          lineHeight: T.signatureDate.lineHeight
         }}
       >
-        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 13.5 : 14 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, ...dateFit(signatures.preparerLunarDate) }}>
           {signatures.preparerLunarDate}
         </div>
-        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isLandscape ? 13.5 : 14 }}>
+        <div style={{ fontFamily: SIEMREAP_FONT, ...dateFit(signatures.preparerSolarDate) }}>
           {signatures.preparerSolarDate}
         </div>
         <div
           style={{
             fontFamily: MOUL_FONT,
             fontWeight: 400,
-            fontSize: isLandscape ? 13.8 : 14.5,
-            marginTop: 4
+            fontSize: T.signatureTitle.screenPx,
+            marginTop: 4,
+            whiteSpace: 'nowrap'
           }}
         >
           {signatures.preparerTitle}
@@ -464,8 +482,12 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                     };
                     const setVal = (field, val) =>
                       setLiveRow((p) => (p ? { ...p, values: { ...p.values, [field]: val } } : p));
-                    const renderEditableCell = (field, text, cellStyle, align = 'center', kind = 'text') => (
-                      <td key={field} style={{ ...cellStyle, padding: isEditing ? '2px 2px' : cellStyle.padding }}>
+                    const renderEditableCell = (field, text, cellStyle, align = 'center', kind = 'text', colPx = 88) => {
+                      const fit = !isEditing
+                        ? getLandscapeCellAutoFitStyle(text, { colPx })
+                        : undefined;
+                      return (
+                      <td key={field} style={{ ...cellStyle, ...(fit || {}), padding: isEditing ? '2px 2px' : cellStyle.padding }}>
                         {isEditing && activeLiveRow ? (
                           kind === 'gender' ? (
                             <InlineCellSelect
@@ -505,7 +527,8 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                           text
                         )}
                       </td>
-                    );
+                      );
+                    };
                     return (
                       <tr
                         key={row.id}
@@ -524,19 +547,19 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                         title={canInlineCandidate && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
                         style={interactive || (canInlineCandidate && !isEditing) ? { cursor: 'pointer' } : undefined}
                       >
-                        <td style={{ ...tdStyle, textAlign: 'center' }}>{row.noText}</td>
-                        {renderEditableCell('name', row.name, { ...tdStyle, textAlign: 'left', fontWeight: 400 }, 'left')}
-                        {renderEditableCell('gender', row.gender, { ...tdStyle, textAlign: 'center' }, 'center', 'gender')}
-                        {renderEditableCell('birthDay', row.birthDayText, { ...tdStyle, textAlign: 'center' }, 'center')}
-                        {renderEditableCell('birthMonth', row.birthMonth, { ...tdStyle, textAlign: 'center' }, 'center', 'month')}
-                        {renderEditableCell('birthYear', row.birthYearText, { ...tdStyle, textAlign: 'center' }, 'center')}
-                        {renderEditableCell('vassa', row.vassaText, { ...tdStyle, textAlign: 'center' }, 'center')}
-                        {renderEditableCell('monkTitle', row.monkTitle, { ...tdStyle, textAlign: 'left' }, 'left')}
-                        {renderEditableCell('pagoda', row.pagoda, { ...tdStyle, textAlign: 'center' }, 'center')}
-                        {renderEditableCell('commune', row.commune, { ...tdStyle, textAlign: 'center' }, 'center')}
-                        {renderEditableCell('district', row.district, { ...tdStyle, textAlign: 'center' }, 'center')}
-                        {renderEditableCell('province', row.province, { ...tdStyle, textAlign: 'center' }, 'center')}
-                        {renderEditableCell('note', row.note, { ...tdStyle, textAlign: 'center' }, 'center')}
+                        <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{row.noText}</td>
+                        {renderEditableCell('name', row.name, { ...tdStyle, textAlign: 'left', fontWeight: 400 }, 'left', 'text', 158)}
+                        {renderEditableCell('gender', row.gender, { ...tdStyle, textAlign: 'center' }, 'center', 'gender', 62)}
+                        {renderEditableCell('birthDay', row.birthDayText, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 35)}
+                        {renderEditableCell('birthMonth', row.birthMonth, { ...tdStyle, textAlign: 'center' }, 'center', 'month', 66)}
+                        {renderEditableCell('birthYear', row.birthYearText, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 50)}
+                        {renderEditableCell('vassa', row.vassaText, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 40)}
+                        {renderEditableCell('monkTitle', row.monkTitle, { ...tdStyle, textAlign: 'left' }, 'left', 'text', 124)}
+                        {renderEditableCell('pagoda', row.pagoda, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 90)}
+                        {renderEditableCell('commune', row.commune, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 84)}
+                        {renderEditableCell('district', row.district, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 80)}
+                        {renderEditableCell('province', row.province, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 82)}
+                        {renderEditableCell('note', row.note, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 66)}
                         <InlineActionTd
                           show={canInlineCandidate}
                           isEditing={isEditing}
