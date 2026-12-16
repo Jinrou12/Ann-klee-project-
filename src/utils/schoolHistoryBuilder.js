@@ -1,6 +1,7 @@
 // School History (ប្រវត្តិសាលាពុទ្ធិកសិក្សាកម្រង ហ៊ុន ណេង) Builder & Single Source of Truth
 // Shared across Standalone School History Document AND Semester 1 Combined Report (PC & Mobile /mp)
 import { toKhmerDigits, toEnglishDigits } from './khmerNumerals.js';
+import { normalizeStudentGrade } from './studentMaster.js';
 
 export const SCHOOL_HISTORY_STORAGE_KEY = 'school-history';
 export const PARAGRAPH_INDENT_SPACES = '          '; // 10 spaces ≈ classic ~50px first-line indent (WYSIWYG Edit === A4)
@@ -59,12 +60,15 @@ function formatSpaceThousands(val) {
  */
 export function buildSchoolHistoryModel({
   adminReports = {},
+  studentMaster = null,
   year = '2026',
   useKhmerNumerals = true
 } = {}) {
   const fmt = (n) => (useKhmerNumerals !== false ? toKhmerDigits(n) : String(n));
   const saved = (adminReports && adminReports[SCHOOL_HISTORY_STORAGE_KEY]) || {};
-  const yrKh = fmt(year || '2026');
+  const yrNum = parseInt(String(year || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
+  const yrKh = fmt(String(yrNum));
+  const currentAcadYearStr = `${yrNum}-${yrNum + 1}`;
 
   const title =
     saved.title !== undefined && String(saved.title).trim() !== ''
@@ -96,10 +100,49 @@ export function buildSchoolHistoryModel({
           .replace(/^\n+|\n+$/g, '')
       : DEFAULT_SCHOOL_HISTORY_TABLE_INTRO;
 
-  const rawRows =
-    Array.isArray(saved.rows) && saved.rows.length > 0
-      ? saved.rows
-      : DEFAULT_SCHOOL_HISTORY_ROWS;
+  const hasCustomSavedRows = Array.isArray(saved.rows) && saved.rows.length > 0;
+  let rawRows = hasCustomSavedRows
+    ? saved.rows.map(r => ({ ...r }))
+    : DEFAULT_SCHOOL_HISTORY_ROWS.map(r => ({ ...r }));
+
+  // Auto-sync the current academic year row (e.g. 2026-2027) from live `studentMaster` roster
+  // (respects explicit manual row edits when user customized the history table)
+  if (!hasCustomSavedRows && Array.isArray(studentMaster) && studentMaster.length > 0) {
+    let liveKg = 0;
+    let liveG1 = 0;
+    let liveG2 = 0;
+    let liveG3 = 0;
+    studentMaster.forEach(s => {
+      const g = normalizeStudentGrade(s?.grade);
+      if (g === 'មត្តេយ្យ') liveKg += 1;
+      else if (g === '១') liveG1 += 1;
+      else if (g === '២') liveG2 += 1;
+      else if (g === '៣') liveG3 += 1;
+    });
+    if (liveKg + liveG1 + liveG2 + liveG3 > 0) {
+      const matchIdx = rawRows.findIndex(
+        r => toEnglishDigits(String(r?.academicYear || '')).replace(/\s+/g, '') === currentAcadYearStr
+      );
+      if (matchIdx >= 0) {
+        rawRows[matchIdx] = {
+          ...rawRows[matchIdx],
+          gradeKindergarten: liveKg,
+          grade1: liveG1,
+          grade2: liveG2,
+          grade3: liveG3
+        };
+      } else {
+        rawRows.push({
+          academicYear: currentAcadYearStr,
+          gradeKindergarten: liveKg,
+          grade1: liveG1,
+          grade2: liveG2,
+          grade3: liveG3,
+          note: ''
+        });
+      }
+    }
+  }
 
   let totalKg = 0;
   let totalG1 = 0;

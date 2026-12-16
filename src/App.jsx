@@ -1686,8 +1686,12 @@ export default function App() {
         ...(prev.adminReports || {}),
         [reportKey]: updatedReportData
       };
-      const isAwardFinanceKey = String(reportKey || '').startsWith('award-finance-');
-      const nextFinance = isAwardFinanceKey
+      const keyStr = String(reportKey || '');
+      const shouldRecomputeFinance =
+        keyStr.startsWith('award-finance-') ||
+        /^hourly-teacher-\d{4}-\d{2}$/.test(keyStr) ||
+        keyStr.startsWith('exam-application-');
+      const nextFinance = shouldRecomputeFinance
         ? recomputeLinkedFinance(
             prev.finance,
             prev.leaves,
@@ -1716,8 +1720,12 @@ export default function App() {
         ...(prev.adminReports || {})
       };
       delete nextReports[reportKey];
-      const isAwardFinanceKey = String(reportKey || '').startsWith('award-finance-');
-      const nextFinance = isAwardFinanceKey
+      const keyStr = String(reportKey || '');
+      const shouldRecomputeFinance =
+        keyStr.startsWith('award-finance-') ||
+        /^hourly-teacher-\d{4}-\d{2}$/.test(keyStr) ||
+        keyStr.startsWith('exam-application-');
+      const nextFinance = shouldRecomputeFinance
         ? recomputeLinkedFinance(
             prev.finance,
             prev.leaves,
@@ -3159,6 +3167,7 @@ export default function App() {
                 active={isPanelActive}
                 deps={[
                   activeYear,
+                  currentMonthKey,
                   appState.adminReports,
                   appState.studentMaster,
                   appState.meta.useKhmerNumerals,
@@ -3177,6 +3186,7 @@ export default function App() {
                   <ExamApplicationView
                     key={`exam-${activeYear}`}
                     activeYear={activeYear}
+                    currentMonthKey={currentMonthKey}
                     adminReports={appState.adminReports}
                     studentMaster={appState.studentMaster}
                     useKhmerNumerals={appState.meta.useKhmerNumerals}

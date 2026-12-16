@@ -458,11 +458,12 @@ export default function HourlyTeacherReportView({
   const commitPayload = useCallback(
     (payload, msg) => {
       if (typeof onUpdateAdminReport === 'function') {
-        onUpdateAdminReport(model.storageKey, payload);
+        const finalPayload = isAggregated ? payload : { ...payload, syncedToFinance: true };
+        onUpdateAdminReport(model.storageKey, finalPayload);
         if (msg) showToast(msg);
       }
     },
-    [onUpdateAdminReport, model.storageKey, showToast]
+    [onUpdateAdminReport, model.storageKey, isAggregated, showToast]
   );
 
   const openAddRow = () => {

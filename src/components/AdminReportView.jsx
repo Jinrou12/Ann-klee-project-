@@ -207,10 +207,11 @@ export default function AdminReportView({
     () =>
       buildSchoolHistoryModel({
         adminReports,
+        studentMaster,
         year: activeYear,
         useKhmerNumerals
       }),
-    [adminReports, activeYear, useKhmerNumerals]
+    [adminReports, studentMaster, activeYear, useKhmerNumerals]
   );
 
   const displayModel = useMemo(
@@ -872,10 +873,11 @@ export default function AdminReportView({
     if (liveAdminReports === adminReports) return schoolHistoryModel;
     return buildSchoolHistoryModel({
       adminReports: liveAdminReports,
+      studentMaster,
       year: activeYear,
       useKhmerNumerals
     });
-  }, [liveAdminReports, adminReports, schoolHistoryModel, activeYear, useKhmerNumerals]);
+  }, [liveAdminReports, adminReports, schoolHistoryModel, studentMaster, activeYear, useKhmerNumerals]);
 
   const liveDisplayModel = useMemo(() => {
     if (liveAdminReports === adminReports) return displayModel;

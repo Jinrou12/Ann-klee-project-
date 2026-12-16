@@ -2,6 +2,19 @@
 import * as XLSX from 'xlsx';
 import { toKhmerDigits, toEnglishDigits } from './khmerNumerals.js';
 import { KHMER_SOLAR_MONTHS, getKhmerZodiac, getKhmerSak, getBuddhistEra } from './khmerCalendar.js';
+import { extractMonthlyAdminDocSyncCounts } from './crossModuleSync.js';
+
+function applyLiveAdminDocSync(monthKey, rawAd = {}, adminReports = {}) {
+  const base = rawAd || {};
+  if (!monthKey || compareAcademicKey(monthKey, '2026-10') < 0) return base;
+  const synced = extractMonthlyAdminDocSyncCounts(monthKey, adminReports);
+  return {
+    ...base,
+    outgoingLetters: Math.max(Number(base.outgoingLetters) || 0, synced.noticesInvitationsCount || 0),
+    schoolMinutes: Math.max(Number(base.schoolMinutes) || 0, synced.meetingMinutesCount || 0),
+    teacherLeaves: Math.max(Number(base.teacherLeaves) || 0, synced.teacherLeaveCount || 0)
+  };
+}
 
 function buildBlankAdminLunarLine(yearInput = '2026', useKhmer = true) {
   const yNum = parseInt(String(yearInput || '2026').split('-')[0], 10) || 2026;
@@ -929,12 +942,14 @@ export function synthesizeMultiMonthAdminReport({
   // 3. Section III (ខ): Sum Administrative Letters, Minutes, Reports & Meetings across all months in period
   const summedAdminDocs = activeList.reduce(
     (acc, rep) => {
-      const d = rep.adminDocs || {};
+      const repMonthKey = rep?.monthKey || '';
+      const d = repMonthKey ? applyLiveAdminDocSync(repMonthKey, rep.adminDocs || {}, mergedMap) : (rep.adminDocs || {});
       acc.outgoingLetters += Number(d.outgoingLetters) || 0;
       acc.incomingLetters += Number(d.incomingLetters) || 0;
       acc.schoolMinutes += Number(d.schoolMinutes) || 0;
       acc.schoolReportsToMinistry += Number(d.schoolReportsToMinistry) || 0;
       acc.ministryMeetings += Number(d.ministryMeetings) || 0;
+      acc.teacherLeaves += Number(d.teacherLeaves) || 0;
       return acc;
     },
     {
@@ -942,7 +957,8 @@ export function synthesizeMultiMonthAdminReport({
       incomingLetters: 0,
       schoolMinutes: 0,
       schoolReportsToMinistry: 0,
-      ministryMeetings: 0
+      ministryMeetings: 0,
+      teacherLeaves: 0
     }
   );
 
@@ -1158,6 +1174,9 @@ export function buildAutoAdminDocLines({ adminDocs = {}, useKhmerNumerals = true
     `កំណត់ហេតុប្រជុំសាលា ${fmtNum(ad.schoolMinutes ?? 0)}ច្បាប់`,
     ...(Number(ad.schoolReportsToMinistry) > 0
       ? [`របាយការណ៍របស់សាលា ${fmtNum(ad.schoolReportsToMinistry)}ច្បាប់ (ទៅមន្ទីរ)`]
+      : []),
+    ...(Number(ad.teacherLeaves) > 0
+      ? [`ច្បាប់ឈប់សម្រាកគ្រូបង្រៀន ${fmtNum(ad.teacherLeaves)}ច្បាប់`]
       : []),
     `ប្រជុំតូច-ធំ ក្នុងមន្ទីរមានចំនួន ${fmtNum(ad.ministryMeetings ?? 0)}លើក`
   ];
@@ -1393,8 +1412,9 @@ export function buildAdminReportDisplayModel({
     ? rawReport.customStudentLines.map(replaceLegacyTermWords)
     : buildAutoStudentStatLines({ periodType, studentStats: st, useKhmerNumerals });
 
-  // Format Section III (ខ) Admin Doc Lines
-  const ad = rawReport.adminDocs || {};
+  // Format Section III (ខ) Admin Doc Lines (auto-synced with saved Meeting Minutes, Notices/Invitations & Teacher Leaves)
+  const rawAd = rawReport.adminDocs || {};
+  const ad = periodType === 'month' ? applyLiveAdminDocSync(monthKey, rawAd, mergedMap) : rawAd;
   const adminDocLines = Array.isArray(rawReport.customAdminDocLines) && rawReport.customAdminDocLines.length > 0
     ? rawReport.customAdminDocLines
     : buildAutoAdminDocLines({ adminDocs: ad, useKhmerNumerals });

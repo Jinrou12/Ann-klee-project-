@@ -116,6 +116,7 @@ function makeEmptyCandidate(classKey) {
 
 export default function ExamApplicationView({
   activeYear = '2026',
+  currentMonthKey = '',
   adminReports = {},
   studentMaster = [],
   useKhmerNumerals = true,
@@ -1156,6 +1157,25 @@ export default function ExamApplicationView({
     [isMobile, isAnyDrawerOpen, viewportWidth]
   );
 
+  const isFeeSyncedToSchool = Boolean(examModel.rawSaved?.syncFeeToSchoolFinance);
+  const handleToggleSyncFeeToSchool = () => {
+    const snap = buildStorageSnapshot();
+    const nextEnabled = !Boolean(snap.syncFeeToSchoolFinance);
+    const resolvedMonth =
+      currentMonthKey && String(currentMonthKey).startsWith(`${activeYear}-`)
+        ? currentMonthKey
+        : `${activeYear}-10`;
+    snap.syncFeeToSchoolFinance = nextEnabled;
+    snap.syncFeeMonthKey = snap.syncFeeMonthKey || resolvedMonth;
+    snap.syncFeeCachedTotal = Number(examModel?.feeIncome?.grandTotal?.totalAmount) || 0;
+    commitExamPayload(
+      snap,
+      nextEnabled
+        ? 'បានភ្ជាប់ចំណូលលក់ពាក្យប្រឡង ចូល «ចំណូល-ចំណាយ» រួចរាល់'
+        : 'បានដកចំណូលលក់ពាក្យប្រឡង ចេញពី «ចំណូល-ចំណាយ» រួចរាល់'
+    );
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
       {/* ================================================================== */}
@@ -1460,6 +1480,31 @@ export default function ExamApplicationView({
               >
                 <Coins size={15} />
                 <span>កែតារាងចំណូល</span>
+              </button>
+            )}
+
+            {canEdit && !isPaliTrack && effectiveSubTab === 'fee' && (
+              <button
+                type="button"
+                onClick={handleToggleSyncFeeToSchool}
+                title="ចុចដើម្បីភ្ជាប់ ឬដកចំណូលលក់ពាក្យប្រឡង ចូលក្នុងតារាង «ចំណូល-ចំណាយ» ប្រចាំថ្ងៃ"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  background: isFeeSyncedToSchool ? '#ecfdf5' : '#f8fafc',
+                  border: `1.5px solid ${isFeeSyncedToSchool ? '#10b981' : '#cbd5e1'}`,
+                  color: isFeeSyncedToSchool ? '#047857' : '#475569',
+                  padding: isMobile ? '7px 10px' : '7px 12px',
+                  borderRadius: 8,
+                  fontSize: 12.2,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer'
+                }}
+              >
+                <CheckCircle2 size={14} />
+                <span>{isFeeSyncedToSchool ? '✓ ចូលសាលា (ប្រចាំថ្ងៃ)' : '+ ចូលសាលា (ប្រចាំថ្ងៃ)'}</span>
               </button>
             )}
 

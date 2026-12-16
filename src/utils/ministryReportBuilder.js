@@ -19,6 +19,12 @@ import {
   computeStudentStatsFromMaster,
   INITIAL_ADMIN_REPORTS
 } from './adminReportBuilder.js';
+import {
+  extractHourlyTeacherMonthSync,
+  extractExamSyncForYear,
+  extractAwardCeremonySyncForYear,
+  extractComputerStatsFromInventory
+} from './crossModuleSync.js';
 
 export const MINISTRY_SEM1_MONTHS = [
   { num: '05', name: 'ខែឧសភា', shortName: 'ឧសភា', fullLabel: 'ខែឧសភា' },
@@ -411,15 +417,21 @@ export function buildMinistryReportModel({
       ? Number(savedOverride.teacherTotal)
       : (teacherFramework + teacherContract + teacherHourly);
 
-  // Exam stats (Pali & Dhamma-Vinaya)
+  // Exam stats (Pali & Dhamma-Vinaya) — live synced from ExamApplicationView / PaliExamList with manual override support
+  const liveExamSync = extractExamSyncForYear({ year, adminReports: mergedReports, studentMaster });
+  const autoPaliTotal = liveExamSync.paliTotal > 0 ? liveExamSync.paliTotal : remainingGrade3;
+  const autoDhammaTri = liveExamSync.triCount > 0 ? liveExamSync.triCount : autoGrade1;
+  const autoDhammaTo = liveExamSync.thoCount > 0 ? liveExamSync.thoCount : autoGrade2;
+  const autoDhammaEk = liveExamSync.ekCount > 0 ? liveExamSync.ekCount : remainingGrade3;
+
   const paliExamTotal =
     savedOverride.paliExamTotal !== undefined && savedOverride.paliExamTotal !== ''
       ? Number(savedOverride.paliExamTotal)
-      : remainingGrade3;
+      : autoPaliTotal;
   const paliExamPassed =
     savedOverride.paliExamPassed !== undefined && savedOverride.paliExamPassed !== ''
       ? Number(savedOverride.paliExamPassed)
-      : remainingGrade3;
+      : paliExamTotal;
   const paliExamFailed =
     savedOverride.paliExamFailed !== undefined && savedOverride.paliExamFailed !== ''
       ? Number(savedOverride.paliExamFailed)
@@ -428,15 +440,15 @@ export function buildMinistryReportModel({
   const dhammaExamTri =
     savedOverride.dhammaExamTri !== undefined && savedOverride.dhammaExamTri !== ''
       ? Number(savedOverride.dhammaExamTri)
-      : autoGrade1;
+      : autoDhammaTri;
   const dhammaExamTo =
     savedOverride.dhammaExamTo !== undefined && savedOverride.dhammaExamTo !== ''
       ? Number(savedOverride.dhammaExamTo)
-      : autoGrade2;
+      : autoDhammaTo;
   const dhammaExamEk =
     savedOverride.dhammaExamEk !== undefined && savedOverride.dhammaExamEk !== ''
       ? Number(savedOverride.dhammaExamEk)
-      : remainingGrade3;
+      : autoDhammaEk;
   const dhammaExamTotal =
     savedOverride.dhammaExamTotal !== undefined && savedOverride.dhammaExamTotal !== ''
       ? Number(savedOverride.dhammaExamTotal)
@@ -446,15 +458,20 @@ export function buildMinistryReportModel({
       ? String(savedOverride.dhammaExamNote)
       : 'មិនទាន់ប្រឡង';
 
-  // Computer stats for Summary row 8
+  // Computer stats for Summary row 8 — live synced from School Inventory (`school-classroom-admin-YYYY`)
+  const liveComputerSync = extractComputerStatsFromInventory({
+    year,
+    adminReports: mergedReports,
+    useKhmerNumerals
+  });
   const computerCountText =
     savedOverride.computerCountText !== undefined && String(savedOverride.computerCountText).trim() !== ''
       ? String(savedOverride.computerCountText).trim()
-      : `${fmt(10)}គ្រឿង`;
+      : liveComputerSync.countText || `${fmt(10)}គ្រឿង`;
   const computerNoteText =
     savedOverride.computerNoteText !== undefined
       ? String(savedOverride.computerNoteText).trim()
-      : `ប្រើប្រាស់បាន${fmt(8)}គ្រឿងខូច${fmt(2)}គ្រឿង`;
+      : liveComputerSync.noteText || `ប្រើប្រាស់បាន${fmt(8)}គ្រឿងខូច${fmt(2)}គ្រឿង`;
 
   // 3. Build REAL Section ង (Management Activities) from synthesized monthly admin reports (May–Feb)
   //    and REAL Section ង.២ (Donor Contributions) from allFinance income rows!
@@ -508,8 +525,16 @@ export function buildMinistryReportModel({
       const expItems = (mFin.expense || []).filter(isTeacherHourlyExpenseItem);
       const incItems = (mFin.income || []).filter(isTeacherHourlyIncomeItem);
 
-      const expenseVal = expItems.reduce((s, it) => s + (parseKhmerNumber(it?.total) || 0), 0);
-      const hoursVal = expItems.reduce((s, it) => s + parseTeacherHoursFromItem(it), 0);
+      let expenseVal = expItems.reduce((s, it) => s + (parseKhmerNumber(it?.total) || 0), 0);
+      let hoursVal = expItems.reduce((s, it) => s + parseTeacherHoursFromItem(it), 0);
+      // Fallback to HourlyTeacherReportView (`hourly-teacher-YYYY-MM`) when monthly Finance has no hourly row yet
+      if (expenseVal === 0 && hoursVal === 0) {
+        const hourlySync = extractHourlyTeacherMonthSync(mk, mergedReports);
+        if (hourlySync.totalHours > 0 || hourlySync.totalAmount > 0) {
+          expenseVal = hourlySync.totalAmount;
+          hoursVal = hourlySync.totalHours;
+        }
+      }
 
       const autoIncVal = incItems.reduce((s, it) => s + (parseKhmerNumber(it?.total) || 0), 0);
       const rawOverride = hourlyIncomeOverrides[mDef.num];
@@ -755,11 +780,22 @@ export function buildMinistryReportModel({
     inKindSummary: officeAnnualInKind
   };
 
-  // Award Ceremony Table (កម្មវិធីចែកបណ្ណសរសើរ)
-  const awardIncome1 = Number(savedOverride.awardCeremonyIncome1) || 0;
-  const awardIncome2 = Number(savedOverride.awardCeremonyIncome2) || 0;
+  // Award Ceremony Table (កម្មវិធីចែកបណ្ណសរសើរ) — live synced from `award-finance-YYYY` with manual override support
+  // (Zero double-counting: `buildOfficeSuppliesSemesterTable` excludes `award_income`/`award_expense` auto-channel rows)
+  const liveAwardSync = extractAwardCeremonySyncForYear({ year, adminReports: mergedReports });
+  const awardIncome1 =
+    savedOverride.awardCeremonyIncome1 !== undefined && savedOverride.awardCeremonyIncome1 !== ''
+      ? Number(savedOverride.awardCeremonyIncome1) || 0
+      : liveAwardSync.income1Khr;
+  const awardIncome2 =
+    savedOverride.awardCeremonyIncome2 !== undefined && savedOverride.awardCeremonyIncome2 !== ''
+      ? Number(savedOverride.awardCeremonyIncome2) || 0
+      : liveAwardSync.income2Khr;
   const awardTotalIncome = awardIncome1 + awardIncome2;
-  const awardTotalExpense = Number(savedOverride.awardCeremonyExpense) || 0;
+  const awardTotalExpense =
+    savedOverride.awardCeremonyExpense !== undefined && savedOverride.awardCeremonyExpense !== ''
+      ? Number(savedOverride.awardCeremonyExpense) || 0
+      : liveAwardSync.totalExpenseKhr;
 
   const awardCeremonyTable = {
     income1Val: awardIncome1,

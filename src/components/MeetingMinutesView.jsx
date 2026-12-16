@@ -18,6 +18,7 @@ import KhmerInlineFormatted from './KhmerInlineFormatted';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import { INITIAL_PRIMARY_STATS_2026 } from '../utils/schoolAdminData';
+import { buildSharedTeacherRoster } from '../utils/crossModuleSync';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { KHMER_SOLAR_MONTHS, getMonthEndReportDates } from '../utils/khmerCalendar';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
@@ -538,7 +539,30 @@ export default function MeetingMinutesView({
   }, []);
 
   const storageKey = getMeetingMinutesStorageKey(currentMonthKey);
-  const defaults = useMemo(() => buildDefaultMeetingState(currentMonthKey), [currentMonthKey]);
+  const activeYear = String(currentMonthKey || '2026-06').split('-')[0] || '2026';
+  const sharedTeacherRoster = useMemo(
+    () => buildSharedTeacherRoster({ year: activeYear, monthKey: currentMonthKey, adminReports }),
+    [activeYear, currentMonthKey, adminReports]
+  );
+  const liveSchoolStaff = adminReports?.[`school-classroom-admin-${activeYear}`]?.stats?.managementStaff;
+  const defaults = useMemo(() => {
+    const base = buildDefaultMeetingState(currentMonthKey);
+    if (Array.isArray(liveSchoolStaff) && liveSchoolStaff.length > 0) {
+      return {
+        ...base,
+        attendees: liveSchoolStaff.map((st, idx) => ({
+          id: `att-${currentMonthKey}-${idx + 1}`,
+          name: st.name || '',
+          gender: st.gender || 'បព្វជិត',
+          role: st.role || 'គ្រូបង្រៀន',
+          status: 'វត្តមាន',
+          phone: st.phone || '',
+          note: ''
+        }))
+      };
+    }
+    return base;
+  }, [currentMonthKey, liveSchoolStaff]);
   const rawSaved = adminReports?.[storageKey] || null;
 
   const data = useMemo(() => {
@@ -1195,6 +1219,36 @@ export default function MeetingMinutesView({
           drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {sharedTeacherRoster.length > 0 && (
+              <div>
+                <label style={labelStyle}>ជ្រើសពីបញ្ជីគ្រូរួម (Auto-Sync)</label>
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const picked = sharedTeacherRoster.find((t) => t.name === e.target.value);
+                    if (!picked) return;
+                    setAttModal((p) => ({
+                      ...p,
+                      form: {
+                        ...p.form,
+                        name: picked.name,
+                        gender: picked.gender || p.form.gender || 'បព្វជិត',
+                        role: picked.role || p.form.role || 'គ្រូបង្រៀន',
+                        phone: picked.phone || p.form.phone || ''
+                      }
+                    }));
+                  }}
+                  style={{ ...inputStyle, background: '#f0f9ff', borderColor: '#bae6fd' }}
+                >
+                  <option value="">-- ជ្រើសឈ្មោះគ្រូ/មន្ត្រី ដើម្បីបំពេញស្វ័យប្រវត្តិ ({sharedTeacherRoster.length}) --</option>
+                  {sharedTeacherRoster.map((t) => (
+                    <option key={t.name} value={t.name}>
+                      {t.name}{t.role ? ` (${t.role})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label style={labelStyle}>គោត្តនាម-នាម *</label>
               <input type="text" value={attModal.form.name} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, name: e.target.value } }))} style={inputStyle} />

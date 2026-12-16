@@ -26,6 +26,7 @@ import {
 } from '../utils/fillableFieldHelpers';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
+import { buildSharedTeacherRoster } from '../utils/crossModuleSync';
 
 const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
 const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
@@ -691,6 +692,10 @@ export default function TeacherHrLeaveView({
   }, []);
 
   const storageKey = getTeacherHrStorageKey(activeYear);
+  const sharedTeacherRoster = useMemo(
+    () => buildSharedTeacherRoster({ year: activeYear, adminReports }),
+    [activeYear, adminReports]
+  );
   const defaults = useMemo(() => buildDefaultTeacherHrState(activeYear), [activeYear]);
   const rawSaved = adminReports?.[storageKey] || null;
 
@@ -1381,6 +1386,35 @@ export default function TeacherHrLeaveView({
             {/* Application (3-in-1) Sections */}
             {editor?.type === 'application' && activeEditSection === 'personal' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {sharedTeacherRoster.length > 0 && (
+                  <div>
+                    <label style={labelStyle}>ជ្រើសឈ្មោះគ្រូពីបញ្ជីរួម (Auto-Sync)</label>
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const picked = sharedTeacherRoster.find((t) => t.name === e.target.value);
+                        if (!picked) return;
+                        setEditor((p) => ({
+                          ...p,
+                          form: {
+                            ...p.form,
+                            nameKh: picked.name,
+                            gender: picked.gender || p.form.gender || '',
+                            phone: picked.phone || p.form.phone || ''
+                          }
+                        }));
+                      }}
+                      style={{ ...inputStyle, background: '#fffbeb', borderColor: '#fde68a' }}
+                    >
+                      <option value="">-- ជ្រើសឈ្មោះគ្រូ/មន្ត្រី ដើម្បីបំពេញស្វ័យប្រវត្តិ ({sharedTeacherRoster.length}) --</option>
+                      {sharedTeacherRoster.map((t) => (
+                        <option key={t.name} value={t.name}>
+                          {t.name}{t.role ? ` (${t.role})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div><label style={labelStyle}>ឆ្នាំសិក្សា</label><input type="text" placeholder="ឧ. ២០២៦" value={editor.form.yearText || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, yearText: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>គោត្តនាម-នាម (ខ្មែរ)</label><input type="text" placeholder="វាយឈ្មោះគ្រូ (ទុកទទេ = ចេញចំណុច....)" value={editor.form.nameKh || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameKh: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>អក្សរពុម្ពឡាតាំង</label><input type="text" placeholder="ឧ. SOK DARA" value={editor.form.nameLatin || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameLatin: e.target.value } }))} style={inputStyle} /></div>
@@ -1434,6 +1468,35 @@ export default function TeacherHrLeaveView({
             )}
             {editor?.type === 'certificate' && activeEditSection === 'teacher' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {sharedTeacherRoster.length > 0 && (
+                  <div>
+                    <label style={labelStyle}>ជ្រើសឈ្មោះគ្រូពីបញ្ជីរួម (Auto-Sync)</label>
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const picked = sharedTeacherRoster.find((t) => t.name === e.target.value);
+                        if (!picked) return;
+                        setEditor((p) => ({
+                          ...p,
+                          form: {
+                            ...p.form,
+                            nameKh: picked.name,
+                            gender: picked.gender || p.form.gender || '',
+                            position: picked.role || p.form.position || ''
+                          }
+                        }));
+                      }}
+                      style={{ ...inputStyle, background: '#fffbeb', borderColor: '#fde68a' }}
+                    >
+                      <option value="">-- ជ្រើសឈ្មោះគ្រូ/មន្ត្រី ដើម្បីបំពេញស្វ័យប្រវត្តិ ({sharedTeacherRoster.length}) --</option>
+                      {sharedTeacherRoster.map((t) => (
+                        <option key={t.name} value={t.name}>
+                          {t.name}{t.role ? ` (${t.role})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div><label style={labelStyle}>គោត្តនាម-នាម (ខ្មែរ)</label><input type="text" placeholder="វាយឈ្មោះគ្រូ" value={editor.form.nameKh || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameKh: e.target.value } }))} style={inputStyle} /></div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.8fr', gap: 8 }}>
                   <div><label style={labelStyle}>អក្សរឡាតាំង</label><input type="text" placeholder="ឧ. YOU PHANIT" value={editor.form.nameLatin || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameLatin: e.target.value } }))} style={inputStyle} /></div>
@@ -1478,6 +1541,36 @@ export default function TeacherHrLeaveView({
             {/* Leave Sections */}
             {editor?.type === 'leave' && activeEditSection === 'teacher' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {sharedTeacherRoster.length > 0 && (
+                  <div>
+                    <label style={labelStyle}>ជ្រើសឈ្មោះគ្រូពីបញ្ជីរួម (Auto-Sync)</label>
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const picked = sharedTeacherRoster.find((t) => t.name === e.target.value);
+                        if (!picked) return;
+                        setEditor((p) => ({
+                          ...p,
+                          form: {
+                            ...p.form,
+                            teacherName: picked.name,
+                            gender: picked.gender || p.form.gender || '',
+                            position: picked.role || p.form.position || '',
+                            phone: picked.phone || p.form.phone || ''
+                          }
+                        }));
+                      }}
+                      style={{ ...inputStyle, background: '#fffbeb', borderColor: '#fde68a' }}
+                    >
+                      <option value="">-- ជ្រើសឈ្មោះគ្រូ/មន្ត្រី ដើម្បីបំពេញស្វ័យប្រវត្តិ ({sharedTeacherRoster.length}) --</option>
+                      {sharedTeacherRoster.map((t) => (
+                        <option key={t.name} value={t.name}>
+                          {t.name}{t.role ? ` (${t.role})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8 }}>
                   <div><label style={labelStyle}>ឈ្មោះគ្រូសុំច្បាប់</label><input type="text" placeholder="វាយឈ្មោះគ្រូ" value={editor.form.teacherName || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, teacherName: e.target.value } }))} style={inputStyle} /></div>
                   <div><label style={labelStyle}>ភេទ</label><input type="text" placeholder="បព្វជិត / ប្រុស / ស្រី" value={editor.form.gender || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle} /></div>

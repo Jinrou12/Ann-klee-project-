@@ -537,11 +537,75 @@ export function recomputeLinkedFinance(
   const awardLinksByMonth =
     allAdminReports !== undefined ? extractAwardCeremonyMonthlyLinks(allAdminReports || {}) : null;
 
+  // Channel 5: Hourly Teacher explicit monthly sync (ONLY months explicitly saved with syncedToFinance === true -> never overwrites locked past months)
+  const hourlyLinksByMonth = allAdminReports !== undefined ? {} : null;
+  if (hourlyLinksByMonth) {
+    Object.entries(allAdminReports || {}).forEach(([k, saved]) => {
+      const m = String(k || '').match(/^hourly-teacher-(\d{4}-\d{2})$/);
+      if (!m || !saved || !saved.syncedToFinance || !Array.isArray(saved.rows)) return;
+      const mKey = m[1];
+      const defaultRate = Math.max(0, Math.round(parseKhmerNumber(saved.defaultRate))) || 4000;
+      let totalHours = 0;
+      let totalAmount = 0;
+      let activeTeachers = 0;
+      saved.rows.forEach((r) => {
+        const hrs = Math.max(0, parseKhmerNumber(r?.hours));
+        const hasRate = r?.rate != null && String(r.rate).trim() !== '';
+        const rate = hasRate ? Math.max(0, Math.round(parseKhmerNumber(r.rate))) : defaultRate;
+        if (hrs > 0) activeTeachers += 1;
+        totalHours = Math.round((totalHours + hrs) * 100) / 100;
+        totalAmount += Math.round(hrs * rate);
+      });
+      hourlyLinksByMonth[mKey] = {
+        totalHours,
+        totalAmount,
+        defaultRate,
+        activeTeachers: activeTeachers || saved.rows.length || 6
+      };
+    });
+  }
+
+  // Channel 6: Exam Application Fee opt-in sync (ONLY when user explicitly enables `syncFeeToSchoolFinance: true`)
+  const examFeeLinksByMonth = allAdminReports !== undefined ? {} : null;
+  if (examFeeLinksByMonth) {
+    Object.entries(allAdminReports || {}).forEach(([k, saved]) => {
+      const m = String(k || '').match(/^exam-application-(\d{4})$/);
+      if (!m || !saved || !saved.syncFeeToSchoolFinance) return;
+      const yr = m[1];
+      const targetMonth =
+        typeof saved.syncFeeMonthKey === 'string' && /^\d{4}-\d{2}$/.test(saved.syncFeeMonthKey)
+          ? saved.syncFeeMonthKey
+          : `${yr}-10`;
+      const classes = saved.classes || {};
+      const feeRows = Array.isArray(saved.feeRows) ? saved.feeRows : [];
+      let totalKhr = 0;
+      if (feeRows.length > 0) {
+        feeRows.forEach((row) => {
+          const linkedKey = row?.linkedClassKey || null;
+          const useClassCount = Boolean(linkedKey && row?.syncWithClassCount !== false && Array.isArray(classes[linkedKey]));
+          const cnt = useClassCount
+            ? classes[linkedKey].length
+            : Math.max(0, Math.round(parseKhmerNumber(row?.count)));
+          const unit = Math.max(0, Math.round(parseKhmerNumber(row?.unitPrice)));
+          totalKhr += cnt * unit;
+        });
+      } else {
+        const syncedTotal = Math.max(0, Math.round(parseKhmerNumber(saved.syncFeeCachedTotal)));
+        totalKhr = syncedTotal;
+      }
+      if (totalKhr > 0) {
+        examFeeLinksByMonth[targetMonth] = (examFeeLinksByMonth[targetMonth] || 0) + totalKhr;
+      }
+    });
+  }
+
   // Collect all active finance months in exact Academic Year order (05..12 -> 01..02 per year)
   const activeMonthKeys = Array.from(new Set([
     ...Object.keys(baseFinance),
     ...extraMonthKeys.filter(Boolean),
     ...(awardLinksByMonth ? Object.keys(awardLinksByMonth) : []),
+    ...(hourlyLinksByMonth ? Object.keys(hourlyLinksByMonth) : []),
+    ...(examFeeLinksByMonth ? Object.keys(examFeeLinksByMonth) : []),
     ...Object.keys(allLeaves || {}).filter(k => Array.isArray(allLeaves[k]) && allLeaves[k].length > 0),
     ...Object.keys(allIdCards || {}).filter(k => Array.isArray(allIdCards[k]) && allIdCards[k].length > 0)
   ]))
@@ -878,6 +942,57 @@ export function recomputeLinkedFinance(
             });
           });
         }
+      }
+    }
+
+    // --- 5. Channel 5: Hourly Teacher Monthly Expense Sync (ONLY explicitly saved unlocked months) ---
+    if (hourlyLinksByMonth && hourlyLinksByMonth[mKey]) {
+      const hLink = hourlyLinksByMonth[mKey];
+      const isHourlyRow = (it) => {
+        if (!it) return false;
+        if (it.autoChannel === 'hourly_teacher') return true;
+        const d = String(it.desc || '');
+        return d.includes('ប្រាក់ម៉ោង') || d.includes('គ្រូស្ម័គ្រចិត្ត') || d.includes('គ្រូស្ម័ក្រចិត្ត');
+      };
+      const existingIdx = expense.findIndex(isHourlyRow);
+      if (hLink.totalAmount > 0) {
+        const effectiveUnit =
+          hLink.totalHours > 0 ? Math.round(hLink.totalAmount / hLink.totalHours) : hLink.defaultRate;
+        const nextRow = {
+          id: existingIdx >= 0 && expense[existingIdx]?.id ? expense[existingIdx].id : `exp-${mKey}-hourly-teacher`,
+          autoChannel: 'hourly_teacher',
+          desc: `ចំណាយលើគ្រូស្ម័គ្រចិត្ត (ប្រាក់ម៉ោង)${numToKhmerStr(hLink.activeTeachers)}អង្គ/រូប`,
+          qty: `${numToKhmerStr(hLink.totalHours)}ម៉ោង`,
+          unitPrice: effectiveUnit,
+          total: hLink.totalAmount,
+          currency: 'KHR',
+          note: existingIdx >= 0 ? (expense[existingIdx]?.note || '') : ''
+        };
+        if (existingIdx >= 0) {
+          expense[existingIdx] = nextRow;
+        } else {
+          expense.push(nextRow);
+        }
+      } else if (existingIdx >= 0 && expense[existingIdx]?.autoChannel === 'hourly_teacher') {
+        expense.splice(existingIdx, 1);
+      }
+    }
+
+    // --- 6. Channel 6: Exam Application Fee Opt-In School Income Sync ---
+    if (examFeeLinksByMonth !== null) {
+      income = income.filter(it => it && it.autoChannel !== 'exam_fee_income');
+      const examFeeKhr = examFeeLinksByMonth[mKey] || 0;
+      if (examFeeKhr > 0) {
+        income.push({
+          id: `inc-${mKey}-exam-fee`,
+          autoChannel: 'exam_fee_income',
+          desc: 'ចំណូលពីការលក់ពាក្យប្រឡង (បាលីរង & ធម្មវិន័យ)',
+          qty: '',
+          unitPrice: '',
+          total: examFeeKhr,
+          currency: 'KHR',
+          note: ''
+        });
       }
     }
 
