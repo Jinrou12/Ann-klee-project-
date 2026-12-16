@@ -243,7 +243,7 @@ const OfficialMinistrySummaryDocument = React.memo(function OfficialMinistrySumm
           }}
         >
           {/* Left Column: Approval & Principal (staggered slightly down per Cambodian administrative layout) */}
-          <div style={{ flex: '0 0 49.3%', maxWidth: '49.3%', textAlign: 'center', paddingTop: 22 }}>
+          <div style={{ flex: '0 0 49.3%', maxWidth: '49.3%', textAlign: 'center', paddingTop: 18 }}>
             <div style={{ whiteSpace: 'nowrap' }}>
               លេខ {compactDocNo}
             </div>

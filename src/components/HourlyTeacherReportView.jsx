@@ -330,7 +330,7 @@ function OfficialHourlyTeacherDocument({
               lineHeight: 1.62
             }}
           >
-            <div style={{ width: '49%', textAlign: 'center', paddingTop: 22 }}>
+            <div style={{ width: '49%', textAlign: 'center', paddingTop: 18 }}>
               <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 700, fontSize: 15.5, fontSynthesis: 'weight' }}>{signatures.approverSeenLine}</div>
               <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8 }}>{signatures.approverLunarDate}</div>
               <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 14.8 }}>{signatures.approverSolarDate}</div>

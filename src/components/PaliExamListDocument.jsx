@@ -326,7 +326,7 @@ export default function PaliExamListDocument({
           breakInside: 'avoid'
         }}
       >
-        <div style={{ width: '48%', textAlign: 'center', paddingTop: 16 }}>
+        <div style={{ width: '48%', textAlign: 'center', paddingTop: 12 }}>
           <div style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400, fontSize: 14 }}>
             {signatures.approverSeenLine}
           </div>

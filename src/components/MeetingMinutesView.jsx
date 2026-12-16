@@ -252,7 +252,7 @@ function OfficialMeetingMinutesDocument({
         {/* Dual Signatures */}
         <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
           <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 20, lineHeight: 1.65 }}>
-            <div style={{ width: '48%', textAlign: 'center', paddingTop: 22 }}>
+            <div style={{ width: '48%', textAlign: 'center', paddingTop: 18 }}>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>{m.chairSeenLine}</div>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 6 }}>{m.chairTitle}</div>
             </div>

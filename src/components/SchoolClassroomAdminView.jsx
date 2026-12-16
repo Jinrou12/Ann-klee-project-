@@ -340,7 +340,7 @@ function OfficialSchoolInventoryDoc({
         </table>
 
         <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18, lineHeight: 1.65 }}>
-          <div style={{ width: '46%', textAlign: 'center', paddingTop: 18 }}>
+          <div style={{ width: '46%', textAlign: 'center', paddingTop: 14 }}>
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>បានឃើញ និងឯកភាព</div>
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.6, marginTop: 6 }}>នាយកសាលា</div>
           </div>
@@ -510,7 +510,7 @@ function OfficialClassInventoryDoc({
         </table>
 
         <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 22, lineHeight: 1.65 }}>
-          <div style={{ width: '48%', textAlign: 'center', paddingTop: 18 }}>
+          <div style={{ width: '48%', textAlign: 'center', paddingTop: 14 }}>
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>បានឃើញ និងឯកភាព</div>
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8, marginTop: 6 }}>នាយកសាលា</div>
           </div>

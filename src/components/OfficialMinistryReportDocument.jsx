@@ -1205,7 +1205,7 @@ const OfficialMinistryReportDocument = React.memo(function OfficialMinistryRepor
             }}
           >
             {/* Left: លេខ .... above បានឃើញ និងឯកភាព + ព្រះនាយក */}
-            <div style={{ flex: '0 0 47%', maxWidth: '47%', textAlign: 'center', paddingTop: 22 }}>
+            <div style={{ flex: '0 0 47%', maxWidth: '47%', textAlign: 'center', paddingTop: 18 }}>
               <div style={{ whiteSpace: 'nowrap' }}>លេខ {compactFullDocNo}</div>
               <div style={{ fontFamily: MOUL_FONT, marginTop: 2 }}>បានឃើញ និងឯកភាព</div>
               <div style={{ fontFamily: MOUL_FONT, marginTop: 6 }}>

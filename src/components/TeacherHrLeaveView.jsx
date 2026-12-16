@@ -295,7 +295,7 @@ function OfficialTeacherAppDoc({
 
             <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
               <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 24, lineHeight: 1.65 }}>
-                <div style={{ width: '48%', textAlign: 'center', paddingTop: 24 }}>
+                <div style={{ width: '48%', textAlign: 'center', paddingTop: 20 }}>
                   <div style={{ fontSize: 12 }}>លេខ............................</div>
                   <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.2 }}>បានឃើញ និងឯកភាព</div>
                   <div style={{ fontSize: 11.8 }}>{fDirLunar}</div>
@@ -638,7 +638,7 @@ function OfficialTeacherLeaveDoc({
 
         <ReportEditableZone {...zoneProps} sectionId="signatures" label="ហត្ថលេខា">
           <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18, lineHeight: 1.72 }}>
-            <div style={{ width: '48%', textAlign: 'center', paddingTop: 24 }}>
+            <div style={{ width: '48%', textAlign: 'center', paddingTop: 20 }}>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 15.5 }}>បានឃើញនិង................</div>
               <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 15.5, marginTop: 2 }}>
                 អនុញ្ញាតច្បាប់ចំនួន{fApprovedDays}ថ្ងៃ

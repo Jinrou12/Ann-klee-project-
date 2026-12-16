@@ -567,7 +567,7 @@ const OfficialAwardFinanceDocument = React.memo(function OfficialAwardFinanceDoc
           }}
         >
           {/* Left: Director */}
-          <div style={{ width: '48%', textAlign: 'center', paddingTop: 28 }}>
+          <div style={{ width: '48%', textAlign: 'center', paddingTop: 0 }}>
             <div style={{ fontFamily: MOUL_FONT, fontSize: 12.2, marginBottom: 1 }}>
               {signatures.directorSeenLine}
             </div>

@@ -3622,7 +3622,6 @@ export async function exportAwardFinanceToWord(financeModel, options = {}) {
       `<w:tr>
         ${wCell(
           [
-            wParagraph('', { sizePt: 9, spaceAfter: 120 }),
             wParagraph(signatures.directorSeenLine, { font: FONT_MOUL, sizePt: 10, align: 'center' }),
             wParagraph(signatures.directorLunarDate, { font: FONT_SIEMREAP, sizePt: 10.5, align: 'center' }),
             wParagraph(signatures.directorSolarDate, { font: FONT_SIEMREAP, sizePt: 10.5, align: 'center' }),

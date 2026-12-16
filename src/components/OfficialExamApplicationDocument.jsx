@@ -186,7 +186,7 @@ function OfficialExamSignatures({ signatures, isLandscape }) {
         style={{
           width: '46%',
           textAlign: 'center',
-          paddingTop: 18,
+          paddingTop: 14,
           lineHeight: 1.65
         }}
       >
@@ -893,7 +893,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                 breakInside: 'avoid'
               }}
             >
-              <div style={{ width: '48%', textAlign: 'center', paddingTop: 18 }}>
+              <div style={{ width: '48%', textAlign: 'center', paddingTop: 14 }}>
                 <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.2 }}>
                   ថ្ងៃ...................... ខែ.............. ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០
                 </div>
