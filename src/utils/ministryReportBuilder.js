@@ -259,6 +259,8 @@ function parseTeacherHoursFromItem(item) {
   const qtyParsed = parseKhmerNumber(qtyRaw);
   const unitVal = parseKhmerNumber(item?.unitPrice);
   const totalVal = Number(item?.total) || 0;
+  // Ignore blank/placeholder rows that have 0 expense and 0 unitPrice (e.g. default qty "1", total 0)
+  if (totalVal <= 0 && unitVal <= 0) return 0;
   const hourlyRate = unitVal > 0 && unitVal <= 20000 ? unitVal : 4000;
   if (
     qtyParsed > 0 &&
@@ -527,8 +529,8 @@ export function buildMinistryReportModel({
 
       let expenseVal = expItems.reduce((s, it) => s + (parseKhmerNumber(it?.total) || 0), 0);
       let hoursVal = expItems.reduce((s, it) => s + parseTeacherHoursFromItem(it), 0);
-      // Fallback to HourlyTeacherReportView (`hourly-teacher-YYYY-MM`) when monthly Finance has no hourly row yet
-      if (expenseVal === 0 && hoursVal === 0) {
+      // Fallback to HourlyTeacherReportView (`hourly-teacher-YYYY-MM`) when monthly Finance has no paid hourly row yet
+      if (expenseVal === 0) {
         const hourlySync = extractHourlyTeacherMonthSync(mk, mergedReports);
         if (hourlySync.totalHours > 0 || hourlySync.totalAmount > 0) {
           expenseVal = hourlySync.totalAmount;

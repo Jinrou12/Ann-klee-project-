@@ -405,12 +405,12 @@ export const INITIAL_FINANCE_DATA = {
       { id: 'exp-08-1', desc: 'ព្រីនរូបថត មន្ត្រីនិងគ្រូបង្រៀនអ៊ុតរឹង', qty: '៥ រូប', unitPrice: 6000, total: 30000, note: '' },
       { id: 'exp-08-2', desc: 'ព្រីនឈ្មោះ កូល័រ', qty: '២ សន្លឹក', unitPrice: 500, total: 1000, note: '' },
       { id: 'exp-08-3', desc: 'ម៉ូតូឌុប', qty: '១ជើង', unitPrice: 5000, total: 5000, note: '' },
-      { id: 'exp-08-4', desc: 'ចំណាយលើគ្រូស្ម័គ្រចិត្ត (ប្រាក់ម៉ោង)៦អង្គ/រូប', qty: '១០៦ម៉ោង', unitPrice: 4000, total: 424000, note: '' }
+      { id: 'exp-08-4', desc: 'ចំណាយលើគ្រូស្ម័គ្រចិត្ត (ប្រាក់ម៉ោង)៦អង្គ/រូប', qty: '១០៤ម៉ោង', unitPrice: 4000, total: 416000, note: '' }
     ]
   },
   '2026-09': {
     income: [
-      { id: 'inc-09-1', desc: 'ប្រាក់សល់ពីខែសីហា', qty: '', unitPrice: '', total: 2248958, note: '' },
+      { id: 'inc-09-1', desc: 'ប្រាក់សល់ពីខែសីហា', qty: '', unitPrice: '', total: 2256958, note: '' },
       { id: 'inc-09-2', desc: 'ប្រាក់ពីសមណសិស្សដាក់ច្បាប់ ខែកញ្ញា', qty: '៣០អង្គ', unitPrice: 2000, total: 60000, note: '' },
       { id: 'inc-09-3', desc: 'ប្រាក់ពីសមណសិស្សជាវ IDថ្មី ខែកញ្ញា', qty: '១០អង្គ', unitPrice: 46500, total: 35500, note: '' }
     ],
@@ -465,11 +465,26 @@ export function sanitizeFinanceState(rawFinance = {}) {
       if (TEST_FINANCE_IDS_TO_PURGE.has(item.id)) return false;
       if (item.desc === 'ទំនិញ/សេវា' && Number(item.total) === 0) return false;
       return true;
-    }).map(e => ({
-      ...e,
-      desc: e.desc ? e.desc.replace(/^ចំណាយ\s+លើគ្រូស្ម័គ្រចិត្ត/, 'ចំណាយលើគ្រូស្ម័គ្រចិត្ត') : e.desc,
-      qty: e.qty ? e.qty.replace(/0\.25\s+គីឡូក្រាម/, '0.25គីឡូក្រាម').replace(/0\.8\s+គីឡូក្រាម/, '0.8គីឡូក្រាម') : e.qty
-    }));
+    }).map(e => {
+      const normalized = {
+        ...e,
+        desc: e.desc ? e.desc.replace(/^ចំណាយ\s+លើគ្រូស្ម័គ្រចិត្ត/, 'ចំណាយលើគ្រូស្ម័គ្រចិត្ត') : e.desc,
+        qty: e.qty ? e.qty.replace(/0\.25\s+គីឡូក្រាម/, '0.25គីឡូក្រាម').replace(/0\.8\s+គីឡូក្រាម/, '0.8គីឡូក្រាម') : e.qty
+      };
+      if (
+        mKey === '2026-08' &&
+        Number(normalized.total) === 424000 &&
+        (normalized.id === 'exp-08-4' || /ប្រាក់ម៉ោង|គ្រូស្ម័គ្រចិត្ត/.test(String(normalized.desc || '')))
+      ) {
+        return {
+          ...normalized,
+          qty: '១០៤ម៉ោង',
+          unitPrice: 4000,
+          total: 416000
+        };
+      }
+      return normalized;
+    });
 
     if (cleanIncome.length > 0 || cleanExpense.length > 0) {
       result[mKey] = { income: cleanIncome, expense: cleanExpense };
