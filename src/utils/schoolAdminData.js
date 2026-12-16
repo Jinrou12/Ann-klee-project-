@@ -628,6 +628,18 @@ export const INITIAL_SCHOOL_INVENTORY_2026 = [
     "quantity": "1សាឡុង",
     "priceText": "400$",
     "condition": "ល្អ"
+  },
+  {
+    "id": "sinv-53",
+    "category": "គ្រឿងអេឡិចត្រូនិច",
+    "description": "កុំព្យូទ័រ (ព្រះគ្រូចៅអធិការវត្តឧបត្ថម្ភ)",
+    "date": "06/2026",
+    "location": "ទីចាត់ការ",
+    "assetCode": "សាលា-កុំព្យូទ័រ-C53",
+    "serialCode": "កូដC53-001",
+    "quantity": "1ឈុត",
+    "priceText": "ឧបត្ថម្ភ",
+    "condition": "ថ្មី(ល្អ)"
   }
 ];
 
@@ -1239,9 +1251,9 @@ export const INITIAL_PRIMARY_STATS_2026 = {
   },
   {
     "id": "mgmt-12",
-    "name": "សេង សាវឿន",
+    "name": "ពេជ្រ ពង្សស្រីហ្គេក",
     "gender": "ស្រី",
-    "dob": "13/09/2004",
+    "dob": "",
     "schoolShort": "ព.ប.ហ.ណ",
     "commune": "សំបួរមាស",
     "district": "កំពង់ចាម",
@@ -1285,7 +1297,7 @@ export const INITIAL_PRIMARY_STATS_2026 = {
     "district": "កំពង់ចាម",
     "education": "",
     "subject": "ព្រះវិន័យ",
-    "teacherType": "ស្ម័គ្រចិត្ត",
+    "teacherType": "និច្ចភត្ត",
     "note": ""
   },
   {
@@ -1298,7 +1310,7 @@ export const INITIAL_PRIMARY_STATS_2026 = {
     "district": "កំពង់ចាម",
     "education": "អនុបណ្ឌិត",
     "subject": "ពុទ្ធប្បវត្តិ",
-    "teacherType": "ស្ម័គ្រចិត្ត",
+    "teacherType": "និច្ចភត្ត",
     "note": ""
   },
   {
@@ -1311,7 +1323,7 @@ export const INITIAL_PRIMARY_STATS_2026 = {
     "district": "កំពង់ចាម",
     "education": "អនុបណ្ឌិត",
     "subject": "ពុទ្ធសាសនា",
-    "teacherType": "ស្ម័គ្រចិត្ត",
+    "teacherType": "និច្ចភត្ត",
     "note": ""
   },
   {
@@ -1420,13 +1432,13 @@ export const INITIAL_PRIMARY_STATS_2026 = {
   },
   {
     "id": "pt-12",
-    "name": "សេង សាវឿន",
+    "name": "ពេជ្រ ពង្សស្រីហ្គេក",
     "gender": "ស្រី",
-    "dob": "13/09/2004",
+    "dob": "",
     "schoolShort": "ព.ប.ហ.ណ",
     "commune": "សំបួរមាស",
     "district": "កំពង់ចាម",
-    "education": "បរិញ្ញាបត្រ",
+    "education": "",
     "subject": "ខ្មែរ",
     "teacherType": "ស្ម័គ្រចិត្ត",
     "note": ""

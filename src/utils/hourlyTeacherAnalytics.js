@@ -98,11 +98,16 @@ export function getHourlyTeacherMonthHours(monthKey = '2026-06', adminReports = 
 }
 
 export function buildDefaultHourlyTeacherState(monthKey = '2026-06') {
-  const { y, monthName, dates } = getHourlyMonthMeta(monthKey);
+  const { y, m, monthName, dates } = getHourlyMonthMeta(monthKey);
   const seeded = SEEDED_HOURLY_MONTHS_2026[monthKey] || null;
+  const mPad = String(m).padStart(2, '0');
+  // From Nov 2026 onward (Sem 2 & 2027+), ពេជ្រ ពង្សស្រីហ្គេក replaced resigned teacher សេង សាវឿន
+  const useReplacementTeacher =
+    y > 2026 || (y === 2026 && (mPad === '11' || mPad === '12' || mPad === '01' || mPad === '02' || mPad === '03' || mPad === '04'));
   const rows = INITIAL_HOURLY_TEACHERS_2026_06.map((t, idx) => ({
     ...t,
     id: `ht-${monthKey}-${idx + 1}`,
+    name: useReplacementTeacher && t.name === 'សេង សាវឿន' ? 'ពេជ្រ ពង្សស្រីហ្គេក' : t.name,
     hours: seeded ? (seeded.hours[idx] ?? 0) : 0
   }));
 

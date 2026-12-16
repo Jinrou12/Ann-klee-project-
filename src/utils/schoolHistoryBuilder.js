@@ -106,40 +106,54 @@ export function buildSchoolHistoryModel({
     : DEFAULT_SCHOOL_HISTORY_ROWS.map(r => ({ ...r }));
 
   // Auto-sync the current academic year row (e.g. 2026-2027) from live `studentMaster` roster
-  // (respects explicit manual row edits when user customized the history table)
-  if (!hasCustomSavedRows && Array.isArray(studentMaster) && studentMaster.length > 0) {
-    let liveKg = 0;
-    let liveG1 = 0;
-    let liveG2 = 0;
-    let liveG3 = 0;
-    studentMaster.forEach(s => {
-      const g = normalizeStudentGrade(s?.grade);
-      if (g === 'មត្តេយ្យ') liveKg += 1;
-      else if (g === '១') liveG1 += 1;
-      else if (g === '២') liveG2 += 1;
-      else if (g === '៣') liveG3 += 1;
-    });
-    if (liveKg + liveG1 + liveG2 + liveG3 > 0) {
-      const matchIdx = rawRows.findIndex(
-        r => toEnglishDigits(String(r?.academicYear || '')).replace(/\s+/g, '') === currentAcadYearStr
-      );
-      if (matchIdx >= 0) {
-        rawRows[matchIdx] = {
-          ...rawRows[matchIdx],
-          gradeKindergarten: liveKg,
-          grade1: liveG1,
-          grade2: liveG2,
-          grade3: liveG3
-        };
-      } else {
-        rawRows.push({
-          academicYear: currentAcadYearStr,
-          gradeKindergarten: liveKg,
-          grade1: liveG1,
-          grade2: liveG2,
-          grade3: liveG3,
-          note: ''
-        });
+  // when table wasn't customized OR when the saved current-year row still holds the stale default (21/24/32/25).
+  if (Array.isArray(studentMaster) && studentMaster.length > 0) {
+    const matchIdx = rawRows.findIndex(
+      r => toEnglishDigits(String(r?.academicYear || '')).replace(/\s+/g, '') === currentAcadYearStr
+    );
+    const defaultCurRow = DEFAULT_SCHOOL_HISTORY_ROWS.find(r => r.academicYear === currentAcadYearStr);
+    const curSavedRow = matchIdx >= 0 ? rawRows[matchIdx] : null;
+    const isStaleDefaultCurRow = Boolean(
+      curSavedRow &&
+      defaultCurRow &&
+      parseCount(curSavedRow.gradeKindergarten) === defaultCurRow.gradeKindergarten &&
+      parseCount(curSavedRow.grade1) === defaultCurRow.grade1 &&
+      parseCount(curSavedRow.grade2) === defaultCurRow.grade2 &&
+      parseCount(curSavedRow.grade3) === defaultCurRow.grade3
+    );
+
+    if (!hasCustomSavedRows || isStaleDefaultCurRow) {
+      let liveKg = 0;
+      let liveG1 = 0;
+      let liveG2 = 0;
+      let liveG3 = 0;
+      studentMaster.forEach(s => {
+        if (s?.status === 'លាឈប់') return;
+        const g = normalizeStudentGrade(s?.grade);
+        if (g === 'មត្តេយ្យ') liveKg += 1;
+        else if (g === '១') liveG1 += 1;
+        else if (g === '២') liveG2 += 1;
+        else if (g === '៣') liveG3 += 1;
+      });
+      if (liveKg + liveG1 + liveG2 + liveG3 > 0) {
+        if (matchIdx >= 0) {
+          rawRows[matchIdx] = {
+            ...rawRows[matchIdx],
+            gradeKindergarten: liveKg,
+            grade1: liveG1,
+            grade2: liveG2,
+            grade3: liveG3
+          };
+        } else {
+          rawRows.push({
+            academicYear: currentAcadYearStr,
+            gradeKindergarten: liveKg,
+            grade1: liveG1,
+            grade2: liveG2,
+            grade3: liveG3,
+            note: ''
+          });
+        }
       }
     }
   }

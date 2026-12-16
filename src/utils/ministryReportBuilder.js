@@ -361,14 +361,14 @@ export function buildMinistryReportModel({
     savedOverride.appliedStudents !== undefined && savedOverride.appliedStudents !== ''
       ? Number(savedOverride.appliedStudents)
       : autoAppliedStudents;
-  const permanentStudents =
-    savedOverride.permanentStudents !== undefined && savedOverride.permanentStudents !== ''
-      ? Number(savedOverride.permanentStudents)
-      : appliedStudents;
   const remainingStudents =
     savedOverride.remainingStudents !== undefined && savedOverride.remainingStudents !== ''
       ? Number(savedOverride.remainingStudents)
       : autoRemainingStudents;
+  const permanentStudents =
+    savedOverride.permanentStudents !== undefined && savedOverride.permanentStudents !== ''
+      ? Number(savedOverride.permanentStudents)
+      : remainingStudents;
   const remainingGrade3 =
     savedOverride.remainingGrade3 !== undefined && savedOverride.remainingGrade3 !== ''
       ? Number(savedOverride.remainingGrade3)

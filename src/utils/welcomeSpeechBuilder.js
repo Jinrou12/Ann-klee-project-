@@ -305,6 +305,7 @@ export function buildWelcomeSpeechModel({
 
   const schoolHistoryModel = buildSchoolHistoryModel({
     adminReports,
+    studentMaster,
     year: activeYear,
     useKhmerNumerals
   });
@@ -367,10 +368,16 @@ export function buildWelcomeSpeechModel({
       ? savedBgRaw
       : [...DEFAULT_WELCOME_BACKGROUND_PARAGRAPHS];
 
-  const trainedStudentsSummaryLine =
+  const liveTrainedLine = `បណ្តុះបណ្តាលសមណៈសិស្សរយៈពេល${fmt(schoolHistoryModel.rows?.length || 16)}ឆ្នាំនេះ សរុបរួមមានចំនួន ${fmt(formatSpaceThousands(schoolHistoryModel.totals?.grandTotal || 1330))} អង្គ/នាក់។`;
+  const rawSavedTrained =
     saved.trainedStudentsSummaryLine !== undefined && String(saved.trainedStudentsSummaryLine).trim() !== ''
       ? cleanBulletPrefix(saved.trainedStudentsSummaryLine).replace(/([០-៩0-9])\s+([០-៩0-9]{3})(?![០-៩0-9])/g, '$1,$2')
-      : DEFAULT_WELCOME_TRAINED_SUMMARY_LINE;
+      : '';
+  const isStaleDefaultTrained =
+    !rawSavedTrained ||
+    rawSavedTrained === DEFAULT_WELCOME_TRAINED_SUMMARY_LINE ||
+    /១,៣៣០|1,330/.test(rawSavedTrained);
+  const trainedStudentsSummaryLine = isStaleDefaultTrained ? liveTrainedLine : rawSavedTrained;
 
   const reportTransitionSalutation =
     saved.reportTransitionSalutation !== undefined && String(saved.reportTransitionSalutation).trim() !== ''
@@ -422,10 +429,14 @@ export function buildWelcomeSpeechModel({
     ? saved.studentStatLines.map(cleanBulletPrefix).filter((s) => s.trim())
     : [];
 
-  const studentStatLines =
-    savedStudentClean.length > 0
-      ? savedStudentClean
-      : [...DEFAULT_WELCOME_STUDENT_LINES];
+  const isStaleDefaultStudentLines =
+    savedStudentClean.length === 0 ||
+    (savedStudentClean.length === DEFAULT_WELCOME_STUDENT_LINES.length &&
+      savedStudentClean.every((line, idx) => line === DEFAULT_WELCOME_STUDENT_LINES[idx]));
+
+  const studentStatLines = isStaleDefaultStudentLines
+    ? autoStudentSummaryLines
+    : savedStudentClean;
 
   const section2Heading =
     saved.section2Heading !== undefined && String(saved.section2Heading).trim() !== ''

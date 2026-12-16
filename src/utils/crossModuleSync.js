@@ -106,16 +106,17 @@ export function extractAwardCeremonySyncForYear({ year = '2026', adminReports = 
   const awardModel = buildAwardFinanceModel({ year: y, adminReports, useKhmerNumerals: true });
   const cashIncomeRows = (awardModel.incomeRows || []).filter((r) => !r.isInKind && (Number(r.amount) || 0) > 0);
 
-  let income1Khr = 0; // ព្រះគ្រូចៅអធិការ / វត្ត (first donor group)
-  let income2Khr = 0; // សប្បុរសជនផ្សេងៗ (second donor group)
-  cashIncomeRows.forEach((row, idx) => {
+  let income1Khr = 0; // ចំណូលពីការចែកបណ្ណសរសើរ (សប្បុរសជនចូលរួមក្នុងកម្មវិធី)
+  let income2Khr = 0; // ចំណូលពីវត្ត (វត្តឧបត្ថម្ភ / ព្រះគ្រូចៅអធិការវត្ត)
+  cashIncomeRows.forEach((row) => {
     if (String(row.currency || 'KHR').toUpperCase() === 'USD') return;
     const amt = Number(row.amount) || 0;
     const donor = String(row.donor || '');
-    if (idx === 0 || donor.includes('ចៅអធិការ')) {
-      income1Khr += amt;
-    } else {
+    const isWatSupport = row.includeInSchoolIncome === false || /វត្តឧបត្ថម្ភ|ពីវត្ត/.test(donor);
+    if (isWatSupport) {
       income2Khr += amt;
+    } else {
+      income1Khr += amt;
     }
   });
 

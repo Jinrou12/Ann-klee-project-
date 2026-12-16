@@ -533,9 +533,10 @@ export default function AwardCeremonyView({
       buildAwardReportModel({
         year: activeYear,
         adminReports,
+        studentMaster,
         useKhmerNumerals
       }),
-    [activeYear, adminReports, useKhmerNumerals]
+    [activeYear, adminReports, studentMaster, useKhmerNumerals]
   );
 
   const awardFinanceModel = useMemo(
@@ -801,6 +802,7 @@ export default function AwardCeremonyView({
         ...(adminReports || {}),
         [awardReportModel.storageKey]: draftPayload
       },
+      studentMaster,
       useKhmerNumerals
     });
   }, [
@@ -811,6 +813,7 @@ export default function AwardCeremonyView({
     serializeReportDraftToStorage,
     activeYear,
     adminReports,
+    studentMaster,
     useKhmerNumerals
   ]);
 

@@ -98,6 +98,89 @@ export function sanitizeAdminReportsState(rawReports) {
         fixed[key] = cleaned.length > 0 ? cleaned : (Array.isArray(fallback) ? fallback : cleaned);
       }
     });
+
+    // One-time migration for school-classroom-admin-2026:
+    // 1) Replace resigned teacher សេង សាវឿន -> ពេជ្រ ពង្សស្រីហ្គេក (without copying old teacher's DOB/degree)
+    //    and fix pt-1..3 teacherType to និច្ចភត្ត.
+    // 2) Add June 2026 donated computer (ព្រះគ្រូចៅអធិការវត្តឧបត្ថម្ភ, sinv-53) so inventory & Ministry count 7 computers.
+    if (month === 'school-classroom-admin-2026') {
+      if (!fixed.migratedTeacherPech2026 && fixed.stats && typeof fixed.stats === 'object') {
+        const nextStats = { ...fixed.stats };
+        if (Array.isArray(nextStats.managementStaff)) {
+          nextStats.managementStaff = nextStats.managementStaff.map(st =>
+            st && (st.id === 'mgmt-12' || String(st.name || '').trim() === 'សេង សាវឿន')
+              ? {
+                  ...st,
+                  name: 'ពេជ្រ ពង្សស្រីហ្គេក',
+                  dob: st.dob === '13/09/2004' ? '' : (st.dob || '')
+                }
+              : st
+          );
+        }
+        if (Array.isArray(nextStats.teachers)) {
+          nextStats.teachers = nextStats.teachers.map(t => {
+            if (!t) return t;
+            if (t.id === 'pt-12' || String(t.name || '').trim() === 'សេង សាវឿន') {
+              return {
+                ...t,
+                name: 'ពេជ្រ ពង្សស្រីហ្គេក',
+                dob: t.dob === '13/09/2004' ? '' : (t.dob || ''),
+                education: t.education === 'បរិញ្ញាបត្រ' ? '' : (t.education || '')
+              };
+            }
+            if ((t.id === 'pt-1' || t.id === 'pt-2' || t.id === 'pt-3') && t.teacherType === 'ស្ម័គ្រចិត្ត') {
+              return { ...t, teacherType: 'និច្ចភត្ត' };
+            }
+            return t;
+          });
+        }
+        fixed.stats = nextStats;
+        fixed.migratedTeacherPech2026 = true;
+        changed = true;
+      }
+      if (!fixed.seededComputer202606 && Array.isArray(fixed.schoolInventory)) {
+        if (!fixed.schoolInventory.some(it => it && it.id === 'sinv-53')) {
+          fixed.schoolInventory = [
+            ...fixed.schoolInventory,
+            {
+              id: 'sinv-53',
+              category: 'គ្រឿងអេឡិចត្រូនិច',
+              description: 'កុំព្យូទ័រ (ព្រះគ្រូចៅអធិការវត្តឧបត្ថម្ភ)',
+              date: '06/2026',
+              location: 'ទីចាត់ការ',
+              assetCode: 'សាលា-កុំព្យូទ័រ-C53',
+              serialCode: 'កូដC53-001',
+              quantity: '1ឈុត',
+              priceText: 'ឧបត្ថម្ភ',
+              condition: 'ថ្មី(ល្អ)'
+            }
+          ];
+        }
+        fixed.seededComputer202606 = true;
+        changed = true;
+      }
+    }
+
+    // One-time migration for Dec 2026 meeting attendance & zero-hour Dec hourly sheet (never touch May-Oct history!)
+    if (month === 'meeting-minutes-2026-12' && !fixed.migratedTeacherPech2026 && Array.isArray(fixed.attendees)) {
+      fixed.attendees = fixed.attendees.map(att =>
+        att && String(att.name || '').trim() === 'សេង សាវឿន'
+          ? { ...att, name: 'ពេជ្រ ពង្សស្រីហ្គេក' }
+          : att
+      );
+      fixed.migratedTeacherPech2026 = true;
+      changed = true;
+    }
+    if (month === 'hourly-teacher-2026-12' && !fixed.migratedTeacherPech2026 && Array.isArray(fixed.rows)) {
+      fixed.rows = fixed.rows.map(row =>
+        row && String(row.name || '').trim() === 'សេង សាវឿន' && (Number(row.hours) || 0) === 0
+          ? { ...row, name: 'ពេជ្រ ពង្សស្រីហ្គេក' }
+          : row
+      );
+      fixed.migratedTeacherPech2026 = true;
+      changed = true;
+    }
+
     if (changed) merged[month] = fixed;
   });
   return merged;

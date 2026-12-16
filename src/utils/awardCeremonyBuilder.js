@@ -198,7 +198,7 @@ export const DEFAULT_AWARD_REPORT_STAFF_GROUPS = [
       },
       {
         id: 'st-14',
-        name: 'អ្នកគ្រូ ពេជ ពង្សស្រីហ្គេក',
+        name: 'អ្នកគ្រូ ពេជ្រ ពង្សស្រីហ្គេក',
         role: 'គ្រូស្ម័គ្រចិត្ត',
         items: 'អង្ករ១បេ, មី១កេស',
         amount: 300000,
@@ -728,6 +728,7 @@ export function extractQtyNumeric(qtyStr = '') {
 export function buildAwardReportModel({
   year = '2026',
   adminReports = {},
+  studentMaster = [],
   useKhmerNumerals = true
 } = {}) {
   const fmt = (n) => (useKhmerNumerals !== false ? toKhmerDigits(n) : String(n));
@@ -900,12 +901,17 @@ export function buildAwardReportModel({
   const winnerRobesEntry = winnersItemsAgg.ordered.find((it) => it.key === 'ចីវរ');
   const winnerRobesCount = winnerRobesEntry ? Math.round(winnerRobesEntry.qty) : 0;
 
-  // Non-Winners
+  // Non-Winners (live-synced from studentMaster minus winners when not manually overridden)
   const nwRaw = saved.nonWinners || {};
+  const activeMasterTotal = Array.isArray(studentMaster)
+    ? studentMaster.filter((s) => s && s.status !== 'លាឈប់').length
+    : 0;
+  const defaultNwCount =
+    activeMasterTotal > 0 ? Math.max(0, activeMasterTotal - totalWinnersCount) : DEFAULT_AWARD_NON_WINNERS.count;
   const nwCount = Math.max(
     0,
     Math.round(
-      nwRaw.count !== undefined ? parseKhmerNumber(nwRaw.count) : DEFAULT_AWARD_NON_WINNERS.count
+      nwRaw.count !== undefined ? parseKhmerNumber(nwRaw.count) : defaultNwCount
     )
   );
   const nwUnit = String(nwRaw.unit || DEFAULT_AWARD_NON_WINNERS.unit).trim() || 'អង្គ';
