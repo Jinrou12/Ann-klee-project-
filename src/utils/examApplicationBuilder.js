@@ -11,7 +11,7 @@ import {
   parseKhmerNumber,
   formatKhmerCurrency
 } from './khmerNumerals.js';
-import { KHMER_SOLAR_MONTHS } from './khmerCalendar.js';
+import { KHMER_SOLAR_MONTHS, getLiveTodayKhmerDates } from './khmerCalendar.js';
 
 export const EXAM_CLASS_META = [
   { key: 'tri', label: 'ថ្នាក់ត្រី', shortLabel: 'ត្រី', accent: '#4f46e5' },
@@ -139,7 +139,8 @@ export function buildExamApplicationModel({
   year = '2026',
   adminReports = {},
   livePaliCount = null,
-  useKhmerNumerals = true
+  useKhmerNumerals = true,
+  liveDate = null
 } = {}) {
   const yNum = parseInt(String(year || '2026'), 10) || 2026;
   const storageKey = getExamApplicationStorageKey(yNum);
@@ -336,13 +337,19 @@ export function buildExamApplicationModel({
     )
   };
 
+  const isAutoLiveDate = mergedSignatures.autoLiveDate !== false;
+  const liveToday = isAutoLiveDate
+    ? getLiveTodayKhmerDates(liveDate || new Date(), { useKhmerNumerals })
+    : null;
+
   const signatures = {
+    autoLiveDate: isAutoLiveDate,
     approverSeenLine: mergedSignatures.approverSeenLine || EXAM_DEFAULT_SIGNATURES.approverSeenLine,
-    approverLunarDate: fmtDigit(mergedSignatures.approverLunarDate || ''),
-    approverSolarDate: fmtDigit(mergedSignatures.approverSolarDate || ''),
+    approverLunarDate: isAutoLiveDate ? liveToday.lunarDateText : fmtDigit(mergedSignatures.approverLunarDate || ''),
+    approverSolarDate: isAutoLiveDate ? liveToday.solarDateMake : fmtDigit(mergedSignatures.approverSolarDate || ''),
     approverTitle: mergedSignatures.approverTitle || EXAM_DEFAULT_SIGNATURES.approverTitle,
-    preparerLunarDate: fmtDigit(mergedSignatures.preparerLunarDate || ''),
-    preparerSolarDate: fmtDigit(mergedSignatures.preparerSolarDate || ''),
+    preparerLunarDate: isAutoLiveDate ? liveToday.lunarDateText : fmtDigit(mergedSignatures.preparerLunarDate || ''),
+    preparerSolarDate: isAutoLiveDate ? liveToday.solarDateMake : fmtDigit(mergedSignatures.preparerSolarDate || ''),
     preparerTitle: mergedSignatures.preparerTitle || EXAM_DEFAULT_SIGNATURES.preparerTitle
   };
 

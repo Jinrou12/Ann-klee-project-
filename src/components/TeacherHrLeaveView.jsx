@@ -23,6 +23,8 @@ import {
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import { toKhmerDigits } from '../utils/khmerNumerals';
+import { getLiveTodayKhmerDates } from '../utils/khmerCalendar';
+import { useLiveTodayKey } from '../utils/useLiveTodayKey';
 import {
   cleanFillableInput,
   cleanDocNoInput,
@@ -799,6 +801,11 @@ export default function TeacherHrLeaveView({
     () => buildSharedTeacherRoster({ year: activeYear, adminReports }),
     [activeYear, adminReports]
   );
+  const liveTodayKey = useLiveTodayKey();
+  const liveToday = useMemo(() => {
+    const [ty, tm, td] = liveTodayKey.split('-').map(Number);
+    return getLiveTodayKhmerDates(new Date(ty, tm - 1, td), { useKhmerNumerals });
+  }, [liveTodayKey, useKhmerNumerals]);
   const defaults = useMemo(() => buildDefaultTeacherHrState(activeYear), [activeYear]);
   const rawSaved = adminReports?.[storageKey] || null;
 
@@ -813,9 +820,63 @@ export default function TeacherHrLeaveView({
     [defaults, rawSaved]
   );
 
-  const activeApp = state.applications.find((x) => x.id === selectedIds.application) || state.applications[0];
-  const activeCert = state.certificates.find((x) => x.id === selectedIds.certificate) || state.certificates[0];
-  const activeLeave = state.teacherLeaves.find((x) => x.id === selectedIds.leave) || state.teacherLeaves[0];
+  const resolveAppDates = useCallback(
+    (rec) => {
+      if (!rec) return rec;
+      const isAuto = rec.autoLiveDate !== false;
+      if (!isAuto) return rec;
+      return {
+        ...rec,
+        autoLiveDate: true,
+        lunarDate: liveToday.lunarDateText,
+        solarDate: liveToday.solarDateMake,
+        directorLunarDate: liveToday.lunarDateText,
+        directorSolarDate: liveToday.solarDatePlace
+      };
+    },
+    [liveToday]
+  );
+  const resolveCertDates = useCallback(
+    (rec) => {
+      if (!rec) return rec;
+      const isAuto = rec.autoLiveDate !== false;
+      if (!isAuto) return rec;
+      return {
+        ...rec,
+        autoLiveDate: true,
+        lunarDate: liveToday.lunarDateText,
+        solarDate: liveToday.solarDatePlace
+      };
+    },
+    [liveToday]
+  );
+  const resolveLeaveDates = useCallback(
+    (rec) => {
+      if (!rec) return rec;
+      const isAuto = rec.autoLiveDate !== false;
+      if (!isAuto) return rec;
+      return {
+        ...rec,
+        autoLiveDate: true,
+        lunarDate: liveToday.lunarDateText,
+        solarDate: liveToday.solarDatePlace
+      };
+    },
+    [liveToday]
+  );
+
+  const activeApp = useMemo(
+    () => resolveAppDates(state.applications.find((x) => x.id === selectedIds.application) || state.applications[0]),
+    [state.applications, selectedIds.application, resolveAppDates]
+  );
+  const activeCert = useMemo(
+    () => resolveCertDates(state.certificates.find((x) => x.id === selectedIds.certificate) || state.certificates[0]),
+    [state.certificates, selectedIds.certificate, resolveCertDates]
+  );
+  const activeLeave = useMemo(
+    () => resolveLeaveDates(state.teacherLeaves.find((x) => x.id === selectedIds.leave) || state.teacherLeaves[0]),
+    [state.teacherLeaves, selectedIds.leave, resolveLeaveDates]
+  );
 
   const commit = useCallback(
     (nextState, msg) => {
@@ -1553,10 +1614,18 @@ export default function TeacherHrLeaveView({
             )}
             {editor?.type === 'application' && activeEditSection === 'signatures' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ (សាមីខ្លួន)</label><input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ (សាមីខ្លួន)</label><input type="text" placeholder="ឧ. ធ្វើនៅថ្ងៃទី១៥ ខែមេសា ឆ្នាំ២០២៦" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ (នាយកសាលា)</label><input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={editor.form.directorLunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, directorLunarDate: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ (នាយកសាលា)</label><input type="text" placeholder="ឧ. កំពង់ចាម ថ្ងៃទី១៦ ខែមេសា ឆ្នាំ២០២៦" value={editor.form.directorSolarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, directorSolarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 8, background: editor.form.autoLiveDate !== false ? '#ecfdf5' : '#fffbeb', border: `1px solid ${editor.form.autoLiveDate !== false ? '#86efac' : '#fcd34d'}`, fontSize: 12 }}>
+                  <span style={{ color: editor.form.autoLiveDate !== false ? '#065f46' : '#92400e', fontWeight: 700 }}>
+                    {editor.form.autoLiveDate !== false ? '✅ Auto តាមថ្ងៃនេះ (ចន្ទគតិ + សុរិយគតិ)' : '✏️ កាលបរិច្ឆេទកំណត់ដោយដៃ'}
+                  </span>
+                  {editor.form.autoLiveDate === false && (
+                    <button type="button" onClick={() => setEditor((p) => ({ ...p, form: resolveAppDates({ ...p.form, autoLiveDate: true }) }))} style={{ border: '1px solid #059669', background: '#ffffff', color: '#047857', borderRadius: 6, padding: '3px 8px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>🔄 Auto ថ្ងៃនេះ</button>
+                  )}
+                </div>
+                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ (សាមីខ្លួន)</label><input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, lunarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ (សាមីខ្លួន)</label><input type="text" placeholder="ឧ. ធ្វើនៅថ្ងៃទី១៥ ខែមេសា ឆ្នាំ២០២៦" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, solarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ (នាយកសាលា)</label><input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={editor.form.directorLunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, directorLunarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ (នាយកសាលា)</label><input type="text" placeholder="ឧ. កំពង់ចាម ថ្ងៃទី១៦ ខែមេសា ឆ្នាំ២០២៦" value={editor.form.directorSolarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, directorSolarDate: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}
 
@@ -1636,8 +1705,16 @@ export default function TeacherHrLeaveView({
             )}
             {editor?.type === 'certificate' && activeEditSection === 'signatures' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ</label><input type="text" placeholder="ឧ. ថ្ងៃពុធ ៩កើត ខែកត្តិក..." value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ</label><input type="text" placeholder="ឧ. កំពង់ចាម ថ្ងៃទី១៨ ខែវិច្ឆិកា ឆ្នាំ២០២៦" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 8, background: editor.form.autoLiveDate !== false ? '#ecfdf5' : '#fffbeb', border: `1px solid ${editor.form.autoLiveDate !== false ? '#86efac' : '#fcd34d'}`, fontSize: 12 }}>
+                  <span style={{ color: editor.form.autoLiveDate !== false ? '#065f46' : '#92400e', fontWeight: 700 }}>
+                    {editor.form.autoLiveDate !== false ? '✅ Auto តាមថ្ងៃនេះ (ចន្ទគតិ + សុរិយគតិ)' : '✏️ កាលបរិច្ឆេទកំណត់ដោយដៃ'}
+                  </span>
+                  {editor.form.autoLiveDate === false && (
+                    <button type="button" onClick={() => setEditor((p) => ({ ...p, form: resolveCertDates({ ...p.form, autoLiveDate: true }) }))} style={{ border: '1px solid #059669', background: '#ffffff', color: '#047857', borderRadius: 6, padding: '3px 8px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>🔄 Auto ថ្ងៃនេះ</button>
+                  )}
+                </div>
+                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ</label><input type="text" placeholder="ឧ. ថ្ងៃពុធ ៧កើត ខែមិគសិរ..." value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, lunarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ</label><input type="text" placeholder="ឧ. កំពង់ចាម ថ្ងៃទី១៦ ខែធ្នូ ឆ្នាំ២០២៦" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, solarDate: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>តួនាទីអ្នកចុះហត្ថលេខា</label><input type="text" value={editor.form.signerTitle || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, signerTitle: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}
@@ -1697,8 +1774,16 @@ export default function TeacherHrLeaveView({
             )}
             {editor?.type === 'leave' && activeEditSection === 'signatures' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ</label><input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ</label><input type="text" placeholder="ឧ. កំពង់ចាម ថ្ងៃទី១៤ ខែសីហា ឆ្នាំ២០២៦" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 8, background: editor.form.autoLiveDate !== false ? '#ecfdf5' : '#fffbeb', border: `1px solid ${editor.form.autoLiveDate !== false ? '#86efac' : '#fcd34d'}`, fontSize: 12 }}>
+                  <span style={{ color: editor.form.autoLiveDate !== false ? '#065f46' : '#92400e', fontWeight: 700 }}>
+                    {editor.form.autoLiveDate !== false ? '✅ Auto តាមថ្ងៃនេះ (ចន្ទគតិ + សុរិយគតិ)' : '✏️ កាលបរិច្ឆេទកំណត់ដោយដៃ'}
+                  </span>
+                  {editor.form.autoLiveDate === false && (
+                    <button type="button" onClick={() => setEditor((p) => ({ ...p, form: resolveLeaveDates({ ...p.form, autoLiveDate: true }) }))} style={{ border: '1px solid #059669', background: '#ffffff', color: '#047857', borderRadius: 6, padding: '3px 8px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>🔄 Auto ថ្ងៃនេះ</button>
+                  )}
+                </div>
+                <div><label style={labelStyle}>ថ្ងៃចន្ទគតិ</label><input type="text" placeholder="ទុកទទេ = ចេញបន្ទាត់ចំណុចស្វ័យប្រវត្តិ" value={editor.form.lunarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, lunarDate: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ថ្ងៃសុរិយគតិ</label><input type="text" placeholder="ឧ. កំពង់ចាម ថ្ងៃទី១៦ ខែធ្នូ ឆ្នាំ២០២៦" value={editor.form.solarDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, solarDate: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>អនុញ្ញាតច្បាប់ចំនួន (...ថ្ងៃ)</label><input type="text" placeholder="ឧ. ២ (ទុកទទេ = .........)" value={editor.form.approvedDaysText || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, approvedDaysText: e.target.value } }))} style={inputStyle} /></div>
               </div>
             )}

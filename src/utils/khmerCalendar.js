@@ -402,3 +402,126 @@ export function getMonthEndReportDates(monthKey = '2026-07', options = {}) {
     beYear
   };
 }
+
+// ============================================================================
+// LIVE TODAY KHMER LUNAR + SOLAR AUTO-DATE ENGINE (New Admin Modules Only)
+// Additive helpers — never alters legacy getMonthEndReportDates behavior (Rule 18).
+// ============================================================================
+
+const KHMER_ONES_WORDS = ['', 'មួយ', 'ពីរ', 'បី', 'បួន', 'ប្រាំ', 'ប្រាំមួយ', 'ប្រាំពីរ', 'ប្រាំបី', 'ប្រាំបួន'];
+const KHMER_TENS_WORDS = ['', 'ដប់', 'ម្ភៃ', 'សាមសិប', 'សែសិប', 'ហាសិប', 'ហុកសិប', 'ចិតសិប', 'ប៉ែតសិប', 'កៅសិប'];
+
+/**
+ * Convert an integer (0..9999) into official Khmer spelled-out words
+ * used in formal meeting minutes & decrees (e.g. 7 -> ប្រាំពីរ, 16 -> ដប់ប្រាំមួយ, 2570 -> ពីរពាន់ប្រាំរយចិតសិប).
+ */
+export function numberToKhmerWords(num) {
+  const n = Math.floor(Number(num));
+  if (!Number.isFinite(n) || n < 0) return '';
+  if (n === 0) return 'សូន្យ';
+  let out = '';
+  let rem = n;
+  if (rem >= 1000) {
+    const th = Math.floor(rem / 1000);
+    out += `${KHMER_ONES_WORDS[th] || ''}ពាន់`;
+    rem %= 1000;
+  }
+  if (rem >= 100) {
+    const h = Math.floor(rem / 100);
+    out += `${KHMER_ONES_WORDS[h] || ''}រយ`;
+    rem %= 100;
+  }
+  if (rem >= 10) {
+    const t = Math.floor(rem / 10);
+    out += KHMER_TENS_WORDS[t] || '';
+    rem %= 10;
+  }
+  if (rem > 0) {
+    out += KHMER_ONES_WORDS[rem] || '';
+  }
+  return out;
+}
+
+/**
+ * Format local YYYY-MM-DD key from a Date object.
+ */
+export function getLocalIsoDateKey(date = new Date()) {
+  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Compute live Khmer Lunar (ចន្ទគតិ) & Solar (សុរិយគតិ) official strings for today (or any Date).
+ * Includes both numeric signature formats and spelled-out formal minutes opening date phrases.
+ */
+export function getLiveTodayKhmerDates(date = new Date(), options = {}) {
+  const target = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  const useKhmer = options.useKhmerNumerals !== false;
+  const fmt = (n) => (useKhmer ? toKhmerDigits(n) : String(n));
+  const wat = options.watName || 'វត្តខេមវ័ន';
+  const provincePlace = options.placeName || 'កំពង់ចាម';
+
+  const lunar = computeKhmerLunarDate(target, useKhmer);
+  const solarDayNum = target.getDate();
+  const solarMonthName = KHMER_SOLAR_MONTHS[target.getMonth()] || '';
+  const solarYearNum = target.getFullYear();
+
+  const dayNumKhmer = fmt(solarDayNum);
+  const yearKhmer = fmt(solarYearNum);
+  const beNumeric = parseInt(
+    String(lunar.beYear).replace(/[០-៩]/g, (c) => String(c.charCodeAt(0) - 0x17e0)),
+    10
+  ) || (solarYearNum + 544);
+
+  const lunarDateText = `${lunar.dayNameKhmer} ${lunar.lunarBody} ឆ្នាំ${lunar.zodiac} ${lunar.sak} ព.ស.${lunar.beYear}`;
+  const solarDateWat = `${wat} ថ្ងៃទី${dayNumKhmer} ខែ${solarMonthName} ឆ្នាំ${yearKhmer}`;
+  const solarDatePlace = `${provincePlace} ថ្ងៃទី${dayNumKhmer} ខែ${solarMonthName} ឆ្នាំ${yearKhmer}`;
+  const solarDateMake = `ធ្វើនៅថ្ងៃទី${dayNumKhmer} ខែ${solarMonthName} ឆ្នាំ${yearKhmer}`;
+  const solarDateMatch = `ត្រូវនឹងថ្ងៃទី${dayNumKhmer} ខែ${solarMonthName} ឆ្នាំ${yearKhmer}`;
+
+  const lunarDayWords = numberToKhmerWords(lunar.lunarDayNum);
+  const beYearWords = numberToKhmerWords(beNumeric);
+  const solarDayWords = numberToKhmerWords(solarDayNum);
+  const formalOpeningDatePhrase =
+    `${lunar.dayNameKhmer} ${lunarDayWords}${lunar.lunarPhase} ខែ${lunar.lunarMonthName} ឆ្នាំ${lunar.zodiac} ${lunar.sak} ពុទ្ធសករាជ${beYearWords} ត្រូវនឹងថ្ងៃទី${solarDayWords} ខែ${solarMonthName} គ្រិស្តសករាជ${yearKhmer}`;
+
+  return {
+    isoKey: getLocalIsoDateKey(target),
+    date: target,
+    lunarDateText,
+    solarDateWat,
+    solarDatePlace,
+    solarDateMake,
+    solarDateMatch,
+    formalOpeningDatePhrase,
+    dayNameKhmer: lunar.dayNameKhmer,
+    lunarDayNum: lunar.lunarDayNum,
+    lunarPhase: lunar.lunarPhase,
+    lunarMonthName: lunar.lunarMonthName,
+    lunarBody: lunar.lunarBody,
+    zodiac: lunar.zodiac,
+    sak: lunar.sak,
+    beYear: lunar.beYear,
+    dayNumKhmer,
+    monthName: solarMonthName,
+    yearKhmer
+  };
+}
+
+/**
+ * Replace the official Khmer Lunar+Solar date phrase inside a meeting minutes opening paragraph
+ * with the live computed formalOpeningDatePhrase, preserving any custom time/subject/attendee text.
+ */
+export function replaceOpeningParagraphDatePhrase(paragraph = '', liveDates = null) {
+  const text = String(paragraph ?? '');
+  if (!text || !liveDates?.formalOpeningDatePhrase) return text;
+  const datePhraseRe =
+    /ថ្ងៃ(?:អាទិត្យ|ចន្ទ|អង្គារ|ពុធ|ព្រហស្បតិ៍|សុក្រ|សៅរ៍)[^។\n]*?គ្រិ[សស្ដស្ត]+សករាជ\s*[០-៩0-9]{4}/;
+  if (datePhraseRe.test(text)) {
+    return text.replace(datePhraseRe, liveDates.formalOpeningDatePhrase);
+  }
+  return text;
+}

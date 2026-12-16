@@ -35,7 +35,13 @@ import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import { INITIAL_PRIMARY_STATS_2026 } from '../utils/schoolAdminData';
 import { buildSharedTeacherRoster } from '../utils/crossModuleSync';
 import { toKhmerDigits } from '../utils/khmerNumerals';
-import { KHMER_SOLAR_MONTHS, getMonthEndReportDates } from '../utils/khmerCalendar';
+import {
+  KHMER_SOLAR_MONTHS,
+  getMonthEndReportDates,
+  getLiveTodayKhmerDates,
+  replaceOpeningParagraphDatePhrase
+} from '../utils/khmerCalendar';
+import { useLiveTodayKey } from '../utils/useLiveTodayKey';
 import { cleanFillableInput, isBlankOrDotPlaceholder } from '../utils/fillableFieldHelpers';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportGenericAdminSheetToExcel } from '../utils/excelExporter';
@@ -151,12 +157,12 @@ function getMeetingMinutesStorageKey(monthKey = '2026-06') {
   return `meeting-minutes-${monthKey || '2026-06'}`;
 }
 
-function buildDefaultMeetingState(monthKey = '2026-06') {
+function buildDefaultMeetingState(monthKey = '2026-06', liveDates = null) {
   const [yStr, mStr] = String(monthKey || '2026-06').split('-');
   const y = parseInt(yStr, 10) || 2026;
   const m = Math.max(1, Math.min(12, parseInt(mStr, 10) || 6));
   const monthName = KHMER_SOLAR_MONTHS[m - 1] || 'មិថុនា';
-  const dates = getMonthEndReportDates(monthKey);
+  const todayDates = liveDates || getLiveTodayKhmerDates(new Date());
 
   const attendees = buildBlankAttendanceRows(monthKey, DEFAULT_BLANK_ATTENDANCE_ROWS);
 
@@ -167,6 +173,7 @@ function buildDefaultMeetingState(monthKey = '2026-06') {
     attendanceCustomized: false,
     monthKey,
     minutes: {
+      autoLiveDate: true,
       leftLine1: 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម',
       leftLine2: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
       leftLine3: 'ក្រុងកំពង់ចាម',
@@ -182,7 +189,7 @@ function buildDefaultMeetingState(monthKey = '2026-06') {
       titleLine2: 'ស្ដីពី',
       subject: `អនុវត្តការងារប្រចាំខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`,
       schoolSubtitle: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម',
-      openingParagraph: `នៅរសៀលម៉ោងបួននិងដប់នាទី ថ្ងៃចន្ទ ដប់ប្រាំកើត ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ពុទ្ធសករាជពីរពាន់ប្រាំរយចិតសិប ត្រូវនឹងថ្ងៃទីម្ភៃប្រាំបួន ខែ${monthName} គ្រិស្ដសករាជ${toKhmerDigits(y)} សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម បានបើកកិច្ចប្រជុំពិភាក្សាស្តីពី ការអនុវត្តការងារប្រចាំខែ${monthName} ឆ្នាំ${toKhmerDigits(y)} ក្រោមអធិបតីភាព ព្រះបុណ្ណមេធា វ៉ាន់ សុក ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម និងមានសមាសភាពចូលរួមពីមន្ត្រី លោកគ្រូ អ្នកគ្រូ ប្រមាណ ដប់បួន អង្គ/នាក់។ កិច្ចប្រជុំនេះផ្តោតសំខាន់លើរបៀបវារៈចំនួន ៤ គឺ៖`,
+      openingParagraph: `នៅរសៀលម៉ោងបួននិងដប់នាទី ${todayDates.formalOpeningDatePhrase} សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម បានបើកកិច្ចប្រជុំពិភាក្សាស្តីពី ការអនុវត្តការងារប្រចាំខែ${monthName} ឆ្នាំ${toKhmerDigits(y)} ក្រោមអធិបតីភាព ព្រះបុណ្ណមេធា វ៉ាន់ សុក ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម និងមានសមាសភាពចូលរួមពីមន្ត្រី លោកគ្រូ អ្នកគ្រូ ប្រមាណ ដប់បួន អង្គ/នាក់។ កិច្ចប្រជុំនេះផ្តោតសំខាន់លើរបៀបវារៈចំនួន ៤ គឺ៖`,
       agendaItems: [
         '១. ពង្រឹងការបង្រៀន និងរៀន ក្រមសីលធម៌',
         '២. បូកសរុបវត្តមានសិស្ស គ្រូ មន្ត្រី',
@@ -201,8 +208,8 @@ function buildDefaultMeetingState(monthKey = '2026-06') {
         'មុននឹងបញ្ចប់កិច្ចពិភាក្សា អ្នកកត់ត្រាក៏បានអានកំណត់ហេតុឡើងវិញដល់អង្គប្រជុំ ក្រោយពីបានស្តាប់ការអានកំណត់ហេតុរួចហើយ សមាសភាពចូលរួមក៏បានចុះហត្ថលេខាលើបញ្ជីវត្តមានប្រជុំ ប្រធានអង្គប្រជុំក៏បានចុះហត្ថលេខាលើកំណត់ហេតុប្រជុំ។ ជាចុងក្រោយប្រធានអង្គប្រជុំបានថ្លែងអំណរគុណដល់សមាសភាពចូលរួម ហើយបិទអង្គប្រជុំនិងផ្សាយមេត្តាធម៌ជាកិច្ចបញ្ចប់កម្មវិធីប្រជុំ។',
       endTimeParagraph:
         'អង្គប្រជុំបានបញ្ចប់នៅវេលាម៉ោងប្រាំ និងដប់ប្រាំពីរនាទី នាថ្ងៃខែឆ្នាំដដែល ក្រោមបរិយាកាសរីករាយ និងស្និទ្ធស្នាលប្រកបដោយស្មារតីឯកភាព និងការទទួលខុសត្រូវខ្ពស់។',
-      lunarDate: dates.lunarDateText || 'ថ្ងៃចន្ទ ១៥កើត ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០',
-      solarDate: dates.solarDateTextFinance || `វត្តខេមវ័ន ថ្ងៃទី២៩ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`,
+      lunarDate: todayDates.lunarDateText,
+      solarDate: todayDates.solarDateWat,
       secretaryTitle: 'អ្នកធ្វើកំណត់ហេតុ',
       chairSeenLine: 'បានឃើញ និងឯកភាព',
       chairTitle: 'ប្រធានអង្គប្រជុំ'
@@ -1061,7 +1068,15 @@ export default function MeetingMinutesView({
     if (Array.isArray(liveSchoolStaff) && liveSchoolStaff.length > 0) return liveSchoolStaff;
     return INITIAL_PRIMARY_STATS_2026.managementStaff || [];
   }, [liveSchoolStaff]);
-  const defaults = useMemo(() => buildDefaultMeetingState(currentMonthKey), [currentMonthKey]);
+  const liveTodayKey = useLiveTodayKey();
+  const liveToday = useMemo(() => {
+    const [ty, tm, td] = liveTodayKey.split('-').map(Number);
+    return getLiveTodayKhmerDates(new Date(ty, tm - 1, td), { useKhmerNumerals });
+  }, [liveTodayKey, useKhmerNumerals]);
+  const defaults = useMemo(
+    () => buildDefaultMeetingState(currentMonthKey, liveToday),
+    [currentMonthKey, liveToday]
+  );
   const rawSaved = adminReports?.[storageKey] || null;
 
   const data = useMemo(() => {
@@ -1091,12 +1106,21 @@ export default function MeetingMinutesView({
       Array.isArray(rawSaved?.attendees) && !shouldUpgradeLegacyAutoStaff
         ? rawSaved.attendees
         : defaults.attendees;
+    const isAutoLiveDate = rawMin.autoLiveDate !== false;
+    const mergedOpening = rawMin.openingParagraph ?? defaults.minutes.openingParagraph;
+    const resolvedOpening = isAutoLiveDate
+      ? replaceOpeningParagraphDatePhrase(mergedOpening, liveToday)
+      : mergedOpening;
     return {
       ...defaults,
       ...(rawSaved || {}),
       minutes: {
         ...defaults.minutes,
         ...rawMin,
+        autoLiveDate: isAutoLiveDate,
+        openingParagraph: resolvedOpening,
+        lunarDate: isAutoLiveDate ? liveToday.lunarDateText : (rawMin.lunarDate ?? liveToday.lunarDateText),
+        solarDate: isAutoLiveDate ? liveToday.solarDateWat : (rawMin.solarDate ?? liveToday.solarDateWat),
         leftLine2: minSplit.l2,
         leftLine3: minSplit.l3,
         attendanceLeftLine2: attSplit.l2,
@@ -1104,7 +1128,7 @@ export default function MeetingMinutesView({
       },
       attendees: resolvedAttendees
     };
-  }, [defaults, rawSaved, liveSchoolStaff]);
+  }, [defaults, rawSaved, liveSchoolStaff, liveToday]);
 
   const commitData = useCallback(
     (nextData, msg) => {
@@ -1836,11 +1860,48 @@ export default function MeetingMinutesView({
             )}
             {minutesDraft && activeMinutesSection === 'opening' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 8, background: minutesDraft.autoLiveDate !== false ? '#ecfdf5' : '#fffbeb', border: `1px solid ${minutesDraft.autoLiveDate !== false ? '#86efac' : '#fcd34d'}`, fontSize: 12 }}>
+                  <span style={{ color: minutesDraft.autoLiveDate !== false ? '#065f46' : '#92400e', fontWeight: 700 }}>
+                    {minutesDraft.autoLiveDate !== false ? '✅ កាលបរិច្ឆេទ Auto តាមថ្ងៃនេះ (ចន្ទគតិ + សុរិយគតិ)' : '✏️ កាលបរិច្ឆេទកំណត់ដោយដៃ'}
+                  </span>
+                  {minutesDraft.autoLiveDate === false && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMinutesDraft((p) => ({
+                          ...p,
+                          autoLiveDate: true,
+                          openingParagraph: replaceOpeningParagraphDatePhrase(p.openingParagraph, liveToday),
+                          lunarDate: liveToday.lunarDateText,
+                          solarDate: liveToday.solarDateWat
+                        }))
+                      }
+                      style={{ border: '1px solid #059669', background: '#ffffff', color: '#047857', borderRadius: 6, padding: '3px 8px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
+                    >
+                      🔄 Auto ថ្ងៃនេះ
+                    </button>
+                  )}
+                </div>
                 <label style={labelStyle}>សេចក្ដីផ្ដើមប្រជុំ (ពេលវេលា ប្រធាន សមាសភាព)</label>
                 <KhmerRichTextarea
                   rows={8}
                   value={minutesDraft.openingParagraph || ''}
-                  onChange={(val) => setMinutesDraft((p) => ({ ...p, openingParagraph: val }))}
+                  onChange={(val) =>
+                    setMinutesDraft((p) => {
+                      const prevReplaced = replaceOpeningParagraphDatePhrase(p.openingParagraph, liveToday);
+                      const nextReplaced = replaceOpeningParagraphDatePhrase(val, liveToday);
+                      const datePartEdited =
+                        p.autoLiveDate !== false &&
+                        val !== p.openingParagraph &&
+                        nextReplaced !== val &&
+                        prevReplaced === p.openingParagraph;
+                      return {
+                        ...p,
+                        openingParagraph: val,
+                        autoLiveDate: datePartEdited ? false : p.autoLiveDate
+                      };
+                    })
+                  }
                 />
               </div>
             )}
@@ -1896,13 +1957,35 @@ export default function MeetingMinutesView({
             )}
             {minutesDraft && activeMinutesSection === 'signatures' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '7px 10px', borderRadius: 8, background: minutesDraft.autoLiveDate !== false ? '#ecfdf5' : '#fffbeb', border: `1px solid ${minutesDraft.autoLiveDate !== false ? '#86efac' : '#fcd34d'}`, fontSize: 12 }}>
+                  <span style={{ color: minutesDraft.autoLiveDate !== false ? '#065f46' : '#92400e', fontWeight: 700 }}>
+                    {minutesDraft.autoLiveDate !== false ? '✅ កាលបរិច្ឆេទ Auto តាមថ្ងៃនេះ (ប្ដូរស្វ័យប្រវត្តិរាល់ថ្ងៃ)' : '✏️ កាលបរិច្ឆេទកំណត់ដោយដៃ'}
+                  </span>
+                  {minutesDraft.autoLiveDate === false && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMinutesDraft((p) => ({
+                          ...p,
+                          autoLiveDate: true,
+                          openingParagraph: replaceOpeningParagraphDatePhrase(p.openingParagraph, liveToday),
+                          lunarDate: liveToday.lunarDateText,
+                          solarDate: liveToday.solarDateWat
+                        }))
+                      }
+                      style={{ border: '1px solid #059669', background: '#ffffff', color: '#047857', borderRadius: 6, padding: '3px 8px', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
+                    >
+                      🔄 Auto ថ្ងៃនេះ
+                    </button>
+                  )}
+                </div>
                 <div>
                   <label style={labelStyle}>ថ្ងៃចន្ទគតិ</label>
-                  <input type="text" value={minutesDraft.lunarDate || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, lunarDate: e.target.value }))} style={inputStyle} />
+                  <input type="text" value={minutesDraft.lunarDate || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, autoLiveDate: false, lunarDate: e.target.value }))} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>ថ្ងៃសុរិយគតិ</label>
-                  <input type="text" value={minutesDraft.solarDate || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, solarDate: e.target.value }))} style={inputStyle} />
+                  <input type="text" value={minutesDraft.solarDate || ''} onChange={(e) => setMinutesDraft((p) => ({ ...p, autoLiveDate: false, solarDate: e.target.value }))} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>ឃ្លាឯកភាព (ឆ្វេង)</label>

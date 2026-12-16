@@ -5,7 +5,7 @@ import {
   parseKhmerNumber,
   formatKhmerCurrency
 } from './khmerNumerals';
-import { KHMER_SOLAR_MONTHS, getMonthEndReportDates } from './khmerCalendar';
+import { KHMER_SOLAR_MONTHS, getMonthEndReportDates, getLiveTodayKhmerDates } from './khmerCalendar';
 import {
   SEMESTER_1_MONTH_NUMS,
   SEMESTER_2_MONTH_NUMS,
@@ -162,7 +162,7 @@ function resolveSchoolAndLocation(rawSavedHeader = {}, defaultHeader = {}) {
   };
 }
 
-export function buildHourlyTeacherModel({ monthKey = '2026-06', adminReports = {}, useKhmerNumerals = true } = {}) {
+export function buildHourlyTeacherModel({ monthKey = '2026-06', adminReports = {}, useKhmerNumerals = true, liveDate = null } = {}) {
   const storageKey = getHourlyTeacherStorageKey(monthKey);
   const defaults = buildDefaultHourlyTeacherState(monthKey);
   const rawSaved = adminReports?.[storageKey] || null;
@@ -205,6 +205,10 @@ export function buildHourlyTeacherModel({ monthKey = '2026-06', adminReports = {
 
   const mergedHeader = resolveSchoolAndLocation(rawSaved?.header || {}, defaults.header);
   const mergedSig = { ...defaults.signatures, ...(rawSaved?.signatures || {}) };
+  const isAutoLiveDate = mergedSig.autoLiveDate !== false;
+  const liveToday = isAutoLiveDate
+    ? getLiveTodayKhmerDates(liveDate || new Date(), { useKhmerNumerals })
+    : null;
   const meta = getHourlyMonthMeta(monthKey);
 
   return {
@@ -232,12 +236,13 @@ export function buildHourlyTeacherModel({ monthKey = '2026-06', adminReports = {
     totalAmount,
     totalAmountText: fmtMoney(totalAmount),
     signatures: {
+      autoLiveDate: isAutoLiveDate,
       approverSeenLine: mergedSig.approverSeenLine,
-      approverLunarDate: fmtDigit(mergedSig.approverLunarDate),
-      approverSolarDate: fmtDigit(mergedSig.approverSolarDate),
+      approverLunarDate: isAutoLiveDate ? liveToday.lunarDateText : fmtDigit(mergedSig.approverLunarDate),
+      approverSolarDate: isAutoLiveDate ? liveToday.solarDateMatch : fmtDigit(mergedSig.approverSolarDate),
       approverTitle: mergedSig.approverTitle,
-      reporterLunarDate: fmtDigit(mergedSig.reporterLunarDate),
-      reporterSolarDate: fmtDigit(mergedSig.reporterSolarDate),
+      reporterLunarDate: isAutoLiveDate ? liveToday.lunarDateText : fmtDigit(mergedSig.reporterLunarDate),
+      reporterSolarDate: isAutoLiveDate ? liveToday.solarDateMatch : fmtDigit(mergedSig.reporterSolarDate),
       reporterTitle: mergedSig.reporterTitle
     }
   };
@@ -304,10 +309,11 @@ export function buildHourlyTeacherPeriodModel({
   monthKey = '2026-06',
   periodMode = 'month',
   adminReports = {},
-  useKhmerNumerals = true
+  useKhmerNumerals = true,
+  liveDate = null
 } = {}) {
   if (periodMode !== 'semester1' && periodMode !== 'semester2' && periodMode !== 'year') {
-    return buildHourlyTeacherModel({ monthKey, adminReports, useKhmerNumerals });
+    return buildHourlyTeacherModel({ monthKey, adminReports, useKhmerNumerals, liveDate });
   }
 
   const { y } = getHourlyMonthMeta(monthKey);
@@ -394,6 +400,10 @@ export function buildHourlyTeacherPeriodModel({
   const rawSaved = adminReports?.[storageKey] || null;
   const mergedHeader = resolveSchoolAndLocation(rawSaved?.header || {}, defaults.header);
   const mergedSig = { ...defaults.signatures, ...(rawSaved?.signatures || {}) };
+  const isAutoLiveDate = mergedSig.autoLiveDate !== false;
+  const liveToday = isAutoLiveDate
+    ? getLiveTodayKhmerDates(liveDate || new Date(), { useKhmerNumerals })
+    : null;
 
   const periodLabel =
     periodMode === 'semester1'
@@ -443,12 +453,13 @@ export function buildHourlyTeacherPeriodModel({
     totalAmount,
     totalAmountText: fmtMoney(totalAmount),
     signatures: {
+      autoLiveDate: isAutoLiveDate,
       approverSeenLine: mergedSig.approverSeenLine,
-      approverLunarDate: fmtDigit(mergedSig.approverLunarDate),
-      approverSolarDate: fmtDigit(mergedSig.approverSolarDate),
+      approverLunarDate: isAutoLiveDate ? liveToday.lunarDateText : fmtDigit(mergedSig.approverLunarDate),
+      approverSolarDate: isAutoLiveDate ? liveToday.solarDateMatch : fmtDigit(mergedSig.approverSolarDate),
       approverTitle: mergedSig.approverTitle,
-      reporterLunarDate: fmtDigit(mergedSig.reporterLunarDate),
-      reporterSolarDate: fmtDigit(mergedSig.reporterSolarDate),
+      reporterLunarDate: isAutoLiveDate ? liveToday.lunarDateText : fmtDigit(mergedSig.reporterLunarDate),
+      reporterSolarDate: isAutoLiveDate ? liveToday.solarDateMatch : fmtDigit(mergedSig.reporterSolarDate),
       reporterTitle: mergedSig.reporterTitle
     }
   };
