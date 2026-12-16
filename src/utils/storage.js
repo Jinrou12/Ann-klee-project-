@@ -552,13 +552,18 @@ export function recomputeLinkedFinance(
   const awardLinksByMonth =
     allAdminReports !== undefined ? extractAwardCeremonyMonthlyLinks(allAdminReports || {}) : null;
 
-  // Channel 5: Hourly Teacher explicit monthly sync (ONLY months explicitly saved with syncedToFinance === true -> never overwrites locked past months)
+  // Channel 5: Hourly Teacher monthly expense sync
+  // - Historical closed months (2026-05..2026-09): ONLY sync when explicitly saved with `syncedToFinance: true`
+  // - Post-baseline months (>= 2026-10): always sync when `syncedToFinance: true`, OR auto-fill if Finance has no paid hourly row yet (total === 0 / missing)
   const hourlyLinksByMonth = allAdminReports !== undefined ? {} : null;
   if (hourlyLinksByMonth) {
     Object.entries(allAdminReports || {}).forEach(([k, saved]) => {
       const m = String(k || '').match(/^hourly-teacher-(\d{4}-\d{2})$/);
-      if (!m || !saved || !saved.syncedToFinance || !Array.isArray(saved.rows)) return;
+      if (!m || !saved || !Array.isArray(saved.rows)) return;
       const mKey = m[1];
+      const isExplicitSync = Boolean(saved.syncedToFinance);
+      const isPostBaselineMonth = compareAcademicMonthKeys(mKey, '2026-10') >= 0;
+      if (!isExplicitSync && !isPostBaselineMonth) return;
       const defaultRate = Math.max(0, Math.round(parseKhmerNumber(saved.defaultRate))) || 4000;
       let totalHours = 0;
       let totalAmount = 0;
@@ -571,11 +576,13 @@ export function recomputeLinkedFinance(
         totalHours = Math.round((totalHours + hrs) * 100) / 100;
         totalAmount += Math.round(hrs * rate);
       });
+      if (!isExplicitSync && totalAmount <= 0) return;
       hourlyLinksByMonth[mKey] = {
         totalHours,
         totalAmount,
         defaultRate,
-        activeTeachers: activeTeachers || saved.rows.length || 6
+        activeTeachers: activeTeachers || saved.rows.length || 6,
+        explicitSync: isExplicitSync
       };
     });
   }
@@ -960,7 +967,7 @@ export function recomputeLinkedFinance(
       }
     }
 
-    // --- 5. Channel 5: Hourly Teacher Monthly Expense Sync (ONLY explicitly saved unlocked months) ---
+    // --- 5. Channel 5: Hourly Teacher Monthly Expense Sync (explicit saves + unpaid post-Sep auto-fill) ---
     if (hourlyLinksByMonth && hourlyLinksByMonth[mKey]) {
       const hLink = hourlyLinksByMonth[mKey];
       const isHourlyRow = (it) => {
@@ -970,7 +977,10 @@ export function recomputeLinkedFinance(
         return d.includes('ប្រាក់ម៉ោង') || d.includes('គ្រូស្ម័គ្រចិត្ត') || d.includes('គ្រូស្ម័ក្រចិត្ត');
       };
       const existingIdx = expense.findIndex(isHourlyRow);
-      if (hLink.totalAmount > 0) {
+      const existingTotal = existingIdx >= 0 ? (parseKhmerNumber(expense[existingIdx]?.total) || 0) : 0;
+      // Never overwrite an already-paid manual row unless user explicitly saved Hourly Teacher Report
+      const canApplyHourlySync = hLink.explicitSync || existingTotal <= 0;
+      if (canApplyHourlySync && hLink.totalAmount > 0) {
         const effectiveUnit =
           hLink.totalHours > 0 ? Math.round(hLink.totalAmount / hLink.totalHours) : hLink.defaultRate;
         const nextRow = {
@@ -988,7 +998,7 @@ export function recomputeLinkedFinance(
         } else {
           expense.push(nextRow);
         }
-      } else if (existingIdx >= 0 && expense[existingIdx]?.autoChannel === 'hourly_teacher') {
+      } else if (hLink.explicitSync && existingIdx >= 0 && expense[existingIdx]?.autoChannel === 'hourly_teacher') {
         expense.splice(existingIdx, 1);
       }
     }
@@ -1585,7 +1595,7 @@ export function importBackup(file) {
             idCards: cleanIdCards,
             adminReports: cleanAdminReports,
             studentMaster: cleanStudents,
-            finance: recomputeLinkedFinance(json.finance, cleanLeaves, cleanIdCards, cleanAdminReports)
+            finance: recomputeLinkedFinance(json.finance, cleanLeaves, cleanIdCards, [], cleanAdminReports)
           };
           saveAppState(merged);
           resolve(merged);
