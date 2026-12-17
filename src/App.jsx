@@ -874,8 +874,33 @@ export default function App() {
               const updatedRow = {
                 ...existingHit.row,
                 status: 'ចាស់',
+                gender: rec.gender || existingHit.row.gender || 'បព្វជិត',
+                dob: rec.dob || existingHit.row.dob || '',
+                age: rec.age || existingHit.row.age || '',
+                village: rec.village || existingHit.row.village || '',
+                commune: rec.commune || existingHit.row.commune || '',
+                district: rec.district || existingHit.row.district || '',
+                province: rec.province || existingHit.row.province || '',
                 studentId: existingHit.row.studentId || recStudentId,
+                guardianType: rec.guardianType || existingHit.row.guardianType || 'parents',
+                fatherName: rec.fatherName || existingHit.row.fatherName || '',
+                motherName: rec.motherName || existingHit.row.motherName || '',
+                abbotName: rec.abbotName || existingHit.row.abbotName || '',
+                guardianVillage: rec.guardianVillage || existingHit.row.guardianVillage || '',
+                guardianCommune: rec.guardianCommune || existingHit.row.guardianCommune || '',
+                guardianDistrict: rec.guardianDistrict || existingHit.row.guardianDistrict || '',
+                guardianProvince: rec.guardianProvince || existingHit.row.guardianProvince || '',
                 guardianPhone: rec.guardianPhone || existingHit.row.guardianPhone || '',
+                guardianPhoneOwner:
+                  rec.guardianPhoneOwner === 'abbot' || rec.guardianPhoneOwner === 'parents'
+                    ? rec.guardianPhoneOwner
+                    : existingHit.row.guardianPhoneOwner || 'parents',
+                secondaryPhone: rec.secondaryPhone || existingHit.row.secondaryPhone || '',
+                secondaryPhoneOwner:
+                  rec.secondaryPhoneOwner === 'abbot' || rec.secondaryPhoneOwner === 'parents'
+                    ? rec.secondaryPhoneOwner
+                    : existingHit.row.secondaryPhoneOwner || 'abbot',
+                photoUrl: rec.photoUrl || existingHit.row.photoUrl || '',
                 reEnrolledOnlineYear: yearStr,
                 lastReturningSubId: sid,
                 removedFromActive: false
@@ -888,7 +913,8 @@ export default function App() {
                 nextMaster[mIdx] = {
                   ...nextMaster[mIdx],
                   studentId: updatedRow.studentId || nextMaster[mIdx].studentId || '',
-                  guardianPhone: updatedRow.guardianPhone || nextMaster[mIdx].guardianPhone || ''
+                  guardianPhone: updatedRow.guardianPhone || nextMaster[mIdx].guardianPhone || '',
+                  photoUrl: updatedRow.photoUrl || nextMaster[mIdx].photoUrl || ''
                 };
                 masterChanged = true;
               }
@@ -900,7 +926,25 @@ export default function App() {
               // Avoid duplicate name in same year — update existing row cleanly
               baseBuckets[existingHit.bKey][existingHit.idx] = {
                 ...existingHit.row,
+                guardianType: rec.guardianType || existingHit.row.guardianType || 'parents',
+                fatherName: rec.fatherName || existingHit.row.fatherName || '',
+                motherName: rec.motherName || existingHit.row.motherName || '',
+                abbotName: rec.abbotName || existingHit.row.abbotName || '',
+                guardianVillage: rec.guardianVillage || existingHit.row.guardianVillage || '',
+                guardianCommune: rec.guardianCommune || existingHit.row.guardianCommune || '',
+                guardianDistrict: rec.guardianDistrict || existingHit.row.guardianDistrict || '',
+                guardianProvince: rec.guardianProvince || existingHit.row.guardianProvince || '',
                 guardianPhone: rec.guardianPhone || existingHit.row.guardianPhone || '',
+                guardianPhoneOwner:
+                  rec.guardianPhoneOwner === 'abbot' || rec.guardianPhoneOwner === 'parents'
+                    ? rec.guardianPhoneOwner
+                    : existingHit.row.guardianPhoneOwner || 'parents',
+                secondaryPhone: rec.secondaryPhone || existingHit.row.secondaryPhone || '',
+                secondaryPhoneOwner:
+                  rec.secondaryPhoneOwner === 'abbot' || rec.secondaryPhoneOwner === 'parents'
+                    ? rec.secondaryPhoneOwner
+                    : existingHit.row.secondaryPhoneOwner || 'abbot',
+                photoUrl: rec.photoUrl || existingHit.row.photoUrl || '',
                 onlineSubmissionId: existingHit.row.onlineSubmissionId || sid,
                 removedFromActive: false
               };
@@ -923,7 +967,29 @@ export default function App() {
               district: rec.district || '',
               province: rec.province || '',
               studentId: item.enrollmentType === 'returning' ? recStudentId : '',
+              guardianType: rec.guardianType === 'abbot' ? 'abbot' : 'parents',
+              fatherName: rec.fatherName || '',
+              motherName: rec.motherName || '',
+              abbotName: rec.abbotName || '',
+              guardianVillage: rec.guardianVillage || '',
+              guardianCommune: rec.guardianCommune || '',
+              guardianDistrict: rec.guardianDistrict || '',
+              guardianProvince: rec.guardianProvince || '',
               guardianPhone: rec.guardianPhone || '',
+              guardianPhoneOwner:
+                rec.guardianPhoneOwner === 'abbot' || rec.guardianPhoneOwner === 'parents'
+                  ? rec.guardianPhoneOwner
+                  : rec.guardianType === 'abbot'
+                    ? 'abbot'
+                    : 'parents',
+              secondaryPhone: rec.secondaryPhone || '',
+              secondaryPhoneOwner:
+                rec.secondaryPhoneOwner === 'abbot' || rec.secondaryPhoneOwner === 'parents'
+                  ? rec.secondaryPhoneOwner
+                  : rec.guardianPhoneOwner === 'abbot' || (!rec.guardianPhoneOwner && rec.guardianType === 'abbot')
+                    ? 'parents'
+                    : 'abbot',
+              photoUrl: rec.photoUrl || '',
               ...(item.enrollmentType === 'returning' ? { reEnrolledOnlineYear: yearStr, lastReturningSubId: sid } : {}),
               removedFromActive: false
             };
@@ -946,6 +1012,7 @@ export default function App() {
                 district: newProfile.district,
                 province: newProfile.province,
                 guardianPhone: newProfile.guardianPhone,
+                photoUrl: newProfile.photoUrl || '',
                 placementStatus: item.enrollmentType === 'returning' ? undefined : 'pending_test',
                 placementDecision: item.enrollmentType === 'returning' ? 'returning' : 'new'
               });
@@ -1951,8 +2018,21 @@ export default function App() {
           province: student.province !== undefined ? student.province : (baseRow?.province || ''),
           fatherName: student.fatherName !== undefined ? student.fatherName : (baseRow?.fatherName || ''),
           motherName: student.motherName !== undefined ? student.motherName : (baseRow?.motherName || ''),
+          guardianType: student.guardianType !== undefined ? student.guardianType : (baseRow?.guardianType || 'parents'),
+          abbotName: student.abbotName !== undefined ? student.abbotName : (baseRow?.abbotName || ''),
+          guardianVillage: student.guardianVillage !== undefined ? student.guardianVillage : (baseRow?.guardianVillage || ''),
+          guardianCommune: student.guardianCommune !== undefined ? student.guardianCommune : (baseRow?.guardianCommune || ''),
+          guardianDistrict: student.guardianDistrict !== undefined ? student.guardianDistrict : (baseRow?.guardianDistrict || ''),
+          guardianProvince: student.guardianProvince !== undefined ? student.guardianProvince : (baseRow?.guardianProvince || ''),
+          guardianPhoneOwner: student.guardianPhoneOwner !== undefined ? student.guardianPhoneOwner : (baseRow?.guardianPhoneOwner || (baseRow?.guardianType === 'abbot' ? 'abbot' : 'parents')),
+          secondaryPhone: student.secondaryPhone !== undefined ? student.secondaryPhone : (baseRow?.secondaryPhone || ''),
+          secondaryPhoneOwner:
+            student.secondaryPhoneOwner !== undefined
+              ? student.secondaryPhoneOwner
+              : baseRow?.secondaryPhoneOwner || (baseRow?.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot'),
           studentId: student.studentId !== undefined && student.studentId !== '' ? student.studentId : (baseRow?.studentId || ''),
           guardianPhone: student.guardianPhone !== undefined ? student.guardianPhone : (baseRow?.guardianPhone || ''),
+          photoUrl: student.photoUrl !== undefined ? student.photoUrl : (baseRow?.photoUrl || ''),
           ...(baseRow?.onlineSubmissionId ? { onlineSubmissionId: baseRow.onlineSubmissionId, submittedVia: baseRow.submittedVia } : {}),
           ...(baseRow?.reEnrolledOnlineYear ? { reEnrolledOnlineYear: baseRow.reEnrolledOnlineYear, lastReturningSubId: baseRow.lastReturningSubId } : {}),
           removedFromActive: false
@@ -1994,6 +2074,7 @@ export default function App() {
                   nextGraduated[gIdx] = {
                     ...nextGraduated[gIdx],
                     studentId: profHit.row.studentId || nextGraduated[gIdx].studentId || '',
+                    photoUrl: profHit.row.photoUrl || nextGraduated[gIdx].photoUrl || '',
                     archivedProfile: { ...profHit.row }
                   };
                 }

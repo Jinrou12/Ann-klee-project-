@@ -17,7 +17,9 @@ import {
   RotateCcw,
   Camera,
   Phone,
-  Users
+  Users,
+  Image as ImageIcon,
+  User
 } from 'lucide-react';
 import {
   parseStudentFile,
@@ -31,6 +33,9 @@ import {
 } from '../utils/studentMaster';
 import { INITIAL_PRIMARY_STATS_2026 } from '../utils/schoolAdminData';
 import { INITIAL_STUDENT_PROFILES_2026, computeNextAvailableStudentId } from '../utils/studentHistoryData';
+import { isValidPhotoSrc } from '../utils/photoStorageService';
+import PhotoStorageAlertBanner from './PhotoStorageAlertBanner';
+import StudentPhotoGalleryModal from './StudentPhotoGalleryModal';
 import { exportMultiSheetAdminExcel } from '../utils/excelExporter';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
@@ -234,6 +239,8 @@ export default function StudentMasterModal({
   const [editPhone, setEditPhone] = useState('');
 
   const [uploadStatus, setUploadStatus] = useState(null);
+  const [photoGalleryOpen, setPhotoGalleryOpen] = useState(false);
+  const [singlePhotoStudent, setSinglePhotoStudent] = useState(null);
 
   // Pause background rail animations & prevent background scroll chaining while modal is open (smooth 60fps PC + Mobile scroll)
   useEffect(() => {
@@ -284,7 +291,8 @@ export default function StudentMasterModal({
             fatherName: pickStr(overrideExisting ? row.fatherName : prev.fatherName, overrideExisting ? prev.fatherName : row.fatherName),
             motherName: pickStr(overrideExisting ? row.motherName : prev.motherName, overrideExisting ? prev.motherName : row.motherName),
             studentId: pickStr(overrideExisting ? row.studentId : prev.studentId, overrideExisting ? prev.studentId : row.studentId),
-            guardianPhone: pickStr(overrideExisting ? row.guardianPhone : prev.guardianPhone, overrideExisting ? prev.guardianPhone : row.guardianPhone)
+            guardianPhone: pickStr(overrideExisting ? row.guardianPhone : prev.guardianPhone, overrideExisting ? prev.guardianPhone : row.guardianPhone),
+            photoUrl: pickStr(overrideExisting ? row.photoUrl : prev.photoUrl, overrideExisting ? prev.photoUrl : row.photoUrl)
           });
         });
       });
@@ -371,7 +379,8 @@ export default function StudentMasterModal({
         fatherName: nonEmpty(s.fatherName, ref?.fatherName),
         motherName: nonEmpty(s.motherName, ref?.motherName),
         studentId: nonEmpty(s.studentId, ref?.studentId),
-        guardianPhone: nonEmpty(s.guardianPhone, ref?.guardianPhone)
+        guardianPhone: nonEmpty(s.guardianPhone, ref?.guardianPhone),
+        photoUrl: nonEmpty(s.photoUrl, ref?.photoUrl)
       };
     });
   }, [isOpen, students, studentDetailLookup]);
@@ -458,6 +467,32 @@ export default function StudentMasterModal({
       String(s.graduationReason || '').toLowerCase().includes(q)
     );
   }, [sortedGraduated, searchTerm]);
+
+  const handleUpdateMasterStudentPhoto = (student, nextPhotoUrl) => {
+    if (!student) return;
+    const updatedList = students.map((s) =>
+      s.id === student.id ? { ...s, photoUrl: nextPhotoUrl || '' } : s
+    );
+    const updatedStudent = { ...student, photoUrl: nextPhotoUrl || '' };
+    onUpdateStudents(updatedList, {
+      syncChanges: [
+        {
+          type: 'update',
+          previousName: student.name,
+          student: updatedStudent
+        }
+      ]
+    });
+    if (singlePhotoStudent && singlePhotoStudent.id === student.id) {
+      setSinglePhotoStudent(updatedStudent);
+    }
+    setUploadStatus({
+      type: 'success',
+      msg: nextPhotoUrl
+        ? `បានរក្សាទុករូបថត ៤×៦ របស់ «${student.name}» រួចរាល់!`
+        : `បានលុបរូបថតរបស់ «${student.name}» រួចរាល់!`
+    });
+  };
 
   if (!isOpen) return null;
 
@@ -1248,6 +1283,7 @@ export default function StudentMasterModal({
             background: '#ffffff'
           }}
         >
+          <PhotoStorageAlertBanner canEdit={canEdit} isMobile={isMobile} style={{ marginBottom: 8 }} />
           {/* Alert Status */}
           {uploadStatus && (
             <div
@@ -1341,6 +1377,27 @@ export default function StudentMasterModal({
                     <span>ស្កេនសំបុត្រកំណើត</span>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setPhotoGalleryOpen(true)}
+                  style={{
+                    background: '#f5f3ff',
+                    color: '#6d28d9',
+                    border: '1px solid #c4b5fd',
+                    padding: isMobile ? '7px 10px' : '8px 12px',
+                    borderRadius: 9,
+                    fontSize: 12.2,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5
+                  }}
+                >
+                  <ImageIcon size={14} />
+                  <span>{isMobile ? 'រូបសិស្ស' : `រូបសិស្ស (${toKhmerDigits(filteredStudents.filter((x) => isValidPhotoSrc(x.photoUrl)).length)}/${toKhmerDigits(filteredStudents.length)})`}</span>
+                </button>
 
                 {canEdit && canUploadExcel && (
                   <label
@@ -1806,6 +1863,32 @@ export default function StudentMasterModal({
                         ) : (
                           <>
                             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                              <button
+                                type="button"
+                                onClick={() => setSinglePhotoStudent(s)}
+                                title="ចុចមើល ឬដាក់រូបថត ៤×៦"
+                                style={{
+                                  width: 44,
+                                  height: 54,
+                                  borderRadius: 7,
+                                  border: isValidPhotoSrc(s.photoUrl) ? '1.5px solid #0f766e' : '1.5px dashed #cbd5e1',
+                                  background: '#f8fafc',
+                                  padding: 0,
+                                  overflow: 'hidden',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  color: '#94a3b8',
+                                  flexShrink: 0,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                {isValidPhotoSrc(s.photoUrl) ? (
+                                  <img src={s.photoUrl} alt={s.name} crossOrigin="anonymous" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                                ) : (
+                                  <User size={16} />
+                                )}
+                              </button>
                               <div style={{ minWidth: 0, flex: 1 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                   <span style={{ fontSize: 11.8, color: '#64748b', fontWeight: 700 }}>{toKhmerDigits(index + 1)}.</span>
@@ -2790,6 +2873,22 @@ export default function StudentMasterModal({
           )}
         </div>
       </div>
+
+      {/* 4x6 Student Photo Gallery & Single Lightbox Modal inside បញ្ជីសិស្ស */}
+      <StudentPhotoGalleryModal
+        isOpen={photoGalleryOpen || Boolean(singlePhotoStudent)}
+        onClose={() => {
+          setPhotoGalleryOpen(false);
+          setSinglePhotoStudent(null);
+        }}
+        title={`រូបថត ៤×៦ សមណសិស្ស — ${activeClassRightLabel}`}
+        singleStudent={singlePhotoStudent}
+        students={filteredStudents}
+        canEdit={canEdit}
+        isMobile={isMobile}
+        useKhmerNumerals
+        onUpdatePhoto={handleUpdateMasterStudentPhoto}
+      />
     </div>
   );
 }

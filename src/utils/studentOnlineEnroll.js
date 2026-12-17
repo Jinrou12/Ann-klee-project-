@@ -197,7 +197,29 @@ export async function publishReturningStudentDirectory(year, gradesData = {}) {
         commune: r.commune || '',
         district: r.district || '',
         province: r.province || '',
-        guardianPhone: r.guardianPhone || ''
+        guardianType: r.guardianType === 'abbot' ? 'abbot' : 'parents',
+        fatherName: r.fatherName || '',
+        motherName: r.motherName || '',
+        abbotName: r.abbotName || '',
+        guardianVillage: r.guardianVillage || '',
+        guardianCommune: r.guardianCommune || '',
+        guardianDistrict: r.guardianDistrict || '',
+        guardianProvince: r.guardianProvince || '',
+        guardianPhone: r.guardianPhone || '',
+        guardianPhoneOwner:
+          r.guardianPhoneOwner === 'abbot' || r.guardianPhoneOwner === 'parents'
+            ? r.guardianPhoneOwner
+            : r.guardianType === 'abbot'
+              ? 'abbot'
+              : 'parents',
+        secondaryPhone: r.secondaryPhone || '',
+        secondaryPhoneOwner:
+          r.secondaryPhoneOwner === 'abbot' || r.secondaryPhoneOwner === 'parents'
+            ? r.secondaryPhoneOwner
+            : r.guardianPhoneOwner === 'abbot' || (!r.guardianPhoneOwner && r.guardianType === 'abbot')
+              ? 'parents'
+              : 'abbot',
+        photoUrl: r.photoUrl || ''
       });
     });
   });
@@ -329,7 +351,18 @@ async function notifyAdminsStudentEnrollTelegram(payload) {
       ...(rec.studentId ? [`🏷️ ID សម្គាល់ដើម៖ <code>${escapeHtml(rec.studentId)}</code>`] : ['🏷️ ID សម្គាល់៖ <i>រង់ចាំចេញក្រោយជាប់ Test</i>']),
       `📚 ថ្នាក់ស្នើរៀន៖ <b>${escapeHtml(gradeLabel)}</b> (ឆ្នាំ ${escapeHtml(toKhmerDigits(payload.year))})`,
       ...(rec.dob ? [`🎂 ថ្ងៃកំណើត៖ ${escapeHtml(rec.dob)}`] : []),
-      ...(rec.guardianPhone ? [`📞 ទូរស័ព្ទ៖ <code>${escapeHtml(rec.guardianPhone)}</code>`] : []),
+      ...(rec.guardianType === 'abbot' && rec.abbotName
+        ? [`🙏 ព្រះគ្រូចៅអធិការ៖ ${escapeHtml(rec.abbotName)}`]
+        : rec.fatherName || rec.motherName
+          ? [`👨‍👩‍👦 អាណាព្យាបាល៖ ${escapeHtml([rec.fatherName && `ឪពុក ${rec.fatherName}`, rec.motherName && `ម្ដាយ ${rec.motherName}`].filter(Boolean).join(' • '))}`]
+          : []),
+      ...(rec.guardianPhone
+        ? [`📞 ទូរស័ព្ទ៖ <code>${escapeHtml(`${rec.guardianPhoneOwner === 'abbot' ? '(វត្ត) ' : '(ឪ/ម) '}${rec.guardianPhone}`)}</code>`]
+        : []),
+      ...(rec.secondaryPhone
+        ? [`📞 ទូរស័ព្ទទី ២៖ <code>${escapeHtml(`${rec.secondaryPhoneOwner === 'abbot' ? '(វត្ត) ' : '(ឪ/ម) '}${rec.secondaryPhone}`)}</code>`]
+        : []),
+      `🖼 រូបថត ៤×៦៖ ${rec.photoUrl ? '✅ បានភ្ជាប់រួច' : '— មិនបានភ្ជាប់'}`,
       `📄 ស្ថានភាព៖ <b>${isReturning ? 'រក្សា ID ដើម • គ្មានស្ទួន' : 'រត់ចូលប្រវត្តិរូបសិស្សថ្មី + រងចាំ Test ស្វ័យប្រវត្តិ'}</b>`,
       `🕒 ម៉ោងដាក់ពាក្យ៖ ${escapeHtml(nowTime)}`
     ].join('\n');
@@ -365,6 +398,20 @@ export async function submitOnlineStudentEnrollment(input, { year } = {}) {
 
   const cleanStr = (v) => String(v ?? '').trim();
   const cleanPhone = toArabicDigits(cleanStr(input.guardianPhone)).replace(/[^0-9+]/g, '');
+  const cleanSecondaryPhone = toArabicDigits(cleanStr(input.secondaryPhone)).replace(/[^0-9+]/g, '');
+  const resolvedGuardianType = input.guardianType === 'abbot' ? 'abbot' : 'parents';
+  const resolvedPhoneOwner =
+    input.guardianPhoneOwner === 'abbot' || input.guardianPhoneOwner === 'parents'
+      ? input.guardianPhoneOwner
+      : resolvedGuardianType === 'abbot'
+        ? 'abbot'
+        : 'parents';
+  const resolvedSecondaryOwner =
+    input.secondaryPhoneOwner === 'abbot' || input.secondaryPhoneOwner === 'parents'
+      ? input.secondaryPhoneOwner
+      : resolvedPhoneOwner === 'abbot'
+        ? 'parents'
+        : 'abbot';
 
   const record = {
     id:
@@ -386,7 +433,25 @@ export async function submitOnlineStudentEnrollment(input, { year } = {}) {
     province: cleanStr(input.province),
     // Returning students keep their exact original ID; new students get blank ID until passing Test!
     studentId: enrollmentType === 'returning' ? cleanStr(input.studentId) : '',
+    guardianType: resolvedGuardianType,
+    fatherName: cleanStr(input.fatherName),
+    motherName: cleanStr(input.motherName),
+    abbotName: cleanStr(input.abbotName),
+    guardianVillage: cleanStr(input.guardianVillage),
+    guardianCommune: cleanStr(input.guardianCommune),
+    guardianDistrict: cleanStr(input.guardianDistrict),
+    guardianProvince: cleanStr(input.guardianProvince),
     guardianPhone: cleanPhone,
+    guardianPhoneOwner: resolvedPhoneOwner,
+    secondaryPhone: cleanSecondaryPhone,
+    secondaryPhoneOwner: resolvedSecondaryOwner,
+    photoUrl:
+      typeof input.photoUrl === 'string' &&
+      (input.photoUrl.startsWith('https://') ||
+        input.photoUrl.startsWith('http://') ||
+        input.photoUrl.startsWith('data:image/'))
+        ? input.photoUrl
+        : '',
     reEnrolledOnlineYear: enrollmentType === 'returning' ? y : ''
   };
 

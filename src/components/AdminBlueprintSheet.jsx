@@ -526,6 +526,7 @@ function renderBlueprintHeader(header) {
               <img
                 src={pBox.photoDataUrl}
                 alt={pBox.label || 'រូបថត ៤×៦'}
+                crossOrigin={String(pBox.photoDataUrl).startsWith('http') ? 'anonymous' : undefined}
                 style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
               />
             ) : (

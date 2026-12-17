@@ -18,12 +18,15 @@ import {
 import {
   fetchTeacherApplyConfig,
   submitOnlineTeacherApplication,
-  processPortraitPhoto4x6,
-  capturePortrait4x6FromVideo,
   formatDobAndAgeFromParts,
   composeKhmerAddress,
   DEFAULT_WORK_UNIT
 } from '../utils/teacherOnlineIntake';
+import {
+  uploadPortrait4x6ToStorage,
+  captureAndUploadPortrait4x6,
+  deletePhotoFromStorageByUrl
+} from '../utils/photoStorageService';
 import { KHMER_SOLAR_MONTHS, getLiveTodayKhmerDates } from '../utils/khmerCalendar';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 
@@ -226,10 +229,17 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
     setPhotoBusy(true);
     setPhotoError('');
     try {
-      const processed = await processPortraitPhoto4x6(file);
-      setPhotoDataUrl(processed);
+      const oldUrl = photoDataUrl;
+      const { publicUrl } = await uploadPortrait4x6ToStorage(file, {
+        category: 'teachers',
+        entityHint: nameLatin || 'teacher'
+      });
+      setPhotoDataUrl(publicUrl);
+      if (oldUrl && oldUrl !== publicUrl) {
+        deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+      }
     } catch (err) {
-      setPhotoError(err?.message || 'មិនអាចដំណើរការរូបភាពបានទេ សូមសាកម្ដងទៀត');
+      setPhotoError(err?.message || '⚠️ មិនអាចផ្ទុករូបភាពទៅ Cloud បានទេ សូមសាកម្ដងទៀត!');
     } finally {
       setPhotoBusy(false);
     }
@@ -266,13 +276,26 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
     }
   };
 
-  const handleSnapWebcam = () => {
+  const handleSnapWebcam = async () => {
+    setPhotoBusy(true);
+    setWebcamError('');
     try {
-      const dataUrl = capturePortrait4x6FromVideo(videoRef.current, { mirror: true });
-      setPhotoDataUrl(dataUrl);
+      const oldUrl = photoDataUrl;
+      const { publicUrl } = await captureAndUploadPortrait4x6(videoRef.current, {
+        category: 'teachers',
+        entityHint: nameLatin || 'teacher'
+      });
+      setPhotoDataUrl(publicUrl);
+      if (oldUrl && oldUrl !== publicUrl) {
+        deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+      }
       stopWebcam();
     } catch (err) {
-      setWebcamError(err?.message || 'មិនអាចថតរូបបានទេ សូមសាកម្ដងទៀត');
+      const msg = err?.message || '⚠️ មិនអាចថត និងផ្ទុករូបភាពបានទេ សូមសាកម្ដងទៀត!';
+      setWebcamError(msg);
+      setPhotoError(msg);
+    } finally {
+      setPhotoBusy(false);
     }
   };
 
@@ -782,7 +805,11 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                     {photoDataUrl && (
                       <button
                         type="button"
-                        onClick={() => setPhotoDataUrl('')}
+                        onClick={() => {
+                          const oldUrl = photoDataUrl;
+                          setPhotoDataUrl('');
+                          if (oldUrl) deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+                        }}
                         title="លុបរូបថត"
                         style={{
                           display: 'inline-flex',
@@ -827,7 +854,21 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                     }}
                   />
                   {photoError && (
-                    <div style={{ fontSize: 12.5, color: '#dc2626', fontWeight: 700 }}>{photoError}</div>
+                    <div
+                      role="alert"
+                      style={{
+                        fontSize: 12.6,
+                        color: '#b91c1c',
+                        fontWeight: 700,
+                        background: '#fef2f2',
+                        border: '1.5px solid #f87171',
+                        borderRadius: 10,
+                        padding: '8px 10px',
+                        lineHeight: 1.5
+                      }}
+                    >
+                      {photoError}
+                    </div>
                   )}
                 </div>
               </div>

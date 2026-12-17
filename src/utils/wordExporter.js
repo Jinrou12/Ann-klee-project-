@@ -4466,9 +4466,15 @@ export async function exportGenericAdminDocToWord({
     }
 
     (table.rows || []).forEach((row) => {
+      let colCursor = 0;
       const cells = row
-        .map((cell, i) => {
+        .map((cell) => {
           const obj = typeof cell === 'object' && cell !== null ? cell : { text: String(cell ?? '') };
+          const span = Math.max(1, obj.colSpan || 1);
+          let spanW = 0;
+          for (let k = 0; k < span; k++) spanW += colWidths[colCursor + k] || 0;
+          const fallbackAlign = colAligns[colCursor] || 'center';
+          colCursor += span;
           const lines = String(obj.text ?? '').split('\n');
           const cellBody = lines
             .map((line) =>
@@ -4478,11 +4484,14 @@ export async function exportGenericAdminDocToWord({
                 bold: Boolean(obj.bold),
                 underline: obj.underline || false,
                 color: normWordHexColor(obj.color, '000000'),
-                align: obj.align || colAligns[i] || 'center'
+                align: obj.align || fallbackAlign
               })
             )
             .join('');
-          return wCell(cellBody, { widthDxa: colWidths[i] || 1000 });
+          return wCell(cellBody, {
+            widthDxa: spanW || 1000,
+            ...(span > 1 ? { gridSpan: span } : {})
+          });
         })
         .join('');
       const trPrXml =
@@ -5204,26 +5213,45 @@ export function buildAdminBlueprintWordXml(blueprint, { hasEmbeddedPhoto = false
   return { bodyXml: parts.join(''), pageSize, pageMargins };
 }
 
-async function convertPhotoDataUrlToPngBytes(dataUrl) {
-  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return null;
+async function convertPhotoDataUrlToPngBytes(photoSrc) {
+  if (
+    !photoSrc ||
+    typeof photoSrc !== 'string' ||
+    (!photoSrc.startsWith('data:image/') && !photoSrc.startsWith('https://') && !photoSrc.startsWith('http://'))
+  ) {
+    return null;
+  }
   try {
-    const img = await new Promise((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('image decode failed'));
-      el.src = dataUrl;
-    });
-    const w = img.naturalWidth || 312;
-    const h = img.naturalHeight || 384;
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return null;
-    ctx.drawImage(img, 0, 0, w, h);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    if (!blob) return null;
-    return new Uint8Array(await blob.arrayBuffer());
+    let imgSrc = photoSrc;
+    let objectUrlToRevoke = null;
+    if (photoSrc.startsWith('http://') || photoSrc.startsWith('https://')) {
+      const res = await fetch(photoSrc, { mode: 'cors' });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      objectUrlToRevoke = URL.createObjectURL(blob);
+      imgSrc = objectUrlToRevoke;
+    }
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('image decode failed'));
+        el.src = imgSrc;
+      });
+      const w = img.naturalWidth || 312;
+      const h = img.naturalHeight || 384;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0, w, h);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) return null;
+      return new Uint8Array(await blob.arrayBuffer());
+    } finally {
+      if (objectUrlToRevoke) URL.revokeObjectURL(objectUrlToRevoke);
+    }
   } catch {
     return null;
   }

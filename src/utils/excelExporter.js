@@ -4364,12 +4364,29 @@ function buildGenericAdminWorksheetSpec(spec, dividerPng) {
 
   const alignStyleMap = { left: 6, center: 5, right: 7 };
   const baseRowHeight = Number(spec.minRowHeight) > 0 ? Number(spec.minRowHeight) : 22;
-  (spec.rows || []).forEach((r) => {
+  const rowMergesByRowIdx = new Map();
+  if (Array.isArray(spec.rowMerges)) {
+    spec.rowMerges.forEach((m) => {
+      if (!m || typeof m.rowIdx !== 'number') return;
+      if (!rowMergesByRowIdx.has(m.rowIdx)) rowMergesByRowIdx.set(m.rowIdx, []);
+      rowMergesByRowIdx.get(m.rowIdx).push(m);
+    });
+  }
+  (spec.rows || []).forEach((r, rIdx) => {
     const cleanedRow = r.map((val) => stripGenericExcelMarkers(val));
+    const rn = rows.length + 1;
+    const rowMergeSpecs = rowMergesByRowIdx.get(rIdx) || [];
+    const customAlignByCol = new Map();
+    rowMergeSpecs.forEach((m) => {
+      if (typeof m.startCol === 'number' && typeof m.endCol === 'number' && m.endCol > m.startCol) {
+        merges.push(`${cellRef(rn, m.startCol)}:${cellRef(rn, m.endCol)}`);
+        if (m.align) customAlignByCol.set(m.startCol, m.align);
+      }
+    });
     rows.push({
       height: estimateTableRowHeight(cleanedRow, colWidths, baseRowHeight),
       cells: cleanedRow.map((val, cIdx) => {
-        const a = (spec.colAligns && spec.colAligns[cIdx]) || 'center';
+        const a = customAlignByCol.get(cIdx) || (spec.colAligns && spec.colAligns[cIdx]) || 'center';
         return { v: val, s: alignStyleMap[a] ?? 5 };
       })
     });

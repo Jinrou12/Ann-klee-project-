@@ -49,9 +49,13 @@ import {
   buildPublicTeacherHrUrl,
   fetchTeacherHrConfig,
   saveTeacherHrConfig,
-  deleteOnlineTeacherSubmission,
-  processPortraitPhoto4x6
+  deleteOnlineTeacherSubmission
 } from '../utils/teacherOnlineIntake';
+import {
+  uploadPortrait4x6ToStorage,
+  deletePhotoFromStorageByUrl
+} from '../utils/photoStorageService';
+import PhotoStorageAlertBanner from './PhotoStorageAlertBanner';
 
 const MOUL_FONT = DOC_FONTS.MOUL;
 
@@ -421,11 +425,18 @@ export default function TeacherHrLeaveView({
     if (!file) return;
     setEditorPhotoBusy(true);
     try {
-      const processed = await processPortraitPhoto4x6(file);
-      setEditor((p) => (p ? { ...p, form: { ...p.form, photoDataUrl: processed } } : p));
-      showToast('បានដាក់រូបថត ៤×៦ លើ CV រួចរាល់');
+      const oldUrl = editor?.form?.photoDataUrl || '';
+      const { publicUrl } = await uploadPortrait4x6ToStorage(file, {
+        category: 'teachers',
+        entityHint: editor?.form?.id || 'teacher'
+      });
+      setEditor((p) => (p ? { ...p, form: { ...p.form, photoDataUrl: publicUrl } } : p));
+      if (oldUrl && oldUrl !== publicUrl) {
+        deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+      }
+      showToast('បានផ្ទុករូបថត ៤×៦ ទៅ Cloud និងដាក់លើ CV រួចរាល់');
     } catch (err) {
-      alert(err?.message || 'មិនអាចអានរូបភាពបានទេ');
+      alert(err?.message || '⚠️ មិនអាចផ្ទុករូបភាពទៅ Cloud បានទេ សូមពិនិត្យ Supabase Storage!');
     } finally {
       setEditorPhotoBusy(false);
     }
@@ -713,6 +724,7 @@ export default function TeacherHrLeaveView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
+      <PhotoStorageAlertBanner canEdit={canEdit} isMobile={isMobile} />
       {/* Top Toolbar (Unified ExamApplicationView Gold-Standard Layout) */}
       <div
         className="no-print admin-report-paper-shift"

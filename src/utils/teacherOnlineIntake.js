@@ -634,9 +634,13 @@ export async function submitOnlineTeacherApplication(formInput, { year } = {}) {
     solarDate: liveDates.solarDateMake,
     directorLunarDate: '',
     directorSolarDate: '',
-    photoDataUrl: typeof formInput.photoDataUrl === 'string' && formInput.photoDataUrl.startsWith('data:image/')
-      ? formInput.photoDataUrl
-      : ''
+    photoDataUrl:
+      typeof formInput.photoDataUrl === 'string' &&
+      (formInput.photoDataUrl.startsWith('https://') ||
+        formInput.photoDataUrl.startsWith('http://') ||
+        formInput.photoDataUrl.startsWith('data:image/'))
+        ? formInput.photoDataUrl
+        : ''
   };
 
   return persistOnlineHrSubmission({ submissionId, formType: 'application', year: y, record });

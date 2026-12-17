@@ -20,7 +20,10 @@ import {
   X,
   Lock,
   Unlock,
-  Tag
+  Tag,
+  Image as ImageIcon,
+  User,
+  Trash2
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
 import OfficialSchoolHistoryDocument from './OfficialSchoolHistoryDocument';
@@ -41,6 +44,13 @@ import {
   saveStudentEnrollConfig,
   publishReturningStudentDirectory
 } from '../utils/studentOnlineEnroll';
+import {
+  uploadPortrait4x6ToStorage,
+  deletePhotoFromStorageByUrl,
+  isValidPhotoSrc
+} from '../utils/photoStorageService';
+import PhotoStorageAlertBanner from './PhotoStorageAlertBanner';
+import StudentPhotoGalleryModal from './StudentPhotoGalleryModal';
 import { normalizeStudentNameKey } from '../utils/studentMaster';
 import { buildSchoolHistoryModel, SCHOOL_HISTORY_STORAGE_KEY } from '../utils/schoolHistoryBuilder';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
@@ -126,6 +136,74 @@ function serializeHistoryDraft(draft, rawSaved = {}) {
 function getStudentHistoryStorageKey(year = '2026') {
   const y = String(year || '2026').replace(/[^0-9]/g, '') || '2026';
   return `student-history-profiles-${y}`;
+}
+
+const GUARDIAN_PHONE_LEGEND =
+  'សម្គាល់លេខទូរស័ព្ទ៖ (ឪ/ម) = លេខឪពុកម្ដាយ/អាណាព្យាបាល • (វត្ត) = លេខព្រះគ្រូចៅអធិការ';
+
+function isAbbotGuardian(row) {
+  return row?.guardianType === 'abbot';
+}
+
+function resolveGuardianPhoneOwner(row) {
+  if (row?.guardianPhoneOwner === 'abbot') return 'abbot';
+  if (row?.guardianPhoneOwner === 'parents') return 'parents';
+  return isAbbotGuardian(row) ? 'abbot' : 'parents';
+}
+
+function resolveSecondaryPhoneOwner(row) {
+  if (row?.secondaryPhoneOwner === 'abbot') return 'abbot';
+  if (row?.secondaryPhoneOwner === 'parents') return 'parents';
+  return resolveGuardianPhoneOwner(row) === 'abbot' ? 'parents' : 'abbot';
+}
+
+function formatTaggedGuardianPhone(rawPhone, owner = 'parents', fmt = (v) => String(v ?? '')) {
+  const clean = String(rawPhone || '').trim();
+  if (!clean) return '';
+  const num = fmt(clean);
+  return owner === 'abbot' ? `(វត្ត) ${num}` : `(ឪ/ម) ${num}`;
+}
+
+function getGuardianPhoneEntries(row, fmt = (v) => String(v ?? '')) {
+  const entries = [];
+  const p1 = String(row?.guardianPhone || '').trim();
+  if (p1) {
+    const o1 = resolveGuardianPhoneOwner(row);
+    entries.push({
+      which: 'primary',
+      owner: o1,
+      tag: o1 === 'abbot' ? '(វត្ត)' : '(ឪ/ម)',
+      phoneRaw: p1,
+      phoneFmt: fmt(p1),
+      text: formatTaggedGuardianPhone(p1, o1, fmt)
+    });
+  }
+  const p2 = String(row?.secondaryPhone || '').trim();
+  if (p2) {
+    const o2 = resolveSecondaryPhoneOwner(row);
+    entries.push({
+      which: 'secondary',
+      owner: o2,
+      tag: o2 === 'abbot' ? '(វត្ត)' : '(ឪ/ម)',
+      phoneRaw: p2,
+      phoneFmt: fmt(p2),
+      text: formatTaggedGuardianPhone(p2, o2, fmt)
+    });
+  }
+  return entries;
+}
+
+function formatGuardianPhonesMultiline(row, fmt = (v) => String(v ?? '')) {
+  return getGuardianPhoneEntries(row, fmt)
+    .map((e) => e.text)
+    .join('\n');
+}
+
+function formatAbbotDisplay(rawName) {
+  const clean = String(rawName || '').trim();
+  if (!clean) return '';
+  if (/^(ព្រះ|ចៅអធិការ)/.test(clean)) return clean;
+  return `ព្រះគ្រូចៅអធិការ ${clean}`;
 }
 
 const thStyle = {
@@ -386,6 +464,592 @@ function OfficialStudentProfilesDoc({
   );
 }
 
+function OfficialStudentGuardiansDoc({
+  id,
+  gradeLabel,
+  academicYearRange,
+  rows,
+  useKhmerNumerals,
+  activeMasterNameSet = null,
+  isExportingPdf = false,
+  canEdit = false,
+  onInlineSaveRow = null,
+  onOpenEditDrawer = null,
+  onQuickTogglePhoneOwner = null
+}) {
+  const [editingRowId, setEditingRowId] = useState(null);
+  const [rowDraft, setRowDraft] = useState(null);
+  const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v ?? ''));
+  const abbotCount = rows.filter((r) => isAbbotGuardian(r)).length;
+  const parentsCount = rows.length - abbotCount;
+
+  const canInline = Boolean(canEdit && !isExportingPdf && onInlineSaveRow);
+  const activeDraft =
+    canInline && rowDraft && rows.some((r) => r.id === rowDraft.rowId) ? rowDraft : null;
+  const activeEditingId = activeDraft ? editingRowId : null;
+  const showActionCol = Boolean(canEdit && !isExportingPdf && (onOpenEditDrawer || activeEditingId));
+
+  const closeEdit = () => {
+    setEditingRowId(null);
+    setRowDraft(null);
+  };
+
+  const commitEdit = () => {
+    if (!activeDraft || !onInlineSaveRow) return closeEdit();
+    onInlineSaveRow(activeDraft.rowId, activeDraft.values);
+    closeEdit();
+  };
+
+  return (
+    <div
+      id={id}
+      className="printable-document printable-document-landscape"
+      data-orientation="landscape"
+      style={{ background: '#ffffff', color: '#000000' }}
+    >
+      <div style={{ textAlign: 'center', marginBottom: 10 }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleMain.screenPx }}>
+          បញ្ជីព័ត៌មានអាណាព្យាបាលសមណសិស្ស {gradeLabel} ឆ្នាំសិក្សា {academicYearRange}
+        </div>
+        <div style={{ fontFamily: SIEMREAP_FONT, fontSize: DOC_TYPOGRAPHY.titleSchool.screenPx, marginTop: 2 }}>
+          សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម
+        </div>
+      </div>
+
+      <table
+        className={`official-grid official-grid-compact new-module-print-table${showActionCol ? ' has-inline-action-col' : ''}`}
+        style={{ width: '100%', tableLayout: 'fixed', background: 'transparent' }}
+      >
+        <colgroup>
+          <col style={{ width: '3.5%' }} />
+          <col style={{ width: '14%' }} />
+          <col style={{ width: '13%' }} />
+          <col style={{ width: '13%' }} />
+          <col style={{ width: '10.5%' }} />
+          <col style={{ width: '10.5%' }} />
+          <col style={{ width: '10.5%' }} />
+          <col style={{ width: '10%' }} />
+          <col style={{ width: '15%' }} />
+          <InlineActionCol show={showActionCol} width={30} />
+        </colgroup>
+        <thead>
+          <tr>
+            <th rowSpan={2} style={thStyle}>ល.រ</th>
+            <th rowSpan={2} style={thStyle}>គោត្តនាម-នាម</th>
+            <th colSpan={2} style={thStyle}>ឈ្មោះអាណាព្យាបាល</th>
+            <th colSpan={4} style={thStyle}>ទីតាំង/អាសយដ្ឋានអាណាព្យាបាល</th>
+            <th rowSpan={2} style={thStyle}>លេខទូរស័ព្ទ</th>
+            <InlineActionTh show={showActionCol} rowSpan={2} width={30} />
+          </tr>
+          <tr>
+            <th className="official-subth" style={thSubStyle}>ឈ្មោះឪពុក</th>
+            <th className="official-subth" style={thSubStyle}>ឈ្មោះម្ដាយ</th>
+            <th className="official-subth" style={thSubStyle}>ភូមិ</th>
+            <th className="official-subth" style={thSubStyle}>ឃុំ/សង្កាត់</th>
+            <th className="official-subth" style={thSubStyle}>ស្រុក/ខណ្ឌ</th>
+            <th className="official-subth" style={thSubStyle}>រាជធានី/ខេត្ត</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, idx) => {
+            const isEditing = canInline && activeEditingId === r.id;
+            const rowIsAbbot = isAbbotGuardian(r);
+            const rowPhoneOwner = resolveGuardianPhoneOwner(r);
+            const rowSecondaryOwner = resolveSecondaryPhoneOwner(r);
+            const startEdit = (focus = 'fatherName') => {
+              if (!canInline || isEditing) return;
+              setEditingRowId(r.id);
+              setRowDraft({
+                rowId: r.id,
+                focus,
+                showSecondary: Boolean(String(r.secondaryPhone || '').trim()),
+                values: {
+                  name: r.name || '',
+                  guardianType: rowIsAbbot ? 'abbot' : 'parents',
+                  fatherName: r.fatherName || '',
+                  motherName: r.motherName || '',
+                  abbotName: r.abbotName || '',
+                  guardianVillage: r.guardianVillage || '',
+                  guardianCommune: r.guardianCommune || '',
+                  guardianDistrict: r.guardianDistrict || '',
+                  guardianProvince: r.guardianProvince || '',
+                  guardianPhone: r.guardianPhone || '',
+                  guardianPhoneOwner: rowPhoneOwner,
+                  secondaryPhone: r.secondaryPhone || '',
+                  secondaryPhoneOwner: rowSecondaryOwner
+                }
+              });
+            };
+            const setVal = (field, val) =>
+              setRowDraft((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
+            const switchInlineGuardianType = (nextType) =>
+              setRowDraft((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      focus: nextType === 'abbot' ? 'abbotName' : 'fatherName',
+                      values: {
+                        ...prev.values,
+                        guardianType: nextType,
+                        guardianPhoneOwner: nextType === 'abbot' ? 'abbot' : 'parents'
+                      }
+                    }
+                  : prev
+              );
+
+            const renderSimpleCell = (field, displayText, align = 'center', colPx = 100) => {
+              const fit = !isEditing ? getLandscapeCellAutoFitStyle(displayText, { colPx }) : undefined;
+              return (
+                <td style={{ ...tdStyle, ...(fit || {}), textAlign: align, padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                  {isEditing && activeDraft ? (
+                    <InlineCellInput
+                      compact
+                      align={align}
+                      value={activeDraft.values[field]}
+                      onChange={(v) => setVal(field, v)}
+                      onEnter={commitEdit}
+                      onEscape={closeEdit}
+                      autoFocus={activeDraft.focus === field}
+                    />
+                  ) : (
+                    displayText
+                  )}
+                </td>
+              );
+            };
+
+            const nameKey = normalizeStudentNameKey(r?.name);
+            const isRemoved = Boolean(
+              r.removedFromActive ||
+                (activeMasterNameSet &&
+                  activeMasterNameSet.size > 0 &&
+                  nameKey &&
+                  !activeMasterNameSet.has(nameKey))
+            );
+
+            const draftIsAbbot = isEditing && activeDraft ? activeDraft.values.guardianType === 'abbot' : rowIsAbbot;
+            const abbotDisplay = formatAbbotDisplay(r.abbotName);
+            const abbotFit = !isEditing ? getLandscapeCellAutoFitStyle(abbotDisplay, { colPx: 264 }) : undefined;
+            const fatherFit = !isEditing ? getLandscapeCellAutoFitStyle(r.fatherName || '', { colPx: 130 }) : undefined;
+            const motherFit = !isEditing ? getLandscapeCellAutoFitStyle(r.motherName || '', { colPx: 130 }) : undefined;
+            const phoneEntries = getGuardianPhoneEntries(r, fmt);
+            const longestPhoneLine = phoneEntries.reduce((best, item) => (item.text.length > best.length ? item.text : best), '');
+            const phoneFit = !isEditing ? getLandscapeCellAutoFitStyle(longestPhoneLine, { colPx: 148 }) : undefined;
+
+            return (
+              <tr
+                key={r.id}
+                className={isRemoved && !isExportingPdf ? 'student-profile-removed-row' : undefined}
+                onDoubleClick={
+                  canInline && !isEditing
+                    ? (e) => {
+                        const td = e.target.closest ? e.target.closest('td') : null;
+                        const colIdx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 2;
+                        const fields = rowIsAbbot
+                          ? ['no', 'name', 'abbotName', 'guardianVillage', 'guardianCommune', 'guardianDistrict', 'guardianProvince', 'guardianPhone']
+                          : ['no', 'name', 'fatherName', 'motherName', 'guardianVillage', 'guardianCommune', 'guardianDistrict', 'guardianProvince', 'guardianPhone'];
+                        const focus = fields[colIdx] && fields[colIdx] !== 'no' ? fields[colIdx] : rowIsAbbot ? 'abbotName' : 'fatherName';
+                        startEdit(focus);
+                      }
+                    : undefined
+                }
+                title={
+                  canInline && !isEditing
+                    ? 'ចុចពីរដងដើម្បីកែព័ត៌មានអាណាព្យាបាល/ព្រះគ្រូចៅអធិការ (ឬចុចរូបខ្មៅដៃខាងស្ដាំ)'
+                    : undefined
+                }
+                style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
+              >
+                <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
+                {renderSimpleCell('name', r.name, 'left', 142)}
+
+                {/* Guardian Name: 2 cells (Father | Mother) OR 1 merged cell (colSpan=2) for Abbot */}
+                {draftIsAbbot ? (
+                  <td
+                    colSpan={2}
+                    style={{
+                      ...tdStyle,
+                      ...(abbotFit || {}),
+                      textAlign: 'center',
+                      padding: isEditing ? '2px 3px' : tdStyle.padding
+                    }}
+                  >
+                    {isEditing && activeDraft ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            switchInlineGuardianType('parents');
+                          }}
+                          title="ប្ដូរទៅ ២ ប្រអប់ (ឪពុក / ម្ដាយ)"
+                          style={{
+                            border: '1px solid #0f766e',
+                            background: '#f0fdfa',
+                            color: '#0f766e',
+                            borderRadius: 4,
+                            padding: '1px 4px',
+                            fontSize: 9.5,
+                            fontWeight: 700,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0
+                          }}
+                        >
+                          ចៅអធិការ ⇄
+                        </button>
+                        <InlineCellInput
+                          compact
+                          align="center"
+                          placeholder="ឈ្មោះព្រះគ្រូចៅអធិការ..."
+                          value={activeDraft.values.abbotName}
+                          onChange={(v) => setVal('abbotName', v)}
+                          onEnter={commitEdit}
+                          onEscape={closeEdit}
+                          autoFocus={activeDraft.focus === 'abbotName' || activeDraft.focus === 'fatherName'}
+                        />
+                      </div>
+                    ) : (
+                      abbotDisplay
+                    )}
+                  </td>
+                ) : (
+                  <>
+                    <td
+                      style={{
+                        ...tdStyle,
+                        ...(fatherFit || {}),
+                        textAlign: 'left',
+                        padding: isEditing ? '2px 2px' : tdStyle.padding
+                      }}
+                    >
+                      {isEditing && activeDraft ? (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              switchInlineGuardianType('abbot');
+                            }}
+                            title="ប្ដូរទៅ ១ ប្រអប់ (ព្រះគ្រូចៅអធិការ)"
+                            style={{
+                              border: '1px solid #cbd5e1',
+                              background: '#f8fafc',
+                              color: '#334155',
+                              borderRadius: 4,
+                              padding: '1px 3px',
+                              fontSize: 9.2,
+                              fontWeight: 700,
+                              fontFamily: 'inherit',
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0
+                            }}
+                          >
+                            វត្ត
+                          </button>
+                          <InlineCellInput
+                            compact
+                            align="left"
+                            placeholder="ឈ្មោះឪពុក"
+                            value={activeDraft.values.fatherName}
+                            onChange={(v) => setVal('fatherName', v)}
+                            onEnter={commitEdit}
+                            onEscape={closeEdit}
+                            autoFocus={activeDraft.focus === 'fatherName'}
+                          />
+                        </div>
+                      ) : (
+                        r.fatherName || ''
+                      )}
+                    </td>
+                    <td
+                      style={{
+                        ...tdStyle,
+                        ...(motherFit || {}),
+                        textAlign: 'left',
+                        padding: isEditing ? '2px 2px' : tdStyle.padding
+                      }}
+                    >
+                      {isEditing && activeDraft ? (
+                        <InlineCellInput
+                          compact
+                          align="left"
+                          placeholder="ឈ្មោះម្ដាយ"
+                          value={activeDraft.values.motherName}
+                          onChange={(v) => setVal('motherName', v)}
+                          onEnter={commitEdit}
+                          onEscape={closeEdit}
+                          autoFocus={activeDraft.focus === 'motherName'}
+                        />
+                      ) : (
+                        r.motherName || ''
+                      )}
+                    </td>
+                  </>
+                )}
+
+                {renderSimpleCell('guardianVillage', r.guardianVillage || '', 'center', 105)}
+                {renderSimpleCell('guardianCommune', r.guardianCommune || '', 'center', 105)}
+                {renderSimpleCell('guardianDistrict', r.guardianDistrict || '', 'center', 105)}
+                {renderSimpleCell('guardianProvince', r.guardianProvince || '', 'center', 100)}
+
+                {/* Tagged Phone: (ឪ/ម) or (វត្ត) — supports 1 or 2 numbers + 1-click tag toggle */}
+                <td
+                  style={{
+                    ...tdStyle,
+                    ...(phoneFit || {}),
+                    textAlign: 'center',
+                    whiteSpace: 'nowrap',
+                    lineHeight: phoneEntries.length > 1 && !isEditing ? 1.28 : tdStyle.lineHeight,
+                    padding: isEditing ? '2px 2px' : tdStyle.padding
+                  }}
+                >
+                  {isEditing && activeDraft ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setVal(
+                              'guardianPhoneOwner',
+                              activeDraft.values.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot'
+                            );
+                          }}
+                          title="ចុចប្ដូរម្ចាស់លេខទី ១៖ (ឪ/ម) ឬ (វត្ត)"
+                          style={{
+                            border: `1px solid ${activeDraft.values.guardianPhoneOwner === 'abbot' ? '#b45309' : '#0f766e'}`,
+                            background: activeDraft.values.guardianPhoneOwner === 'abbot' ? '#fffbeb' : '#f0fdfa',
+                            color: activeDraft.values.guardianPhoneOwner === 'abbot' ? '#b45309' : '#0f766e',
+                            borderRadius: 4,
+                            padding: '1px 3px',
+                            fontSize: 9.2,
+                            fontWeight: 700,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0
+                          }}
+                        >
+                          {activeDraft.values.guardianPhoneOwner === 'abbot' ? '(វត្ត)' : '(ឪ/ម)'}
+                        </button>
+                        <InlineCellInput
+                          compact
+                          align="center"
+                          value={activeDraft.values.guardianPhone}
+                          onChange={(v) => setVal('guardianPhone', v)}
+                          onEnter={commitEdit}
+                          onEscape={closeEdit}
+                          autoFocus={activeDraft.focus === 'guardianPhone'}
+                        />
+                        {!activeDraft.showSecondary && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setRowDraft((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      showSecondary: true,
+                                      focus: 'secondaryPhone',
+                                      values: {
+                                        ...prev.values,
+                                        secondaryPhoneOwner:
+                                          prev.values.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot'
+                                      }
+                                    }
+                                  : prev
+                              );
+                            }}
+                            title="បន្ថែមលេខទូរស័ព្ទទី ២ (បើមានទាំងលេខម៉ែឪ និងលេខវត្ត)"
+                            style={{
+                              border: '1px solid #cbd5e1',
+                              background: '#f8fafc',
+                              color: '#334155',
+                              borderRadius: 4,
+                              padding: '1px 3px',
+                              fontSize: 9,
+                              fontWeight: 800,
+                              fontFamily: 'inherit',
+                              cursor: 'pointer',
+                              flexShrink: 0
+                            }}
+                          >
+                            +២
+                          </button>
+                        )}
+                      </div>
+                      {activeDraft.showSecondary && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setVal(
+                                'secondaryPhoneOwner',
+                                activeDraft.values.secondaryPhoneOwner === 'abbot' ? 'parents' : 'abbot'
+                              );
+                            }}
+                            title="ចុចប្ដូរម្ចាស់លេខទី ២៖ (ឪ/ម) ឬ (វត្ត)"
+                            style={{
+                              border: `1px solid ${activeDraft.values.secondaryPhoneOwner === 'abbot' ? '#b45309' : '#0f766e'}`,
+                              background: activeDraft.values.secondaryPhoneOwner === 'abbot' ? '#fffbeb' : '#f0fdfa',
+                              color: activeDraft.values.secondaryPhoneOwner === 'abbot' ? '#b45309' : '#0f766e',
+                              borderRadius: 4,
+                              padding: '1px 3px',
+                              fontSize: 9.2,
+                              fontWeight: 700,
+                              fontFamily: 'inherit',
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0
+                            }}
+                          >
+                            {activeDraft.values.secondaryPhoneOwner === 'abbot' ? '(វត្ត)' : '(ឪ/ម)'}
+                          </button>
+                          <InlineCellInput
+                            compact
+                            align="center"
+                            placeholder="លេខទី ២..."
+                            value={activeDraft.values.secondaryPhone}
+                            onChange={(v) => setVal('secondaryPhone', v)}
+                            onEnter={commitEdit}
+                            onEscape={closeEdit}
+                            autoFocus={activeDraft.focus === 'secondaryPhone'}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ) : phoneEntries.length > 0 ? (
+                    phoneEntries.map((entry) => (
+                      <div key={entry.which}>
+                        {canEdit && !isExportingPdf && onQuickTogglePhoneOwner ? (
+                          <>
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onQuickTogglePhoneOwner(r.id, entry.which);
+                              }}
+                              onDoubleClick={(e) => e.stopPropagation()}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  onQuickTogglePhoneOwner(r.id, entry.which);
+                                }
+                              }}
+                              title="ចុច ១ ដងដើម្បីប្ដូរស្លាក (ឪ/ម) ⇄ (វត្ត)"
+                              style={{ cursor: 'pointer' }}
+                            >
+                              {entry.tag}
+                            </span>{' '}
+                            {entry.phoneFmt}
+                          </>
+                        ) : (
+                          entry.text
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    ''
+                  )}
+                </td>
+
+                {showActionCol && (
+                  <td
+                    className="no-print"
+                    onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    style={{
+                      border: '1px solid #cbd5e1',
+                      textAlign: 'center',
+                      verticalAlign: 'middle',
+                      padding: 1,
+                      background: isEditing ? '#f0fdf4' : '#ffffff'
+                    }}
+                  >
+                    {isEditing ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          commitEdit();
+                        }}
+                        style={{
+                          background: '#15803d',
+                          color: '#ffffff',
+                          border: 'none',
+                          fontSize: 10,
+                          fontWeight: 700,
+                          padding: '2px 4px',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                          lineHeight: 1.3,
+                          whiteSpace: 'nowrap',
+                          fontFamily: 'inherit'
+                        }}
+                        title="រក្សាទុកជួរនេះ (Enter)"
+                      >
+                        រួច
+                      </button>
+                    ) : onOpenEditDrawer ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenEditDrawer(r);
+                        }}
+                        style={{
+                          background: 'transparent',
+                          color: '#334155',
+                          border: 'none',
+                          padding: 2,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                        title="បើកផ្ទាំងកែព័ត៌មានអាណាព្យាបាល/ព្រះគ្រូចៅអធិការ"
+                      >
+                        <Edit3 size={12.5} />
+                      </button>
+                    ) : null}
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <div
+        className="signature-block avoid-break"
+        style={{
+          marginTop: 10,
+          fontFamily: SIEMREAP_FONT,
+          fontSize: DOC_TYPOGRAPHY.signatureDate.screenPx,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 3
+        }}
+      >
+        <div>
+          សរុបសមណសិស្ស{gradeLabel}៖ <strong>{fmt(rows.length)} អង្គ/នាក់</strong> (ឪពុកម្ដាយ/អាណាព្យាបាល{' '}
+          <strong>{fmt(parentsCount)}</strong> • ព្រះគ្រូចៅអធិការ <strong>{fmt(abbotCount)}</strong>)
+        </div>
+        <div style={{ fontSize: Math.max(9.5, (DOC_TYPOGRAPHY.signatureDate.screenPx || 11) - 1), color: '#1e293b' }}>
+          {GUARDIAN_PHONE_LEGEND}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const inputStyle = { width: '100%', height: 36, padding: '0 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box', background: '#ffffff', color: '#0f172a' };
 const labelStyle = { display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 };
 
@@ -418,6 +1082,7 @@ export default function StudentHistoryView({
     }
   }
   const [gradeTab, setGradeTab] = useState('k'); // 'k' | 'g1' | 'g2' | 'g3'
+  const [profileSheetMode, setProfileSheetMode] = useState('student'); // 'student' | 'guardian'
   const [scanQueue, setScanQueue] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'ថ្មី' | 'ចាស់'
@@ -443,6 +1108,11 @@ export default function StudentHistoryView({
   const [copiedEnrollLink, setCopiedEnrollLink] = useState(false);
   const [checkingEnrollOnline, setCheckingEnrollOnline] = useState(false);
   const [autoIdModalOpen, setAutoIdModalOpen] = useState(false);
+  const [photoGalleryOpen, setPhotoGalleryOpen] = useState(false);
+  const [singlePhotoStudent, setSinglePhotoStudent] = useState(null);
+  const [drawerPhotoBusy, setDrawerPhotoBusy] = useState(false);
+  const drawerPhotoUploadRef = useRef(null);
+  const drawerPhotoCameraRef = useRef(null);
 
   const publicEnrollUrl = useMemo(() => buildPublicStudentEnrollUrl(activeYear), [activeYear]);
   const isLocalhostOrigin =
@@ -597,6 +1267,7 @@ export default function StudentHistoryView({
   const totalAllGrades = gradesData.k.length + gradesData.g1.length + gradesData.g2.length + gradesData.g3.length;
   const pendingScanCount = scanQueue.filter((it) => !it.saved).length;
   const isProfilesTab = mainTab === 'profiles';
+  const isGuardianSheet = isProfilesTab && profileSheetMode === 'guardian';
   const isScanTab = mainTab === 'scan';
   const isSchoolHistoryTab = mainTab === 'school_history';
 
@@ -636,7 +1307,15 @@ export default function StudentHistoryView({
         String(r.commune || '').toLowerCase().includes(q) ||
         String(r.province || '').toLowerCase().includes(q) ||
         String(r.studentId || '').toLowerCase().includes(q) ||
-        String(r.guardianPhone || '').toLowerCase().includes(q)
+        String(r.fatherName || '').toLowerCase().includes(q) ||
+        String(r.motherName || '').toLowerCase().includes(q) ||
+        String(r.abbotName || '').toLowerCase().includes(q) ||
+        String(r.guardianVillage || '').toLowerCase().includes(q) ||
+        String(r.guardianCommune || '').toLowerCase().includes(q) ||
+        String(r.guardianDistrict || '').toLowerCase().includes(q) ||
+        String(r.guardianProvince || '').toLowerCase().includes(q) ||
+        String(r.guardianPhone || '').toLowerCase().includes(q) ||
+        String(r.secondaryPhone || '').toLowerCase().includes(q)
       );
     });
   }, [activeRows, searchQuery, statusFilter]);
@@ -779,6 +1458,95 @@ export default function StudentHistoryView({
     setAutoIdModalOpen(false);
   };
 
+  const handleUpdateStudentPhoto = useCallback(
+    (student, nextPhotoUrl) => {
+      if (!student) return;
+      const gKey = gradeTab;
+      const list = (gradesData[gKey] || []).map((r) =>
+        r.id === student.id ? { ...r, photoUrl: nextPhotoUrl || '' } : r
+      );
+      const nextGrades = { ...gradesData, [gKey]: list };
+      commitGrades(
+        nextGrades,
+        nextPhotoUrl ? `បានរក្សាទុករូបថត ៤×៦ របស់ ${student.name}` : `បានលុបរូបថតរបស់ ${student.name}`
+      );
+      if (singlePhotoStudent && singlePhotoStudent.id === student.id) {
+        setSinglePhotoStudent({ ...singlePhotoStudent, photoUrl: nextPhotoUrl || '' });
+      }
+      publishReturningStudentDirectory(activeYear, nextGrades).catch(() => {});
+    },
+    [gradeTab, gradesData, commitGrades, singlePhotoStudent, activeYear]
+  );
+
+  const handleDrawerPhotoPick = async (file) => {
+    if (!file || !rowModal) return;
+    setDrawerPhotoBusy(true);
+    try {
+      const oldUrl = rowModal.form.photoUrl || '';
+      const { publicUrl } = await uploadPortrait4x6ToStorage(file, {
+        category: 'students',
+        entityHint: rowModal.form.studentId || rowModal.form.id || 'student'
+      });
+      setRowModal((p) => (p ? { ...p, form: { ...p.form, photoUrl: publicUrl } } : p));
+      if (oldUrl && oldUrl !== publicUrl) {
+        deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+      }
+      showToast('បានផ្ទុករូបថត ៤×៦ ទៅ Cloud រួចរាល់');
+    } catch (err) {
+      alert(err?.message || '⚠️ មិនអាចផ្ទុករូបភាពទៅ Cloud បានទេ សូមពិនិត្យ Supabase Storage!');
+    } finally {
+      setDrawerPhotoBusy(false);
+    }
+  };
+
+  const openEditRowDrawer = useCallback(
+    (row) => {
+      if (!row) return;
+      const gType = isAbbotGuardian(row) ? 'abbot' : 'parents';
+      setRowModal({
+        gradeKey: gradeTab,
+        isNew: false,
+        form: {
+          ...row,
+          guardianType: gType,
+          fatherName: row.fatherName || '',
+          motherName: row.motherName || '',
+          abbotName: row.abbotName || '',
+          guardianVillage: row.guardianVillage || '',
+          guardianCommune: row.guardianCommune || '',
+          guardianDistrict: row.guardianDistrict || '',
+          guardianProvince: row.guardianProvince || '',
+          guardianPhoneOwner: resolveGuardianPhoneOwner(row),
+          secondaryPhone: row.secondaryPhone || '',
+          secondaryPhoneOwner: resolveSecondaryPhoneOwner(row)
+        }
+      });
+    },
+    [gradeTab]
+  );
+
+  const handleQuickTogglePhoneOwner = useCallback(
+    (rowId, which = 'primary') => {
+      if (!canEdit) return;
+      let nextLabel = '';
+      const list = (gradesData[gradeTab] || []).map((r) => {
+        if (r.id !== rowId) return r;
+        if (which === 'secondary') {
+          const cur = resolveSecondaryPhoneOwner(r);
+          const next = cur === 'abbot' ? 'parents' : 'abbot';
+          nextLabel = next === 'abbot' ? '(វត្ត)' : '(ឪ/ម)';
+          return { ...r, secondaryPhoneOwner: next };
+        }
+        const cur = resolveGuardianPhoneOwner(r);
+        const next = cur === 'abbot' ? 'parents' : 'abbot';
+        nextLabel = next === 'abbot' ? '(វត្ត)' : '(ឪ/ម)';
+        return { ...r, guardianPhoneOwner: next };
+      });
+      commitGrades({ ...gradesData, [gradeTab]: list }, `បានប្ដូរស្លាកលេខទៅជា ${nextLabel}`);
+    },
+    [canEdit, gradesData, gradeTab, commitGrades]
+  );
+
   const handleSaveRow = () => {
     if (!rowModal) return;
     const name = String(rowModal.form.name || '').trim();
@@ -788,15 +1556,80 @@ export default function StudentHistoryView({
     }
     const gKey = rowModal.gradeKey;
     const list = [...(gradesData[gKey] || [])];
-    const clean = { ...rowModal.form, name };
+    const gType = rowModal.form.guardianType === 'abbot' ? 'abbot' : 'parents';
+    const gOwner = rowModal.form.guardianPhoneOwner === 'abbot' ? 'abbot' : 'parents';
+    const secOwner =
+      rowModal.form.secondaryPhoneOwner === 'abbot' || rowModal.form.secondaryPhoneOwner === 'parents'
+        ? rowModal.form.secondaryPhoneOwner
+        : gOwner === 'abbot'
+          ? 'parents'
+          : 'abbot';
+    const clean = {
+      ...rowModal.form,
+      name,
+      dob: toArabicDigits(String(rowModal.form.dob || '')).trim(),
+      age: toArabicDigits(String(rowModal.form.age || '')).trim(),
+      studentId: String(rowModal.form.studentId || '').trim(),
+      guardianType: gType,
+      fatherName: String(rowModal.form.fatherName || '').trim(),
+      motherName: String(rowModal.form.motherName || '').trim(),
+      abbotName: String(rowModal.form.abbotName || '').trim(),
+      guardianVillage: String(rowModal.form.guardianVillage || '').trim(),
+      guardianCommune: String(rowModal.form.guardianCommune || '').trim(),
+      guardianDistrict: String(rowModal.form.guardianDistrict || '').trim(),
+      guardianProvince: String(rowModal.form.guardianProvince || '').trim(),
+      guardianPhone: toArabicDigits(String(rowModal.form.guardianPhone || '')).trim(),
+      guardianPhoneOwner: gOwner,
+      secondaryPhone: toArabicDigits(String(rowModal.form.secondaryPhone || '')).trim(),
+      secondaryPhoneOwner: secOwner
+    };
     if (rowModal.isNew) list.push(clean);
     else {
       const idx = list.findIndex((r) => r.id === clean.id);
       if (idx >= 0) list[idx] = clean;
       else list.push(clean);
     }
-    commitGrades({ ...gradesData, [gKey]: list }, rowModal.isNew ? 'បានបន្ថែមប្រវត្តិរូបសមណសិស្ស' : 'បានរក្សាទុកប្រវត្តិរូប');
+    const nextGrades = { ...gradesData, [gKey]: list };
+    commitGrades(nextGrades, rowModal.isNew ? 'បានបន្ថែមប្រវត្តិរូបសមណសិស្ស' : 'បានរក្សាទុកប្រវត្តិរូប');
+    publishReturningStudentDirectory(activeYear, nextGrades).catch(() => {});
     setRowModal(null);
+  };
+
+  const handleInlineSaveGuardianRow = (rowId, values) => {
+    const name = String(values?.name || '').trim();
+    if (!name) {
+      showToast('ឈ្មោះមិនអាចទទេបានទេ');
+      return;
+    }
+    const gType = values?.guardianType === 'abbot' ? 'abbot' : 'parents';
+    const gOwner = values?.guardianPhoneOwner === 'abbot' ? 'abbot' : 'parents';
+    const secOwner =
+      values?.secondaryPhoneOwner === 'abbot' || values?.secondaryPhoneOwner === 'parents'
+        ? values.secondaryPhoneOwner
+        : gOwner === 'abbot'
+          ? 'parents'
+          : 'abbot';
+    const list = (gradesData[gradeTab] || []).map((r) =>
+      r.id === rowId
+        ? {
+            ...r,
+            name,
+            guardianType: gType,
+            fatherName: String(values.fatherName || '').trim(),
+            motherName: String(values.motherName || '').trim(),
+            abbotName: String(values.abbotName || '').trim(),
+            guardianVillage: String(values.guardianVillage || '').trim(),
+            guardianCommune: String(values.guardianCommune || '').trim(),
+            guardianDistrict: String(values.guardianDistrict || '').trim(),
+            guardianProvince: String(values.guardianProvince || '').trim(),
+            guardianPhone: toArabicDigits(String(values.guardianPhone || '')).trim(),
+            guardianPhoneOwner: gOwner,
+            secondaryPhone: toArabicDigits(String(values.secondaryPhone || '')).trim(),
+            secondaryPhoneOwner: secOwner
+          }
+        : r
+    );
+    commitGrades({ ...gradesData, [gradeTab]: list }, 'បានរក្សាទុកព័ត៌មានអាណាព្យាបាល');
   };
 
   const handleInlineSaveRow = (rowId, values) => {
@@ -1012,8 +1845,16 @@ export default function StudentHistoryView({
     }
   };
 
-  const docId = isProfilesTab ? 'printable-student-profiles-document' : 'printable-school-history-clone';
-  const offId = isProfilesTab ? 'offscreen-student-profiles-document' : 'offscreen-school-history-clone';
+  const docId = isProfilesTab
+    ? isGuardianSheet
+      ? 'printable-student-guardians-document'
+      : 'printable-student-profiles-document'
+    : 'printable-school-history-clone';
+  const offId = isProfilesTab
+    ? isGuardianSheet
+      ? 'offscreen-student-guardians-document'
+      : 'offscreen-student-profiles-document'
+    : 'offscreen-school-history-clone';
 
   const handleDownloadPdf = async () => {
     const el = document.getElementById(docId) || document.getElementById(offId);
@@ -1023,7 +1864,11 @@ export default function StudentHistoryView({
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await exportElementToPdf(
         el,
-        isProfilesTab ? `ប្រវត្តិរូបសមណសិស្ស_${activeGradeLabel}_${activeYear}.pdf` : `ប្រវត្តិសង្ខេបសាលា_${activeYear}.pdf`,
+        isProfilesTab
+          ? isGuardianSheet
+            ? `ព័ត៌មានអាណាព្យាបាល_${activeGradeLabel}_${activeYear}.pdf`
+            : `ប្រវត្តិរូបសមណសិស្ស_${activeGradeLabel}_${activeYear}.pdf`
+          : `ប្រវត្តិសង្ខេបសាលា_${activeYear}.pdf`,
         { isMobile }
       );
     } catch (err) {
@@ -1039,6 +1884,82 @@ export default function StudentHistoryView({
       return;
     }
     const exportRows = searchQuery || statusFilter !== 'all' ? filteredRows : activeRows;
+    if (isGuardianSheet) {
+      const abbotCnt = exportRows.filter((r) => isAbbotGuardian(r)).length;
+      const parentsCnt = exportRows.length - abbotCnt;
+      await exportGenericAdminDocToWord({
+        fileName: `ព័ត៌មានអាណាព្យាបាល_${activeGradeLabel}_${activeYear}.docx`,
+        orientation: 'landscape',
+        centeredKingdomHeader: false,
+        hideRoyalHeader: true,
+        mobileWysiwyg: isMobile,
+        titleBlocks: [
+          { text: `បញ្ជីព័ត៌មានអាណាព្យាបាលសមណសិស្ស ${activeGradeLabel} ឆ្នាំសិក្សា ${academicYearRange}`, sizePt: 12.5, moul: true },
+          { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម', sizePt: 10.5, moul: false }
+        ],
+        table: {
+          colPercents: [3.5, 14, 13, 13, 10.5, 10.5, 10.5, 10, 15],
+          headerRows: [
+            [
+              { text: 'ល.រ', rowSpan: 2 },
+              { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+              { text: 'ឈ្មោះអាណាព្យាបាល', colSpan: 2 },
+              { text: 'ទីតាំង/អាសយដ្ឋានអាណាព្យាបាល', colSpan: 4 },
+              { text: 'លេខទូរស័ព្ទ', rowSpan: 2 }
+            ],
+            [
+              { text: 'ឈ្មោះឪពុក', sub: true },
+              { text: 'ឈ្មោះម្ដាយ', sub: true },
+              { text: 'ភូមិ', sub: true },
+              { text: 'ឃុំ/សង្កាត់', sub: true },
+              { text: 'ស្រុក/ខណ្ឌ', sub: true },
+              { text: 'រាជធានី/ខេត្ត', sub: true }
+            ]
+          ],
+          rows: exportRows.map((r, i) => {
+            const phoneTxt = formatGuardianPhonesMultiline(r, fmtNum);
+            if (isAbbotGuardian(r)) {
+              return [
+                { text: fmtNum(i + 1), align: 'center' },
+                { text: r.name, align: 'left' },
+                { text: formatAbbotDisplay(r.abbotName), colSpan: 2, align: 'center' },
+                { text: r.guardianVillage || '', align: 'center' },
+                { text: r.guardianCommune || '', align: 'center' },
+                { text: r.guardianDistrict || '', align: 'center' },
+                { text: r.guardianProvince || '', align: 'center' },
+                { text: phoneTxt, align: 'center' }
+              ];
+            }
+            return [
+              { text: fmtNum(i + 1), align: 'center' },
+              { text: r.name, align: 'left' },
+              { text: r.fatherName || '', align: 'left' },
+              { text: r.motherName || '', align: 'left' },
+              { text: r.guardianVillage || '', align: 'center' },
+              { text: r.guardianCommune || '', align: 'center' },
+              { text: r.guardianDistrict || '', align: 'center' },
+              { text: r.guardianProvince || '', align: 'center' },
+              { text: phoneTxt, align: 'center' }
+            ];
+          })
+        },
+        afterTableParagraphs: [
+          {
+            text: `សរុបសមណសិស្ស${activeGradeLabel}៖ ${fmtNum(exportRows.length)} អង្គ/នាក់ (ឪពុកម្ដាយ/អាណាព្យាបាល ${fmtNum(parentsCnt)} • ព្រះគ្រូចៅអធិការ ${fmtNum(abbotCnt)})`,
+            bold: true,
+            sizePt: 10.5,
+            align: 'left'
+          },
+          {
+            text: GUARDIAN_PHONE_LEGEND,
+            bold: false,
+            sizePt: 9.5,
+            align: 'left'
+          }
+        ]
+      });
+      return;
+    }
     await exportGenericAdminDocToWord({
       fileName: `ប្រវត្តិរូបសមណសិស្ស_${activeGradeLabel}_${activeYear}.docx`,
       orientation: 'landscape',
@@ -1101,6 +2022,82 @@ export default function StudentHistoryView({
       await exportSchoolHistoryToExcel(liveSchoolHistoryModel, {}, { mobileWysiwyg: isMobile });
       return;
     }
+    if (isGuardianSheet) {
+      const sheets = [
+        ['k', 'មត្តេយ្យ'],
+        ['g1', 'ថ្នាក់ទី១'],
+        ['g2', 'ថ្នាក់ទី២'],
+        ['g3', 'ថ្នាក់ទី៣']
+      ].map(([gKey, label]) => {
+        const gRows = gradesData[gKey] || [];
+        const abbotCnt = gRows.filter((r) => isAbbotGuardian(r)).length;
+        const parentsCnt = gRows.length - abbotCnt;
+        const rowMerges = [];
+        const rowsData = gRows.map((r, i) => {
+          const phoneTxt = formatGuardianPhonesMultiline(r, fmtNum);
+          if (isAbbotGuardian(r)) {
+            rowMerges.push({ rowIdx: i, startCol: 2, endCol: 3, align: 'center' });
+            return [
+              fmtNum(i + 1),
+              r.name,
+              formatAbbotDisplay(r.abbotName),
+              '',
+              r.guardianVillage || '',
+              r.guardianCommune || '',
+              r.guardianDistrict || '',
+              r.guardianProvince || '',
+              phoneTxt
+            ];
+          }
+          return [
+            fmtNum(i + 1),
+            r.name,
+            r.fatherName || '',
+            r.motherName || '',
+            r.guardianVillage || '',
+            r.guardianCommune || '',
+            r.guardianDistrict || '',
+            r.guardianProvince || '',
+            phoneTxt
+          ];
+        });
+        return {
+          sheetName: label,
+          orientation: 'landscape',
+          titleLines: [
+            `បញ្ជីព័ត៌មានអាណាព្យាបាលសមណសិស្ស ${label} ឆ្នាំសិក្សា ${academicYearRange}`,
+            'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម'
+          ],
+          colWidths: [6, 22, 18, 18, 15, 14, 14, 14, 21],
+          headerRows: [
+            [
+              { text: 'ល.រ', rowSpan: 2 },
+              { text: 'គោត្តនាម-នាម', rowSpan: 2 },
+              { text: 'ឈ្មោះអាណាព្យាបាល', colSpan: 2 },
+              { text: 'ទីតាំង/អាសយដ្ឋានអាណាព្យាបាល', colSpan: 4 },
+              { text: 'លេខទូរស័ព្ទ', rowSpan: 2 }
+            ],
+            [
+              { text: 'ឈ្មោះឪពុក', sub: true },
+              { text: 'ឈ្មោះម្ដាយ', sub: true },
+              { text: 'ភូមិ', sub: true },
+              { text: 'ឃុំ/សង្កាត់', sub: true },
+              { text: 'ស្រុក/ខណ្ឌ', sub: true },
+              { text: 'រាជធានី/ខេត្ត', sub: true }
+            ]
+          ],
+          colAligns: ['center', 'left', 'left', 'left', 'center', 'center', 'center', 'center', 'center'],
+          rowMerges,
+          rows: rowsData,
+          afterTableLines: [
+            `សរុបសមណសិស្ស${label}៖ ${fmtNum(gRows.length)} អង្គ/នាក់ (ឪពុកម្ដាយ/អាណាព្យាបាល ${fmtNum(parentsCnt)} • ព្រះគ្រូចៅអធិការ ${fmtNum(abbotCnt)})`,
+            GUARDIAN_PHONE_LEGEND
+          ]
+        };
+      });
+      await exportMultiSheetAdminExcel(sheets, `ព័ត៌មានអាណាព្យាបាល៤ថ្នាក់_${activeYear}.xlsx`);
+      return;
+    }
     const sheets = [
       ['k', 'មត្តេយ្យ'],
       ['g1', 'ថ្នាក់ទី១'],
@@ -1160,6 +2157,7 @@ export default function StudentHistoryView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
+      <PhotoStorageAlertBanner canEdit={canEdit} isMobile={isMobile} />
       <input ref={fileInputRef} type="file" accept=".xlsx,.xlsm,.xls" onChange={handleImportExcel} style={{ display: 'none' }} />
 
       {/* Top Toolbar (Unified ExamApplicationView Gold-Standard Layout) */}
@@ -1291,6 +2289,70 @@ export default function StudentHistoryView({
           })}
         </div>
 
+        {/* Sub-Sheet Switcher inside ប្រវត្តិរូបសិស្ស (១. ប្រវត្តិសិស្ស ID | ២. អាណាព្យាបាល / ព្រះគ្រូចៅអធិការ) */}
+        {isProfilesTab && (
+          <div
+            role="tablist"
+            aria-label="ជ្រើសរើសទម្រង់ក្រដាសប្រវត្តិសិស្ស"
+            style={{
+              display: isMobile ? 'grid' : 'flex',
+              gridTemplateColumns: isMobile ? '1fr 1fr' : undefined,
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: isMobile ? 6 : 8,
+              marginTop: 11,
+              paddingBottom: 11,
+              borderBottom: '1px dashed #e2e8f0'
+            }}
+          >
+            {[
+              {
+                id: 'student',
+                label: isMobile ? '១. ប្រវត្តិសិស្ស (ID)' : '១. ប្រវត្តិសិស្ស (ID សម្គាល់)',
+                activeBg: 'linear-gradient(135deg, #334155 0%, #1e293b 100%)',
+                activeBorder: '#1e293b'
+              },
+              {
+                id: 'guardian',
+                label: isMobile ? '២. អាណាព្យាបាល/វត្ត' : '២. អាណាព្យាបាល / ព្រះគ្រូចៅអធិការ',
+                activeBg: 'linear-gradient(135deg, #0f766e 0%, #115e59 100%)',
+                activeBorder: '#0f766e'
+              }
+            ].map((s) => {
+              const active = profileSheetMode === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setProfileSheetMode(s.id)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    height: isMobile ? 35 : 36,
+                    padding: isMobile ? '0 8px' : '0 16px',
+                    borderRadius: 999,
+                    border: `1.5px solid ${active ? s.activeBorder : '#cbd5e1'}`,
+                    background: active ? s.activeBg : '#f8fafc',
+                    color: active ? '#ffffff' : '#1e293b',
+                    fontSize: isMobile ? 11.6 : 12.8,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                    boxShadow: active ? '0 2px 8px rgba(15, 23, 42, 0.18)' : 'none'
+                  }}
+                >
+                  <span>{s.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Row 2 (Centered): Actions + Joined Export Pill Strip */}
         {!isScanTab && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: 11 }}>
@@ -1304,7 +2366,31 @@ export default function StudentHistoryView({
                         setRowModal({
                           gradeKey: gradeTab,
                           isNew: true,
-                          form: { id: `prof-${gradeTab}-${Date.now()}`, name: '', gender: 'បព្វជិត', status: 'ថ្មី', dob: '', age: '', village: '', commune: '', district: '', province: 'កំពង់ចាម', studentId: '', guardianPhone: '' }
+                          form: {
+                            id: `prof-${gradeTab}-${Date.now()}`,
+                            name: '',
+                            gender: 'បព្វជិត',
+                            status: 'ថ្មី',
+                            dob: '',
+                            age: '',
+                            village: '',
+                            commune: '',
+                            district: '',
+                            province: 'កំពង់ចាម',
+                            studentId: '',
+                            guardianType: 'parents',
+                            fatherName: '',
+                            motherName: '',
+                            abbotName: '',
+                            guardianVillage: '',
+                            guardianCommune: '',
+                            guardianDistrict: '',
+                            guardianProvince: 'កំពង់ចាម',
+                            guardianPhone: '',
+                            guardianPhoneOwner: 'parents',
+                            secondaryPhone: '',
+                            secondaryPhoneOwner: 'abbot'
+                          }
                         })
                       }
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#334155', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
@@ -1341,6 +2427,28 @@ export default function StudentHistoryView({
                           {fmtNum(onlineEnrolledCount)}
                         </span>
                       )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPhotoGalleryOpen(true)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        background: '#f5f3ff',
+                        border: '1px solid #c4b5fd',
+                        color: '#6d28d9',
+                        padding: isMobile ? '7px 10px' : '8px 12px',
+                        borderRadius: 8,
+                        fontSize: 12.2,
+                        fontWeight: 800,
+                        fontFamily: 'inherit',
+                        cursor: 'pointer'
+                      }}
+                      title="មើល និងថត/Upload រូបថត ៤×៦ លោកបង"
+                    >
+                      <ImageIcon size={14} />
+                      <span>{isMobile ? 'រូបសិស្ស' : `រូបសិស្ស (${fmtNum(activeRows.filter((r) => isValidPhotoSrc(r.photoUrl)).length)}/${fmtNum(activeRows.length)})`}</span>
                     </button>
                     {autoIdPlan.length > 0 && (
                       <button
@@ -1404,7 +2512,13 @@ export default function StudentHistoryView({
               onPrint={onPrint}
               isExportingPdf={isExportingPdf}
               excelLabel={isProfilesTab ? 'Excel (4 Sheets)' : 'Excel'}
-              reportTitle={isProfilesTab ? `ប្រវត្តិរូបសមណសិស្ស_${activeGradeLabel}` : `ប្រវត្តិសង្ខេបសាលា_${activeYear}`}
+              reportTitle={
+                isProfilesTab
+                  ? isGuardianSheet
+                    ? `ព័ត៌មានអាណាព្យាបាល_${activeGradeLabel}`
+                    : `ប្រវត្តិរូបសមណសិស្ស_${activeGradeLabel}`
+                  : `ប្រវត្តិសង្ខេបសាលា_${activeYear}`
+              }
             />
           </div>
         )}
@@ -1455,7 +2569,11 @@ export default function StudentHistoryView({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ស្វែងរកឈ្មោះ ID សម្គាល់ ភូមិ ខេត្ត ឬទូរស័ព្ទ..."
+                  placeholder={
+                    isGuardianSheet
+                      ? 'ស្វែងរកឈ្មោះសិស្ស ឪពុកម្ដាយ ព្រះគ្រូចៅអធិការ ភូមិ ឬទូរស័ព្ទ...'
+                      : 'ស្វែងរកឈ្មោះ ID សម្គាល់ ភូមិ ខេត្ត ឬទូរស័ព្ទ...'
+                  }
                   style={{ ...inputStyle, height: 34, paddingLeft: 30, fontSize: 12.5 }}
                 />
               </div>
@@ -1599,8 +2717,34 @@ export default function StudentHistoryView({
       ) : showMobileCards ? (
         <>
           <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: 7, paddingBottom: isMobile && rowModal ? '52vh' : 0 }}>
+            {isGuardianSheet && (
+              <div
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  color: '#115e59',
+                  background: '#f0fdfa',
+                  border: '1px solid #99f6e4',
+                  borderRadius: 10,
+                  padding: '7px 10px',
+                  lineHeight: 1.5
+                }}
+              >
+                {GUARDIAN_PHONE_LEGEND}
+              </div>
+            )}
             {filteredRows.map((r, idx) => {
               const isRemoved = isRowRemovedFromActive(r);
+              const rowIsAbbot = isAbbotGuardian(r);
+              const rowPhoneEntries = getGuardianPhoneEntries(r, fmtNum);
+              const guardianAddr = [
+                r.guardianVillage && `ភូមិ${r.guardianVillage}`,
+                r.guardianCommune,
+                r.guardianDistrict,
+                r.guardianProvince
+              ]
+                .filter(Boolean)
+                .join(' • ');
               return (
               <div
                 key={r.id}
@@ -1611,13 +2755,56 @@ export default function StudentHistoryView({
                   padding: '10px 11px'
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                  <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 9 }}>
+                  <button
+                    type="button"
+                    onClick={() => setSinglePhotoStudent(r)}
+                    title="ចុចមើល ឬដាក់រូបថត ៤×៦"
+                    style={{
+                      width: 48,
+                      height: 58,
+                      borderRadius: 8,
+                      border: isValidPhotoSrc(r.photoUrl) ? '1.5px solid #0f766e' : '1.5px dashed #cbd5e1',
+                      background: '#f8fafc',
+                      padding: 0,
+                      overflow: 'hidden',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#94a3b8',
+                      flexShrink: 0,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {isValidPhotoSrc(r.photoUrl) ? (
+                      <img src={r.photoUrl} alt={r.name} crossOrigin="anonymous" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    ) : (
+                      <User size={18} />
+                    )}
+                  </button>
+                  <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 11.5, fontWeight: 800, background: isRemoved ? '#fecdd3' : '#e2e8f0', color: isRemoved ? '#9f1239' : '#1e293b', borderRadius: 6, padding: '1px 6px' }}>{fmtNum(idx + 1)}</span>
                       <strong style={{ fontSize: 14, color: isRemoved ? '#881337' : '#0f172a' }}>{r.name}</strong>
-                      <span style={{ fontSize: 10.8, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: r.status === 'ថ្មី' ? '#ecfdf5' : '#eff6ff', color: r.status === 'ថ្មី' ? '#047857' : '#1d4ed8' }}>{r.status}</span>
-                      {(r.submittedVia === 'online' || r.reEnrolledOnlineYear === String(yNum)) && (
+                      {isGuardianSheet ? (
+                        <span
+                          style={{
+                            fontSize: 10.6,
+                            fontWeight: 800,
+                            padding: '1px 7px',
+                            borderRadius: 999,
+                            background: rowIsAbbot ? '#fef3c7' : '#f0fdfa',
+                            color: rowIsAbbot ? '#92400e' : '#0f766e',
+                            border: `1px solid ${rowIsAbbot ? '#fcd34d' : '#99f6e4'}`
+                          }}
+                        >
+                          {rowIsAbbot ? 'ព្រះគ្រូចៅអធិការ' : 'ឪពុកម្ដាយ'}
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: 10.8, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: r.status === 'ថ្មី' ? '#ecfdf5' : '#eff6ff', color: r.status === 'ថ្មី' ? '#047857' : '#1d4ed8' }}>{r.status}</span>
+                      )}
+                      {!isGuardianSheet && (r.submittedVia === 'online' || r.reEnrolledOnlineYear === String(yNum)) && (
                         <span style={{ fontSize: 10.2, fontWeight: 800, padding: '1px 7px', borderRadius: 999, background: '#ccfbf1', color: '#0f766e' }}>
                           {r.reEnrolledOnlineYear === String(yNum) ? 'បន្ត Online' : 'Online'}
                         </span>
@@ -1628,29 +2815,103 @@ export default function StudentHistoryView({
                         </span>
                       )}
                     </div>
-                    <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>
-                      កើត៖ {fmtNum(r.dob)} (អាយុ {fmtNum(r.age)})
-                    </div>
-                    <div style={{ fontSize: 11.8, color: '#64748b', marginTop: 2 }}>
-                      {[r.village && `ភូមិ${r.village}`, r.commune, r.district, r.province].filter(Boolean).join(' • ')}
-                    </div>
-                    {r.studentId && (
-                      <div style={{ fontSize: 11.8, color: '#334155', marginTop: 3, fontWeight: 700 }}>
-                        ID សម្គាល់៖ {r.studentId}
-                      </div>
-                    )}
-                    {r.guardianPhone && (
-                      <a
-                        href={`tel:${toArabicDigits(String(r.guardianPhone || '')).replace(/[^0-9+]/g, '')}`}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 5, fontSize: 12, fontWeight: 700, color: '#047857', textDecoration: 'none', background: '#ecfdf5', padding: '3px 8px', borderRadius: 999 }}
-                      >
-                        <Phone size={12} /> {fmtNum(r.guardianPhone)}
-                      </a>
+
+                    {isGuardianSheet ? (
+                      <>
+                        {rowIsAbbot ? (
+                          <div style={{ fontSize: 12.4, color: '#92400e', fontWeight: 700, marginTop: 4 }}>
+                            {formatAbbotDisplay(r.abbotName) || '— មិនទាន់បំពេញឈ្មោះព្រះគ្រូចៅអធិការ'}
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: 12.2, color: '#334155', marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            <div>
+                              <span style={{ color: '#64748b' }}>ឪពុក៖</span>{' '}
+                              <strong>{r.fatherName || '—'}</strong>
+                            </div>
+                            <div>
+                              <span style={{ color: '#64748b' }}>ម្ដាយ៖</span>{' '}
+                              <strong>{r.motherName || '—'}</strong>
+                            </div>
+                          </div>
+                        )}
+                        <div style={{ fontSize: 11.6, color: '#64748b', marginTop: 3 }}>
+                          ទីតាំង៖ {guardianAddr || '— មិនទាន់បំពេញ'}
+                        </div>
+                        {rowPhoneEntries.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 5 }}>
+                            {rowPhoneEntries.map((entry) => (
+                              <span key={entry.which} style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                                <a
+                                  href={`tel:${toArabicDigits(entry.phoneRaw).replace(/[^0-9+]/g, '')}`}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    fontSize: 12,
+                                    fontWeight: 700,
+                                    color: entry.owner === 'abbot' ? '#b45309' : '#047857',
+                                    textDecoration: 'none',
+                                    background: entry.owner === 'abbot' ? '#fffbeb' : '#ecfdf5',
+                                    border: `1px solid ${entry.owner === 'abbot' ? '#fde68a' : '#a7f3d0'}`,
+                                    padding: '3px 8px',
+                                    borderRadius: 999
+                                  }}
+                                >
+                                  <Phone size={12} /> {entry.text}
+                                </a>
+                                {canEdit && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleQuickTogglePhoneOwner(r.id, entry.which)}
+                                    title="ប្ដូរស្លាក (ឪ/ម) ⇄ (វត្ត)"
+                                    style={{
+                                      height: 24,
+                                      padding: '0 6px',
+                                      borderRadius: 999,
+                                      border: '1px solid #cbd5e1',
+                                      background: '#f8fafc',
+                                      color: '#334155',
+                                      fontSize: 10.5,
+                                      fontWeight: 700,
+                                      fontFamily: 'inherit',
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    ⇄ {entry.owner === 'abbot' ? '(ឪ/ម)' : '(វត្ត)'}
+                                  </button>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>
+                          កើត៖ {fmtNum(r.dob)} (អាយុ {fmtNum(r.age)})
+                        </div>
+                        <div style={{ fontSize: 11.8, color: '#64748b', marginTop: 2 }}>
+                          {[r.village && `ភូមិ${r.village}`, r.commune, r.district, r.province].filter(Boolean).join(' • ')}
+                        </div>
+                        {r.studentId && (
+                          <div style={{ fontSize: 11.8, color: '#334155', marginTop: 3, fontWeight: 700 }}>
+                            ID សម្គាល់៖ {r.studentId}
+                          </div>
+                        )}
+                        {r.guardianPhone && (
+                          <a
+                            href={`tel:${toArabicDigits(String(r.guardianPhone || '')).replace(/[^0-9+]/g, '')}`}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 5, fontSize: 12, fontWeight: 700, color: '#047857', textDecoration: 'none', background: '#ecfdf5', padding: '3px 8px', borderRadius: 999 }}
+                          >
+                            <Phone size={12} /> {fmtNum(r.guardianPhone)}
+                          </a>
+                        )}
+                      </>
                     )}
                   </div>
                   {canEdit && (
                     <div style={{ display: 'flex', gap: 5 }}>
-                      <button type="button" onClick={() => setRowModal({ gradeKey: gradeTab, isNew: false, form: { ...r } })} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} title="កែប្រវត្តិរូបនេះ"><Edit3 size={13} /></button>
+                      <button type="button" onClick={() => openEditRowDrawer(r)} style={{ width: 29, height: 29, borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }} title="កែប្រវត្តិរូបនេះ"><Edit3 size={13} /></button>
                     </div>
                   )}
                 </div>
@@ -1659,15 +2920,27 @@ export default function StudentHistoryView({
             })}
           </div>
           <div className="offscreen-print-container" aria-hidden="true">
-            <OfficialStudentProfilesDoc
-              id={offId}
-              gradeLabel={activeGradeLabel}
-              academicYearRange={academicYearRange}
-              rows={searchQuery || statusFilter !== 'all' ? filteredRows : activeRows}
-              useKhmerNumerals={useKhmerNumerals}
-              activeMasterNameSet={activeMasterNameSet}
-              isExportingPdf
-            />
+            {isGuardianSheet ? (
+              <OfficialStudentGuardiansDoc
+                id={offId}
+                gradeLabel={activeGradeLabel}
+                academicYearRange={academicYearRange}
+                rows={searchQuery || statusFilter !== 'all' ? filteredRows : activeRows}
+                useKhmerNumerals={useKhmerNumerals}
+                activeMasterNameSet={activeMasterNameSet}
+                isExportingPdf
+              />
+            ) : (
+              <OfficialStudentProfilesDoc
+                id={offId}
+                gradeLabel={activeGradeLabel}
+                academicYearRange={academicYearRange}
+                rows={searchQuery || statusFilter !== 'all' ? filteredRows : activeRows}
+                useKhmerNumerals={useKhmerNumerals}
+                activeMasterNameSet={activeMasterNameSet}
+                isExportingPdf
+              />
+            )}
           </div>
         </>
       ) : (
@@ -1678,18 +2951,34 @@ export default function StudentHistoryView({
             ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
           }}
         >
-          <A4SheetScaler key="student-profiles-a4" orientation="landscape">
-            <OfficialStudentProfilesDoc
-              id={docId}
-              gradeLabel={activeGradeLabel}
-              academicYearRange={academicYearRange}
-              rows={searchQuery || statusFilter !== 'all' ? filteredRows : activeRows}
-              useKhmerNumerals={useKhmerNumerals}
-              activeMasterNameSet={activeMasterNameSet}
-              isExportingPdf={isExportingPdf}
-              canEdit={canEdit && !isExportingPdf}
-              onInlineSaveRow={handleInlineSaveRow}
-            />
+          <A4SheetScaler key={isGuardianSheet ? 'student-guardians-a4' : 'student-profiles-a4'} orientation="landscape">
+            {isGuardianSheet ? (
+              <OfficialStudentGuardiansDoc
+                id={docId}
+                gradeLabel={activeGradeLabel}
+                academicYearRange={academicYearRange}
+                rows={searchQuery || statusFilter !== 'all' ? filteredRows : activeRows}
+                useKhmerNumerals={useKhmerNumerals}
+                activeMasterNameSet={activeMasterNameSet}
+                isExportingPdf={isExportingPdf}
+                canEdit={canEdit && !isExportingPdf}
+                onInlineSaveRow={handleInlineSaveGuardianRow}
+                onOpenEditDrawer={openEditRowDrawer}
+                onQuickTogglePhoneOwner={handleQuickTogglePhoneOwner}
+              />
+            ) : (
+              <OfficialStudentProfilesDoc
+                id={docId}
+                gradeLabel={activeGradeLabel}
+                academicYearRange={academicYearRange}
+                rows={searchQuery || statusFilter !== 'all' ? filteredRows : activeRows}
+                useKhmerNumerals={useKhmerNumerals}
+                activeMasterNameSet={activeMasterNameSet}
+                isExportingPdf={isExportingPdf}
+                canEdit={canEdit && !isExportingPdf}
+                onInlineSaveRow={handleInlineSaveRow}
+              />
+            )}
           </A4SheetScaler>
         </div>
       )}
@@ -1710,6 +2999,42 @@ export default function StudentHistoryView({
           drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
         >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {/* 4x6 Student Portrait Photo Control inside Edit Drawer */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 9, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+                <div style={{ width: 52, height: 64, borderRadius: 7, border: isValidPhotoSrc(rowModal.form.photoUrl) ? '1.5px solid #0f766e' : '1px dashed #94a3b8', background: '#ffffff', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#64748b', flexShrink: 0 }}>
+                  {isValidPhotoSrc(rowModal.form.photoUrl) ? (
+                    <img src={rowModal.form.photoUrl} alt="៤×៦" crossOrigin="anonymous" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    'រូប ៤×៦'
+                  )}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 5 }}>រូបថត ៤×៦ លោកបង (Supabase Storage)</div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button type="button" disabled={drawerPhotoBusy} onClick={() => drawerPhotoCameraRef.current?.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 30, padding: '0 9px', borderRadius: 7, border: 'none', background: '#0f766e', color: '#ffffff', fontSize: 11.8, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+                      <Camera size={13} /> ថតភ្លាម
+                    </button>
+                    <button type="button" disabled={drawerPhotoBusy} onClick={() => drawerPhotoUploadRef.current?.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 30, padding: '0 9px', borderRadius: 7, border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: 11.8, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+                      <Upload size={13} /> Upload
+                    </button>
+                    {isValidPhotoSrc(rowModal.form.photoUrl) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const oldUrl = rowModal.form.photoUrl;
+                          setRowModal((p) => (p ? { ...p, form: { ...p.form, photoUrl: '' } } : p));
+                          if (oldUrl) deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+                        }}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 3, height: 30, padding: '0 8px', borderRadius: 7, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: 11.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                      >
+                        <Trash2 size={12} /> លុប
+                      </button>
+                    )}
+                  </div>
+                  <input ref={drawerPhotoCameraRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleDrawerPhotoPick(f); }} />
+                  <input ref={drawerPhotoUploadRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleDrawerPhotoPick(f); }} />
+                </div>
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8 }}>
                 <div><label style={labelStyle}>គោត្តនាម-នាម *</label><input type="text" value={rowModal.form.name || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, name: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>ភេទ</label><select value={rowModal.form.gender || 'បព្វជិត'} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle}><option value="បព្វជិត">បព្វជិត</option><option value="ប្រុស">ប្រុស</option><option value="ស្រី">ស្រី</option></select></div>
@@ -1725,10 +3050,245 @@ export default function StudentHistoryView({
                 <div><label style={labelStyle}>ទូរស័ព្ទអាណាព្យាបាល</label><input type="text" value={rowModal.form.guardianPhone || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, guardianPhone: e.target.value } }))} placeholder="097..." style={inputStyle} /></div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div><label style={labelStyle}>ភូមិ</label><input type="text" value={rowModal.form.village || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, village: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ឃុំ/សង្កាត់</label><input type="text" value={rowModal.form.commune || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, commune: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ស្រុក/ខណ្ឌ</label><input type="text" value={rowModal.form.district || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, district: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>រាជធានី/ខេត្ត</label><input type="text" value={rowModal.form.province || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, province: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ភូមិ (កំណើតសិស្ស)</label><input type="text" value={rowModal.form.village || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, village: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ឃុំ/សង្កាត់ (កំណើតសិស្ស)</label><input type="text" value={rowModal.form.commune || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, commune: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ស្រុក/ខណ្ឌ (កំណើតសិស្ស)</label><input type="text" value={rowModal.form.district || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, district: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>រាជធានី/ខេត្ត (កំណើតសិស្ស)</label><input type="text" value={rowModal.form.province || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, province: e.target.value } }))} style={inputStyle} /></div>
+              </div>
+
+              {/* Guardian / Abbot Section (Synced to Sheet 2: ២. អាណាព្យាបាល / ព្រះគ្រូចៅអធិការ) */}
+              <div style={{ marginTop: 4, padding: '10px 11px', borderRadius: 11, border: '1.5px solid #99f6e4', background: '#f0fdfa', display: 'flex', flexDirection: 'column', gap: 9 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0f766e' }}>
+                  ព័ត៌មានអាណាព្យាបាល / ព្រះគ្រូចៅអធិការ (ក្រដាសទី ២)
+                </div>
+
+                {/* Guardian Type Switcher: 2 boxes (Parents) vs 1 merged box (Abbot) */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  {[
+                    { id: 'parents', label: 'ឪពុក / ម្ដាយ (២ ប្រអប់)' },
+                    { id: 'abbot', label: 'ព្រះគ្រូចៅអធិការ (១ ប្រអប់)' }
+                  ].map((opt) => {
+                    const active = (rowModal.form.guardianType || 'parents') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setRowModal((p) =>
+                            p
+                              ? {
+                                  ...p,
+                                  form: {
+                                    ...p.form,
+                                    guardianType: opt.id,
+                                    guardianPhoneOwner: opt.id === 'abbot' ? 'abbot' : 'parents'
+                                  }
+                                }
+                              : p
+                          )
+                        }
+                        style={{
+                          height: 34,
+                          padding: '0 8px',
+                          borderRadius: 8,
+                          border: `1.5px solid ${active ? '#0f766e' : '#cbd5e1'}`,
+                          background: active ? '#0f766e' : '#ffffff',
+                          color: active ? '#ffffff' : '#334155',
+                          fontSize: 11.8,
+                          fontWeight: 700,
+                          fontFamily: 'inherit',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(rowModal.form.guardianType || 'parents') === 'abbot' ? (
+                  <div>
+                    <label style={labelStyle}>ឈ្មោះព្រះគ្រូចៅអធិការ (រួម ២ ប្រឡោះជា ១)</label>
+                    <input
+                      type="text"
+                      value={rowModal.form.abbotName || ''}
+                      onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, abbotName: e.target.value } }))}
+                      placeholder="ឧ. ព្រះធម្មសាលវង្ស សា វិរៈ ឬ ភិក្ខុ..."
+                      style={inputStyle}
+                    />
+                  </div>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <div>
+                      <label style={labelStyle}>ឈ្មោះឪពុក</label>
+                      <input
+                        type="text"
+                        value={rowModal.form.fatherName || ''}
+                        onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, fatherName: e.target.value } }))}
+                        placeholder="គោត្តនាម-នាមឪពុក"
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>ឈ្មោះម្ដាយ</label>
+                      <input
+                        type="text"
+                        value={rowModal.form.motherName || ''}
+                        onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, motherName: e.target.value } }))}
+                        placeholder="គោត្តនាម-នាមម្ដាយ"
+                        style={inputStyle}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Phone Owner Tag Selector */}
+                <div>
+                  <label style={labelStyle}>ម្ចាស់លេខទូរស័ព្ទទី ១ (សញ្ញាសម្គាល់លើក្រដាសទី ២)</label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                    {[
+                      { id: 'parents', label: '(ឪ/ម) លេខអាណាព្យាបាល' },
+                      { id: 'abbot', label: '(វត្ត) លេខព្រះគ្រូចៅអធិការ' }
+                    ].map((opt) => {
+                      const active = (rowModal.form.guardianPhoneOwner || 'parents') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setRowModal((p) => (p ? { ...p, form: { ...p.form, guardianPhoneOwner: opt.id } } : p))
+                          }
+                          style={{
+                            height: 32,
+                            padding: '0 8px',
+                            borderRadius: 8,
+                            border: `1.5px solid ${active ? (opt.id === 'abbot' ? '#b45309' : '#047857') : '#cbd5e1'}`,
+                            background: active ? (opt.id === 'abbot' ? '#fef3c7' : '#dcfce7') : '#ffffff',
+                            color: active ? (opt.id === 'abbot' ? '#92400e' : '#065f46') : '#475569',
+                            fontSize: 11.6,
+                            fontWeight: 800,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Optional 2nd Phone Number (when student has BOTH Parent & Abbot numbers) */}
+                <div>
+                  <label style={labelStyle}>
+                    លេខទូរស័ព្ទទី ២ (ជម្រើស — បើមានទាំងលេខម៉ែឪ និងលេខព្រះគ្រូចៅអធិការ)
+                  </label>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRowModal((p) => {
+                          if (!p) return p;
+                          const cur =
+                            p.form.secondaryPhoneOwner === 'abbot' || p.form.secondaryPhoneOwner === 'parents'
+                              ? p.form.secondaryPhoneOwner
+                              : p.form.guardianPhoneOwner === 'abbot'
+                                ? 'parents'
+                                : 'abbot';
+                          return {
+                            ...p,
+                            form: { ...p.form, secondaryPhoneOwner: cur === 'abbot' ? 'parents' : 'abbot' }
+                          };
+                        })
+                      }
+                      title="ចុចប្ដូរម្ចាស់លេខទី ២៖ (ឪ/ម) ឬ (វត្ត)"
+                      style={{
+                        height: 36,
+                        padding: '0 10px',
+                        borderRadius: 8,
+                        border: `1.5px solid ${(rowModal.form.secondaryPhoneOwner || (rowModal.form.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot')) === 'abbot' ? '#b45309' : '#047857'}`,
+                        background: (rowModal.form.secondaryPhoneOwner || (rowModal.form.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot')) === 'abbot' ? '#fef3c7' : '#dcfce7',
+                        color: (rowModal.form.secondaryPhoneOwner || (rowModal.form.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot')) === 'abbot' ? '#92400e' : '#065f46',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        fontFamily: 'inherit',
+                        whiteSpace: 'nowrap',
+                        cursor: 'pointer',
+                        flexShrink: 0
+                      }}
+                    >
+                      {(rowModal.form.secondaryPhoneOwner || (rowModal.form.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot')) === 'abbot'
+                        ? '(វត្ត)'
+                        : '(ឪ/ម)'}
+                    </button>
+                    <input
+                      type="text"
+                      value={rowModal.form.secondaryPhone || ''}
+                      onChange={(e) =>
+                        setRowModal((p) => (p ? { ...p, form: { ...p.form, secondaryPhone: e.target.value } } : p))
+                      }
+                      placeholder="ទុកទទេបើមានតែ ១ លេខ..."
+                      style={{ ...inputStyle, flex: 1 }}
+                    />
+                  </div>
+                </div>
+
+                {/* Guardian Address Quick-Fill + 4 Fields */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                  <span style={{ fontSize: 11.8, fontWeight: 700, color: '#334155' }}>ទីតាំង/អាសយដ្ឋានអាណាព្យាបាល</span>
+                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRowModal((p) =>
+                          p
+                            ? {
+                                ...p,
+                                form: {
+                                  ...p.form,
+                                  guardianVillage: p.form.village || '',
+                                  guardianCommune: p.form.commune || '',
+                                  guardianDistrict: p.form.district || '',
+                                  guardianProvince: p.form.province || ''
+                                }
+                              }
+                            : p
+                        )
+                      }
+                      style={{ height: 25, padding: '0 8px', borderRadius: 6, border: '1px solid #0f766e', background: '#ffffff', color: '#0f766e', fontSize: 11, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                    >
+                      ដូចកំណើតសិស្ស
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRowModal((p) =>
+                          p
+                            ? {
+                                ...p,
+                                form: {
+                                  ...p.form,
+                                  guardianVillage: 'បឹងស្នាយ',
+                                  guardianCommune: 'សំបួរមាស',
+                                  guardianDistrict: 'ក្រុងកំពង់ចាម',
+                                  guardianProvince: 'កំពង់ចាម'
+                                }
+                              }
+                            : p
+                        )
+                      }
+                      style={{ height: 25, padding: '0 8px', borderRadius: 6, border: '1px solid #b45309', background: '#fffbeb', color: '#92400e', fontSize: 11, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                    >
+                      វត្តខេមវ័ន
+                    </button>
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div><label style={labelStyle}>ភូមិ</label><input type="text" value={rowModal.form.guardianVillage || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, guardianVillage: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ឃុំ/សង្កាត់</label><input type="text" value={rowModal.form.guardianCommune || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, guardianCommune: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>ស្រុក/ខណ្ឌ</label><input type="text" value={rowModal.form.guardianDistrict || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, guardianDistrict: e.target.value } }))} style={inputStyle} /></div>
+                  <div><label style={labelStyle}>រាជធានី/ខេត្ត</label><input type="text" value={rowModal.form.guardianProvince || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, guardianProvince: e.target.value } }))} style={inputStyle} /></div>
+                </div>
               </div>
             </div>
         </ReportSectionDrawer>
@@ -2113,6 +3673,22 @@ export default function StudentHistoryView({
           </div>
         </div>
       )}
+
+      {/* 4x6 Student Photo Gallery & Single Lightbox Modal (PC + Mobile /mp) */}
+      <StudentPhotoGalleryModal
+        isOpen={photoGalleryOpen || Boolean(singlePhotoStudent)}
+        onClose={() => {
+          setPhotoGalleryOpen(false);
+          setSinglePhotoStudent(null);
+        }}
+        title={`រូបថត ៤×៦ សមណសិស្ស — ${activeGradeLabel}`}
+        singleStudent={singlePhotoStudent}
+        students={activeRows}
+        canEdit={canEdit}
+        isMobile={isMobile}
+        useKhmerNumerals={useKhmerNumerals}
+        onUpdatePhoto={handleUpdateStudentPhoto}
+      />
 
       {toastMsg && (
         <div className="no-print" style={{ position: 'fixed', left: '50%', bottom: isMobile ? 92 : 28, transform: 'translateX(-50%)', background: 'rgba(15, 23, 42, 0.94)', color: '#ffffff', padding: '9px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700, zIndex: 1500, pointerEvents: 'none' }}>
