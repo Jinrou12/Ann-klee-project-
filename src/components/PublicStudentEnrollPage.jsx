@@ -17,6 +17,7 @@ import {
   Trash2,
   ArrowRight,
   ArrowLeft,
+  Plus,
   X
 } from 'lucide-react';
 import {
@@ -199,20 +200,17 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
   const [commune, setCommune] = useState('');
   const [district, setDistrict] = useState('');
   const [province, setProvince] = useState('កំពង់ចាម');
-  const [guardianType, setGuardianType] = useState('parents'); // 'parents' | 'abbot'
   const [fatherName, setFatherName] = useState('');
   const [motherName, setMotherName] = useState('');
+  const [parentPhone, setParentPhone] = useState('');
+  const [showParentPhone2, setShowParentPhone2] = useState(false);
+  const [parentPhone2, setParentPhone2] = useState('');
   const [abbotName, setAbbotName] = useState('');
-  const [sameGuardianAddress, setSameGuardianAddress] = useState(true);
+  const [abbotPhone, setAbbotPhone] = useState('');
   const [guardianVillage, setGuardianVillage] = useState('');
   const [guardianCommune, setGuardianCommune] = useState('');
   const [guardianDistrict, setGuardianDistrict] = useState('');
   const [guardianProvince, setGuardianProvince] = useState('កំពង់ចាម');
-  const [guardianPhone, setGuardianPhone] = useState('');
-  const [guardianPhoneOwner, setGuardianPhoneOwner] = useState('parents'); // 'parents' | 'abbot'
-  const [showSecondaryPhone, setShowSecondaryPhone] = useState(false);
-  const [secondaryPhone, setSecondaryPhone] = useState('');
-  const [secondaryPhoneOwner, setSecondaryPhoneOwner] = useState('abbot'); // 'parents' | 'abbot'
 
   // 4x6 Student Portrait Photo State (Supabase Storage `school-photos/students/...`)
   const [photoUrl, setPhotoUrl] = useState('');
@@ -392,12 +390,24 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
         : pOwner === 'abbot'
           ? 'parents'
           : 'abbot';
-    const hasCustomGuardianAddr = Boolean(
-      (stu.guardianVillage && stu.guardianVillage !== stu.village) ||
-        (stu.guardianCommune && stu.guardianCommune !== stu.commune) ||
-        (stu.guardianDistrict && stu.guardianDistrict !== stu.district) ||
-        (stu.guardianProvince && stu.guardianProvince !== stu.province)
-    );
+    const thirdOwner =
+      stu.thirdPhoneOwner === 'abbot' || stu.thirdPhoneOwner === 'parents'
+        ? stu.thirdPhoneOwner
+        : 'abbot';
+
+    const parentPhones = [];
+    let nextAbbotPhone = '';
+    const collectPhone = (num, owner) => {
+      const clean = String(num || '').trim();
+      if (!clean) return;
+      if (owner === 'abbot' && !nextAbbotPhone) nextAbbotPhone = clean;
+      else if (owner === 'parents') parentPhones.push(clean);
+      else if (!nextAbbotPhone) nextAbbotPhone = clean;
+      else parentPhones.push(clean);
+    };
+    collectPhone(stu.guardianPhone, pOwner);
+    collectPhone(stu.secondaryPhone, secOwner);
+    collectPhone(stu.thirdPhone, thirdOwner);
 
     setMatchedReturning(stu);
     setDismissedAutoMatch(false);
@@ -413,20 +423,17 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
     setProvince(stu.province || 'កំពង់ចាម');
     if (stu.photoUrl) setPhotoUrl(stu.photoUrl);
 
-    setGuardianType(gType);
     setFatherName(stu.fatherName || '');
     setMotherName(stu.motherName || '');
+    setParentPhone(parentPhones[0] || '');
+    setParentPhone2(parentPhones[1] || '');
+    setShowParentPhone2(Boolean(parentPhones[1]));
     setAbbotName(stu.abbotName || '');
-    setSameGuardianAddress(!hasCustomGuardianAddr);
+    setAbbotPhone(nextAbbotPhone);
     setGuardianVillage(stu.guardianVillage || '');
     setGuardianCommune(stu.guardianCommune || '');
     setGuardianDistrict(stu.guardianDistrict || '');
     setGuardianProvince(stu.guardianProvince || stu.province || 'កំពង់ចាម');
-    setGuardianPhone(stu.guardianPhone || '');
-    setGuardianPhoneOwner(pOwner);
-    setSecondaryPhone(stu.secondaryPhone || '');
-    setShowSecondaryPhone(Boolean(stu.secondaryPhone));
-    setSecondaryPhoneOwner(secOwner);
     setPhotoError('');
     setErrors({});
     setSubmitError('');
@@ -444,20 +451,17 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
     setCommune('');
     setDistrict('');
     setProvince('កំពង់ចាម');
-    setGuardianType('parents');
     setFatherName('');
     setMotherName('');
+    setParentPhone('');
+    setParentPhone2('');
+    setShowParentPhone2(false);
     setAbbotName('');
-    setSameGuardianAddress(true);
+    setAbbotPhone('');
     setGuardianVillage('');
     setGuardianCommune('');
     setGuardianDistrict('');
     setGuardianProvince('កំពង់ចាម');
-    setGuardianPhone('');
-    setGuardianPhoneOwner('parents');
-    setShowSecondaryPhone(false);
-    setSecondaryPhone('');
-    setSecondaryPhoneOwner('abbot');
     setPhotoUrl('');
     setErrors({});
     setSubmitError('');
@@ -480,11 +484,21 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
     const isReturning = Boolean(matchedReturning);
     const resolvedDob = computedDobAge.dob || (isReturning ? matchedReturning.dob || '' : '');
     const resolvedAge = computedDobAge.age || (isReturning ? matchedReturning.age || '' : '');
+    const cleanParentPhone = parentPhone.trim();
+    const cleanParentPhone2 = showParentPhone2 ? parentPhone2.trim() : '';
+    const cleanAbbotPhone = abbotPhone.trim();
+
+    const phonesList = [];
+    if (cleanParentPhone) phonesList.push({ phone: cleanParentPhone, owner: 'parents' });
+    if (cleanParentPhone2) phonesList.push({ phone: cleanParentPhone2, owner: 'parents' });
+    if (cleanAbbotPhone) phonesList.push({ phone: cleanAbbotPhone, owner: 'abbot' });
 
     const nextErr = {};
     if (!name.trim()) nextErr.name = 'សូមបញ្ចូលគោត្តនាម-នាមសមណសិស្ស';
     if (!isReturning && !resolvedDob) nextErr.dob = 'សូមជ្រើសរើសថ្ងៃ ខែ ឆ្នាំកំណើតឱ្យគ្រប់';
-    if (!guardianPhone.trim()) nextErr.guardianPhone = 'សូមបញ្ចូលលេខទូរស័ព្ទទំនាក់ទំនង';
+    if (phonesList.length === 0) {
+      nextErr.phone = 'សូមបញ្ចូលលេខទូរស័ព្ទយ៉ាងតិច ១ លេខ (លេខឪពុកម្ដាយ ឬលេខព្រះគ្រូចៅអធិការ)';
+    }
     setErrors(nextErr);
     if (Object.keys(nextErr).length > 0) {
       if (nextErr.name || nextErr.dob) {
@@ -492,7 +506,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
       } else {
         setActiveStep('guardian');
       }
-      setSubmitError('សូមបំពេញប្រឡោះដែលមានសញ្ញា * ឱ្យគ្រប់ជាមុនសិន!');
+      setSubmitError(nextErr.phone || 'សូមបំពេញប្រឡោះដែលមានសញ្ញា * ឱ្យគ្រប់ជាមុនសិន!');
       window.scrollTo({ top: 140, behavior: 'smooth' });
       return;
     }
@@ -523,6 +537,19 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
         return;
       }
 
+      const hasParentsName = Boolean(fatherName.trim() || motherName.trim());
+      const resolvedGuardianType = hasParentsName
+        ? 'parents'
+        : abbotName.trim()
+          ? 'abbot'
+          : isReturning && matchedReturning.guardianType === 'abbot'
+            ? 'abbot'
+            : 'parents';
+
+      const slot0 = phonesList[0] || { phone: '', owner: 'parents' };
+      const slot1 = phonesList[1] || { phone: '', owner: slot0.owner === 'abbot' ? 'parents' : 'abbot' };
+      const slot2 = phonesList[2] || { phone: '', owner: 'abbot' };
+
       const payload = {
         enrollmentType: isReturning ? 'returning' : 'new',
         ...(isReturning
@@ -540,18 +567,20 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
         commune: commune.trim(),
         district: district.trim(),
         province: province.trim(),
-        guardianType,
-        fatherName: guardianType === 'parents' ? fatherName.trim() : '',
-        motherName: guardianType === 'parents' ? motherName.trim() : '',
-        abbotName: guardianType === 'abbot' ? abbotName.trim() : '',
-        guardianVillage: (sameGuardianAddress ? village : guardianVillage).trim(),
-        guardianCommune: (sameGuardianAddress ? commune : guardianCommune).trim(),
-        guardianDistrict: (sameGuardianAddress ? district : guardianDistrict).trim(),
-        guardianProvince: (sameGuardianAddress ? province : guardianProvince).trim(),
-        guardianPhone: guardianPhone.trim(),
-        guardianPhoneOwner,
-        secondaryPhone: showSecondaryPhone ? secondaryPhone.trim() : '',
-        secondaryPhoneOwner,
+        guardianType: resolvedGuardianType,
+        fatherName: fatherName.trim(),
+        motherName: motherName.trim(),
+        abbotName: abbotName.trim(),
+        guardianVillage: guardianVillage.trim(),
+        guardianCommune: guardianCommune.trim(),
+        guardianDistrict: guardianDistrict.trim(),
+        guardianProvince: guardianProvince.trim(),
+        guardianPhone: slot0.phone,
+        guardianPhoneOwner: slot0.owner,
+        secondaryPhone: slot1.phone,
+        secondaryPhoneOwner: slot1.owner,
+        thirdPhone: slot2.phone,
+        thirdPhoneOwner: slot2.owner,
         photoUrl: photoUrl || (isReturning ? matchedReturning.photoUrl || '' : '')
       };
 
@@ -585,20 +614,17 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
     setCommune('');
     setDistrict('');
     setProvince('កំពង់ចាម');
-    setGuardianType('parents');
     setFatherName('');
     setMotherName('');
+    setParentPhone('');
+    setParentPhone2('');
+    setShowParentPhone2(false);
     setAbbotName('');
-    setSameGuardianAddress(true);
+    setAbbotPhone('');
     setGuardianVillage('');
     setGuardianCommune('');
     setGuardianDistrict('');
     setGuardianProvince('កំពង់ចាម');
-    setGuardianPhone('');
-    setGuardianPhoneOwner('parents');
-    setShowSecondaryPhone(false);
-    setSecondaryPhone('');
-    setSecondaryPhoneOwner('abbot');
     setPhotoUrl('');
     setPhotoError('');
     setErrors({});
@@ -756,6 +782,22 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                   <strong>ថ្នាក់ស្នើរៀន៖</strong>{' '}
                   {ENROLL_GRADE_OPTIONS.find((g) => g.id === submittedResult.targetGradeKey)?.label || 'ថ្នាក់មត្តេយ្យ'}
                 </div>
+                {(submittedResult.record.fatherName || submittedResult.record.motherName) && (
+                  <div>
+                    <strong>ឪពុកម្ដាយ៖</strong>{' '}
+                    {[
+                      submittedResult.record.fatherName && `ឪពុក ${submittedResult.record.fatherName}`,
+                      submittedResult.record.motherName && `ម្ដាយ ${submittedResult.record.motherName}`
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')}
+                  </div>
+                )}
+                {submittedResult.record.abbotName && (
+                  <div>
+                    <strong>ព្រះគ្រូចៅអធិការ៖</strong> {submittedResult.record.abbotName}
+                  </div>
+                )}
                 {submittedResult.record.guardianPhone && (
                   <div>
                     <strong>ទូរស័ព្ទ៖</strong>{' '}
@@ -766,6 +808,13 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                         {' • '}
                         {submittedResult.record.secondaryPhoneOwner === 'abbot' ? '(វត្ត)' : '(ឪ/ម)'}{' '}
                         {submittedResult.record.secondaryPhone}
+                      </>
+                    )}
+                    {submittedResult.record.thirdPhone && (
+                      <>
+                        {' • '}
+                        {submittedResult.record.thirdPhoneOwner === 'abbot' ? '(វត្ត)' : '(ឪ/ម)'}{' '}
+                        {submittedResult.record.thirdPhone}
                       </>
                     )}
                   </div>
@@ -849,7 +898,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
 
             {/* STEP 1: ប្រវត្តិរូបផ្ទាល់ខ្លួន (Smart Auto-Fill for សមណសិស្សចាស់ OR Fresh Type for សិស្សថ្មី) */}
             {activeStep === 'personal' ? (
-              <>
+              <div key="step-personal" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {/* 4x6 PHOTO CARD */}
                 <div style={sectionCardStyle}>
                   <SectionTitle icon={Camera} number="១" title="រូបថត ៤×៦ សមណសិស្ស (លោកបង)" />
@@ -950,7 +999,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                           if (!v.trim() && matchedReturning) setMatchedReturning(null);
                           if (errors.name) setErrors((p) => ({ ...p, name: '' }));
                         }}
-                        style={{ ...fieldInputStyle(Boolean(errors.name)), paddingLeft: 36 }}
+                        style={{ ...fieldInputStyle(Boolean(errors.name)), padding: '10px 13px 10px 36px' }}
                       />
                     </div>
                     <div style={{ fontSize: 11.8, color: '#64748b', marginTop: 4, lineHeight: 1.5 }}>
@@ -1243,9 +1292,9 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                   <span>បន្តទៅ៖ ព័ត៌មានអាណាព្យាបាល</span>
                   <ArrowRight size={18} />
                 </button>
-              </>
+              </div>
             ) : (
-              <>
+              <div key="step-guardian" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {/* Compact Student Context Pill on Step 2 */}
                 {name.trim() && (
                   <div
@@ -1281,253 +1330,174 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                   </div>
                 )}
 
-                {/* STEP 2: ព័ត៌មានអាណាព្យាបាល ឬព្រះគ្រូចៅអធិការ */}
+                {/* STEP 2A: ព័ត៌មានឪពុក / ម្ដាយ (អាណាព្យាបាល) */}
                 <div style={sectionCardStyle}>
-                  <SectionTitle icon={Users} number="៤" title="ព័ត៌មានអាណាព្យាបាល ឬព្រះគ្រូចៅអធិការ" />
+                  <SectionTitle icon={Users} number="៤" title="ព័ត៌មានឪពុក / ម្ដាយ (អាណាព្យាបាល)" />
 
-                  <div>
-                    <label style={fieldLabelStyle}>ជ្រើសរើសប្រភេទអាណាព្យាបាល</label>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                      {[
-                        { id: 'parents', label: 'ឪពុក / ម្ដាយ (២ ប្រអប់)' },
-                        { id: 'abbot', label: 'ព្រះគ្រូចៅអធិការ (១ ប្រអប់)' }
-                      ].map((opt) => {
-                        const active = guardianType === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setGuardianType(opt.id);
-                              setGuardianPhoneOwner(opt.id === 'abbot' ? 'abbot' : 'parents');
-                            }}
-                            style={{
-                              minHeight: 42,
-                              padding: '6px 8px',
-                              borderRadius: 11,
-                              border: `1.5px solid ${active ? '#0f766e' : '#cbd5e1'}`,
-                              background: active ? 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)' : '#f8fafc',
-                              color: active ? '#ffffff' : '#1e293b',
-                              fontSize: 13,
-                              fontWeight: 700,
-                              fontFamily: 'inherit',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {guardianType === 'abbot' ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                     <div>
-                      <label style={fieldLabelStyle}>ឈ្មោះព្រះគ្រូចៅអធិការ</label>
+                      <label style={fieldLabelStyle}>ឈ្មោះឪពុក</label>
                       <input
                         type="text"
-                        placeholder="ឧ. ព្រះធម្មសាលវង្ស សា វិរៈ ឬ ភិក្ខុ..."
-                        value={abbotName}
-                        onChange={(e) => setAbbotName(e.target.value)}
+                        placeholder="គោត្តនាម-នាមឪពុក"
+                        value={fatherName}
+                        onChange={(e) => setFatherName(e.target.value)}
                         style={fieldInputStyle(false)}
                       />
                     </div>
-                  ) : (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                      <div>
-                        <label style={fieldLabelStyle}>ឈ្មោះឪពុក</label>
-                        <input
-                          type="text"
-                          placeholder="គោត្តនាម-នាមឪពុក"
-                          value={fatherName}
-                          onChange={(e) => setFatherName(e.target.value)}
-                          style={fieldInputStyle(false)}
-                        />
-                      </div>
-                      <div>
-                        <label style={fieldLabelStyle}>ឈ្មោះម្ដាយ</label>
-                        <input
-                          type="text"
-                          placeholder="គោត្តនាម-នាមម្ដាយ"
-                          value={motherName}
-                          onChange={(e) => setMotherName(e.target.value)}
-                          style={fieldInputStyle(false)}
-                        />
-                      </div>
+                    <div>
+                      <label style={fieldLabelStyle}>ឈ្មោះម្ដាយ</label>
+                      <input
+                        type="text"
+                        placeholder="គោត្តនាម-នាមម្ដាយ"
+                        value={motherName}
+                        onChange={(e) => setMotherName(e.target.value)}
+                        style={fieldInputStyle(false)}
+                      />
                     </div>
-                  )}
-
-                  <label
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      fontSize: 13.2,
-                      fontWeight: 700,
-                      color: '#0f766e',
-                      background: '#f0fdfa',
-                      border: '1px solid #99f6e4',
-                      borderRadius: 10,
-                      padding: '9px 11px',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={sameGuardianAddress}
-                      onChange={(e) => setSameGuardianAddress(e.target.checked)}
-                      style={{ width: 17, height: 17, accentColor: '#0f766e' }}
-                    />
-                    <span>ទីតាំងអាណាព្យាបាលដូចទីកន្លែងកំណើតសិស្សខាងលើ</span>
-                  </label>
-
-                  {!sameGuardianAddress && (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                      <div>
-                        <label style={fieldLabelStyle}>ភូមិ (អាណាព្យាបាល)</label>
-                        <input type="text" placeholder="ឈ្មោះភូមិ" value={guardianVillage} onChange={(e) => setGuardianVillage(e.target.value)} style={fieldInputStyle(false)} />
-                      </div>
-                      <div>
-                        <label style={fieldLabelStyle}>ឃុំ / សង្កាត់</label>
-                        <input type="text" placeholder="ឈ្មោះឃុំ/សង្កាត់" value={guardianCommune} onChange={(e) => setGuardianCommune(e.target.value)} style={fieldInputStyle(false)} />
-                      </div>
-                      <div>
-                        <label style={fieldLabelStyle}>ស្រុក / ខណ្ឌ</label>
-                        <input type="text" placeholder="ឈ្មោះស្រុក/ខណ្ឌ" value={guardianDistrict} onChange={(e) => setGuardianDistrict(e.target.value)} style={fieldInputStyle(false)} />
-                      </div>
-                      <div>
-                        <label style={fieldLabelStyle}>រាជធានី / ខេត្ត</label>
-                        <input type="text" placeholder="ឧ. កំពង់ចាម" value={guardianProvince} onChange={(e) => setGuardianProvince(e.target.value)} style={fieldInputStyle(false)} />
-                      </div>
-                    </div>
-                  )}
+                  </div>
 
                   <div>
                     <label style={fieldLabelStyle}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                        <Phone size={14} color="#0f766e" /> លេខទូរស័ព្ទទំនាក់ទំនង <span style={{ color: '#dc2626' }}>*</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <Phone size={14} color="#047857" />
+                        <span>លេខទូរស័ព្ទឪពុកម្ដាយ</span>
+                        <span style={{ fontSize: 11.2, fontWeight: 800, padding: '1px 7px', borderRadius: 999, background: '#dcfce7', color: '#065f46' }}>
+                          (ឪ/ម)
+                        </span>
                       </span>
                     </label>
                     <input
                       type="tel"
                       inputMode="tel"
                       placeholder="ឧ. 097 123 4567"
-                      value={guardianPhone}
+                      value={parentPhone}
                       onChange={(e) => {
-                        setGuardianPhone(e.target.value);
-                        if (errors.guardianPhone) setErrors((p) => ({ ...p, guardianPhone: '' }));
+                        setParentPhone(e.target.value);
+                        if (errors.phone) setErrors((p) => ({ ...p, phone: '' }));
                       }}
-                      style={fieldInputStyle(Boolean(errors.guardianPhone))}
+                      style={fieldInputStyle(Boolean(errors.phone))}
                     />
-                    {errors.guardianPhone && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.guardianPhone}</div>}
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7, marginTop: 8 }}>
-                      {[
-                        { id: 'parents', label: '(ឪ/ម) លេខអាណាព្យាបាល' },
-                        { id: 'abbot', label: '(វត្ត) លេខព្រះគ្រូចៅអធិការ' }
-                      ].map((opt) => {
-                        const active = guardianPhoneOwner === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setGuardianPhoneOwner(opt.id);
-                              if (!secondaryPhone.trim()) {
-                                setSecondaryPhoneOwner(opt.id === 'abbot' ? 'parents' : 'abbot');
-                              }
-                            }}
-                            style={{
-                              minHeight: 36,
-                              padding: '4px 8px',
-                              borderRadius: 9,
-                              border: `1.5px solid ${active ? (opt.id === 'abbot' ? '#b45309' : '#047857') : '#cbd5e1'}`,
-                              background: active ? (opt.id === 'abbot' ? '#fef3c7' : '#dcfce7') : '#ffffff',
-                              color: active ? (opt.id === 'abbot' ? '#92400e' : '#065f46') : '#475569',
-                              fontSize: 12.2,
-                              fontWeight: 700,
-                              fontFamily: 'inherit',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Optional 2nd Phone Number (when student has BOTH parent phone & abbot phone) */}
-                    {!showSecondaryPhone ? (
+                    {!showParentPhone2 ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          setSecondaryPhoneOwner(guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot');
-                          setShowSecondaryPhone(true);
-                        }}
+                        onClick={() => setShowParentPhone2(true)}
                         style={{
                           marginTop: 8,
                           width: '100%',
-                          minHeight: 36,
+                          minHeight: 38,
                           padding: '6px 10px',
-                          borderRadius: 9,
-                          border: '1.5px dashed #94a3b8',
-                          background: '#f8fafc',
-                          color: '#334155',
-                          fontSize: 12.5,
+                          borderRadius: 10,
+                          border: '1.5px dashed #10b981',
+                          background: '#f0fdf4',
+                          color: '#047857',
+                          fontSize: 12.6,
                           fontWeight: 700,
                           fontFamily: 'inherit',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 5,
                           cursor: 'pointer'
                         }}
                       >
-                        + បន្ថែមលេខទូរស័ព្ទទី ២ (បើមានទាំងលេខម៉ែឪ និងលេខវត្ត)
+                        <Plus size={15} />
+                        <span>បន្ថែមលេខទូរស័ព្ទ (បើឪពុកម្ដាយមាន ២ លេខ)</span>
                       </button>
                     ) : (
-                      <div style={{ marginTop: 10, padding: '10px 11px', borderRadius: 11, border: '1px solid #cbd5e1', background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ marginTop: 9, padding: '9px 11px', borderRadius: 11, border: '1px solid #a7f3d0', background: '#f0fdf4', display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                          <span style={{ fontSize: 12.6, fontWeight: 700, color: '#334155' }}>លេខទូរស័ព្ទទី ២ (ជម្រើស)</span>
+                          <span style={{ fontSize: 12.6, fontWeight: 700, color: '#065f46', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <Phone size={13} color="#047857" /> លេខទូរស័ព្ទឪពុកម្ដាយទី ២ (ឪ/ម)
+                          </span>
                           <button
                             type="button"
                             onClick={() => {
-                              setSecondaryPhone('');
-                              setShowSecondaryPhone(false);
+                              setParentPhone2('');
+                              setShowParentPhone2(false);
                             }}
                             style={{ border: 'none', background: 'transparent', color: '#dc2626', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', padding: '2px 4px' }}
                           >
-                            ដកចេញ
+                            × ដកចេញ
                           </button>
                         </div>
-                        <div style={{ display: 'flex', gap: 7, alignItems: 'center' }}>
-                          <button
-                            type="button"
-                            onClick={() => setSecondaryPhoneOwner((prev) => (prev === 'abbot' ? 'parents' : 'abbot'))}
-                            style={{
-                              height: 44,
-                              padding: '0 11px',
-                              borderRadius: 11,
-                              border: `1.5px solid ${secondaryPhoneOwner === 'abbot' ? '#b45309' : '#047857'}`,
-                              background: secondaryPhoneOwner === 'abbot' ? '#fef3c7' : '#dcfce7',
-                              color: secondaryPhoneOwner === 'abbot' ? '#92400e' : '#065f46',
-                              fontSize: 13,
-                              fontWeight: 800,
-                              fontFamily: 'inherit',
-                              whiteSpace: 'nowrap',
-                              cursor: 'pointer',
-                              flexShrink: 0
-                            }}
-                          >
-                            {secondaryPhoneOwner === 'abbot' ? '(វត្ត)' : '(ឪ/ម)'}
-                          </button>
-                          <input
-                            type="tel"
-                            inputMode="tel"
-                            placeholder="ឧ. 012 345 678"
-                            value={secondaryPhone}
-                            onChange={(e) => setSecondaryPhone(e.target.value)}
-                            style={{ ...fieldInputStyle(false), flex: 1, minWidth: 0 }}
-                          />
-                        </div>
+                        <input
+                          type="tel"
+                          inputMode="tel"
+                          placeholder="ឧ. 088 123 4567"
+                          value={parentPhone2}
+                          onChange={(e) => {
+                            setParentPhone2(e.target.value);
+                            if (errors.phone) setErrors((p) => ({ ...p, phone: '' }));
+                          }}
+                          style={fieldInputStyle(false)}
+                        />
                       </div>
                     )}
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <div>
+                      <label style={fieldLabelStyle}>ភូមិ (អាណាព្យាបាល)</label>
+                      <input type="text" placeholder="ឈ្មោះភូមិ" value={guardianVillage} onChange={(e) => setGuardianVillage(e.target.value)} style={fieldInputStyle(false)} />
+                    </div>
+                    <div>
+                      <label style={fieldLabelStyle}>ឃុំ / សង្កាត់</label>
+                      <input type="text" placeholder="ឈ្មោះឃុំ/សង្កាត់" value={guardianCommune} onChange={(e) => setGuardianCommune(e.target.value)} style={fieldInputStyle(false)} />
+                    </div>
+                    <div>
+                      <label style={fieldLabelStyle}>ស្រុក / ខណ្ឌ</label>
+                      <input type="text" placeholder="ឈ្មោះស្រុក/ខណ្ឌ" value={guardianDistrict} onChange={(e) => setGuardianDistrict(e.target.value)} style={fieldInputStyle(false)} />
+                    </div>
+                    <div>
+                      <label style={fieldLabelStyle}>រាជធានី / ខេត្ត</label>
+                      <input type="text" placeholder="ឧ. កំពង់ចាម" value={guardianProvince} onChange={(e) => setGuardianProvince(e.target.value)} style={fieldInputStyle(false)} />
+                    </div>
+                  </div>
+                </div>
+
+                {/* STEP 2B: ព័ត៌មានព្រះគ្រូចៅអធិការ (វត្ត) — Fill BOTH Parents & Abbot together! */}
+                <div style={sectionCardStyle}>
+                  <SectionTitle icon={BadgeCheck} number="៥" title="ព័ត៌មានព្រះគ្រូចៅអធិការ (វត្ត)" />
+
+                  <div>
+                    <label style={fieldLabelStyle}>ឈ្មោះព្រះគ្រូចៅអធិការ</label>
+                    <input
+                      type="text"
+                      placeholder="ឧ. ព្រះធម្មសាលវង្ស សា វិរៈ ឬ ភិក្ខុ..."
+                      value={abbotName}
+                      onChange={(e) => setAbbotName(e.target.value)}
+                      style={fieldInputStyle(false)}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={fieldLabelStyle}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <Phone size={14} color="#b45309" />
+                        <span>លេខទូរស័ព្ទព្រះគ្រូចៅអធិការ</span>
+                        <span style={{ fontSize: 11.2, fontWeight: 800, padding: '1px 7px', borderRadius: 999, background: '#fef3c7', color: '#92400e' }}>
+                          (វត្ត)
+                        </span>
+                      </span>
+                    </label>
+                    <input
+                      type="tel"
+                      inputMode="tel"
+                      placeholder="ឧ. 012 345 678"
+                      value={abbotPhone}
+                      onChange={(e) => {
+                        setAbbotPhone(e.target.value);
+                        if (errors.phone) setErrors((p) => ({ ...p, phone: '' }));
+                      }}
+                      style={fieldInputStyle(Boolean(errors.phone))}
+                    />
+                    {errors.phone && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 5, fontWeight: 700 }}>{errors.phone}</div>}
+                  </div>
+
+                  <div style={{ fontSize: 12.2, color: '#475569', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '9px 12px', lineHeight: 1.6 }}>
+                    💡 អាចបំពេញ<strong>ទាំង ២</strong> (ឪពុកម្ដាយ និងព្រះគ្រូចៅអធិការ) ឬបំពេញតែផ្នែកណាដែលមាន — តម្រូវឱ្យមានលេខទូរស័ព្ទយ៉ាងតិច ១ លេខ។
                   </div>
 
                   <div style={{ fontSize: 12.2, color: '#475569', background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 10, padding: '9px 12px', lineHeight: 1.6 }}>
@@ -1606,7 +1576,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                     </span>
                   </button>
                 </div>
-              </>
+              </div>
             )}
           </form>
         )}

@@ -111,7 +111,8 @@ import {
 import {
   fetchOnlineStudentEnrollments,
   subscribeToOnlineStudentEnrollments,
-  getStudentProfilesReportKeyForYear
+  getStudentProfilesReportKeyForYear,
+  publishReturningStudentDirectory
 } from './utils/studentOnlineEnroll';
 
 const EMPTY_ARRAY = [];
@@ -844,10 +845,42 @@ export default function App() {
 
           items.forEach((item, idx) => {
             const sid = item.submissionId;
-            if (!sid || dismissed.has(sid) || seenSubIds.has(sid)) return;
+            if (!sid || dismissed.has(sid)) return;
             const rec = item.record || {};
             const cleanName = String(rec.name || '').trim();
             if (!cleanName) return;
+
+            if (seenSubIds.has(sid)) {
+              // Backfill newly added fields (e.g. thirdPhone / abbotName) if an older app client already imported this sid
+              if (rec.thirdPhone || rec.abbotName) {
+                for (const bKey of ['k', 'g1', 'g2', 'g3']) {
+                  const hitIdx = baseBuckets[bKey].findIndex(
+                    (r) => r?.lastReturningSubId === sid || r?.onlineSubmissionId === sid
+                  );
+                  if (hitIdx >= 0) {
+                    const cur = baseBuckets[bKey][hitIdx];
+                    const needThird = Boolean(rec.thirdPhone && !cur.thirdPhone);
+                    const needAbbot = Boolean(rec.abbotName && !cur.abbotName);
+                    if (needThird || needAbbot) {
+                      baseBuckets[bKey][hitIdx] = {
+                        ...cur,
+                        ...(needAbbot ? { abbotName: rec.abbotName } : {}),
+                        ...(needThird
+                          ? {
+                              thirdPhone: rec.thirdPhone,
+                              thirdPhoneOwner:
+                                rec.thirdPhoneOwner === 'parents' ? 'parents' : 'abbot'
+                            }
+                          : {})
+                      };
+                      yearChanged = true;
+                    }
+                    break;
+                  }
+                }
+              }
+              return;
+            }
             seenSubIds.add(sid);
 
             const gKey = ['k', 'g1', 'g2', 'g3'].includes(item.targetGradeKey) ? item.targetGradeKey : 'k';
@@ -900,6 +933,11 @@ export default function App() {
                   rec.secondaryPhoneOwner === 'abbot' || rec.secondaryPhoneOwner === 'parents'
                     ? rec.secondaryPhoneOwner
                     : existingHit.row.secondaryPhoneOwner || 'abbot',
+                thirdPhone: rec.thirdPhone || existingHit.row.thirdPhone || '',
+                thirdPhoneOwner:
+                  rec.thirdPhoneOwner === 'abbot' || rec.thirdPhoneOwner === 'parents'
+                    ? rec.thirdPhoneOwner
+                    : existingHit.row.thirdPhoneOwner || 'abbot',
                 photoUrl: rec.photoUrl || existingHit.row.photoUrl || '',
                 reEnrolledOnlineYear: yearStr,
                 lastReturningSubId: sid,
@@ -944,6 +982,11 @@ export default function App() {
                   rec.secondaryPhoneOwner === 'abbot' || rec.secondaryPhoneOwner === 'parents'
                     ? rec.secondaryPhoneOwner
                     : existingHit.row.secondaryPhoneOwner || 'abbot',
+                thirdPhone: rec.thirdPhone || existingHit.row.thirdPhone || '',
+                thirdPhoneOwner:
+                  rec.thirdPhoneOwner === 'abbot' || rec.thirdPhoneOwner === 'parents'
+                    ? rec.thirdPhoneOwner
+                    : existingHit.row.thirdPhoneOwner || 'abbot',
                 photoUrl: rec.photoUrl || existingHit.row.photoUrl || '',
                 onlineSubmissionId: existingHit.row.onlineSubmissionId || sid,
                 removedFromActive: false
@@ -989,6 +1032,9 @@ export default function App() {
                   : rec.guardianPhoneOwner === 'abbot' || (!rec.guardianPhoneOwner && rec.guardianType === 'abbot')
                     ? 'parents'
                     : 'abbot',
+              thirdPhone: rec.thirdPhone || '',
+              thirdPhoneOwner:
+                rec.thirdPhoneOwner === 'abbot' || rec.thirdPhoneOwner === 'parents' ? rec.thirdPhoneOwner : 'abbot',
               photoUrl: rec.photoUrl || '',
               ...(item.enrollmentType === 'returning' ? { reEnrolledOnlineYear: yearStr, lastReturningSubId: sid } : {}),
               removedFromActive: false
@@ -1049,6 +1095,7 @@ export default function App() {
               seededStudentIds2026: existing?.seededStudentIds2026 ?? true,
               ...baseBuckets
             };
+            publishReturningStudentDirectory(yearStr, baseBuckets).catch(() => {});
           }
           if (schoolChanged) {
             nextReports[schoolAdminKey] = {
@@ -2030,6 +2077,11 @@ export default function App() {
             student.secondaryPhoneOwner !== undefined
               ? student.secondaryPhoneOwner
               : baseRow?.secondaryPhoneOwner || (baseRow?.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot'),
+          thirdPhone: student.thirdPhone !== undefined ? student.thirdPhone : (baseRow?.thirdPhone || ''),
+          thirdPhoneOwner:
+            student.thirdPhoneOwner !== undefined
+              ? student.thirdPhoneOwner
+              : baseRow?.thirdPhoneOwner || 'abbot',
           studentId: student.studentId !== undefined && student.studentId !== '' ? student.studentId : (baseRow?.studentId || ''),
           guardianPhone: student.guardianPhone !== undefined ? student.guardianPhone : (baseRow?.guardianPhone || ''),
           photoUrl: student.photoUrl !== undefined ? student.photoUrl : (baseRow?.photoUrl || ''),
