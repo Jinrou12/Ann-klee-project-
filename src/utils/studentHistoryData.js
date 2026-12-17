@@ -1377,3 +1377,214 @@ export const INITIAL_STUDENT_PROFILES_2026 = {
     }
   ]
 };
+
+/**
+ * Verified 2026–2027 Student IDs (អត្តលេខ / ID សម្គាល់ — 100 matched across 4 grades).
+ * Keyed by stable profile id so grade transfers (e.g. prof-k-1 ឃី ម៉េងលាភ in g1) stay 100% accurate.
+ */
+export const STUDENT_IDS_2026_BY_PROFILE_ID = {
+  // ថ្នាក់មត្តេយ្យ (+ prof-k-1 ឃី ម៉េងលាភ ដែលបច្ចុប្បន្ននៅថ្នាក់ទី១)
+  'prof-k-1': '1307',
+  'prof-k-3': '1309',
+  'prof-k-4': '1310',
+  'prof-k-5': '1311',
+  'prof-k-6': '1312',
+  'prof-k-7': '1313',
+  'prof-k-8': '1314',
+  'prof-k-9': '1315',
+  'prof-k-10': '1316',
+  'prof-k-11': '1317',
+  'prof-k-12': '1318',
+  'prof-k-13': '1319',
+  'prof-k-14': '1320',
+  'prof-k-15': '1321',
+  'prof-k-16': '1322',
+  'prof-k-17': '1323',
+  'prof-k-18': '1324',
+  'prof-k-20': '1326',
+  'prof-k-21': '1327',
+
+  // ថ្នាក់ទី១
+  'prof-g1-1': '1284',
+  'prof-g1-2': '1285',
+  'prof-g1-3': '1286',
+  'prof-g1-4': '1287',
+  'prof-g1-5': '1288',
+  'prof-g1-6': '1289',
+  'prof-g1-7': '1290',
+  'prof-g1-8': '1291',
+  'prof-g1-9': '1292',
+  'prof-g1-10': '1293',
+  'prof-g1-11': '1294',
+  'prof-g1-12': '1295',
+  'prof-g1-13': '1296',
+  'prof-g1-14': '1297',
+  'prof-g1-15': '1298',
+  'prof-g1-16': '1299',
+  'prof-g1-17': '1300',
+  'prof-g1-18': '1301',
+  'prof-g1-19': '1302',
+  'prof-g1-20': '1303',
+  'prof-g1-21': '1304',
+  'prof-g1-22': '1305',
+  'prof-g1-23': '1306',
+  'prof-g1-24': '1328',
+
+  // ថ្នាក់ទី២
+  'prof-g2-1': '1252',
+  'prof-g2-2': '1253',
+  'prof-g2-3': '1254',
+  'prof-g2-4': '1255',
+  'prof-g2-5': '1256',
+  'prof-g2-6': '1257',
+  'prof-g2-7': '1258',
+  'prof-g2-8': '1259',
+  'prof-g2-9': '1260',
+  'prof-g2-10': '1261',
+  'prof-g2-11': '1262',
+  'prof-g2-12': '1263',
+  'prof-g2-13': '1264',
+  'prof-g2-14': '1265',
+  'prof-g2-15': '1266',
+  'prof-g2-16': '1267',
+  'prof-g2-17': '1268',
+  'prof-g2-18': '1269',
+  'prof-g2-19': '1270',
+  'prof-g2-20': '1271',
+  'prof-g2-21': '1272',
+  'prof-g2-22': '1273',
+  'prof-g2-23': '1274',
+  'prof-g2-24': '1275',
+  'prof-g2-25': '1276',
+  'prof-g2-26': '1277',
+  'prof-g2-27': '1278',
+  'prof-g2-28': '1279',
+  'prof-g2-29': '1280',
+  'prof-g2-30': '1281',
+  'prof-g2-31': '1282',
+  'prof-g2-32': '1283',
+
+  // ថ្នាក់ទី៣
+  'prof-g3-1': '1227',
+  'prof-g3-2': '1228',
+  'prof-g3-3': '1229',
+  'prof-g3-4': '1230',
+  'prof-g3-5': '1231',
+  'prof-g3-6': '1232',
+  'prof-g3-7': '1233',
+  'prof-g3-8': '1234',
+  'prof-g3-9': '1235',
+  'prof-g3-10': '1236',
+  'prof-g3-11': '1237',
+  'prof-g3-12': '1238',
+  'prof-g3-13': '1239',
+  'prof-g3-14': '1240',
+  'prof-g3-15': '1241',
+  'prof-g3-16': '1242',
+  'prof-g3-17': '1243',
+  'prof-g3-18': '1244',
+  'prof-g3-19': '1245',
+  'prof-g3-20': '1246',
+  'prof-g3-21': '1247',
+  'prof-g3-22': '1248',
+  'prof-g3-23': '1249',
+  'prof-g3-24': '1250',
+  'prof-g3-25': '1251'
+};
+
+const normalizeCompactStudentName = (s) => String(s || '').replace(/[\s\u200B]+/g, '').trim();
+
+const STUDENT_IDS_2026_BY_COMPACT_NAME = (() => {
+  const map = new Map();
+  Object.values(INITIAL_STUDENT_PROFILES_2026).forEach((list) => {
+    (list || []).forEach((row) => {
+      const code = STUDENT_IDS_2026_BY_PROFILE_ID[row?.id];
+      if (!code) return;
+      row.studentId = code;
+      const key = normalizeCompactStudentName(row.name);
+      if (key) map.set(key, code);
+    });
+  });
+  // Live-app renamed spelling aliases
+  map.set(normalizeCompactStudentName('ហ៊ុំ រ៉ានុ'), '1328');
+  map.set(normalizeCompactStudentName('ថេង សុខលីន'), '1261');
+  return map;
+})();
+
+export function applySeededStudentIds2026(profilesObj) {
+  if (!profilesObj || typeof profilesObj !== 'object') return profilesObj;
+  const next = { ...profilesObj };
+  ['k', 'g1', 'g2', 'g3'].forEach((gKey) => {
+    if (!Array.isArray(next[gKey])) return;
+    next[gKey] = next[gKey].map((row) => {
+      if (!row || typeof row !== 'object') return row;
+      if (String(row.studentId || '').trim()) return row;
+      const byId = STUDENT_IDS_2026_BY_PROFILE_ID[row.id];
+      const byName = STUDENT_IDS_2026_BY_COMPACT_NAME.get(normalizeCompactStudentName(row.name));
+      const matchedId = byId || byName || '';
+      return matchedId ? { ...row, studentId: matchedId } : row;
+    });
+  });
+  return next;
+}
+
+const khmerToAsciiDigits = (raw) =>
+  String(raw ?? '').replace(/[០-៩]/g, (c) => String(c.charCodeAt(0) - 0x17e0));
+
+/**
+ * Scan all 4 grades (plus optional graduated/master lists) and return the next unused sequential numeric student ID.
+ * Floor is 1328 so newly admitted students after the 2026 cohort begin cleanly at 1329, 1330, ...
+ */
+export function computeNextAvailableStudentId(gradesObj = {}, extraRecords = []) {
+  let maxNum = 1328;
+  const inspect = (val) => {
+    const clean = khmerToAsciiDigits(val).trim();
+    if (/^\d{3,8}$/.test(clean)) {
+      const n = parseInt(clean, 10);
+      if (n > maxNum && n < 99999999) maxNum = n;
+    }
+  };
+  ['k', 'g1', 'g2', 'g3'].forEach((gKey) => {
+    (gradesObj?.[gKey] || []).forEach((row) => inspect(row?.studentId));
+  });
+  (extraRecords || []).forEach((row) => {
+    inspect(row?.studentId);
+    inspect(row?.archivedProfile?.studentId);
+  });
+  return String(maxNum + 1);
+}
+
+/**
+ * Preview & assign sequential student IDs to active students who currently have an empty studentId.
+ */
+export function buildAutoStudentIdPlan(gradesObj = {}, { activeMasterNameSet = null, extraRecords = [] } = {}) {
+  let nextNum = parseInt(computeNextAvailableStudentId(gradesObj, extraRecords), 10) || 1329;
+  const assignments = [];
+  const gradeOrder = [
+    ['k', 'ថ្នាក់មត្តេយ្យ'],
+    ['g1', 'ថ្នាក់ទី១'],
+    ['g2', 'ថ្នាក់ទី២'],
+    ['g3', 'ថ្នាក់ទី៣']
+  ];
+  gradeOrder.forEach(([gKey, gradeLabel]) => {
+    (gradesObj?.[gKey] || []).forEach((row) => {
+      if (!row || !row.name) return;
+      if (String(row.studentId || '').trim()) return;
+      const compact = normalizeCompactStudentName(row.name);
+      const isRemoved = Boolean(
+        row.removedFromActive ||
+          (activeMasterNameSet && activeMasterNameSet.size > 0 && compact && !activeMasterNameSet.has(compact))
+      );
+      if (isRemoved) return;
+      assignments.push({
+        gradeKey: gKey,
+        gradeLabel,
+        rowId: row.id,
+        name: row.name,
+        assignedId: String(nextNum)
+      });
+      nextNum += 1;
+    });
+  });
+  return assignments;
+}

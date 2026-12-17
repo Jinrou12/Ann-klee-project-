@@ -10,7 +10,17 @@ import {
   Phone,
   BookOpen,
   Camera,
-  Users
+  Users,
+  Link2,
+  Copy,
+  Check,
+  ExternalLink,
+  RefreshCw,
+  Send,
+  X,
+  Lock,
+  Unlock,
+  Tag
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
 import OfficialSchoolHistoryDocument from './OfficialSchoolHistoryDocument';
@@ -24,7 +34,13 @@ import {
   DOC_TYPOGRAPHY,
   getLandscapeCellAutoFitStyle
 } from '../utils/documentTypographyStandard';
-import { INITIAL_STUDENT_PROFILES_2026 } from '../utils/studentHistoryData';
+import { INITIAL_STUDENT_PROFILES_2026, buildAutoStudentIdPlan } from '../utils/studentHistoryData';
+import {
+  buildPublicStudentEnrollUrl,
+  fetchStudentEnrollConfig,
+  saveStudentEnrollConfig,
+  publishReturningStudentDirectory
+} from '../utils/studentOnlineEnroll';
 import { normalizeStudentNameKey } from '../utils/studentMaster';
 import { buildSchoolHistoryModel, SCHOOL_HISTORY_STORAGE_KEY } from '../utils/schoolHistoryBuilder';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
@@ -218,7 +234,7 @@ function OfficialStudentProfilesDoc({
               <th rowSpan={2} style={thStyle}>ថ្ងៃខែឆ្នាំកំណើត</th>
               <th rowSpan={2} style={thStyle}>អាយុ</th>
               <th colSpan={4} style={thStyle}>ទីកន្លែងកំណើត</th>
-              <th rowSpan={2} style={thStyle}>ឪពុក / ម្ដាយ</th>
+              <th rowSpan={2} style={thStyle}>ID សម្គាល់</th>
               <th rowSpan={2} style={thStyle}>លេខទូរស័ព្ទ</th>
               <InlineActionTh show={showActionCol} rowSpan={2} width={30} />
             </tr>
@@ -248,8 +264,7 @@ function OfficialStudentProfilesDoc({
                     commune: r.commune || '',
                     district: r.district || '',
                     province: r.province || '',
-                    fatherName: r.fatherName || '',
-                    motherName: r.motherName || '',
+                    studentId: r.studentId || '',
                     guardianPhone: r.guardianPhone || ''
                   }
                 });
@@ -319,7 +334,7 @@ function OfficialStudentProfilesDoc({
                       ? (e) => {
                           const td = e.target.closest ? e.target.closest('td') : null;
                           const colIdx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
-                          const fields = ['no', 'name', 'gender', 'status', 'dob', 'age', 'village', 'commune', 'district', 'province', 'fatherName', 'guardianPhone'];
+                          const fields = ['no', 'name', 'gender', 'status', 'dob', 'age', 'village', 'commune', 'district', 'province', 'studentId', 'guardianPhone'];
                           const focus = fields[colIdx] && fields[colIdx] !== 'no' ? fields[colIdx] : 'name';
                           startEdit(focus);
                         }
@@ -344,38 +359,7 @@ function OfficialStudentProfilesDoc({
                   {renderCell('commune', r.commune, 'center', 'text', 88)}
                   {renderCell('district', r.district, 'center', 'text', 88)}
                   {renderCell('province', r.province, 'center', 'text', 88)}
-                  <td style={{ ...tdStyle, textAlign: 'left', fontSize: 10, lineHeight: 1.36, padding: isEditing ? '2px 2px' : '3px 3.5px' }}>
-                    {isEditing && activeDraft ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                        <InlineCellInput
-                          compact
-                          align="left"
-                          placeholder="ឪពុក"
-                          value={activeDraft.values.fatherName}
-                          onChange={(v) => setVal('fatherName', v)}
-                          onEnter={commitEdit}
-                          onEscape={closeEdit}
-                          autoFocus={activeDraft.focus === 'fatherName'}
-                        />
-                        <InlineCellInput
-                          compact
-                          align="left"
-                          placeholder="ម្ដាយ"
-                          value={activeDraft.values.motherName}
-                          onChange={(v) => setVal('motherName', v)}
-                          onEnter={commitEdit}
-                          onEscape={closeEdit}
-                        />
-                      </div>
-                    ) : r.fatherName || r.motherName ? (
-                      <div>
-                        {r.fatherName && <div style={getLandscapeCellAutoFitStyle(`ឪ៖ ${r.fatherName}`, { colPx: 132, baseFontSize: 10, minFontSize: 8.8 })}>ឪ៖ {r.fatherName}</div>}
-                        {r.motherName && <div style={getLandscapeCellAutoFitStyle(`ម៖ ${r.motherName}`, { colPx: 132, baseFontSize: 10, minFontSize: 8.8 })}>ម៖ {r.motherName}</div>}
-                      </div>
-                    ) : (
-                      ''
-                    )}
-                  </td>
+                  {renderCell('studentId', r.studentId || '', 'center', 'text', 132)}
                   {renderCell(
                     'guardianPhone',
                     fmt(r.guardianPhone),
@@ -451,6 +435,19 @@ export default function StudentHistoryView({
   const fileInputRef = useRef(null);
   const toastRef = useRef(null);
 
+  // Online Student Enrollment Link Modal & Auto-ID Plan Modal State (PC + Mobile /pm)
+  const [enrollModalOpen, setEnrollModalOpen] = useState(false);
+  const [enrollCfg, setEnrollCfg] = useState({ isOpen: true, pinCode: '' });
+  const [enrollPinDraft, setEnrollPinDraft] = useState('');
+  const [savingEnrollCfg, setSavingEnrollCfg] = useState(false);
+  const [copiedEnrollLink, setCopiedEnrollLink] = useState(false);
+  const [checkingEnrollOnline, setCheckingEnrollOnline] = useState(false);
+  const [autoIdModalOpen, setAutoIdModalOpen] = useState(false);
+
+  const publicEnrollUrl = useMemo(() => buildPublicStudentEnrollUrl(activeYear), [activeYear]);
+  const isLocalhostOrigin =
+    typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/i.test(window.location?.hostname || '');
+
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const onResize = () =>
@@ -480,8 +477,40 @@ export default function StudentHistoryView({
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
     if (toastRef.current) clearTimeout(toastRef.current);
-    toastRef.current = setTimeout(() => setToastMsg(''), 2600);
+    toastRef.current = setTimeout(() => setToastMsg(''), 3200);
   }, []);
+
+  // Load Online Student Enroll Link open/closed status
+  useEffect(() => {
+    let alive = true;
+    fetchStudentEnrollConfig(activeYear).then((cfg) => {
+      if (!alive || !cfg) return;
+      setEnrollCfg({ isOpen: cfg.isOpen !== false, pinCode: cfg.pinCode || '' });
+      setEnrollPinDraft(cfg.pinCode || '');
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeYear]);
+
+  // Real-time notification toast when a student submits online enrollment (New or Returning)
+  useEffect(() => {
+    const onImported = (ev) => {
+      const d = ev?.detail || {};
+      const evYear = String(d.year || '').replace(/[^0-9]/g, '');
+      const curYear = String(activeYear || '2026').replace(/[^0-9]/g, '');
+      if (evYear && curYear && evYear !== curYear) return;
+      const msg =
+        d.enrollmentType === 'returning'
+          ? `សិស្សចាស់ ${d.name || ''} (${d.studentId ? `ID: ${d.studentId}` : 'រក្សា ID ដើម'}) បានបញ្ជាក់បន្តការសិក្សា Online!`
+          : d.count > 1
+            ? `ទទួលពាក្យសិស្សថ្មី Online ${toKhmerDigits(d.count)} អង្គ (ចូលបញ្ជីរងចាំ Test ស្វ័យប្រវត្តិ!)`
+            : `ទទួលពាក្យសិស្សថ្មី Online៖ ${d.name || 'សិស្សថ្មី'} (ចូលបញ្ជីរងចាំ Test ស្វ័យប្រវត្តិ!)`;
+      showToast(msg);
+    };
+    window.addEventListener('student-online-enroll-imported', onImported);
+    return () => window.removeEventListener('student-online-enroll-imported', onImported);
+  }, [activeYear, showToast]);
 
   const yNum = parseInt(String(activeYear || '2026'), 10) || 2026;
   const fmtNum = useCallback(
@@ -606,8 +635,7 @@ export default function StudentHistoryView({
         String(r.village || '').toLowerCase().includes(q) ||
         String(r.commune || '').toLowerCase().includes(q) ||
         String(r.province || '').toLowerCase().includes(q) ||
-        String(r.fatherName || '').toLowerCase().includes(q) ||
-        String(r.motherName || '').toLowerCase().includes(q) ||
+        String(r.studentId || '').toLowerCase().includes(q) ||
         String(r.guardianPhone || '').toLowerCase().includes(q)
       );
     });
@@ -616,11 +644,140 @@ export default function StudentHistoryView({
   const commitGrades = useCallback(
     (nextGrades, msg) => {
       if (typeof onUpdateAdminReport !== 'function') return;
-      onUpdateAdminReport(storageKey, { id: `admin-${storageKey}`, studentProfilesV1: true, ...nextGrades });
+      onUpdateAdminReport(storageKey, {
+        ...(rawSaved || {}),
+        id: `admin-${storageKey}`,
+        studentProfilesV1: true,
+        seededStudentIds2026: true,
+        ...nextGrades
+      });
       if (msg) showToast(msg);
     },
-    [onUpdateAdminReport, storageKey, showToast]
+    [onUpdateAdminReport, storageKey, rawSaved, showToast]
   );
+
+  const activeMasterNameSet = useMemo(() => {
+    const set = new Set();
+    (studentMaster || []).forEach((s) => {
+      const k = normalizeStudentNameKey(s?.name);
+      if (k) set.add(k);
+      if (Array.isArray(s?.aliases)) {
+        s.aliases.forEach((al) => {
+          const ak = normalizeStudentNameKey(al);
+          if (ak) set.add(ak);
+        });
+      }
+    });
+    return set;
+  }, [studentMaster]);
+
+  // Active students missing an ID (for 1-click sequential ID generation starting after max existing ID)
+  const autoIdPlan = useMemo(
+    () => buildAutoStudentIdPlan(gradesData, { activeMasterNameSet, extraRecords: studentMaster }),
+    [gradesData, activeMasterNameSet, studentMaster]
+  );
+
+  const onlineEnrolledCount = useMemo(() => {
+    let cnt = 0;
+    ['k', 'g1', 'g2', 'g3'].forEach((gKey) => {
+      (gradesData[gKey] || []).forEach((r) => {
+        if (r?.submittedVia === 'online' || r?.reEnrolledOnlineYear === String(yNum)) cnt += 1;
+      });
+    });
+    return cnt;
+  }, [gradesData, yNum]);
+
+  const handleOpenEnrollLinkModal = () => {
+    setEnrollModalOpen(true);
+    publishReturningStudentDirectory(activeYear, gradesData).catch(() => {});
+    window.dispatchEvent(new Event('student-online-enroll-refresh'));
+  };
+
+  const handleToggleEnrollOpen = async () => {
+    if (!canEdit || savingEnrollCfg) return;
+    setSavingEnrollCfg(true);
+    try {
+      const next = await saveStudentEnrollConfig(activeYear, { isOpen: !enrollCfg.isOpen, pinCode: enrollPinDraft.trim() });
+      setEnrollCfg({ isOpen: next.isOpen, pinCode: next.pinCode });
+      if (next.isOpen) publishReturningStudentDirectory(activeYear, gradesData).catch(() => {});
+      showToast(next.isOpen ? 'បានបើក Link ចុះឈ្មោះសិស្ស Online ហើយ' : 'បានបិទ Link ចុះឈ្មោះសិស្ស Online បណ្ដោះអាសន្ន');
+    } catch (err) {
+      alert(err?.message || 'មិនអាចផ្លាស់ប្ដូរស្ថានភាព Link បានទេ');
+    } finally {
+      setSavingEnrollCfg(false);
+    }
+  };
+
+  const handleSaveEnrollPin = async () => {
+    if (!canEdit || savingEnrollCfg) return;
+    setSavingEnrollCfg(true);
+    try {
+      const next = await saveStudentEnrollConfig(activeYear, { isOpen: enrollCfg.isOpen, pinCode: enrollPinDraft.trim() });
+      setEnrollCfg({ isOpen: next.isOpen, pinCode: next.pinCode });
+      showToast(next.pinCode ? `បានកំណត់កូដសម្ងាត់៖ ${next.pinCode}` : 'បានដកកូដសម្ងាត់ (បើកផ្ទាល់ដោយមិនបាច់កូដ)');
+    } catch (err) {
+      alert(err?.message || 'មិនអាចរក្សាទុកកូដសម្ងាត់បានទេ');
+    } finally {
+      setSavingEnrollCfg(false);
+    }
+  };
+
+  const handleCopyEnrollLink = async () => {
+    try {
+      await navigator.clipboard.writeText(publicEnrollUrl);
+      setCopiedEnrollLink(true);
+      showToast('បានចម្លង Link ចុះឈ្មោះសិស្ស Online រួចរាល់!');
+      setTimeout(() => setCopiedEnrollLink(false), 2200);
+    } catch {
+      window.prompt('សូមចម្លង Link ខាងក្រោម៖', publicEnrollUrl);
+    }
+  };
+
+  const handleShareEnrollTelegram = () => {
+    const pinNote = enrollCfg.pinCode ? `\nកូដសម្ងាត់៖ ${enrollCfg.pinCode}` : '';
+    const msg = `សូមជម្រាបជូន! សូមចុច Link ខាងក្រោមដើម្បីចុះឈ្មោះចូលរៀនសមណសិស្ស (ទាំងសិស្សថ្មី និងសិស្សចាស់) ឆ្នាំសិក្សា ${academicYearRange} នៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង៖${pinNote}`;
+    const tgUrl = `https://t.me/share/url?url=${encodeURIComponent(publicEnrollUrl)}&text=${encodeURIComponent(msg)}`;
+    window.open(tgUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleRefreshEnrollOnline = () => {
+    setCheckingEnrollOnline(true);
+    publishReturningStudentDirectory(activeYear, gradesData).catch(() => {});
+    window.dispatchEvent(new Event('student-online-enroll-refresh'));
+    setTimeout(() => {
+      setCheckingEnrollOnline(false);
+      showToast('បានផ្ទៀងផ្ទាត់ពាក្យសិស្ស Online និងបច្ចុប្បន្នភាពបញ្ជីសិស្សចាស់រួចរាល់');
+    }, 850);
+  };
+
+  const handleApplyAutoStudentIds = () => {
+    if (autoIdPlan.length === 0) {
+      setAutoIdModalOpen(false);
+      return;
+    }
+    const assignByKey = new Map(autoIdPlan.map((a) => [`${a.gradeKey}:${a.rowId}`, a.assignedId]));
+    const nextGrades = {
+      k: (gradesData.k || []).map((r) => {
+        const assigned = assignByKey.get(`k:${r.id}`);
+        return assigned ? { ...r, studentId: assigned } : r;
+      }),
+      g1: (gradesData.g1 || []).map((r) => {
+        const assigned = assignByKey.get(`g1:${r.id}`);
+        return assigned ? { ...r, studentId: assigned } : r;
+      }),
+      g2: (gradesData.g2 || []).map((r) => {
+        const assigned = assignByKey.get(`g2:${r.id}`);
+        return assigned ? { ...r, studentId: assigned } : r;
+      }),
+      g3: (gradesData.g3 || []).map((r) => {
+        const assigned = assignByKey.get(`g3:${r.id}`);
+        return assigned ? { ...r, studentId: assigned } : r;
+      })
+    };
+    commitGrades(nextGrades, `បានចេញ ID សម្គាល់បន្តជូនសិស្សសកម្ម ${fmtNum(autoIdPlan.length)} អង្គ/នាក់ រួចរាល់!`);
+    publishReturningStudentDirectory(activeYear, nextGrades).catch(() => {});
+    setAutoIdModalOpen(false);
+  };
 
   const handleSaveRow = () => {
     if (!rowModal) return;
@@ -661,8 +818,7 @@ export default function StudentHistoryView({
             commune: String(values.commune || '').trim(),
             district: String(values.district || '').trim(),
             province: String(values.province || '').trim(),
-            fatherName: String(values.fatherName || '').trim(),
-            motherName: String(values.motherName || '').trim(),
+            studentId: String(values.studentId || '').trim(),
             guardianPhone: toArabicDigits(String(values.guardianPhone || '')).trim()
           }
         : r
@@ -698,6 +854,7 @@ export default function StudentHistoryView({
           commune: String(p.commune || '').trim(),
           district: String(p.district || '').trim(),
           province: String(p.province || '').trim(),
+          studentId: String(p.studentId || '').trim(),
           fatherName: String(p.fatherName || '').trim(),
           motherName: String(p.motherName || '').trim(),
           guardianPhone: toArabicDigits(String(p.guardianPhone || '')).trim()
@@ -772,21 +929,6 @@ export default function StudentHistoryView({
     [onUpdateAdminReport, adminReports, schoolHistoryModel.rows, showToast]
   );
 
-  const activeMasterNameSet = useMemo(() => {
-    const set = new Set();
-    (studentMaster || []).forEach((s) => {
-      const k = normalizeStudentNameKey(s?.name);
-      if (k) set.add(k);
-      if (Array.isArray(s?.aliases)) {
-        s.aliases.forEach((al) => {
-          const ak = normalizeStudentNameKey(al);
-          if (ak) set.add(ak);
-        });
-      }
-    });
-    return set;
-  }, [studentMaster]);
-
   const isRowRemovedFromActive = useCallback(
     (row) => {
       const nameKey = normalizeStudentNameKey(row?.name);
@@ -825,6 +967,7 @@ export default function StudentHistoryView({
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1, defval: '', raw: true });
         const headerRowText = (rows[1] || []).concat(rows[2] || []).map((c) => String(c || ''));
         const hasSeparateParents = headerRowText.some((h) => h.includes('ឪពុក')) && headerRowText.some((h) => h.includes('ម្ដាយ') || h.includes('ម្តាយ'));
+        const hasStudentIdCol = !hasSeparateParents && headerRowText.some((h) => /\bid\b|សម្គាល់|អត្តលេខ/i.test(h));
         const list = [];
         for (let i = 2; i < rows.length; i++) {
           const r = rows[i] || [];
@@ -835,9 +978,11 @@ export default function StudentHistoryView({
             const d = XLSX.SSF.parse_date_code(r[4]);
             if (d) dob = `${String(d.d).padStart(2, '0')}/${String(d.m).padStart(2, '0')}/${d.y}`;
           }
+          const studentId = hasStudentIdCol ? String(r[10] || '').trim() : '';
           const fatherName = hasSeparateParents ? String(r[10] || '').trim() : '';
           const motherName = hasSeparateParents ? String(r[11] || '').trim() : '';
-          const rawPhone = toArabicDigits(String(r[hasSeparateParents ? 12 : 10] || '')).replace(/[^0-9]/g, '');
+          const phoneColIdx = hasSeparateParents ? 12 : hasStudentIdCol ? 11 : 10;
+          const rawPhone = toArabicDigits(String(r[phoneColIdx] || '')).replace(/[^0-9]/g, '');
           list.push({
             id: `prof-${gKey}-imp-${list.length + 1}`,
             name,
@@ -849,6 +994,7 @@ export default function StudentHistoryView({
             commune: String(r[7] || '').trim(),
             district: String(r[8] || '').trim(),
             province: String(r[9] || '').trim(),
+            studentId,
             fatherName,
             motherName,
             guardianPhone: /^[1-9]\d{7,9}$/.test(rawPhone) ? `0${rawPhone}` : rawPhone
@@ -914,7 +1060,7 @@ export default function StudentHistoryView({
             { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
             { text: 'អាយុ', rowSpan: 2 },
             { text: 'ទីកន្លែងកំណើត', colSpan: 4 },
-            { text: 'ឪពុក / ម្ដាយ', rowSpan: 2 },
+            { text: 'ID សម្គាល់', rowSpan: 2 },
             { text: 'លេខទូរស័ព្ទ', rowSpan: 2 }
           ],
           [
@@ -935,10 +1081,7 @@ export default function StudentHistoryView({
           { text: r.commune, align: 'center' },
           { text: r.district, align: 'center' },
           { text: r.province, align: 'center' },
-          {
-            text: [r.fatherName && `ឪ៖ ${r.fatherName}`, r.motherName && `ម៖ ${r.motherName}`].filter(Boolean).join('\n'),
-            align: 'left'
-          },
+          { text: r.studentId || '', align: 'center' },
           { text: fmtNum(r.guardianPhone), align: 'center' }
         ])
       },
@@ -972,7 +1115,7 @@ export default function StudentHistoryView({
           `ប្រវត្តិរូបសមណសិស្ស ${label} ឆ្នាំសិក្សា ${academicYearRange}`,
           'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម'
         ],
-        colWidths: [6, 20, 9, 8, 13, 7, 14, 13, 13, 13, 18, 18, 16],
+        colWidths: [6, 20, 9, 8, 13, 7, 14, 13, 13, 13, 18, 16],
         headerRows: [
           [
             { text: 'ល.រ', rowSpan: 2 },
@@ -982,9 +1125,8 @@ export default function StudentHistoryView({
             { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
             { text: 'អាយុ', rowSpan: 2 },
             { text: 'ទីកន្លែងកំណើត', colSpan: 4 },
-            { text: 'ឈ្មោះឪពុក', rowSpan: 2 },
-            { text: 'ឈ្មោះម្ដាយ', rowSpan: 2 },
-            { text: 'ទូរស័ព្ទអាណាព្យាបាល', rowSpan: 2 }
+            { text: 'ID សម្គាល់', rowSpan: 2 },
+            { text: 'លេខទូរស័ព្ទ', rowSpan: 2 }
           ],
           [
             { text: 'ភូមិ', sub: true },
@@ -993,7 +1135,7 @@ export default function StudentHistoryView({
             { text: 'រាជធានី/ខេត្ត', sub: true }
           ]
         ],
-        colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'left', 'left', 'center'],
+        colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
         rows: gRows.map((r, i) => [
           fmtNum(i + 1),
           r.name,
@@ -1005,8 +1147,7 @@ export default function StudentHistoryView({
           r.commune,
           r.district,
           r.province,
-          r.fatherName || '',
-          r.motherName || '',
+          r.studentId || '',
           fmtNum(r.guardianPhone)
         ]),
         afterTableLines: [`សរុបសមណសិស្ស${label}៖ ${fmtNum(gRows.length)} អង្គ/នាក់`]
@@ -1163,7 +1304,7 @@ export default function StudentHistoryView({
                         setRowModal({
                           gradeKey: gradeTab,
                           isNew: true,
-                          form: { id: `prof-${gradeTab}-${Date.now()}`, name: '', gender: 'បព្វជិត', status: 'ថ្មី', dob: '', age: '', village: '', commune: '', district: '', province: 'កំពង់ចាម', fatherName: '', motherName: '', guardianPhone: '' }
+                          form: { id: `prof-${gradeTab}-${Date.now()}`, name: '', gender: 'បព្វជិត', status: 'ថ្មី', dob: '', age: '', village: '', commune: '', district: '', province: 'កំពង់ចាម', studentId: '', guardianPhone: '' }
                         })
                       }
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#334155', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
@@ -1173,6 +1314,58 @@ export default function StudentHistoryView({
                     <button type="button" onClick={() => fileInputRef.current?.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', padding: isMobile ? '7px 10px' : '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
                       <Upload size={14} /> Import Excel
                     </button>
+                    <button
+                      type="button"
+                      onClick={handleOpenEnrollLinkModal}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        background: enrollCfg.isOpen ? 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)' : '#64748b',
+                        border: 'none',
+                        color: '#ffffff',
+                        padding: isMobile ? '7px 11px' : '8px 13px',
+                        borderRadius: 8,
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        fontFamily: 'inherit',
+                        cursor: 'pointer',
+                        boxShadow: enrollCfg.isOpen ? '0 2px 8px rgba(15, 118, 110, 0.25)' : 'none'
+                      }}
+                    >
+                      <span style={{ width: 7, height: 7, borderRadius: '50%', background: enrollCfg.isOpen ? '#99f6e4' : '#cbd5e1', flexShrink: 0 }} />
+                      <Link2 size={14} />
+                      <span>{isMobile ? 'Link ដាក់ពាក្យ' : 'Link ដាក់ពាក្យសិស្ស Online'}</span>
+                      {onlineEnrolledCount > 0 && (
+                        <span style={{ background: 'rgba(255,255,255,0.24)', padding: '1px 6px', borderRadius: 999, fontSize: 11, fontWeight: 800 }}>
+                          {fmtNum(onlineEnrolledCount)}
+                        </span>
+                      )}
+                    </button>
+                    {autoIdPlan.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAutoIdModalOpen(true)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          background: '#eff6ff',
+                          border: '1px solid #93c5fd',
+                          color: '#1d4ed8',
+                          padding: isMobile ? '7px 10px' : '8px 12px',
+                          borderRadius: 8,
+                          fontSize: 12.2,
+                          fontWeight: 800,
+                          fontFamily: 'inherit',
+                          cursor: 'pointer'
+                        }}
+                        title="ចេញលេខ ID សម្គាល់បន្តស្វ័យប្រវត្តិជូនសិស្សសកម្មដែលមិនទាន់មាន ID"
+                      >
+                        <Tag size={13.5} />
+                        <span>{isMobile ? `ចេញ ID (${fmtNum(autoIdPlan.length)})` : `ចេញ ID បន្ត (${fmtNum(autoIdPlan.length)})`}</span>
+                      </button>
+                    )}
                   </>
                 )}
                 {isSchoolHistoryTab && (
@@ -1262,7 +1455,7 @@ export default function StudentHistoryView({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ស្វែងរកឈ្មោះ ភូមិ ខេត្ត ឬលេខទូរស័ព្ទ..."
+                  placeholder="ស្វែងរកឈ្មោះ ID សម្គាល់ ភូមិ ខេត្ត ឬទូរស័ព្ទ..."
                   style={{ ...inputStyle, height: 34, paddingLeft: 30, fontSize: 12.5 }}
                 />
               </div>
@@ -1424,6 +1617,11 @@ export default function StudentHistoryView({
                       <span style={{ fontSize: 11.5, fontWeight: 800, background: isRemoved ? '#fecdd3' : '#e2e8f0', color: isRemoved ? '#9f1239' : '#1e293b', borderRadius: 6, padding: '1px 6px' }}>{fmtNum(idx + 1)}</span>
                       <strong style={{ fontSize: 14, color: isRemoved ? '#881337' : '#0f172a' }}>{r.name}</strong>
                       <span style={{ fontSize: 10.8, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: r.status === 'ថ្មី' ? '#ecfdf5' : '#eff6ff', color: r.status === 'ថ្មី' ? '#047857' : '#1d4ed8' }}>{r.status}</span>
+                      {(r.submittedVia === 'online' || r.reEnrolledOnlineYear === String(yNum)) && (
+                        <span style={{ fontSize: 10.2, fontWeight: 800, padding: '1px 7px', borderRadius: 999, background: '#ccfbf1', color: '#0f766e' }}>
+                          {r.reEnrolledOnlineYear === String(yNum) ? 'បន្ត Online' : 'Online'}
+                        </span>
+                      )}
                       {isRemoved && (
                         <span style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 7px', borderRadius: 999, background: '#ffe4e6', border: '1px solid #fda4af', color: '#9f1239' }}>
                           លុបចោល / បោះបង់
@@ -1436,9 +1634,9 @@ export default function StudentHistoryView({
                     <div style={{ fontSize: 11.8, color: '#64748b', marginTop: 2 }}>
                       {[r.village && `ភូមិ${r.village}`, r.commune, r.district, r.province].filter(Boolean).join(' • ')}
                     </div>
-                    {(r.fatherName || r.motherName) && (
-                      <div style={{ fontSize: 11.8, color: '#334155', marginTop: 3, fontWeight: 600 }}>
-                        {[r.fatherName && `ឪពុក៖ ${r.fatherName}`, r.motherName && `ម្ដាយ៖ ${r.motherName}`].filter(Boolean).join(' • ')}
+                    {r.studentId && (
+                      <div style={{ fontSize: 11.8, color: '#334155', marginTop: 3, fontWeight: 700 }}>
+                        ID សម្គាល់៖ {r.studentId}
                       </div>
                     )}
                     {r.guardianPhone && (
@@ -1517,9 +1715,9 @@ export default function StudentHistoryView({
                 <div><label style={labelStyle}>ភេទ</label><select value={rowModal.form.gender || 'បព្វជិត'} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle}><option value="បព្វជិត">បព្វជិត</option><option value="ប្រុស">ប្រុស</option><option value="ស្រី">ស្រី</option></select></div>
                 <div><label style={labelStyle}>សិស្ស</label><select value={rowModal.form.status || 'ថ្មី'} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, status: e.target.value } }))} style={inputStyle}><option value="ថ្មី">ថ្មី</option><option value="ចាស់">ចាស់</option></select></div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div><label style={labelStyle}>ឈ្មោះឪពុក</label><input type="text" value={rowModal.form.fatherName || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, fatherName: e.target.value } }))} placeholder="គោត្តនាម-នាម ឪពុក" style={inputStyle} /></div>
-                <div><label style={labelStyle}>ឈ្មោះម្ដាយ</label><input type="text" value={rowModal.form.motherName || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, motherName: e.target.value } }))} placeholder="គោត្តនាម-នាម ម្ដាយ" style={inputStyle} /></div>
+              <div>
+                <label style={labelStyle}>ID សម្គាល់</label>
+                <input type="text" value={rowModal.form.studentId || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, studentId: e.target.value } }))} placeholder="វាយលេខ ID សម្គាល់សិស្ស" style={inputStyle} />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.7fr 1.3fr', gap: 8 }}>
                 <div><label style={labelStyle}>ថ្ងៃខែឆ្នាំកំណើត</label><input type="text" value={rowModal.form.dob || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, dob: e.target.value } }))} placeholder="dd/mm/yyyy" style={inputStyle} /></div>
@@ -1534,6 +1732,386 @@ export default function StudentHistoryView({
               </div>
             </div>
         </ReportSectionDrawer>
+      )}
+
+      {/* Online Student Enrollment Link Modal (PC + Mobile /pm) */}
+      {enrollModalOpen && (
+        <div
+          className="no-print"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEnrollModalOpen(false);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2100,
+            background: 'rgba(15, 23, 42, 0.58)',
+            display: 'flex',
+            alignItems: isMobile ? 'flex-end' : 'center',
+            justifyContent: 'center',
+            padding: isMobile ? 0 : 16
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: isMobile ? '100%' : 510,
+              background: '#ffffff',
+              color: '#0f172a',
+              borderRadius: isMobile ? '20px 20px 0 0' : 18,
+              padding: isMobile ? '18px 16px 26px' : '22px 22px',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.35)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              maxHeight: '90dvh',
+              overflowY: 'auto'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Link2 size={18} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>
+                    Link ចុះឈ្មោះសមណសិស្ស Online
+                  </div>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>
+                    ទទួលទាំងសិស្សថ្មី (រងចាំ Test) និងសិស្សចាស់ (រក្សា ID ដើម គ្មានស្ទួន)
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEnrollModalOpen(false)}
+                style={{ width: 34, height: 34, borderRadius: 9, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '12px 14px',
+                borderRadius: 12,
+                background: enrollCfg.isOpen ? '#f0fdfa' : '#fef2f2',
+                border: `1.5px solid ${enrollCfg.isOpen ? '#5eead4' : '#fecaca'}`
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                {enrollCfg.isOpen ? <Unlock size={18} color="#0f766e" /> : <Lock size={18} color="#dc2626" />}
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: enrollCfg.isOpen ? '#115e59' : '#991b1b' }}>
+                    {enrollCfg.isOpen ? 'កំពុងបើកទទួលពាក្យសិស្ស Online' : 'បានបិទ Link បណ្ដោះអាសន្ន'}
+                  </div>
+                  <div style={{ fontSize: 11.8, color: '#475569' }}>
+                    {enrollCfg.isOpen
+                      ? 'សិស្សថ្មីចូលបញ្ជី «រងចាំ Test» • សិស្សចាស់វាយ ID ឬឈ្មោះដើម្បីបន្តការសិក្សា'
+                      : 'អ្នកបើក Link នឹងឃើញសារថាប្រព័ន្ធបានបិទ'}
+                  </div>
+                </div>
+              </div>
+              {canEdit && (
+                <button
+                  type="button"
+                  disabled={savingEnrollCfg}
+                  onClick={handleToggleEnrollOpen}
+                  style={{
+                    height: 34,
+                    padding: '0 12px',
+                    borderRadius: 9,
+                    border: 'none',
+                    background: enrollCfg.isOpen ? '#dc2626' : '#0f766e',
+                    color: '#ffffff',
+                    fontSize: 12.2,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {enrollCfg.isOpen ? 'បិទ Link' : 'បើក Link'}
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <label style={{ fontSize: 12.5, fontWeight: 700, color: '#334155' }}>
+                តំណភ្ជាប់ផ្ញើឱ្យសិស្ស/អាណាព្យាបាល (ឆ្នាំ {fmtNum(activeYear)})៖
+              </label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  type="text"
+                  readOnly
+                  value={publicEnrollUrl}
+                  onFocus={(e) => e.target.select()}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    height: 40,
+                    padding: '0 11px',
+                    borderRadius: 10,
+                    border: '1.5px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#0f172a',
+                    fontSize: 13,
+                    fontFamily: 'monospace'
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyEnrollLink}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    height: 40,
+                    padding: '0 14px',
+                    borderRadius: 10,
+                    border: 'none',
+                    background: copiedEnrollLink ? '#0f766e' : '#0f172a',
+                    color: '#ffffff',
+                    fontSize: 12.8,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {copiedEnrollLink ? <Check size={15} /> : <Copy size={15} />}
+                  <span>{copiedEnrollLink ? 'បានចម្លង!' : 'ចម្លង Link'}</span>
+                </button>
+              </div>
+
+              {isLocalhostOrigin && (
+                <div style={{ fontSize: 11.8, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 9, padding: '7px 10px', lineHeight: 1.5 }}>
+                  💡 កំពុងបើកលើ <code>localhost</code> — ពេលផ្ញើឱ្យសិស្សនៅខាងក្រៅ សូមចម្លង Link ពីគេហទំព័រ Online (Vercel) របស់បង។
+                </div>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 2 }}>
+                <button
+                  type="button"
+                  onClick={handleShareEnrollTelegram}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    height: 40,
+                    borderRadius: 10,
+                    border: 'none',
+                    background: '#0284c7',
+                    color: '#ffffff',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Send size={15} /> ផ្ញើតាម Telegram
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.open(publicEnrollUrl, '_blank', 'noopener,noreferrer')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    height: 40,
+                    borderRadius: 10,
+                    border: '1.5px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <ExternalLink size={15} /> បើកសាកល្បង
+                </button>
+              </div>
+            </div>
+
+            {canEdit && (
+              <div style={{ paddingTop: 10, borderTop: '1px dashed #e2e8f0', display: 'flex', flexDirection: 'column', gap: 7 }}>
+                <label style={{ fontSize: 12.5, fontWeight: 700, color: '#334155' }}>
+                  កូដសម្ងាត់ខ្លីការពារ Spam (ជម្រើស — ទុកទទេ = បើកផ្ទាល់)៖
+                </label>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    type="text"
+                    placeholder="ឧ. 2026 (ឬទុកទទេ)"
+                    value={enrollPinDraft}
+                    onChange={(e) => setEnrollPinDraft(e.target.value)}
+                    style={{ ...inputStyle, height: 38, flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    disabled={savingEnrollCfg}
+                    onClick={handleSaveEnrollPin}
+                    style={{
+                      height: 38,
+                      padding: '0 14px',
+                      borderRadius: 8,
+                      border: 'none',
+                      background: '#0f766e',
+                      color: '#ffffff',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    រក្សាទុកកូដ
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 12.5, color: '#475569' }}>
+                បានចុះឈ្មោះតាម Online៖{' '}
+                <strong style={{ color: '#0f766e' }}>{fmtNum(onlineEnrolledCount)} អង្គ/នាក់</strong>
+              </div>
+              <button
+                type="button"
+                disabled={checkingEnrollOnline}
+                onClick={handleRefreshEnrollOnline}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  height: 34,
+                  padding: '0 12px',
+                  borderRadius: 8,
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#0f172a',
+                  fontSize: 12.2,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer'
+                }}
+              >
+                <RefreshCw size={13.5} />
+                <span>{checkingEnrollOnline ? 'កំពុងឆែក...' : 'ឆែកពាក្យថ្មីឥឡូវ'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Auto-Assign Next Sequential Student IDs Preview Modal (PC + Mobile /pm) */}
+      {autoIdModalOpen && (
+        <div
+          className="no-print"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAutoIdModalOpen(false);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2100,
+            background: 'rgba(15, 23, 42, 0.58)',
+            display: 'flex',
+            alignItems: isMobile ? 'flex-end' : 'center',
+            justifyContent: 'center',
+            padding: isMobile ? 0 : 16
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: isMobile ? '100%' : 480,
+              background: '#ffffff',
+              color: '#0f172a',
+              borderRadius: isMobile ? '20px 20px 0 0' : 18,
+              padding: isMobile ? '18px 16px 26px' : '22px 22px',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.35)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 13,
+              maxHeight: '88dvh',
+              overflowY: 'auto'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                <div style={{ width: 34, height: 34, borderRadius: 10, background: '#1d4ed8', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Tag size={17} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>
+                    ចេញលេខ ID សម្គាល់បន្តស្វ័យប្រវត្តិ
+                  </div>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>
+                    ផ្ដល់ជូនតែសិស្សសកម្មដែលមិនទាន់មាន ID (មិនប៉ះ ID ចាស់ទេ)
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAutoIdModalOpen(false)}
+                style={{ width: 32, height: 32, borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 280, overflowY: 'auto', padding: '4px 0' }}>
+              {autoIdPlan.map((item, idx) => (
+                <div
+                  key={`${item.gradeKey}-${item.rowId}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    padding: '8px 11px',
+                    borderRadius: 10,
+                    background: '#f8fafc',
+                    border: '1px solid #e2e8f0',
+                    fontSize: 13.2
+                  }}
+                >
+                  <div>
+                    <strong>{fmtNum(idx + 1)}. {item.name}</strong>{' '}
+                    <span style={{ fontSize: 11.5, color: '#64748b' }}>({item.gradeLabel})</span>
+                  </div>
+                  <span style={{ padding: '2px 9px', borderRadius: 999, background: '#dbeafe', color: '#1d4ed8', fontWeight: 800, fontFamily: 'monospace' }}>
+                    {item.assignedId}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', paddingTop: 6, borderTop: '1px solid #e2e8f0' }}>
+              <button
+                type="button"
+                onClick={() => setAutoIdModalOpen(false)}
+                style={{ height: 40, padding: '0 16px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+              >
+                បោះបង់
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyAutoStudentIds}
+                style={{ height: 40, padding: '0 18px', borderRadius: 10, border: 'none', background: '#1d4ed8', color: '#ffffff', fontSize: 13.5, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' }}
+              >
+                បញ្ជាក់ចេញ ID ({fmtNum(autoIdPlan.length)} អង្គ/នាក់)
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {toastMsg && (

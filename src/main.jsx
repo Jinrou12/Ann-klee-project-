@@ -3,6 +3,14 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './App.css'
 import App from './App.jsx'
+import PublicTeacherApplyPage from './components/PublicTeacherApplyPage.jsx'
+import PublicTeacherCertPage from './components/PublicTeacherCertPage.jsx'
+import PublicTeacherLeavePage from './components/PublicTeacherLeavePage.jsx'
+import PublicStudentEnrollPage from './components/PublicStudentEnrollPage.jsx'
+import { parsePublicTeacherHrRoute } from './utils/teacherOnlineIntake.js'
+import { parsePublicStudentEnrollRoute } from './utils/studentOnlineEnroll.js'
+
+const PUBLIC_TEACHER_APPLY_ROUTE = parsePublicTeacherHrRoute() || parsePublicStudentEnrollRoute();
 
 // Ensure viewport meta always allows 2-finger pinch-to-zoom even if Home Screen PWA cached an older index.html
 const vpMeta = document.querySelector('meta[name="viewport"]');
@@ -94,7 +102,7 @@ async function checkMobilePwaForFreshDeploy() {
   }
 }
 
-if ('serviceWorker' in navigator) {
+if (!PUBLIC_TEACHER_APPLY_ROUTE && 'serviceWorker' in navigator) {
   const hadControllerAtBoot = Boolean(navigator.serviceWorker.controller);
 
   window.addEventListener('load', () => {
@@ -107,7 +115,7 @@ if ('serviceWorker' in navigator) {
       .catch(() => {});
   });
 
-  if (isMobilePwaRuntime()) {
+  if (!PUBLIC_TEACHER_APPLY_ROUTE && isMobilePwaRuntime()) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadControllerAtBoot || isMobileUpdateReloading) return;
       isMobileUpdateReloading = true;
@@ -116,7 +124,7 @@ if ('serviceWorker' in navigator) {
   }
 }
 
-if (isMobilePwaRuntime()) {
+if (!PUBLIC_TEACHER_APPLY_ROUTE && isMobilePwaRuntime()) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       checkMobilePwaForFreshDeploy();
@@ -135,6 +143,28 @@ if (isMobilePwaRuntime()) {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    {PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'student_enroll' ? (
+      <PublicStudentEnrollPage
+        year={PUBLIC_TEACHER_APPLY_ROUTE.year}
+        prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
+      />
+    ) : PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'certificate' ? (
+      <PublicTeacherCertPage
+        year={PUBLIC_TEACHER_APPLY_ROUTE.year}
+        prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
+      />
+    ) : PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'leave' ? (
+      <PublicTeacherLeavePage
+        year={PUBLIC_TEACHER_APPLY_ROUTE.year}
+        prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
+      />
+    ) : PUBLIC_TEACHER_APPLY_ROUTE ? (
+      <PublicTeacherApplyPage
+        year={PUBLIC_TEACHER_APPLY_ROUTE.year}
+        prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
+      />
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 )

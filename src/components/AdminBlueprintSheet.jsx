@@ -517,10 +517,20 @@ function renderBlueprintHeader(header) {
               justifyContent: 'center',
               fontSize: 12,
               color: '#64748b',
-              flexShrink: 0
+              flexShrink: 0,
+              overflow: 'hidden',
+              background: '#ffffff'
             }}
           >
-            {pBox.label}
+            {pBox.photoDataUrl ? (
+              <img
+                src={pBox.photoDataUrl}
+                alt={pBox.label || 'រូបថត ៤×៦'}
+                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              />
+            ) : (
+              pBox.label
+            )}
           </div>
         </div>
       </>

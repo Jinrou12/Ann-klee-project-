@@ -1,0 +1,564 @@
+// Online Student Enrollment Engine (Both សិស្សថ្មី & សិស្សចាស់ — `/enroll/2026` -> `/enroll/2027`)
+// Strictly isolated rows in `app_state` (`student_enroll_config_*`, `student_enroll_directory_*`, `student_enroll_sub_*`)
+// NEVER queries or writes `id='current'` directly from the public link!
+import { supabase } from './supabaseClient';
+import { toKhmerDigits, toArabicDigits } from './khmerNumerals';
+import { DEFAULT_TELEGRAM_CONFIG, DEFAULT_SUBSCRIBERS, cleanBotToken } from './telegramService';
+
+export const STUDENT_ENROLL_CONFIG_PREFIX = 'student_enroll_config_';
+export const STUDENT_ENROLL_DIRECTORY_PREFIX = 'student_enroll_directory_';
+export const STUDENT_ENROLL_SUB_PREFIX = 'student_enroll_sub_';
+
+const LOCAL_ENROLL_CFG_PREFIX = 'ann_klee_student_enroll_cfg_v1_';
+const LOCAL_ENROLL_DIR_PREFIX = 'ann_klee_student_enroll_dir_v1_';
+const LOCAL_ENROLL_SUBS_KEY = 'ann_klee_student_enroll_subs_v1';
+const ENROLL_BROADCAST_CHANNEL = 'ann_klee_student_enroll_v1';
+
+export const ENROLL_GRADE_OPTIONS = [
+  { id: 'k', label: 'ថ្នាក់មត្តេយ្យ', masterGrade: 'មត្តេយ្យ' },
+  { id: 'g1', label: 'ថ្នាក់ទី១', masterGrade: '១' },
+  { id: 'g2', label: 'ថ្នាក់ទី២', masterGrade: '២' },
+  { id: 'g3', label: 'ថ្នាក់ទី៣', masterGrade: '៣' }
+];
+
+export function normalizeEnrollYear(year) {
+  const fallback = String(new Date().getFullYear() || 2026);
+  const clean = String(year ?? '').replace(/[^0-9]/g, '');
+  return clean.length === 4 ? clean : fallback;
+}
+
+export function getStudentEnrollConfigRowId(year) {
+  return `${STUDENT_ENROLL_CONFIG_PREFIX}${normalizeEnrollYear(year)}`;
+}
+
+export function getStudentEnrollDirectoryRowId(year) {
+  return `${STUDENT_ENROLL_DIRECTORY_PREFIX}${normalizeEnrollYear(year)}`;
+}
+
+export function getStudentProfilesReportKeyForYear(year) {
+  return `student-history-profiles-${normalizeEnrollYear(year)}`;
+}
+
+/**
+ * Detect whether current browser URL is the standalone public student enrollment link:
+ * - Clean official path: `/enroll/2026`, `/enroll/2027`, or `/enroll` (auto current year)
+ */
+export function parsePublicStudentEnrollRoute() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const pathname = String(window.location.pathname || '').trim();
+    const params = new URLSearchParams(window.location.search || '');
+    const prefillCode = String(params.get('code') || '').trim();
+    const pathMatch = pathname.match(/^\/enroll(?:\/(\d{4}))?\/?$/i);
+    if (pathMatch) {
+      return {
+        formType: 'student_enroll',
+        year: normalizeEnrollYear(pathMatch[1] || params.get('year')),
+        prefillCode
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function buildPublicStudentEnrollUrl(year, { originOverride = '' } = {}) {
+  const y = normalizeEnrollYear(year);
+  const baseOrigin =
+    originOverride ||
+    (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '');
+  const cleanBase = String(baseOrigin || '').replace(/\/+$/, '');
+  return `${cleanBase}/enroll/${encodeURIComponent(y)}`;
+}
+
+/**
+ * Format DOB as `dd/mm/yyyy` and calculate age in ASCII digits (matching StudentHistoryView data format).
+ */
+export function formatStudentDobAndAge(day, monthIdx1Based, yearNum) {
+  const d = parseInt(String(day || ''), 10);
+  const m = parseInt(String(monthIdx1Based || ''), 10);
+  const y = parseInt(String(yearNum || ''), 10);
+  if (!d || !m || !y || m < 1 || m > 12 || d < 1 || d > 31 || y < 1990 || y > 2026) {
+    return { dob: '', age: '' };
+  }
+  const dob = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
+  const now = new Date();
+  let ageNum = now.getFullYear() - y;
+  const nowM = now.getMonth() + 1;
+  if (nowM < m || (nowM === m && now.getDate() < d)) {
+    ageNum -= 1;
+  }
+  const age = ageNum > 0 && ageNum < 60 ? String(ageNum) : '';
+  return { dob, age };
+}
+
+function getDefaultEnrollConfig(year) {
+  return {
+    year: normalizeEnrollYear(year),
+    isOpen: true,
+    pinCode: '',
+    updatedAt: null
+  };
+}
+
+export async function fetchStudentEnrollConfig(year) {
+  const y = normalizeEnrollYear(year);
+  let localFallback = getDefaultEnrollConfig(y);
+  try {
+    const raw = localStorage.getItem(`${LOCAL_ENROLL_CFG_PREFIX}${y}`);
+    if (raw) localFallback = { ...localFallback, ...JSON.parse(raw) };
+  } catch {
+    // ignore
+  }
+  if (!supabase) return localFallback;
+  try {
+    const { data, error } = await supabase
+      .from('app_state')
+      .select('data, updated_at')
+      .eq('id', getStudentEnrollConfigRowId(y))
+      .maybeSingle();
+    if (error || !data?.data) return localFallback;
+    const merged = {
+      ...getDefaultEnrollConfig(y),
+      ...data.data,
+      year: y,
+      isOpen: data.data.isOpen !== false,
+      pinCode: String(data.data.pinCode || '').trim(),
+      updatedAt: data.data.updatedAt || data.updated_at || null
+    };
+    try {
+      localStorage.setItem(`${LOCAL_ENROLL_CFG_PREFIX}${y}`, JSON.stringify(merged));
+    } catch {
+      // ignore
+    }
+    return merged;
+  } catch {
+    return localFallback;
+  }
+}
+
+export async function saveStudentEnrollConfig(year, patch = {}) {
+  const y = normalizeEnrollYear(year);
+  const current = await fetchStudentEnrollConfig(y);
+  const nextCfg = {
+    ...current,
+    ...patch,
+    year: y,
+    isOpen: patch.isOpen !== undefined ? Boolean(patch.isOpen) : current.isOpen !== false,
+    pinCode: patch.pinCode !== undefined ? String(patch.pinCode || '').trim() : String(current.pinCode || '').trim(),
+    updatedAt: new Date().toISOString()
+  };
+  try {
+    localStorage.setItem(`${LOCAL_ENROLL_CFG_PREFIX}${y}`, JSON.stringify(nextCfg));
+  } catch {
+    // ignore
+  }
+  if (supabase) {
+    const { error } = await supabase.from('app_state').upsert(
+      {
+        id: getStudentEnrollConfigRowId(y),
+        data: nextCfg,
+        updated_at: nextCfg.updatedAt
+      },
+      { onConflict: 'id' }
+    );
+    if (error) {
+      throw new Error(error.message || 'មិនអាចរក្សាទុកការកំណត់ Link សិស្សទៅ Cloud បានទេ');
+    }
+  }
+  return nextCfg;
+}
+
+/**
+ * Publish a minimal, non-sensitive returning-student directory (ID, Name, Grade, DOB, Province)
+ * so returning students on `/enroll/YYYY` can look themselves up by ID or Name without ever accessing school admin data!
+ */
+export async function publishReturningStudentDirectory(year, gradesData = {}) {
+  const y = normalizeEnrollYear(year);
+  const entries = [];
+  const gradeLabelMap = { k: 'ថ្នាក់មត្តេយ្យ', g1: 'ថ្នាក់ទី១', g2: 'ថ្នាក់ទី២', g3: 'ថ្នាក់ទី៣' };
+  const nextGradeMap = { k: 'g1', g1: 'g2', g2: 'g3', g3: 'g3' };
+
+  ['k', 'g1', 'g2', 'g3'].forEach((gKey) => {
+    (gradesData?.[gKey] || []).forEach((r) => {
+      if (!r || !r.name) return;
+      entries.push({
+        profileId: r.id || '',
+        studentId: String(r.studentId || '').trim(),
+        name: String(r.name || '').trim(),
+        gender: r.gender || 'បព្វជិត',
+        currentGradeKey: gKey,
+        currentGradeLabel: gradeLabelMap[gKey] || '',
+        suggestedNextGradeKey: nextGradeMap[gKey] || gKey,
+        dob: r.dob || '',
+        age: r.age || '',
+        village: r.village || '',
+        commune: r.commune || '',
+        district: r.district || '',
+        province: r.province || '',
+        guardianPhone: r.guardianPhone || ''
+      });
+    });
+  });
+
+  const payload = { year: y, updatedAt: new Date().toISOString(), students: entries };
+  try {
+    localStorage.setItem(`${LOCAL_ENROLL_DIR_PREFIX}${y}`, JSON.stringify(payload));
+  } catch {
+    // ignore
+  }
+  if (supabase && entries.length > 0) {
+    try {
+      await supabase.from('app_state').upsert(
+        {
+          id: getStudentEnrollDirectoryRowId(y),
+          data: payload,
+          updated_at: payload.updatedAt
+        },
+        { onConflict: 'id' }
+      );
+    } catch {
+      // non-blocking
+    }
+  }
+  return payload;
+}
+
+export async function fetchReturningStudentDirectory(year) {
+  const y = normalizeEnrollYear(year);
+  const prevY = String((parseInt(y, 10) || 2026) - 1);
+  let localStudents = [];
+  try {
+    const raw =
+      localStorage.getItem(`${LOCAL_ENROLL_DIR_PREFIX}${y}`) ||
+      localStorage.getItem(`${LOCAL_ENROLL_DIR_PREFIX}${prevY}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.students)) localStudents = parsed.students;
+    }
+  } catch {
+    // ignore
+  }
+
+  if (!supabase) return localStudents;
+  try {
+    const idsToCheck = [getStudentEnrollDirectoryRowId(y), getStudentEnrollDirectoryRowId(prevY)];
+    const { data, error } = await supabase
+      .from('app_state')
+      .select('id, data')
+      .in('id', idsToCheck);
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const currentRow = data.find((d) => d.id === idsToCheck[0]) || data[0];
+      const list = Array.isArray(currentRow?.data?.students) ? currentRow.data.students : [];
+      if (list.length > 0) return list;
+    }
+  } catch {
+    // fallback
+  }
+  return localStudents;
+}
+
+function readLocalEnrollSubs() {
+  try {
+    const raw = localStorage.getItem(LOCAL_ENROLL_SUBS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalEnrollSub(entry) {
+  try {
+    const list = readLocalEnrollSubs().filter((x) => x && x.submissionId !== entry.submissionId);
+    localStorage.setItem(LOCAL_ENROLL_SUBS_KEY, JSON.stringify([entry, ...list].slice(0, 80)));
+  } catch {
+    // ignore
+  }
+}
+
+function removeLocalEnrollSub(submissionId) {
+  try {
+    const list = readLocalEnrollSubs().filter((x) => x && x.submissionId !== submissionId);
+    localStorage.setItem(LOCAL_ENROLL_SUBS_KEY, JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}
+
+function broadcastStudentEnroll(payload) {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const ch = new BroadcastChannel(ENROLL_BROADCAST_CHANNEL);
+    ch.postMessage(payload);
+    ch.close();
+  } catch {
+    // ignore
+  }
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+async function notifyAdminsStudentEnrollTelegram(payload) {
+  try {
+    const token = cleanBotToken(DEFAULT_TELEGRAM_CONFIG.botToken);
+    if (!token) return;
+    const recipients = DEFAULT_SUBSCRIBERS.slice(0, 3);
+    const gradeLabel = ENROLL_GRADE_OPTIONS.find((g) => g.id === payload.targetGradeKey)?.label || 'ថ្នាក់មត្តេយ្យ';
+    const isReturning = payload.enrollmentType === 'returning';
+    const rec = payload.record || {};
+    const nowTime = new Date().toLocaleString('km-KH', {
+      hour: '2-digit',
+      minute: '2-digit',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    });
+    const text = [
+      isReturning
+        ? '🔄 <b>សិស្សចាស់បញ្ជាក់បន្តការសិក្សា (Online)</b>'
+        : '🎓 <b>មានសិស្សថ្មីដាក់ពាក្យចូលរៀន (Online)</b>',
+      '🏫 <b>ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង</b>',
+      `👤 ឈ្មោះ៖ <b>${escapeHtml(rec.name || '—')}</b> (${escapeHtml(rec.gender || 'បព្វជិត')})`,
+      ...(rec.studentId ? [`🏷️ ID សម្គាល់ដើម៖ <code>${escapeHtml(rec.studentId)}</code>`] : ['🏷️ ID សម្គាល់៖ <i>រង់ចាំចេញក្រោយជាប់ Test</i>']),
+      `📚 ថ្នាក់ស្នើរៀន៖ <b>${escapeHtml(gradeLabel)}</b> (ឆ្នាំ ${escapeHtml(toKhmerDigits(payload.year))})`,
+      ...(rec.dob ? [`🎂 ថ្ងៃកំណើត៖ ${escapeHtml(rec.dob)}`] : []),
+      ...(rec.guardianPhone ? [`📞 ទូរស័ព្ទ៖ <code>${escapeHtml(rec.guardianPhone)}</code>`] : []),
+      `📄 ស្ថានភាព៖ <b>${isReturning ? 'រក្សា ID ដើម • គ្មានស្ទួន' : 'រត់ចូលប្រវត្តិរូបសិស្សថ្មី + រងចាំ Test ស្វ័យប្រវត្តិ'}</b>`,
+      `🕒 ម៉ោងដាក់ពាក្យ៖ ${escapeHtml(nowTime)}`
+    ].join('\n');
+
+    await Promise.allSettled(
+      recipients.map((r) =>
+        fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: r.chatId,
+            text,
+            parse_mode: 'HTML'
+          })
+        })
+      )
+    );
+  } catch {
+    // non-blocking
+  }
+}
+
+/**
+ * Submit an Online Student Enrollment (either `enrollmentType: 'new'` or `'returning'`).
+ */
+export async function submitOnlineStudentEnrollment(input, { year } = {}) {
+  const y = normalizeEnrollYear(year);
+  const now = new Date();
+  const rand = Math.random().toString(36).slice(2, 7);
+  const enrollmentType = input.enrollmentType === 'returning' ? 'returning' : 'new';
+  const targetGradeKey = ['k', 'g1', 'g2', 'g3'].includes(input.targetGradeKey) ? input.targetGradeKey : 'k';
+  const submissionId = `${STUDENT_ENROLL_SUB_PREFIX}${y}_${enrollmentType}_${now.getTime()}_${rand}`;
+
+  const cleanStr = (v) => String(v ?? '').trim();
+  const cleanPhone = toArabicDigits(cleanStr(input.guardianPhone)).replace(/[^0-9+]/g, '');
+
+  const record = {
+    id:
+      enrollmentType === 'returning' && input.existingProfileId
+        ? input.existingProfileId
+        : `prof-${targetGradeKey}-online-${now.getTime()}-${rand}`,
+    onlineSubmissionId: submissionId,
+    submittedVia: 'online',
+    submittedAt: now.toISOString(),
+    enrollmentType,
+    name: cleanStr(input.name),
+    gender: cleanStr(input.gender) || 'បព្វជិត',
+    status: enrollmentType === 'returning' ? 'ចាស់' : 'ថ្មី',
+    dob: toArabicDigits(cleanStr(input.dob)),
+    age: toArabicDigits(cleanStr(input.age)),
+    village: cleanStr(input.village),
+    commune: cleanStr(input.commune),
+    district: cleanStr(input.district),
+    province: cleanStr(input.province),
+    // Returning students keep their exact original ID; new students get blank ID until passing Test!
+    studentId: enrollmentType === 'returning' ? cleanStr(input.studentId) : '',
+    guardianPhone: cleanPhone,
+    reEnrolledOnlineYear: enrollmentType === 'returning' ? y : ''
+  };
+
+  const payload = {
+    submissionId,
+    year: y,
+    enrollmentType,
+    targetGradeKey,
+    submittedAt: record.submittedAt,
+    deleted: false,
+    record
+  };
+
+  let savedToCloud = false;
+  if (supabase) {
+    const { error } = await supabase.from('app_state').upsert(
+      {
+        id: submissionId,
+        data: payload,
+        updated_at: record.submittedAt
+      },
+      { onConflict: 'id' }
+    );
+    if (error) {
+      throw new Error(`មិនអាចបញ្ជូនពាក្យសុំចូលរៀនទៅ Cloud បានទេ (${error.message})`);
+    }
+    savedToCloud = true;
+  }
+
+  saveLocalEnrollSub(payload);
+  broadcastStudentEnroll({ type: 'new_student_enroll', payload });
+  notifyAdminsStudentEnrollTelegram(payload).catch(() => {});
+
+  return { submissionId, enrollmentType, targetGradeKey, record, savedToCloud };
+}
+
+export async function fetchOnlineStudentEnrollments(year = null) {
+  const localItems = readLocalEnrollSubs().filter((it) => {
+    if (!it || it.deleted || !it.record) return false;
+    if (year && normalizeEnrollYear(it.year) !== normalizeEnrollYear(year)) return false;
+    return true;
+  });
+
+  if (!supabase) {
+    return localItems.sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
+  }
+
+  try {
+    const pattern = year
+      ? `${STUDENT_ENROLL_SUB_PREFIX}${normalizeEnrollYear(year)}_%`
+      : `${STUDENT_ENROLL_SUB_PREFIX}%`;
+    const { data, error } = await supabase
+      .from('app_state')
+      .select('id, data, updated_at')
+      .like('id', pattern)
+      .order('updated_at', { ascending: false })
+      .limit(120);
+
+    if (error || !Array.isArray(data)) return localItems;
+
+    const byId = new Map();
+    data.forEach((row) => {
+      const p = row?.data;
+      if (!p || p.deleted || !p.record) return;
+      const subId = p.submissionId || row.id;
+      byId.set(subId, {
+        ...p,
+        submissionId: subId,
+        year: normalizeEnrollYear(p.year || subId.slice(STUDENT_ENROLL_SUB_PREFIX.length, STUDENT_ENROLL_SUB_PREFIX.length + 4)),
+        submittedAt: p.submittedAt || row.updated_at || null
+      });
+    });
+
+    const deletedCloudIds = new Set(
+      data.filter((row) => row?.data?.deleted).map((row) => row.data?.submissionId || row.id)
+    );
+    localItems.forEach((item) => {
+      if (!byId.has(item.submissionId) && !deletedCloudIds.has(item.submissionId)) {
+        byId.set(item.submissionId, item);
+      }
+    });
+
+    return Array.from(byId.values()).sort(
+      (a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0)
+    );
+  } catch {
+    return localItems;
+  }
+}
+
+export async function deleteOnlineStudentEnrollment(submissionId) {
+  if (!submissionId) return;
+  removeLocalEnrollSub(submissionId);
+  if (!supabase) return;
+  try {
+    const { error: delErr } = await supabase.from('app_state').delete().eq('id', submissionId);
+    if (delErr) {
+      await supabase.from('app_state').upsert(
+        {
+          id: submissionId,
+          data: { submissionId, deleted: true, deletedAt: new Date().toISOString() },
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'id' }
+      );
+    }
+  } catch {
+    // dismissedEnrollIds still prevents re-import
+  }
+}
+
+export function subscribeToOnlineStudentEnrollments(onEnroll) {
+  if (typeof onEnroll !== 'function') return () => {};
+  const cleanups = [];
+
+  if (supabase) {
+    try {
+      const channel = supabase
+        .channel(`public:student_enroll_${Math.random().toString(36).slice(2, 7)}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'app_state' },
+          (change) => {
+            const row = change?.new;
+            if (!row || typeof row.id !== 'string' || !row.id.startsWith(STUDENT_ENROLL_SUB_PREFIX)) return;
+            const p = row.data;
+            if (!p || p.deleted || !p.record) return;
+            const subId = p.submissionId || row.id;
+            onEnroll({
+              ...p,
+              submissionId: subId,
+              year: normalizeEnrollYear(
+                p.year || subId.slice(STUDENT_ENROLL_SUB_PREFIX.length, STUDENT_ENROLL_SUB_PREFIX.length + 4)
+              ),
+              submittedAt: p.submittedAt || row.updated_at || new Date().toISOString()
+            });
+          }
+        )
+        .subscribe();
+      cleanups.push(() => {
+        try {
+          supabase.removeChannel(channel);
+        } catch {
+          // ignore
+        }
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      const bc = new BroadcastChannel(ENROLL_BROADCAST_CHANNEL);
+      bc.onmessage = (ev) => {
+        if (ev?.data?.type === 'new_student_enroll' && ev.data.payload?.record) {
+          onEnroll(ev.data.payload);
+        }
+      };
+      cleanups.push(() => {
+        try {
+          bc.close();
+        } catch {
+          // ignore
+        }
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  return () => {
+    cleanups.forEach((fn) => fn());
+  };
+}

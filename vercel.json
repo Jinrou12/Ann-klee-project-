@@ -3,6 +3,18 @@
     "api/*.js": {
       "maxDuration": 30
     }
-  }
+  },
+  "rewrites": [
+    { "source": "/apply", "destination": "/index.html" },
+    { "source": "/apply/:year", "destination": "/index.html" },
+    { "source": "/cert", "destination": "/index.html" },
+    { "source": "/cert/:year", "destination": "/index.html" },
+    { "source": "/certificate", "destination": "/index.html" },
+    { "source": "/certificate/:year", "destination": "/index.html" },
+    { "source": "/leave", "destination": "/index.html" },
+    { "source": "/leave/:year", "destination": "/index.html" },
+    { "source": "/enroll", "destination": "/index.html" },
+    { "source": "/enroll/:year", "destination": "/index.html" }
+  ]
 }
 

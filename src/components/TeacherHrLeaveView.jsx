@@ -1,10 +1,22 @@
-import React, { useState, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   Briefcase,
   Award,
   CalendarOff,
   Edit3,
-  ArrowLeft
+  ArrowLeft,
+  Link2,
+  Copy,
+  Check,
+  ExternalLink,
+  RefreshCw,
+  Send,
+  Camera,
+  Upload,
+  Trash2,
+  X,
+  Lock,
+  Unlock
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
 import JoinedExportBar from './JoinedExportBar';
@@ -33,6 +45,13 @@ import {
 } from '../utils/adminDocBlueprint';
 import { exportAdminBlueprintToWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
+import {
+  buildPublicTeacherHrUrl,
+  fetchTeacherHrConfig,
+  saveTeacherHrConfig,
+  deleteOnlineTeacherSubmission,
+  processPortraitPhoto4x6
+} from '../utils/teacherOnlineIntake';
 
 const MOUL_FONT = DOC_FONTS.MOUL;
 
@@ -232,11 +251,185 @@ export default function TeacherHrLeaveView({
   const toastRef = useRef(null);
   const { viewportWidth, headerHeight } = useDockedEditViewport(isMobile);
 
+  // Online Link Modal & Per-Tab Config State (Application / Certificate / Leave)
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [linkCfgs, setLinkCfgs] = useState({
+    application: { isOpen: true, pinCode: '' },
+    certificate: { isOpen: true, pinCode: '' },
+    leave: { isOpen: true, pinCode: '' }
+  });
+  const [pinDrafts, setPinDrafts] = useState({ application: '', certificate: '', leave: '' });
+  const [savingLinkCfg, setSavingLinkCfg] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [checkingOnline, setCheckingOnline] = useState(false);
+  const [editorPhotoBusy, setEditorPhotoBusy] = useState(false);
+  const editorPhotoUploadRef = useRef(null);
+  const editorPhotoCameraRef = useRef(null);
+
+  const linkCfg = linkCfgs[subTab] || { isOpen: true, pinCode: '' };
+  const pinDraft = pinDrafts[subTab] ?? '';
+  const publicOnlineUrl = useMemo(() => buildPublicTeacherHrUrl(subTab, activeYear), [subTab, activeYear]);
+  const isLocalhostOrigin =
+    typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/i.test(window.location?.hostname || '');
+
+  const activeLinkMeta = useMemo(() => {
+    const yKh = toKhmerDigits(activeYear);
+    if (subTab === 'certificate') {
+      return {
+        btnPc: 'Link លិខិតបញ្ជាក់ Online',
+        btnMobile: 'Link លិខិតបញ្ជាក់',
+        title: 'Link ស្នើសុំលិខិតបញ្ជាក់រដ្ឋបាលគ្រូ Online',
+        subtitle: 'ផ្ញើឱ្យគ្រូបំពេញលើទូរសព្ទ → រត់ចូលក្រដាសវិញ្ញាបនបត្ររដ្ឋបាលស្វ័យប្រវត្តិ',
+        openHint: 'គ្រូអាចបើក Link បំពេញសំណើលិខិតបញ្ជាក់បានភ្លាម (លេខលិខិតទុកឱ្យរដ្ឋបាលចុះ)',
+        tgPrefix: `សូមគោរព និងជម្រាបសួរ! សូមចុច Link ខាងក្រោមដើម្បីបំពេញសំណើសុំលិខិតបញ្ជាក់រដ្ឋបាលគ្រូ ប្រចាំឆ្នាំ${yKh} (សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង)៖`
+      };
+    }
+    if (subTab === 'leave') {
+      return {
+        btnPc: 'Link សុំច្បាប់គ្រូ Online',
+        btnMobile: 'Link សុំច្បាប់',
+        title: 'Link ពាក្យសុំច្បាប់ឈប់សម្រាកគ្រូ Online',
+        subtitle: 'ផ្ញើឱ្យគ្រូបំពេញលើទូរសព្ទ → រត់ចូលក្រដាសពាក្យសុំច្បាប់គ្រូស្វ័យប្រវត្តិ',
+        openHint: 'គ្រូអាចបើក Link សុំច្បាប់ឈប់សម្រាក និងគណនាចំនួនថ្ងៃស្វ័យប្រវត្តិបានភ្លាម',
+        tgPrefix: `សូមគោរព និងជម្រាបសួរ! សូមចុច Link ខាងក្រោមដើម្បីដាក់ពាក្យសុំច្បាប់ឈប់សម្រាកគ្រូ ប្រចាំឆ្នាំ${yKh} (សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង)៖`
+      };
+    }
+    return {
+      btnPc: 'Link ដាក់ពាក្យ Online',
+      btnMobile: 'Link ដាក់ពាក្យ',
+      title: 'Link ដាក់ពាក្យសុំបម្រើការងារ Online',
+      subtitle: 'ផ្ញើឱ្យគ្រូបំពេញលើទូរសព្ទ → រត់ចូលទាំង ៣ ក្រដាសស្វ័យប្រវត្តិ',
+      openHint: 'គ្រូអាចបើក Link បំពេញ និង Upload រូប ៤×៦ បានភ្លាម',
+      tgPrefix: `សូមគោរព និងជម្រាបសួរ! សូមចុច Link ខាងក្រោមដើម្បីបំពេញពាក្យសុំបម្រើការងារគ្រូស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${yKh} (សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង)៖`
+    };
+  }, [subTab, activeYear]);
+
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
     if (toastRef.current) clearTimeout(toastRef.current);
-    toastRef.current = setTimeout(() => setToastMsg(''), 2600);
+    toastRef.current = setTimeout(() => setToastMsg(''), 3200);
   }, []);
+
+  // Load Online Link open/closed status for all 3 HR tabs
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      fetchTeacherHrConfig('application', activeYear),
+      fetchTeacherHrConfig('certificate', activeYear),
+      fetchTeacherHrConfig('leave', activeYear)
+    ]).then(([appCfg, certCfg, leaveCfg]) => {
+      if (!alive) return;
+      setLinkCfgs({
+        application: { isOpen: appCfg?.isOpen !== false, pinCode: appCfg?.pinCode || '' },
+        certificate: { isOpen: certCfg?.isOpen !== false, pinCode: certCfg?.pinCode || '' },
+        leave: { isOpen: leaveCfg?.isOpen !== false, pinCode: leaveCfg?.pinCode || '' }
+      });
+      setPinDrafts({
+        application: appCfg?.pinCode || '',
+        certificate: certCfg?.pinCode || '',
+        leave: leaveCfg?.pinCode || ''
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeYear]);
+
+  // Listen for real-time auto-imported online teacher submissions -> auto-select in matching tab & notify
+  useEffect(() => {
+    const onAutoImported = (ev) => {
+      const detail = ev?.detail || {};
+      const evYear = String(detail.year || '').replace(/[^0-9]/g, '');
+      const curYear = String(activeYear || '2026').replace(/[^0-9]/g, '');
+      if (evYear && curYear && evYear !== curYear) return;
+      const targetTab =
+        detail.formType === 'certificate' ? 'certificate' : detail.formType === 'leave' ? 'leave' : 'application';
+      if (detail.latestId && !isEditing) {
+        setSelectedIds((p) => ({ ...p, [targetTab]: detail.latestId }));
+      }
+      const typeLabel =
+        targetTab === 'certificate'
+          ? 'លិខិតបញ្ជាក់គ្រូ Online'
+          : targetTab === 'leave'
+            ? 'ពាក្យសុំច្បាប់គ្រូ Online'
+            : 'ពាក្យសុំបម្រើការងារ Online';
+      const label = detail.count > 1
+        ? `ទទួល${typeLabel} ថ្មី ${toKhmerDigits(detail.count)} ច្បាប់ (រត់ចូលក្រដាសស្វ័យប្រវត្តិ!)`
+        : `ទទួល${typeLabel} ថ្មី៖ ${detail.latestName || 'គ្រូថ្មី'} (រត់ចូលក្រដាសស្វ័យប្រវត្តិ!)`;
+      showToast(label);
+    };
+    window.addEventListener('teacher-online-auto-imported', onAutoImported);
+    return () => window.removeEventListener('teacher-online-auto-imported', onAutoImported);
+  }, [activeYear, isEditing, showToast]);
+
+  const handleToggleOnlineLinkOpen = async () => {
+    if (!canEdit || savingLinkCfg) return;
+    setSavingLinkCfg(true);
+    try {
+      const next = await saveTeacherHrConfig(subTab, activeYear, { isOpen: !linkCfg.isOpen, pinCode: pinDraft.trim() });
+      setLinkCfgs((p) => ({ ...p, [subTab]: { isOpen: next.isOpen, pinCode: next.pinCode } }));
+      showToast(next.isOpen ? 'បានបើក Link ទទួលពាក្យ Online ហើយ' : 'បានបិទ Link ទទួលពាក្យ Online បណ្ដោះអាសន្ន');
+    } catch (err) {
+      alert(err?.message || 'មិនអាចផ្លាស់ប្ដូរស្ថានភាព Link បានទេ');
+    } finally {
+      setSavingLinkCfg(false);
+    }
+  };
+
+  const handleSaveOnlinePin = async () => {
+    if (!canEdit || savingLinkCfg) return;
+    setSavingLinkCfg(true);
+    try {
+      const next = await saveTeacherHrConfig(subTab, activeYear, { isOpen: linkCfg.isOpen, pinCode: pinDraft.trim() });
+      setLinkCfgs((p) => ({ ...p, [subTab]: { isOpen: next.isOpen, pinCode: next.pinCode } }));
+      showToast(next.pinCode ? `បានកំណត់កូដសម្ងាត់៖ ${next.pinCode}` : 'បានដកកូដសម្ងាត់ (បើកផ្ទាល់ដោយមិនបាច់កូដ)');
+    } catch (err) {
+      alert(err?.message || 'មិនអាចរក្សាទុកកូដសម្ងាត់បានទេ');
+    } finally {
+      setSavingLinkCfg(false);
+    }
+  };
+
+  const handleCopyPublicLink = async () => {
+    try {
+      await navigator.clipboard.writeText(publicOnlineUrl);
+      setCopiedLink(true);
+      showToast('បានចម្លង Link Online រួចរាល់!');
+      setTimeout(() => setCopiedLink(false), 2200);
+    } catch {
+      window.prompt('សូមចម្លង Link ខាងក្រោម៖', publicOnlineUrl);
+    }
+  };
+
+  const handleShareLinkTelegram = () => {
+    const pinNote = linkCfg.pinCode ? `\nកូដសម្ងាត់៖ ${linkCfg.pinCode}` : '';
+    const msg = `${activeLinkMeta.tgPrefix}${pinNote}`;
+    const tgUrl = `https://t.me/share/url?url=${encodeURIComponent(publicOnlineUrl)}&text=${encodeURIComponent(msg)}`;
+    window.open(tgUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleManualRefreshOnline = () => {
+    setCheckingOnline(true);
+    window.dispatchEvent(new Event('teacher-online-refresh-request'));
+    setTimeout(() => {
+      setCheckingOnline(false);
+      showToast('បានផ្ទៀងផ្ទាត់ពាក្យ Online ថ្មីៗរួចរាល់');
+    }, 850);
+  };
+
+  const handleEditorPhotoPick = async (file) => {
+    if (!file) return;
+    setEditorPhotoBusy(true);
+    try {
+      const processed = await processPortraitPhoto4x6(file);
+      setEditor((p) => (p ? { ...p, form: { ...p.form, photoDataUrl: processed } } : p));
+      showToast('បានដាក់រូបថត ៤×៦ លើ CV រួចរាល់');
+    } catch (err) {
+      alert(err?.message || 'មិនអាចអានរូបភាពបានទេ');
+    } finally {
+      setEditorPhotoBusy(false);
+    }
+  };
 
   const storageKey = getTeacherHrStorageKey(activeYear);
   const defaults = useMemo(() => buildDefaultTeacherHrState(activeYear), [activeYear]);
@@ -452,7 +645,19 @@ export default function TeacherHrLeaveView({
     }
     if (!window.confirm('តើបងពិតជាចង់លុបឯកសារនេះមែនទេ?')) return;
     const nextList = state[mapKey].filter((x) => x.id !== curItem.id);
-    commit({ ...state, [mapKey]: nextList }, 'បានលុបឯកសាររួចរាល់');
+    const dismissedKey =
+      subTab === 'certificate'
+        ? 'dismissedCertOnlineIds'
+        : subTab === 'leave'
+          ? 'dismissedLeaveOnlineIds'
+          : 'dismissedOnlineIds';
+    const nextDismissedPatch = curItem?.onlineSubmissionId
+      ? { [dismissedKey]: Array.from(new Set([...(state[dismissedKey] || []), curItem.onlineSubmissionId])) }
+      : {};
+    if (curItem?.onlineSubmissionId) {
+      deleteOnlineTeacherSubmission(curItem.onlineSubmissionId).catch(() => {});
+    }
+    commit({ ...state, [mapKey]: nextList, ...nextDismissedPatch }, 'បានលុបឯកសាររួចរាល់');
     if (selectedIds[subTab] === curItem.id || !nextList.some((x) => x.id === selectedIds[subTab])) {
       setSelectedIds((p) => ({ ...p, [subTab]: nextList[0].id }));
     }
@@ -601,17 +806,65 @@ export default function TeacherHrLeaveView({
           })}
         </div>
 
-        {/* Row 2 (Centered): Clean Actions + Joined Export Pill Strip (Archive list moved to Right Bookmark Ribbon) */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: 11 }}>
+        {/* Row 2 (Centered): Clean Actions + Online Apply Link + Joined Export Pill Strip */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 7 : 10, marginTop: 11 }}>
           {canEdit && (
             <button
               type="button"
               onClick={() => (isEditing ? closeEditMode(false) : openEditor(false))}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: isEditing ? '#0f172a' : '#e11d48', border: 'none', color: '#ffffff', padding: isMobile ? '7px 12px' : '8px 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: isEditing ? '#0f172a' : '#e11d48', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
             >
               <Edit3 size={14} /> {isEditing ? 'បិទ Edit Mode' : 'បំពេញ/កែព័ត៌មាន'}
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setLinkModalOpen(true);
+              window.dispatchEvent(new Event('teacher-online-refresh-request'));
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              background: linkCfg.isOpen ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' : '#64748b',
+              border: 'none',
+              color: '#ffffff',
+              padding: isMobile ? '7px 11px' : '8px 14px',
+              borderRadius: 8,
+              fontSize: 12.5,
+              fontWeight: 700,
+              fontFamily: 'inherit',
+              cursor: 'pointer',
+              boxShadow: linkCfg.isOpen ? '0 2px 8px rgba(5, 150, 105, 0.25)' : 'none'
+            }}
+          >
+            <span
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: '50%',
+                background: linkCfg.isOpen ? '#86efac' : '#cbd5e1',
+                flexShrink: 0
+              }}
+            />
+            <Link2 size={14} />
+            <span>{isMobile ? activeLinkMeta.btnMobile : activeLinkMeta.btnPc}</span>
+            {currentArchiveList.filter((a) => a?.submittedVia === 'online').length > 0 && (
+              <span
+                style={{
+                  background: 'rgba(255,255,255,0.24)',
+                  padding: '1px 6px',
+                  borderRadius: 999,
+                  fontSize: 11,
+                  fontWeight: 800
+                }}
+              >
+                {fmtNum(currentArchiveList.filter((a) => a?.submittedVia === 'online').length)}
+              </span>
+            )}
+          </button>
 
           <JoinedExportBar
             isMobile={isMobile}
@@ -702,6 +955,69 @@ export default function TeacherHrLeaveView({
             {/* Application (3-in-1) Sections */}
             {editor?.type === 'application' && activeEditSection === 'personal' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {/* 4x6 Portrait Photo Control inside Editor */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 10, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+                  <div style={{ width: 52, height: 64, borderRadius: 6, border: '1px solid #94a3b8', background: '#ffffff', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#64748b', flexShrink: 0 }}>
+                    {editor.form.photoDataUrl ? (
+                      <img src={editor.form.photoDataUrl} alt="៤×៦" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                      'រូប ៤×៦'
+                    )}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 5 }}>រូបថត ៤×៦ (ដាក់លើ CV)</div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        disabled={editorPhotoBusy}
+                        onClick={() => editorPhotoCameraRef.current?.click()}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 30, padding: '0 9px', borderRadius: 7, border: 'none', background: '#e11d48', color: '#ffffff', fontSize: 11.8, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                      >
+                        <Camera size={13} /> ថតភ្លាម
+                      </button>
+                      <button
+                        type="button"
+                        disabled={editorPhotoBusy}
+                        onClick={() => editorPhotoUploadRef.current?.click()}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 30, padding: '0 9px', borderRadius: 7, border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: 11.8, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                      >
+                        <Upload size={13} /> Upload
+                      </button>
+                      {editor.form.photoDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setEditor((p) => ({ ...p, form: { ...p.form, photoDataUrl: '' } }))}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 3, height: 30, padding: '0 8px', borderRadius: 7, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: 11.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                        >
+                          <Trash2 size={12} /> លុប
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      ref={editorPhotoCameraRef}
+                      type="file"
+                      accept="image/*"
+                      capture="user"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (f) handleEditorPhotoPick(f);
+                      }}
+                    />
+                    <input
+                      ref={editorPhotoUploadRef}
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (f) handleEditorPhotoPick(f);
+                      }}
+                    />
+                  </div>
+                </div>
                 <div><label style={labelStyle}>គោត្តនាម-នាម (ខ្មែរ)</label><input type="text" placeholder="វាយឈ្មោះគ្រូ (ទុកទទេ = ចេញចំណុច....)" value={editor.form.nameKh || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameKh: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>អក្សរពុម្ពឡាតាំង</label><input type="text" placeholder="ឧ. SOK DARA" value={editor.form.nameLatin || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameLatin: e.target.value } }))} style={inputStyle} /></div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
@@ -857,9 +1173,25 @@ export default function TeacherHrLeaveView({
                   {appPart === 'request' ? 'ពាក្យសុំបម្រើការងារគ្រូស្ម័គ្រចិត្ត' : appPart === 'cv' ? 'ប្រវត្តិរូបសង្ខេប (CV)' : 'កិច្ចសន្យាបម្រើការងារ'}
                 </div>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="personal" label="ព័ត៌មានផ្ទាល់ខ្លួន" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
-                  <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
-                    <div><strong>ឈ្មោះ៖</strong> {displayFillable(liveApp.nameKh, '— មិនទាន់បំពេញ —')} {liveApp.nameLatin ? `(${liveApp.nameLatin})` : ''}</div>
-                    <div><strong>ភេទ៖</strong> {displayFillable(liveApp.gender, '—')} • <strong>ថ្ងៃកំណើត៖</strong> {displayFillable(liveApp.dob, '—')}</div>
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                    {liveApp.photoDataUrl && (
+                      <img
+                        src={liveApp.photoDataUrl}
+                        alt="រូបថត ៤×៦"
+                        style={{ width: 52, height: 64, objectFit: 'cover', borderRadius: 7, border: '1px solid #cbd5e1', flexShrink: 0 }}
+                      />
+                    )}
+                    <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75, minWidth: 0 }}>
+                      <div>
+                        <strong>ឈ្មោះ៖</strong> {displayFillable(liveApp.nameKh, '— មិនទាន់បំពេញ —')} {liveApp.nameLatin ? `(${liveApp.nameLatin})` : ''}
+                        {liveApp.submittedVia === 'online' && (
+                          <span style={{ marginLeft: 6, padding: '1px 7px', borderRadius: 999, background: '#dcfce7', color: '#15803d', fontSize: 10.5, fontWeight: 800 }}>
+                            Online
+                          </span>
+                        )}
+                      </div>
+                      <div><strong>ភេទ៖</strong> {displayFillable(liveApp.gender, '—')} • <strong>ថ្ងៃកំណើត៖</strong> {displayFillable(liveApp.dob, '—')}</div>
+                    </div>
                   </div>
                 </ReportEditableZone>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="birth_edu" label="កំណើត & វប្បធម៌" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
@@ -880,7 +1212,14 @@ export default function TeacherHrLeaveView({
                 <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, color: '#be123c', textAlign: 'center' }}>វិញ្ញាបនបត្ររដ្ឋបាល</div>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="teacher" label="ព័ត៌មានគ្រូ" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
-                    <div><strong>ឈ្មោះ៖</strong> {displayFillable(liveCert.nameKh, '— មិនទាន់បំពេញ —')} {liveCert.nameLatin ? `(${liveCert.nameLatin})` : ''} • {displayFillable(liveCert.gender, '—')}</div>
+                    <div>
+                      <strong>ឈ្មោះ៖</strong> {displayFillable(liveCert.nameKh, '— មិនទាន់បំពេញ —')} {liveCert.nameLatin ? `(${liveCert.nameLatin})` : ''} • {displayFillable(liveCert.gender, '—')}
+                      {liveCert.submittedVia === 'online' && (
+                        <span style={{ marginLeft: 6, padding: '1px 7px', borderRadius: 999, background: '#dcfce7', color: '#15803d', fontSize: 10.5, fontWeight: 800 }}>
+                          Online
+                        </span>
+                      )}
+                    </div>
                     <div><strong>ថ្ងៃកំណើត៖</strong> {displayFillable(liveCert.dob, '—')}</div>
                     <div><strong>ទីកន្លែងកំណើត៖</strong> {displayFillable(liveCert.birthPlace, '—')}</div>
                     <div><strong>អាសយដ្ឋាន៖</strong> {displayFillable(liveCert.currentAddress, '—')}</div>
@@ -898,7 +1237,14 @@ export default function TeacherHrLeaveView({
                 <div style={{ fontFamily: MOUL_FONT, fontSize: 14.5, color: '#be123c', textAlign: 'center' }}>ពាក្យសុំច្បាប់ឈប់សម្រាក</div>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="teacher" label="ព័ត៌មានគ្រូ" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
-                    <div><strong>គ្រូ៖</strong> {displayFillable(liveLeave.teacherName, '— មិនទាន់បំពេញ —')} ({displayFillable(liveLeave.position, '—')})</div>
+                    <div>
+                      <strong>គ្រូ៖</strong> {displayFillable(liveLeave.teacherName, '— មិនទាន់បំពេញ —')} ({displayFillable(liveLeave.position, '—')})
+                      {liveLeave.submittedVia === 'online' && (
+                        <span style={{ marginLeft: 6, padding: '1px 7px', borderRadius: 999, background: '#dcfce7', color: '#15803d', fontSize: 10.5, fontWeight: 800 }}>
+                          Online
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </ReportEditableZone>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="leave_detail" label="រយៈពេល & មូលហេតុ" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
@@ -953,6 +1299,286 @@ export default function TeacherHrLeaveView({
               isMobile={isMobile}
             />
           </A4SheetScaler>
+        </div>
+      )}
+
+      {/* Online Application Share Link Modal (PC + Mobile /mp) */}
+      {linkModalOpen && (
+        <div
+          className="no-print"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLinkModalOpen(false);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2100,
+            background: 'rgba(15, 23, 42, 0.58)',
+            display: 'flex',
+            alignItems: isMobile ? 'flex-end' : 'center',
+            justifyContent: 'center',
+            padding: isMobile ? 0 : 16
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: isMobile ? '100%' : 500,
+              background: '#ffffff',
+              color: '#0f172a',
+              borderRadius: isMobile ? '20px 20px 0 0' : 18,
+              padding: isMobile ? '18px 16px 26px' : '22px 22px',
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.35)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              maxHeight: '90dvh',
+              overflowY: 'auto'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg, #059669 0%, #047857 100%)', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Link2 size={18} />
+                </div>
+                <div>
+                  <div style={{ fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>
+                    {activeLinkMeta.title}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#64748b' }}>
+                    {activeLinkMeta.subtitle}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLinkModalOpen(false)}
+                style={{ width: 34, height: 34, borderRadius: 9, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Open/Close Toggle */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '12px 14px',
+                borderRadius: 12,
+                background: linkCfg.isOpen ? '#ecfdf5' : '#fef2f2',
+                border: `1.5px solid ${linkCfg.isOpen ? '#6ee7b7' : '#fecaca'}`
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                {linkCfg.isOpen ? <Unlock size={18} color="#059669" /> : <Lock size={18} color="#dc2626" />}
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: linkCfg.isOpen ? '#065f46' : '#991b1b' }}>
+                    {linkCfg.isOpen ? 'កំពុងបើកទទួលពាក្យ Online' : 'បានបិទ Link បណ្ដោះអាសន្ន'}
+                  </div>
+                  <div style={{ fontSize: 11.8, color: '#475569' }}>
+                    {linkCfg.isOpen ? activeLinkMeta.openHint : 'គ្រូដែលបើក Link នឹងឃើញសារថាប្រព័ន្ធបានបិទ'}
+                  </div>
+                </div>
+              </div>
+              {canEdit && (
+                <button
+                  type="button"
+                  disabled={savingLinkCfg}
+                  onClick={handleToggleOnlineLinkOpen}
+                  style={{
+                    height: 34,
+                    padding: '0 12px',
+                    borderRadius: 9,
+                    border: 'none',
+                    background: linkCfg.isOpen ? '#dc2626' : '#059669',
+                    color: '#ffffff',
+                    fontSize: 12.2,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {linkCfg.isOpen ? 'បិទ Link' : 'បើក Link'}
+                </button>
+              )}
+            </div>
+
+            {/* Shareable Link Box */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <label style={{ fontSize: 12.5, fontWeight: 700, color: '#334155' }}>
+                តំណភ្ជាប់ផ្ញើឱ្យគ្រូ (ឆ្នាំ {fmtNum(activeYear)})៖
+              </label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  type="text"
+                  readOnly
+                  value={publicOnlineUrl}
+                  onFocus={(e) => e.target.select()}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    height: 40,
+                    padding: '0 11px',
+                    borderRadius: 10,
+                    border: '1.5px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#0f172a',
+                    fontSize: 13,
+                    fontFamily: 'monospace'
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleCopyPublicLink}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    height: 40,
+                    padding: '0 14px',
+                    borderRadius: 10,
+                    border: 'none',
+                    background: copiedLink ? '#059669' : '#0f172a',
+                    color: '#ffffff',
+                    fontSize: 12.8,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {copiedLink ? <Check size={15} /> : <Copy size={15} />}
+                  <span>{copiedLink ? 'បានចម្លង!' : 'ចម្លង Link'}</span>
+                </button>
+              </div>
+
+              {isLocalhostOrigin && (
+                <div style={{ fontSize: 11.8, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 9, padding: '7px 10px', lineHeight: 1.5 }}>
+                  💡 កំពុងបើកលើ <code>localhost</code> (សាកល្បងលើម៉ាស៊ីននេះ) — ពេលផ្ញើឱ្យគ្រូនៅខាងក្រៅ សូមចម្លង Link ពីគេហទំព័រ Online (Vercel) របស់បង។
+                </div>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 2 }}>
+                <button
+                  type="button"
+                  onClick={handleShareLinkTelegram}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    height: 40,
+                    borderRadius: 10,
+                    border: 'none',
+                    background: '#0284c7',
+                    color: '#ffffff',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Send size={15} /> ផ្ញើតាម Telegram
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.open(publicOnlineUrl, '_blank', 'noopener,noreferrer')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                    height: 40,
+                    borderRadius: 10,
+                    border: '1.5px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <ExternalLink size={15} /> បើកសាកល្បង
+                </button>
+              </div>
+            </div>
+
+            {/* Optional PIN Lock */}
+            {canEdit && (
+              <div style={{ paddingTop: 10, borderTop: '1px dashed #e2e8f0', display: 'flex', flexDirection: 'column', gap: 7 }}>
+                <label style={{ fontSize: 12.5, fontWeight: 700, color: '#334155' }}>
+                  កូដសម្ងាត់ខ្លីការពារ Spam (ជម្រើស — ទុកទទេ = បើកផ្ទាល់)៖
+                </label>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    type="text"
+                    placeholder="ឧ. 2026 (ឬទុកទទេ)"
+                    value={pinDraft}
+                    onChange={(e) => setPinDrafts((p) => ({ ...p, [subTab]: e.target.value }))}
+                    style={{ ...inputStyle, height: 38, flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    disabled={savingLinkCfg}
+                    onClick={handleSaveOnlinePin}
+                    style={{
+                      height: 38,
+                      padding: '0 14px',
+                      borderRadius: 8,
+                      border: 'none',
+                      background: '#e11d48',
+                      color: '#ffffff',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    រក្សាទុកកូដ
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Auto-Sync Status Footer */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 10, borderTop: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: 12.5, color: '#475569' }}>
+                បានទទួលតាម Online៖{' '}
+                <strong style={{ color: '#059669' }}>
+                  {fmtNum(currentArchiveList.filter((a) => a?.submittedVia === 'online').length)} ច្បាប់
+                </strong>
+              </div>
+              <button
+                type="button"
+                disabled={checkingOnline}
+                onClick={handleManualRefreshOnline}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  height: 34,
+                  padding: '0 12px',
+                  borderRadius: 8,
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  color: '#0f172a',
+                  fontSize: 12.2,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer'
+                }}
+              >
+                <RefreshCw size={13.5} />
+                <span>{checkingOnline ? 'កំពុងឆែក...' : 'ឆែកពាក្យថ្មីឥឡូវ'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

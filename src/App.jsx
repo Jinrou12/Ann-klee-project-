@@ -102,6 +102,17 @@ import { ensurePeriodicKeyHealthMonitor, setScanInProgress } from './utils/gemin
 import { reportScanDiagnosticIfNeeded } from './utils/scanDiagnostics';
 import { parseDurationShorthand, normalizeCurrency, toKhmerDigits } from './utils/khmerNumerals';
 import { loadAuthSession, authenticateUser, logoutAuthSession } from './utils/auth';
+import {
+  fetchOnlineTeacherSubmissions,
+  subscribeToOnlineTeacherSubmissions,
+  getTeacherHrReportKeyForYear,
+  DEFAULT_WORK_UNIT
+} from './utils/teacherOnlineIntake';
+import {
+  fetchOnlineStudentEnrollments,
+  subscribeToOnlineStudentEnrollments,
+  getStudentProfilesReportKeyForYear
+} from './utils/studentOnlineEnroll';
 
 const EMPTY_ARRAY = [];
 const EMPTY_FINANCE = { income: [], expense: [] };
@@ -513,10 +524,549 @@ export default function App() {
       }
     });
 
+    // Auto-import Online Teacher HR Forms (`/apply/YYYY`, `/cert/YYYY`, `/leave/YYYY`) into `teacher-hr-leave-YYYY`
+    // Strictly isolated to Teacher HR module — zero impact on legacy modules
+    const mergeOnlineTeacherSubmissions = (rawList) => {
+      const list = Array.isArray(rawList) ? rawList.filter((x) => x && !x.deleted && x.record) : [];
+      if (list.length === 0) return;
+
+      const resolveFormType = (item) => {
+        const raw = String(item.formType || '').toLowerCase();
+        if (raw === 'certificate' || raw === 'cert') return 'certificate';
+        if (raw === 'leave' || raw === 'tleave') return 'leave';
+        const sid = String(item.submissionId || '');
+        if (sid.includes('_cert_')) return 'certificate';
+        if (sid.includes('_leave_')) return 'leave';
+        return 'application';
+      };
+
+      const FIELD_MAP = {
+        application: { listKey: 'applications', dismissedKey: 'dismissedOnlineIds' },
+        certificate: { listKey: 'certificates', dismissedKey: 'dismissedCertOnlineIds' },
+        leave: { listKey: 'teacherLeaves', dismissedKey: 'dismissedLeaveOnlineIds' }
+      };
+
+      const byYear = new Map();
+      list.forEach((item) => {
+        const y = String(item.year || '2026').replace(/[^0-9]/g, '') || '2026';
+        if (!byYear.has(y)) byYear.set(y, []);
+        byYear.get(y).push(item);
+      });
+
+      const canPersistCloud = permRef.current?.role !== 'user';
+      const snapReports = appStateRef.current?.adminReports || {};
+      let previewImportedCount = 0;
+      let previewLatest = null;
+
+      byYear.forEach((items, yearStr) => {
+        const reportKey = getTeacherHrReportKeyForYear(yearStr);
+        const existing = snapReports[reportKey] || null;
+        const seenSubIdsByType = { application: new Set(), certificate: new Set(), leave: new Set() };
+        const seenRecIdsByType = { application: new Set(), certificate: new Set(), leave: new Set() };
+        const dismissedByType = {
+          application: new Set(Array.isArray(existing?.dismissedOnlineIds) ? existing.dismissedOnlineIds : []),
+          certificate: new Set(Array.isArray(existing?.dismissedCertOnlineIds) ? existing.dismissedCertOnlineIds : []),
+          leave: new Set(Array.isArray(existing?.dismissedLeaveOnlineIds) ? existing.dismissedLeaveOnlineIds : [])
+        };
+        (['application', 'certificate', 'leave']).forEach((ft) => {
+          const arr = Array.isArray(existing?.[FIELD_MAP[ft].listKey]) ? existing[FIELD_MAP[ft].listKey] : [];
+          arr.forEach((r) => {
+            if (r?.onlineSubmissionId) seenSubIdsByType[ft].add(r.onlineSubmissionId);
+            if (r?.id) seenRecIdsByType[ft].add(r.id);
+          });
+        });
+
+        items.forEach((item) => {
+          const ft = resolveFormType(item);
+          const subId = item.submissionId;
+          if (!subId || dismissedByType[ft].has(subId) || seenSubIdsByType[ft].has(subId)) return;
+          if (item.record?.id && seenRecIdsByType[ft].has(item.record.id)) return;
+          seenSubIdsByType[ft].add(subId);
+          previewImportedCount += 1;
+          if (!previewLatest) {
+            previewLatest = {
+              formType: ft,
+              year: yearStr,
+              id: item.record?.id,
+              nameKh: item.record?.nameKh || item.record?.teacherName || 'គ្រូថ្មី'
+            };
+          }
+        });
+      });
+
+      if (previewImportedCount === 0) return;
+
+      if (canPersistCloud && isHydratedRef.current) {
+        localEditVersionRef.current += 1;
+      }
+
+      setAppState((prev) => {
+        let changed = false;
+        const nextAdminReports = { ...(prev.adminReports || {}) };
+
+        byYear.forEach((items, yearStr) => {
+          const reportKey = getTeacherHrReportKeyForYear(yearStr);
+          const existing = nextAdminReports[reportKey] || null;
+
+          const makeDefaultList = (ft) => {
+            if (ft === 'application') {
+              return [
+                {
+                  id: 'app-1',
+                  yearText: toKhmerDigits(yearStr),
+                  nameKh: '',
+                  nameLatin: '',
+                  gender: '',
+                  age: '',
+                  nationality: 'ខ្មែរ',
+                  dob: '',
+                  birthVillage: '',
+                  birthCommune: '',
+                  birthDistrict: '',
+                  birthProvince: '',
+                  currentAddress: '',
+                  education: '',
+                  idCardNo: '',
+                  phone: '',
+                  email: '',
+                  staffStatus: 'ថ្មី',
+                  workUnit: DEFAULT_WORK_UNIT,
+                  lunarDate: '',
+                  solarDate: '',
+                  directorLunarDate: '',
+                  directorSolarDate: ''
+                }
+              ];
+            }
+            if (ft === 'leave') {
+              return [
+                {
+                  id: 'tleave-1',
+                  ministryLine: 'មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម',
+                  schoolLine: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+                  districtLine: 'ក្រុងកំពង់ចាម',
+                  teacherName: '',
+                  gender: '',
+                  position: '',
+                  subjectOrClass: '',
+                  phone: '',
+                  daysCount: '',
+                  fromDate: '',
+                  toDate: '',
+                  reason: '',
+                  approvedDaysText: '',
+                  lunarDate: '',
+                  solarDate: ''
+                }
+              ];
+            }
+            return [];
+          };
+
+          const grouped = { application: [], certificate: [], leave: [] };
+          items.forEach((item) => {
+            grouped[resolveFormType(item)].push(item);
+          });
+
+          let nextBucket = existing ? { ...existing } : { id: `admin-${reportKey}`, teacherHrV1: true, year: yearStr };
+          let bucketChanged = false;
+
+          (['application', 'certificate', 'leave']).forEach((ft) => {
+            const groupItems = grouped[ft];
+            if (groupItems.length === 0) return;
+            const { listKey, dismissedKey } = FIELD_MAP[ft];
+            const dismissed = new Set(Array.isArray(nextBucket[dismissedKey]) ? nextBucket[dismissedKey] : []);
+            const currentList =
+              Array.isArray(nextBucket[listKey]) && nextBucket[listKey].length > 0
+                ? nextBucket[listKey]
+                : makeDefaultList(ft);
+            const existingSubIds = new Set(currentList.map((r) => r?.onlineSubmissionId).filter(Boolean));
+            const existingRecIds = new Set(currentList.map((r) => r?.id).filter(Boolean));
+
+            const freshRecords = [];
+            groupItems.forEach((item) => {
+              const subId = item.submissionId;
+              if (!subId || dismissed.has(subId) || existingSubIds.has(subId)) return;
+              if (item.record?.id && existingRecIds.has(item.record.id)) return;
+              existingSubIds.add(subId);
+              freshRecords.push({
+                ...item.record,
+                onlineSubmissionId: subId,
+                submittedVia: 'online'
+              });
+            });
+
+            if (freshRecords.length > 0) {
+              bucketChanged = true;
+              nextBucket[listKey] = [...freshRecords, ...currentList];
+            }
+          });
+
+          if (bucketChanged) {
+            changed = true;
+            nextAdminReports[reportKey] = nextBucket;
+          }
+        });
+
+        if (!changed) return prev;
+        return {
+          ...prev,
+          adminReports: nextAdminReports,
+          meta: canPersistCloud
+            ? { ...(prev.meta || {}), updatedAt: new Date().toISOString() }
+            : prev.meta
+        };
+      });
+
+      if (previewLatest && typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('teacher-online-auto-imported', {
+            detail: {
+              formType: previewLatest.formType,
+              count: previewImportedCount,
+              latestId: previewLatest.id,
+              latestName: previewLatest.nameKh,
+              year: previewLatest.year
+            }
+          })
+        );
+      }
+    };
+
+    const syncOnlineTeacherSubmissionsNow = () => {
+      if (!isMounted) return;
+      fetchOnlineTeacherSubmissions().then((items) => {
+        if (isMounted && items.length > 0) {
+          mergeOnlineTeacherSubmissions(items);
+        }
+      });
+    };
+
+    // Auto-import Online Student Enrollments (`/enroll/YYYY`) — both សិស្សថ្មី (pending_test, no ID yet) & សិស្សចាស់ (keeps original ID, zero duplicate)
+    const mergeOnlineStudentEnrollments = (rawList) => {
+      const list = Array.isArray(rawList) ? rawList.filter((x) => x && !x.deleted && x.record?.name) : [];
+      if (list.length === 0) return;
+
+      const byYear = new Map();
+      list.forEach((item) => {
+        const y = String(item.year || '2026').replace(/[^0-9]/g, '') || '2026';
+        if (!byYear.has(y)) byYear.set(y, []);
+        byYear.get(y).push(item);
+      });
+
+      const canPersistCloud = permRef.current?.role !== 'user';
+      const snapReports = appStateRef.current?.adminReports || {};
+      let previewCount = 0;
+      let previewLatest = null;
+
+      byYear.forEach((items, yearStr) => {
+        const reportKey = getStudentProfilesReportKeyForYear(yearStr);
+        const existing = snapReports[reportKey] || null;
+        const dismissed = new Set(Array.isArray(existing?.dismissedEnrollIds) ? existing.dismissedEnrollIds : []);
+        const seenSubIds = new Set();
+        ['k', 'g1', 'g2', 'g3'].forEach((bKey) => {
+          (existing?.[bKey] || []).forEach((r) => {
+            if (r?.onlineSubmissionId) seenSubIds.add(r.onlineSubmissionId);
+            if (r?.lastReturningSubId) seenSubIds.add(r.lastReturningSubId);
+          });
+        });
+
+        items.forEach((item) => {
+          const sid = item.submissionId;
+          if (!sid || dismissed.has(sid) || seenSubIds.has(sid)) return;
+          seenSubIds.add(sid);
+          previewCount += 1;
+          if (!previewLatest) {
+            previewLatest = {
+              year: yearStr,
+              enrollmentType: item.enrollmentType === 'returning' ? 'returning' : 'new',
+              gradeKey: item.targetGradeKey || 'k',
+              name: item.record.name,
+              studentId: item.record.studentId || ''
+            };
+          }
+        });
+      });
+
+      if (previewCount === 0) return;
+
+      if (canPersistCloud && isHydratedRef.current) {
+        localEditVersionRef.current += 1;
+      }
+
+      setAppState((prev) => {
+        let changed = false;
+        const nextReports = { ...(prev.adminReports || {}) };
+        const nextMaster = [...(prev.studentMaster || [])];
+        let masterChanged = false;
+
+        byYear.forEach((items, yearStr) => {
+          const reportKey = getStudentProfilesReportKeyForYear(yearStr);
+          const existing = nextReports[reportKey];
+          const baseBuckets =
+            existing && existing.studentProfilesV1
+              ? {
+                  k: [...(existing.k || [])],
+                  g1: [...(existing.g1 || [])],
+                  g2: [...(existing.g2 || [])],
+                  g3: [...(existing.g3 || [])]
+                }
+              : yearStr === '2026'
+                ? {
+                    k: [...(INITIAL_STUDENT_PROFILES_2026.k || [])],
+                    g1: [...(INITIAL_STUDENT_PROFILES_2026.g1 || [])],
+                    g2: [...(INITIAL_STUDENT_PROFILES_2026.g2 || [])],
+                    g3: [...(INITIAL_STUDENT_PROFILES_2026.g3 || [])]
+                  }
+                : { k: [], g1: [], g2: [], g3: [] };
+
+          const dismissed = new Set(Array.isArray(existing?.dismissedEnrollIds) ? existing.dismissedEnrollIds : []);
+          const seenSubIds = new Set();
+          ['k', 'g1', 'g2', 'g3'].forEach((bKey) => {
+            (baseBuckets[bKey] || []).forEach((r) => {
+              if (r?.onlineSubmissionId) seenSubIds.add(r.onlineSubmissionId);
+              if (r?.lastReturningSubId) seenSubIds.add(r.lastReturningSubId);
+            });
+          });
+
+          const schoolAdminKey = `school-classroom-admin-${yearStr}`;
+          const existingSchoolRec = nextReports[schoolAdminKey];
+          const baseSchoolStats = existingSchoolRec?.stats || INITIAL_PRIMARY_STATS_2026;
+          const baseSchoolStudents = baseSchoolStats?.students || INITIAL_PRIMARY_STATS_2026.students;
+          const schoolBuckets = {
+            k: [...(baseSchoolStudents?.k || [])],
+            g1: [...(baseSchoolStudents?.g1 || [])],
+            g2: [...(baseSchoolStudents?.g2 || [])],
+            g3: [...(baseSchoolStudents?.g3 || [])]
+          };
+          let yearChanged = false;
+          let schoolChanged = false;
+
+          items.forEach((item, idx) => {
+            const sid = item.submissionId;
+            if (!sid || dismissed.has(sid) || seenSubIds.has(sid)) return;
+            const rec = item.record || {};
+            const cleanName = String(rec.name || '').trim();
+            if (!cleanName) return;
+            seenSubIds.add(sid);
+
+            const gKey = ['k', 'g1', 'g2', 'g3'].includes(item.targetGradeKey) ? item.targetGradeKey : 'k';
+            const targetMasterGrade = profileKeyToMasterGrade(gKey);
+            const nameKey = normalizeStudentNameKey(cleanName);
+            const recStudentId = String(rec.studentId || '').trim();
+
+            // Check if student already exists across any of the 4 grade buckets (by studentId or name)
+            let existingHit = null;
+            for (const bKey of ['k', 'g1', 'g2', 'g3']) {
+              const hitIdx = baseBuckets[bKey].findIndex(
+                (r) =>
+                  (recStudentId && String(r?.studentId || '').trim() === recStudentId) ||
+                  normalizeStudentNameKey(r?.name) === nameKey
+              );
+              if (hitIdx >= 0) {
+                existingHit = { bKey, idx: hitIdx, row: baseBuckets[bKey][hitIdx] };
+                break;
+              }
+            }
+
+            if (item.enrollmentType === 'returning' && existingHit) {
+              // Returning student: preserve original studentId & profile, update phone & mark re-enrolled (ZERO duplicate!)
+              const updatedRow = {
+                ...existingHit.row,
+                status: 'ចាស់',
+                studentId: existingHit.row.studentId || recStudentId,
+                guardianPhone: rec.guardianPhone || existingHit.row.guardianPhone || '',
+                reEnrolledOnlineYear: yearStr,
+                lastReturningSubId: sid,
+                removedFromActive: false
+              };
+              baseBuckets[existingHit.bKey][existingHit.idx] = updatedRow;
+              yearChanged = true;
+
+              const mIdx = nextMaster.findIndex((s) => normalizeStudentNameKey(s.name) === nameKey);
+              if (mIdx >= 0) {
+                nextMaster[mIdx] = {
+                  ...nextMaster[mIdx],
+                  studentId: updatedRow.studentId || nextMaster[mIdx].studentId || '',
+                  guardianPhone: updatedRow.guardianPhone || nextMaster[mIdx].guardianPhone || ''
+                };
+                masterChanged = true;
+              }
+              return;
+            }
+
+            // New student (or returning student enrolling into a fresh next year bucket):
+            if (existingHit) {
+              // Avoid duplicate name in same year — update existing row cleanly
+              baseBuckets[existingHit.bKey][existingHit.idx] = {
+                ...existingHit.row,
+                guardianPhone: rec.guardianPhone || existingHit.row.guardianPhone || '',
+                onlineSubmissionId: existingHit.row.onlineSubmissionId || sid,
+                removedFromActive: false
+              };
+              yearChanged = true;
+              return;
+            }
+
+            const newProfile = {
+              id: rec.id || `prof-${gKey}-online-${Date.now()}-${idx}`,
+              onlineSubmissionId: sid,
+              submittedVia: 'online',
+              submittedAt: rec.submittedAt || item.submittedAt || new Date().toISOString(),
+              name: cleanName,
+              gender: rec.gender || 'បព្វជិត',
+              status: item.enrollmentType === 'returning' ? 'ចាស់' : 'ថ្មី',
+              dob: rec.dob || '',
+              age: rec.age || '',
+              village: rec.village || '',
+              commune: rec.commune || '',
+              district: rec.district || '',
+              province: rec.province || '',
+              studentId: item.enrollmentType === 'returning' ? recStudentId : '',
+              guardianPhone: rec.guardianPhone || '',
+              ...(item.enrollmentType === 'returning' ? { reEnrolledOnlineYear: yearStr, lastReturningSubId: sid } : {}),
+              removedFromActive: false
+            };
+            baseBuckets[gKey].unshift(newProfile);
+            yearChanged = true;
+
+            // Add to active studentMaster as `pending_test` so admin can confirm placement test & auto-issue ID!
+            const mIdx = nextMaster.findIndex((s) => normalizeStudentNameKey(s.name) === nameKey);
+            if (mIdx < 0) {
+              nextMaster.push({
+                id: `std-online-${Date.now()}-${idx}`,
+                name: cleanName,
+                grade: targetMasterGrade,
+                gender: newProfile.gender === 'បព្វជិត' ? 'សមណសិស្ស' : newProfile.gender,
+                monkStatus: newProfile.gender === 'បព្វជិត' ? 'សាមណេរ' : newProfile.gender,
+                studentId: newProfile.studentId || '',
+                dob: newProfile.dob,
+                age: newProfile.age,
+                commune: newProfile.commune,
+                district: newProfile.district,
+                province: newProfile.province,
+                guardianPhone: newProfile.guardianPhone,
+                placementStatus: item.enrollmentType === 'returning' ? undefined : 'pending_test',
+                placementDecision: item.enrollmentType === 'returning' ? 'returning' : 'new'
+              });
+              masterChanged = true;
+            }
+
+            // Sync into រដ្ឋបាលសាលា (សមណសិស្ស ៤ ថ្នាក់)
+            const hasInSchool = ['k', 'g1', 'g2', 'g3'].some((bk) =>
+              schoolBuckets[bk].some((sr) => normalizeStudentNameKey(sr.name) === nameKey)
+            );
+            if (!hasInSchool) {
+              schoolBuckets[gKey].push({
+                id: `st-${gKey}-online-${Date.now()}-${idx}`,
+                name: cleanName,
+                gender: newProfile.gender,
+                dob: newProfile.dob,
+                age: newProfile.age,
+                commune: newProfile.commune,
+                district: newProfile.district,
+                province: newProfile.province,
+                note: '',
+                removedFromActive: false
+              });
+              schoolChanged = true;
+            }
+          });
+
+          if (yearChanged) {
+            changed = true;
+            nextReports[reportKey] = {
+              ...(existing || {}),
+              id: `admin-${reportKey}`,
+              studentProfilesV1: true,
+              seededStudentIds2026: existing?.seededStudentIds2026 ?? true,
+              ...baseBuckets
+            };
+          }
+          if (schoolChanged) {
+            nextReports[schoolAdminKey] = {
+              ...(existingSchoolRec || {}),
+              id: `admin-${schoolAdminKey}`,
+              schoolAdminV1: true,
+              stats: {
+                ...baseSchoolStats,
+                students: schoolBuckets
+              }
+            };
+          }
+        });
+
+        if (!changed && !masterChanged) return prev;
+        return {
+          ...prev,
+          ...(masterChanged ? { studentMaster: nextMaster } : {}),
+          adminReports: nextReports,
+          meta: canPersistCloud
+            ? { ...(prev.meta || {}), updatedAt: new Date().toISOString() }
+            : prev.meta
+        };
+      });
+
+      if (previewLatest && typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('student-online-enroll-imported', {
+            detail: { count: previewCount, ...previewLatest }
+          })
+        );
+      }
+    };
+
+    const syncOnlineStudentEnrollmentsNow = () => {
+      if (!isMounted) return;
+      fetchOnlineStudentEnrollments().then((items) => {
+        if (isMounted && items.length > 0) {
+          mergeOnlineStudentEnrollments(items);
+        }
+      });
+    };
+
+    // Run after initial cloud hydration (plus a safety follow-up for slow mobile networks)
+    const initialIntakeTimer = setTimeout(() => {
+      syncOnlineTeacherSubmissionsNow();
+      syncOnlineStudentEnrollmentsNow();
+    }, 1100);
+    const lateIntakeTimer = setTimeout(() => {
+      syncOnlineTeacherSubmissionsNow();
+      syncOnlineStudentEnrollmentsNow();
+    }, 3200);
+    const unsubscribeTeacherIntake = subscribeToOnlineTeacherSubmissions((item) => {
+      if (isMounted && item) {
+        mergeOnlineTeacherSubmissions([item]);
+      }
+    });
+    const unsubscribeStudentEnroll = subscribeToOnlineStudentEnrollments((item) => {
+      if (isMounted && item) {
+        mergeOnlineStudentEnrollments([item]);
+      }
+    });
+    const handleTeacherIntakeRefreshReq = () => syncOnlineTeacherSubmissionsNow();
+    const handleStudentEnrollRefreshReq = () => syncOnlineStudentEnrollmentsNow();
+    const handleIntakeVisibilityRefresh = () => {
+      if (document.visibilityState === 'visible') {
+        syncOnlineTeacherSubmissionsNow();
+        syncOnlineStudentEnrollmentsNow();
+      }
+    };
+    window.addEventListener('teacher-online-refresh-request', handleTeacherIntakeRefreshReq);
+    window.addEventListener('student-online-enroll-refresh', handleStudentEnrollRefreshReq);
+    document.addEventListener('visibilitychange', handleIntakeVisibilityRefresh);
+
     return () => {
       isMounted = false;
+      clearTimeout(initialIntakeTimer);
+      clearTimeout(lateIntakeTimer);
+      window.removeEventListener('teacher-online-refresh-request', handleTeacherIntakeRefreshReq);
+      window.removeEventListener('student-online-enroll-refresh', handleStudentEnrollRefreshReq);
+      document.removeEventListener('visibilitychange', handleIntakeVisibilityRefresh);
       unsubscribe();
       unsubscribeTraining();
+      unsubscribeTeacherIntake();
+      unsubscribeStudentEnroll();
     };
   }, []);
 
@@ -1401,7 +1951,10 @@ export default function App() {
           province: student.province !== undefined ? student.province : (baseRow?.province || ''),
           fatherName: student.fatherName !== undefined ? student.fatherName : (baseRow?.fatherName || ''),
           motherName: student.motherName !== undefined ? student.motherName : (baseRow?.motherName || ''),
+          studentId: student.studentId !== undefined && student.studentId !== '' ? student.studentId : (baseRow?.studentId || ''),
           guardianPhone: student.guardianPhone !== undefined ? student.guardianPhone : (baseRow?.guardianPhone || ''),
+          ...(baseRow?.onlineSubmissionId ? { onlineSubmissionId: baseRow.onlineSubmissionId, submittedVia: baseRow.submittedVia } : {}),
+          ...(baseRow?.reEnrolledOnlineYear ? { reEnrolledOnlineYear: baseRow.reEnrolledOnlineYear, lastReturningSubId: baseRow.lastReturningSubId } : {}),
           removedFromActive: false
         });
 
@@ -1438,7 +1991,11 @@ export default function App() {
               if (change.type === 'graduate' && nextGraduated) {
                 const gIdx = nextGraduated.findIndex(g => g.id === stu.id);
                 if (gIdx >= 0) {
-                  nextGraduated[gIdx] = { ...nextGraduated[gIdx], archivedProfile: { ...profHit.row } };
+                  nextGraduated[gIdx] = {
+                    ...nextGraduated[gIdx],
+                    studentId: profHit.row.studentId || nextGraduated[gIdx].studentId || '',
+                    archivedProfile: { ...profHit.row }
+                  };
                 }
               }
             }
@@ -1483,8 +2040,10 @@ export default function App() {
         });
 
         nextReports[profileKey] = {
+          ...(existingRec || {}),
           id: `admin-${profileKey}`,
           studentProfilesV1: true,
+          seededStudentIds2026: existingRec?.seededStudentIds2026 ?? true,
           ...buckets
         };
         nextReports[schoolAdminKey] = {

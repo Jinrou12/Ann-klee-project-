@@ -208,7 +208,7 @@ export function buildTeacherCvBlueprint(app, { activeYear = '2026', useKhmerNume
         { text: 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម', isMain: true },
         { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', isMain: false }
       ],
-      photoBox: { label: 'រូបថត ៤×៦', widthPx: 78, heightPx: 96 }
+      photoBox: { label: 'រូបថត ៤×៦', widthPx: 78, heightPx: 96, photoDataUrl: app.photoDataUrl || '' }
     },
     blocks: [
       {

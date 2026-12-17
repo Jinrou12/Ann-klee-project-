@@ -4715,7 +4715,7 @@ export async function exportGenericAdminDocToWord({
  *   `hangingField` (aligned hanging Muol label + `៖` column), and `signatures`
  * Zero impact on any legacy or locked Word exporters above.
  */
-export function buildAdminBlueprintWordXml(blueprint) {
+export function buildAdminBlueprintWordXml(blueprint, { hasEmbeddedPhoto = false } = {}) {
   if (!blueprint) return { bodyXml: '', pageSize: { w: 11906, h: 16838 }, pageMargins: { top: 680, right: 680, bottom: 640, left: 680, header: 360, footer: 360 } };
 
   const isLandscape = blueprint.orientation === 'landscape';
@@ -4754,12 +4754,16 @@ export function buildAdminBlueprintWordXml(blueprint) {
   const buildBorderedPhotoBoxCell = (photoBox, widthDxa) => {
     const label = photoBox?.label || 'រូបថត ៤×៦';
     const borderSpec = 'w:val="single" w:sz="6" w:space="0" w:color="475569"';
-    const pXml = wParagraph(label, {
-      font: FONT_SIEMREAP,
-      sizePt: 9.5,
-      align: 'center',
-      color: '64748B'
-    });
+    const useImage = Boolean(hasEmbeddedPhoto && photoBox?.photoDataUrl);
+    const padDxa = useImage ? 20 : 40;
+    const pXml = useImage
+      ? wLogoParagraph(749300, { align: 'center', heightEmu: 914400 })
+      : wParagraph(label, {
+          font: FONT_SIEMREAP,
+          sizePt: 9.5,
+          align: 'center',
+          color: '64748B'
+        });
     return `<w:tc>
       <w:tcPr>
         <w:tcW w:w="${widthDxa}" w:type="dxa"/>
@@ -4770,10 +4774,10 @@ export function buildAdminBlueprintWordXml(blueprint) {
           <w:right ${borderSpec}/>
         </w:tcBorders>
         <w:tcMar>
-          <w:top w:w="40" w:type="dxa"/>
-          <w:left w:w="40" w:type="dxa"/>
-          <w:bottom w:w="40" w:type="dxa"/>
-          <w:right w:w="40" w:type="dxa"/>
+          <w:top w:w="${padDxa}" w:type="dxa"/>
+          <w:left w:w="${padDxa}" w:type="dxa"/>
+          <w:bottom w:w="${padDxa}" w:type="dxa"/>
+          <w:right w:w="${padDxa}" w:type="dxa"/>
         </w:tcMar>
         <w:vAlign w:val="center"/>
       </w:tcPr>
@@ -5200,17 +5204,45 @@ export function buildAdminBlueprintWordXml(blueprint) {
   return { bodyXml: parts.join(''), pageSize, pageMargins };
 }
 
+async function convertPhotoDataUrlToPngBytes(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return null;
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('image decode failed'));
+      el.src = dataUrl;
+    });
+    const w = img.naturalWidth || 312;
+    const h = img.naturalHeight || 384;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) return null;
+    return new Uint8Array(await blob.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
 export async function exportAdminBlueprintToWord(
   blueprint,
   { fileName = 'ឯកសាររដ្ឋបាល.docx', mobileWysiwyg = false } = {}
 ) {
   if (!blueprint) return;
-  const [tacteingOdttf, embeddedFonts] = await Promise.all([
+  const rawPhotoUrl = blueprint?.header?.photoBox?.photoDataUrl || '';
+  const [tacteingOdttf, embeddedFonts, photoPngBytes] = await Promise.all([
     mobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
-    mobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null)
+    mobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null),
+    rawPhotoUrl ? convertPhotoDataUrlToPngBytes(rawPhotoUrl) : Promise.resolve(null)
   ]);
-  const { bodyXml, pageSize, pageMargins } = buildAdminBlueprintWordXml(blueprint);
-  downloadDocxDocument(bodyXml, fileName, null, {
+  const hasEmbeddedPhoto = Boolean(photoPngBytes && photoPngBytes.length > 0);
+  const { bodyXml, pageSize, pageMargins } = buildAdminBlueprintWordXml(blueprint, { hasEmbeddedPhoto });
+  downloadDocxDocument(bodyXml, fileName, hasEmbeddedPhoto ? photoPngBytes : null, {
     ...(mobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
     pageSize,
     pageMargins

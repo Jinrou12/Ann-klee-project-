@@ -30,7 +30,7 @@ import {
   STUDENT_GRADE_ORDER
 } from '../utils/studentMaster';
 import { INITIAL_PRIMARY_STATS_2026 } from '../utils/schoolAdminData';
-import { INITIAL_STUDENT_PROFILES_2026 } from '../utils/studentHistoryData';
+import { INITIAL_STUDENT_PROFILES_2026, computeNextAvailableStudentId } from '../utils/studentHistoryData';
 import { exportMultiSheetAdminExcel } from '../utils/excelExporter';
 import { exportGenericAdminDocToWord } from '../utils/wordExporter';
 import { exportElementToPdf } from '../utils/pdfExporter';
@@ -283,6 +283,7 @@ export default function StudentMasterModal({
             note: pickStr(overrideExisting ? row.note : prev.note, overrideExisting ? prev.note : row.note),
             fatherName: pickStr(overrideExisting ? row.fatherName : prev.fatherName, overrideExisting ? prev.fatherName : row.fatherName),
             motherName: pickStr(overrideExisting ? row.motherName : prev.motherName, overrideExisting ? prev.motherName : row.motherName),
+            studentId: pickStr(overrideExisting ? row.studentId : prev.studentId, overrideExisting ? prev.studentId : row.studentId),
             guardianPhone: pickStr(overrideExisting ? row.guardianPhone : prev.guardianPhone, overrideExisting ? prev.guardianPhone : row.guardianPhone)
           });
         });
@@ -369,6 +370,7 @@ export default function StudentMasterModal({
         note: s.note !== undefined ? s.note : (ref?.note || ''),
         fatherName: nonEmpty(s.fatherName, ref?.fatherName),
         motherName: nonEmpty(s.motherName, ref?.motherName),
+        studentId: nonEmpty(s.studentId, ref?.studentId),
         guardianPhone: nonEmpty(s.guardianPhone, ref?.guardianPhone)
       };
     });
@@ -428,6 +430,7 @@ export default function StudentMasterModal({
       if (!q) return true;
       return (
         String(s.name || '').toLowerCase().includes(q) ||
+        String(s.studentId || '').toLowerCase().includes(q) ||
         String(s.grade || '').toLowerCase().includes(q) ||
         normGrade.includes(q) ||
         String(s.dob || '').toLowerCase().includes(q) ||
@@ -447,6 +450,7 @@ export default function StudentMasterModal({
     if (!q) return sortedGraduated;
     return sortedGraduated.filter((s) =>
       String(s.name || '').toLowerCase().includes(q) ||
+      String(s.studentId || s.archivedProfile?.studentId || '').toLowerCase().includes(q) ||
       String(s.fatherName || '').toLowerCase().includes(q) ||
       String(s.motherName || '').toLowerCase().includes(q) ||
       String(s.guardianPhone || '').toLowerCase().includes(q) ||
@@ -935,6 +939,10 @@ export default function StudentMasterModal({
 
     const nowIso = new Date().toISOString();
     const gradYear = String(activeYear || new Date().getFullYear()).replace(/[^0-9]/g, '') || '2026';
+    const profileRecForIds = adminReports?.[`student-history-profiles-${gradYear}`] || INITIAL_STUDENT_PROFILES_2026;
+    let nextAutoIdNum =
+      parseInt(computeNextAvailableStudentId(profileRecForIds, [...sortedStudents, ...sortedGraduated]), 10) || 1329;
+    let autoAssignedIdsCount = 0;
     const nextActive = [];
     const newlyGraduated = [];
     const syncChanges = [];
@@ -950,6 +958,7 @@ export default function StudentMasterModal({
       if (target === 'graduated') {
         const gradEntry = {
           ...s,
+          studentId: s.studentId || '',
           graduatedFromGrade: currNorm || '៣',
           graduatedYear: gradYear,
           graduatedAt: nowIso,
@@ -968,8 +977,16 @@ export default function StudentMasterModal({
       }
 
       const diff = getGradeRank(target) - getGradeRank(currNorm);
+      let resolvedStudentId = String(s.studentId || '').trim();
+      // Auto-assign next sequential ID ONLY to newly enrolled pending_test students once confirmed!
+      if (!resolvedStudentId && s.placementStatus === 'pending_test') {
+        resolvedStudentId = String(nextAutoIdNum);
+        nextAutoIdNum += 1;
+        autoAssignedIdsCount += 1;
+      }
       const moved = {
         ...s,
+        studentId: resolvedStudentId,
         previousGrade: currNorm,
         grade: target,
         placementDecision: diff > 0 ? 'promoted' : 'demoted'
@@ -998,9 +1015,10 @@ export default function StudentMasterModal({
     if (draftSummary.up > 0) summaryParts.push(`⬆️ ឡើង ${toKhmerDigits(draftSummary.up)} អង្គ`);
     if (draftSummary.down > 0) summaryParts.push(`⬇️ ចុះ ${toKhmerDigits(draftSummary.down)} អង្គ`);
     if (draftSummary.graduated > 0) summaryParts.push(`🎓 ចប់ ${toKhmerDigits(draftSummary.graduated)} អង្គ`);
+    if (autoAssignedIdsCount > 0) summaryParts.push(`🏷️ ចេញ ID ថ្មី ${toKhmerDigits(autoAssignedIdsCount)} អង្គ`);
     setUploadStatus({
       type: 'success',
-      msg: `បានសម្រេចលទ្ធផល Test រួចរាល់ (${summaryParts.join(' • ')}) — Sync បញ្ជីមេ, ប្រវត្តិរូប & រដ្ឋបាលសាលា រួចរាល់ (Ctrl+Z ត្រឡប់ក្រោយបាន)!`
+      msg: `បានសម្រេចលទ្ធផល Test រួចរាល់ (${summaryParts.join(' • ')}) — Sync បញ្ជីមេ, ប្រវត្តិរូប (រក្សា ID ដើម) & រដ្ឋបាលសាលា រួចរាល់ (Ctrl+Z ត្រឡប់ក្រោយបាន)!`
     });
   };
 
