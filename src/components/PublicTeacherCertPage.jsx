@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
 import AdminBlueprintSheet from './AdminBlueprintSheet';
+import PublicFormValidationPopup, { scrollAndFocusPublicField } from './PublicFormValidationPopup';
 import { TEACHER_ROLE_OPTIONS, buildTeacherCertificateBlueprint } from '../utils/adminDocBlueprint';
 import {
   fetchTeacherHrConfig,
@@ -117,6 +118,7 @@ export default function PublicTeacherCertPage({ year = '2026', prefillCode = '' 
   const [position, setPosition] = useState('គ្រូបង្រៀនកិច្ចសន្យា');
 
   const [errors, setErrors] = useState({});
+  const [validationPopupItems, setValidationPopupItems] = useState([]);
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedResult, setSubmittedResult] = useState(null);
@@ -181,20 +183,34 @@ export default function PublicTeacherCertPage({ year = '2026', prefillCode = '' 
 
   const validateForm = () => {
     const nextErr = {};
-    if (!nameKh.trim()) nextErr.nameKh = 'សូមបញ្ចូលគោត្តនាម-នាមជាភាសាខ្មែរ';
-    if (!gender) nextErr.gender = 'សូមជ្រើសរើសភេទ';
-    if (!computedDob) nextErr.dob = 'សូមជ្រើសរើសថ្ងៃ ខែ ឆ្នាំកំណើតឱ្យគ្រប់';
-    if (!position.trim()) nextErr.position = 'សូមជ្រើសរើស ឬវាយមុខតំណែង';
+    const missing = [];
+    if (!nameKh.trim()) {
+      nextErr.nameKh = 'សូមបញ្ចូលគោត្តនាម-នាមជាភាសាខ្មែរ';
+      missing.push({ key: 'nameKh', label: 'នាមត្រកូល និងនាមខ្លួន (ខ្មែរ)', message: nextErr.nameKh });
+    }
+    if (!gender) {
+      nextErr.gender = 'សូមជ្រើសរើសភេទ';
+      missing.push({ key: 'gender', label: 'ភេទ', message: nextErr.gender });
+    }
+    if (!computedDob) {
+      nextErr.dob = 'សូមជ្រើសរើសថ្ងៃ ខែ ឆ្នាំកំណើតឱ្យគ្រប់';
+      missing.push({ key: 'dob', label: 'ថ្ងៃ ខែ ឆ្នាំកំណើត', message: nextErr.dob });
+    }
+    if (!position.trim()) {
+      nextErr.position = 'សូមជ្រើសរើស ឬវាយមុខតំណែង';
+      missing.push({ key: 'position', label: 'មុខតំណែង', message: nextErr.position });
+    }
     setErrors(nextErr);
-    return Object.keys(nextErr).length === 0;
+    return missing;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitError('');
-    if (!validateForm()) {
+    const missingItems = validateForm();
+    if (missingItems.length > 0) {
       setSubmitError('សូមបំពេញប្រឡោះដែលមានសញ្ញា * ឱ្យគ្រប់ជាមុនសិន!');
-      window.scrollTo({ top: 140, behavior: 'smooth' });
+      setValidationPopupItems(missingItems);
       return;
     }
 
@@ -498,7 +514,7 @@ export default function PublicTeacherCertPage({ year = '2026', prefillCode = '' 
             <div style={sectionCardStyle}>
               <SectionTitle icon={User} number="១" title="ព័ត៌មានផ្ទាល់ខ្លួនគ្រូ" />
 
-              <div>
+              <div data-field-key="nameKh">
                 <label style={fieldLabelStyle}>
                   នាមត្រកូល និងនាមខ្លួន (ខ្មែរ) <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -526,7 +542,7 @@ export default function PublicTeacherCertPage({ year = '2026', prefillCode = '' 
                 />
               </div>
 
-              <div>
+              <div data-field-key="gender">
                 <label style={fieldLabelStyle}>
                   ភេទ <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -561,7 +577,7 @@ export default function PublicTeacherCertPage({ year = '2026', prefillCode = '' 
                 {errors.gender && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.gender}</div>}
               </div>
 
-              <div>
+              <div data-field-key="dob">
                 <label style={fieldLabelStyle}>
                   ថ្ងៃ ខែ ឆ្នាំកំណើត <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -699,7 +715,7 @@ export default function PublicTeacherCertPage({ year = '2026', prefillCode = '' 
             <div style={sectionCardStyle}>
               <SectionTitle icon={Briefcase} number="៣" title="មុខតំណែង និងកាលបរិច្ឆេទ" />
 
-              <div>
+              <div data-field-key="position">
                 <label style={fieldLabelStyle}>
                   មុខតំណែង <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -784,6 +800,16 @@ export default function PublicTeacherCertPage({ year = '2026', prefillCode = '' 
           </form>
         )}
       </main>
+
+      <PublicFormValidationPopup
+        items={validationPopupItems}
+        onClose={() => setValidationPopupItems([])}
+        onJumpToField={(item) => {
+          setValidationPopupItems([]);
+          scrollAndFocusPublicField(item?.key);
+        }}
+        accentColor="#be123c"
+      />
     </div>
   );
 }

@@ -246,6 +246,7 @@ function getDefaultEnrollConfig(year) {
     year: normalizeEnrollYear(year),
     isOpen: true,
     pinCode: '',
+    enrollFormTemplate: null,
     updatedAt: null
   };
 }
@@ -273,6 +274,10 @@ export async function fetchStudentEnrollConfig(year) {
       year: y,
       isOpen: data.data.isOpen !== false,
       pinCode: String(data.data.pinCode || '').trim(),
+      enrollFormTemplate:
+        data.data.enrollFormTemplate && typeof data.data.enrollFormTemplate === 'object'
+          ? data.data.enrollFormTemplate
+          : null,
       updatedAt: data.data.updatedAt || data.updated_at || null
     };
     try {
@@ -295,6 +300,10 @@ export async function saveStudentEnrollConfig(year, patch = {}) {
     year: y,
     isOpen: patch.isOpen !== undefined ? Boolean(patch.isOpen) : current.isOpen !== false,
     pinCode: patch.pinCode !== undefined ? String(patch.pinCode || '').trim() : String(current.pinCode || '').trim(),
+    enrollFormTemplate:
+      patch.enrollFormTemplate !== undefined
+        ? patch.enrollFormTemplate
+        : current.enrollFormTemplate || null,
     updatedAt: new Date().toISOString()
   };
   try {

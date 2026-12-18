@@ -27,11 +27,15 @@ import {
   FileText,
   CheckSquare,
   Square,
-  BarChart3
+  BarChart3,
+  RotateCcw
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
 import OfficialSchoolHistoryDocument from './OfficialSchoolHistoryDocument';
-import OfficialStudentEnrollFormDocument from './OfficialStudentEnrollFormDocument';
+import OfficialStudentEnrollFormDocument, {
+  DEFAULT_ENROLL_FORM_TEMPLATE,
+  resolveEnrollFormTemplate
+} from './OfficialStudentEnrollFormDocument';
 import StudentOverallStatsPanel, {
   getStatsPaperMeta,
   buildStatsRowStatusNote
@@ -1222,7 +1226,8 @@ export default function StudentHistoryView({
 
   // Online Student Enrollment Link Modal & Auto-ID Plan Modal State (PC + Mobile /pm)
   const [enrollModalOpen, setEnrollModalOpen] = useState(false);
-  const [enrollCfg, setEnrollCfg] = useState({ isOpen: true, pinCode: '' });
+  const [enrollCfg, setEnrollCfg] = useState({ isOpen: true, pinCode: '', enrollFormTemplate: null });
+  const [enrollTemplateDraft, setEnrollTemplateDraft] = useState(null);
   const [enrollPinDraft, setEnrollPinDraft] = useState('');
   const [savingEnrollCfg, setSavingEnrollCfg] = useState(false);
   const [copiedEnrollLink, setCopiedEnrollLink] = useState(false);
@@ -1280,7 +1285,11 @@ export default function StudentHistoryView({
     let alive = true;
     fetchStudentEnrollConfig(activeYear).then((cfg) => {
       if (!alive || !cfg) return;
-      setEnrollCfg({ isOpen: cfg.isOpen !== false, pinCode: cfg.pinCode || '' });
+      setEnrollCfg({
+        isOpen: cfg.isOpen !== false,
+        pinCode: cfg.pinCode || '',
+        enrollFormTemplate: cfg.enrollFormTemplate || null
+      });
       setEnrollPinDraft(cfg.pinCode || '');
     });
     return () => {
@@ -1418,9 +1427,24 @@ export default function StudentHistoryView({
     [selectedStatsPaper, overallStats, useKhmerNumerals]
   );
 
+  const savedEnrollFormTemplate = useMemo(
+    () => resolveEnrollFormTemplate(rawSaved?.enrollFormTemplate || enrollCfg?.enrollFormTemplate || null),
+    [rawSaved?.enrollFormTemplate, enrollCfg?.enrollFormTemplate]
+  );
+
+  const liveEnrollFormTemplate = useMemo(
+    () => (enrollTemplateDraft ? resolveEnrollFormTemplate(enrollTemplateDraft) : savedEnrollFormTemplate),
+    [enrollTemplateDraft, savedEnrollFormTemplate]
+  );
+
   useEffect(() => {
     setSelectedStatsPaper('summary');
+    setEnrollTemplateDraft(null);
   }, [activeYear]);
+
+  useEffect(() => {
+    if (mainTab !== 'enroll') setEnrollTemplateDraft(null);
+  }, [mainTab]);
 
   const activeHistorySecObj = useMemo(
     () => HISTORY_EDIT_SECTIONS.find((s) => s.id === activeHistorySection) || null,
@@ -1434,12 +1458,14 @@ export default function StudentHistoryView({
         enabled: Boolean(
           canEdit &&
             !isExportingPdf &&
-            ((isSchoolHistoryTab && isEditingHistory && activeHistorySection) || ((isProfilesTab || isEnrollTab || isStatsTab) && rowModal))
+            ((isSchoolHistoryTab && isEditingHistory && activeHistorySection) ||
+              ((isProfilesTab || isEnrollTab || isStatsTab) && rowModal) ||
+              (isEnrollTab && enrollTemplateDraft))
         ),
         isWide: Boolean(isSchoolHistoryTab && activeHistorySecObj?.wide),
         viewportWidth
       }),
-    [isMobile, canEdit, isSchoolHistoryTab, isEditingHistory, activeHistorySection, activeHistorySecObj, isProfilesTab, isEnrollTab, isStatsTab, rowModal, viewportWidth, isExportingPdf]
+    [isMobile, canEdit, isSchoolHistoryTab, isEditingHistory, activeHistorySection, activeHistorySecObj, isProfilesTab, isEnrollTab, isStatsTab, rowModal, enrollTemplateDraft, viewportWidth, isExportingPdf]
   );
   const activeRows = useMemo(
     () => (gradesData[gradeTab] || []),
@@ -1679,7 +1705,7 @@ export default function StudentHistoryView({
     setSavingEnrollCfg(true);
     try {
       const next = await saveStudentEnrollConfig(activeYear, { isOpen: !enrollCfg.isOpen, pinCode: enrollPinDraft.trim() });
-      setEnrollCfg({ isOpen: next.isOpen, pinCode: next.pinCode });
+      setEnrollCfg({ isOpen: next.isOpen, pinCode: next.pinCode, enrollFormTemplate: next.enrollFormTemplate || null });
       if (next.isOpen) publishReturningStudentDirectory(activeYear, gradesData).catch(() => {});
       showToast(next.isOpen ? 'បានបើក Link ចុះឈ្មោះសិស្ស Online ហើយ' : 'បានបិទ Link ចុះឈ្មោះសិស្ស Online បណ្ដោះអាសន្ន');
     } catch (err) {
@@ -1694,7 +1720,7 @@ export default function StudentHistoryView({
     setSavingEnrollCfg(true);
     try {
       const next = await saveStudentEnrollConfig(activeYear, { isOpen: enrollCfg.isOpen, pinCode: enrollPinDraft.trim() });
-      setEnrollCfg({ isOpen: next.isOpen, pinCode: next.pinCode });
+      setEnrollCfg({ isOpen: next.isOpen, pinCode: next.pinCode, enrollFormTemplate: next.enrollFormTemplate || null });
       showToast(next.pinCode ? `បានកំណត់កូដសម្ងាត់៖ ${next.pinCode}` : 'បានដកកូដសម្ងាត់ (បើកផ្ទាល់ដោយមិនបាច់កូដ)');
     } catch (err) {
       alert(err?.message || 'មិនអាចរក្សាទុកកូដសម្ងាត់បានទេ');
@@ -1825,9 +1851,33 @@ export default function StudentHistoryView({
     }
   };
 
+  const handleSaveEnrollTemplate = useCallback(async () => {
+    if (!canEdit || !enrollTemplateDraft) return;
+    const cleanTpl = resolveEnrollFormTemplate(enrollTemplateDraft);
+    if (typeof onUpdateAdminReport === 'function') {
+      onUpdateAdminReport(storageKey, {
+        ...(rawSaved || {}),
+        id: `admin-${storageKey}`,
+        studentProfilesV1: true,
+        seededStudentIds2026: true,
+        ...gradesData,
+        enrollFormTemplate: cleanTpl
+      });
+    }
+    setEnrollCfg((prev) => ({ ...prev, enrollFormTemplate: cleanTpl }));
+    setEnrollTemplateDraft(null);
+    showToast('បានរក្សាទុកអត្ថន័យគម្រោងឆ្អឹងពាក្យសុំចុះឈ្មោះរួចរាល់!');
+    try {
+      await saveStudentEnrollConfig(activeYear, { enrollFormTemplate: cleanTpl });
+    } catch {
+      // Admin report state is already persisted locally & to Cloud sync
+    }
+  }, [canEdit, enrollTemplateDraft, onUpdateAdminReport, storageKey, rawSaved, gradesData, activeYear, showToast]);
+
   const openEditRowDrawer = useCallback(
     (row, overrideGradeKey = null) => {
       if (!row) return;
+      setEnrollTemplateDraft(null);
       const resolvedGradeKey = overrideGradeKey || row.__gradeKey || gradeTab;
       const cleanRow = { ...row };
       delete cleanRow.__gradeKey;
@@ -2506,7 +2556,8 @@ export default function StudentHistoryView({
         activeYear,
         useKhmerNumerals,
         fileName: `ពាក្យសុំចុះឈ្មោះ_${selectedEnrollStudent?.name || 'ទម្រង់ទទេ'}_${activeYear}.docx`,
-        mobileWysiwyg: isMobile
+        mobileWysiwyg: isMobile,
+        template: liveEnrollFormTemplate
       });
       return;
     }
@@ -3793,57 +3844,11 @@ export default function StudentHistoryView({
             const handleOpenEnrollPaperEdit = () => {
               if (!canEdit || isExportingPdf) return;
               if (selectedEnrollStudent) {
+                setEnrollTemplateDraft(null);
                 openEditRowDrawer(selectedEnrollStudent, selectedEnrollStudent.__gradeKey);
               } else {
-                const targetGKey = enrollGradeScope !== 'all' ? enrollGradeScope : gradeTab;
-                setRowModal({
-                  gradeKey: targetGKey,
-                  isNew: true,
-                  form: {
-                    id: `prof-${targetGKey}-${Date.now()}`,
-                    name: '',
-                    nameLatin: '',
-                    gender: 'បព្វជិត',
-                    monkRank: 'សាមណេរ',
-                    vassa: '',
-                    templeName: '',
-                    templeVillage: '',
-                    templeCommune: '',
-                    templeDistrict: '',
-                    templeProvince: 'កំពង់ចាម',
-                    monkDocType: 'សង្ឃដីកា',
-                    monkDocNo: '',
-                    studentRole: 'សមណៈសិស្ស',
-                    studyPlace: 'វត្តខេមវ័ន (បឹងស្នាយ)',
-                    status: 'ថ្មី',
-                    dob: '',
-                    age: '',
-                    village: '',
-                    commune: '',
-                    district: '',
-                    province: 'កំពង់ចាម',
-                    studentId: '',
-                    guardianType: 'parents',
-                    fatherName: '',
-                    motherName: '',
-                    abbotName: '',
-                    guardianVillage: '',
-                    guardianCommune: '',
-                    guardianDistrict: '',
-                    guardianProvince: 'កំពង់ចាម',
-                    guardianPhone: '',
-                    guardianPhoneOwner: 'parents',
-                    secondaryPhone: '',
-                    secondaryPhoneOwner: 'abbot',
-                    thirdPhone: '',
-                    thirdPhoneOwner: 'abbot',
-                    photoUrl: '',
-                    enrollFormPhotoUrl: '',
-                    birthCertPhotoUrl: '',
-                    enrollFeePaid: false,
-                    enrollFeeAmount: 0
-                  }
-                });
+                setRowModal(null);
+                setEnrollTemplateDraft(resolveEnrollFormTemplate(savedEnrollFormTemplate));
               }
             };
 
@@ -3883,7 +3888,7 @@ export default function StudentHistoryView({
                         : 'ក្រដាសទទេ៖ ពាក្យសុំចុះឈ្មោះចូលរៀន'}
                     </span>
                   </span>
-                  {selectedEnrollStudent && (
+                  {selectedEnrollStudent ? (
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                       <button
                         type="button"
@@ -3943,6 +3948,33 @@ export default function StudentHistoryView({
                         ក្រដាសទទេ
                       </button>
                     </div>
+                  ) : (
+                    canEdit && (
+                      <button
+                        type="button"
+                        onClick={handleOpenEnrollPaperEdit}
+                        title="កែអត្ថន័យ ឬបន្ថែមលើគម្រោងឆ្អឹងក្រដាសពាក្យសុំចុះឈ្មោះ"
+                        style={{
+                          height: 27,
+                          padding: '0 9px',
+                          borderRadius: 7,
+                          border: `1.5px solid ${enrollTemplateDraft ? '#0284c7' : '#0f766e'}`,
+                          background: enrollTemplateDraft ? '#0284c7' : '#f0fdfa',
+                          color: enrollTemplateDraft ? '#ffffff' : '#0f766e',
+                          fontSize: 11.2,
+                          fontWeight: 800,
+                          fontFamily: 'inherit',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4.5,
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0
+                        }}
+                      >
+                        <Edit3 size={12} /> កែគម្រោងឆ្អឹង
+                      </button>
+                    )
                   )}
                 </div>
 
@@ -3959,7 +3991,13 @@ export default function StudentHistoryView({
                         lastEnrollPaperTapRef.current = nowTs;
                       }
                     }}
-                    title={canEdit ? 'ចុច ២ ដង (Double-Click) លើក្រដាសដើម្បីបើកផ្ទាំងកែព័ត៌មាន' : undefined}
+                    title={
+                      canEdit
+                        ? selectedEnrollStudent
+                          ? 'ចុច ២ ដង (Double-Click) លើក្រដាសដើម្បីកែព័ត៌មានសមណសិស្ស'
+                          : 'ចុច ២ ដង (Double-Click) លើក្រដាសទទេដើម្បីកែអត្ថន័យគម្រោងឆ្អឹង'
+                        : undefined
+                    }
                     style={{ cursor: canEdit ? 'pointer' : 'default' }}
                   >
                     <A4SheetScaler key={`student-enroll-a4-${selectedEnrollKey || 'blank'}-${pcDockedLayout.isDocked ? 'docked' : 'full'}`} orientation="portrait">
@@ -3969,6 +4007,7 @@ export default function StudentHistoryView({
                         gradeKey={livePreviewEnrollStudent?.__gradeKey || ''}
                         activeYear={activeYear}
                         useKhmerNumerals={useKhmerNumerals}
+                        template={liveEnrollFormTemplate}
                       />
                     </A4SheetScaler>
                   </div>
@@ -4086,6 +4125,7 @@ export default function StudentHistoryView({
                         gradeKey={livePreviewEnrollStudent?.__gradeKey || ''}
                         activeYear={activeYear}
                         useKhmerNumerals={useKhmerNumerals}
+                        template={liveEnrollFormTemplate}
                       />
                     </div>
                   </>
@@ -4865,6 +4905,276 @@ export default function StudentHistoryView({
                 </div>
               </div>
             </div>
+        </ReportSectionDrawer>
+      )}
+
+      {/* Docked Side / Bottom Drawer for Blank-Paper Skeleton Template Editor (Live A4 Preview — /mp) */}
+      {isEnrollTab && enrollTemplateDraft && (
+        <ReportSectionDrawer
+          isOpen
+          isMobile={isMobile}
+          sections={[{ id: 'enroll_tpl', label: 'កែអត្ថន័យគម្រោងឆ្អឹង (ពាក្យសុំចុះឈ្មោះ)' }]}
+          activeSectionId="enroll_tpl"
+          onSelectSection={() => {}}
+          onSave={handleSaveEnrollTemplate}
+          onCancel={() => setEnrollTemplateDraft(null)}
+          onDelete={null}
+          theme="sky"
+          headerHeight={headerHeight}
+          drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+            {/* Top Tip + Reset to Default */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '8px 10px', borderRadius: 10, background: '#f0f9ff', border: '1px solid #bae6fd' }}>
+              <div style={{ fontSize: 11.8, fontWeight: 700, color: '#0369a1', lineHeight: 1.5 }}>
+                កែអត្ថន័យខាងក្រោមនឹងឃើញផ្ទាល់លើក្រដាសភ្លាមៗ — ចុចរក្សាទុក ដើម្បីអនុវត្តលើគ្រប់សិស្ស និង Link Online។
+              </div>
+              <button
+                type="button"
+                onClick={() => setEnrollTemplateDraft(resolveEnrollFormTemplate(DEFAULT_ENROLL_FORM_TEMPLATE))}
+                title="កំណត់អត្ថន័យគម្រោងឆ្អឹងដូចដើមវិញ"
+                style={{
+                  height: 30,
+                  padding: '0 9px',
+                  borderRadius: 8,
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  fontFamily: 'inherit',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0
+                }}
+              >
+                <RotateCcw size={12.5} /> កំណត់ដូចដើម
+              </button>
+            </div>
+
+            {/* 1. Title & School Subtitle */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: 10, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+              <div style={{ fontSize: 12.2, fontWeight: 800, color: '#0f172a' }}>១. ក្បាលចំណងជើងក្រដាស</div>
+              <div>
+                <label style={labelStyle}>ចំណងជើងធំ</label>
+                <input
+                  type="text"
+                  value={enrollTemplateDraft.mainTitle || ''}
+                  onChange={(e) => setEnrollTemplateDraft((p) => (p ? { ...p, mainTitle: e.target.value } : p))}
+                  style={inputStyle}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>ចំណងជើងរង (ឈ្មោះសាលា មុនពាក្យ «ថ្នាក់ទី...»)</label>
+                <input
+                  type="text"
+                  value={enrollTemplateDraft.schoolSubtitle || ''}
+                  onChange={(e) => setEnrollTemplateDraft((p) => (p ? { ...p, schoolSubtitle: e.target.value } : p))}
+                  style={inputStyle}
+                />
+              </div>
+            </div>
+
+            {/* 2. Greeting & Salutation */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: 10, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+              <div style={{ fontSize: 12.2, fontWeight: 800, color: '#0f172a' }}>២. ពាក្យគោរពជូន</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div>
+                  <label style={labelStyle}>ជួរទី១ (កណ្ដាល)</label>
+                  <input
+                    type="text"
+                    value={enrollTemplateDraft.greetingTop || ''}
+                    onChange={(e) => setEnrollTemplateDraft((p) => (p ? { ...p, greetingTop: e.target.value } : p))}
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>ពាក្យគោរពខាងស្ដាំ</label>
+                  <input
+                    type="text"
+                    value={enrollTemplateDraft.salutation || ''}
+                    onChange={(e) => setEnrollTemplateDraft((p) => (p ? { ...p, salutation: e.target.value } : p))}
+                    style={inputStyle}
+                  />
+                </div>
+              </div>
+              <div>
+                <label style={labelStyle}>ជួរទី២ (គោរពជូនអ្នកទទួល)</label>
+                <input
+                  type="text"
+                  value={enrollTemplateDraft.greetingRecipient || ''}
+                  onChange={(e) => setEnrollTemplateDraft((p) => (p ? { ...p, greetingRecipient: e.target.value } : p))}
+                  style={inputStyle}
+                />
+              </div>
+            </div>
+
+            {/* 3. Body Request Paragraphs */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: 10, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+              <div style={{ fontSize: 12.2, fontWeight: 800, color: '#0f172a' }}>៣. ខ្លឹមសារស្នើសុំ (៣ កថាខណ្ឌ)</div>
+              <div>
+                <label style={labelStyle}>កថាខណ្ឌទី១ (ឆ្នាំសិក្សា {academicYearRange} នឹងភ្ជាប់នៅខាងចុងស្វ័យប្រវត្តិ)</label>
+                <textarea
+                  rows={3}
+                  value={enrollTemplateDraft.bodyParagraph1Prefix || ''}
+                  onChange={(e) => setEnrollTemplateDraft((p) => (p ? { ...p, bodyParagraph1Prefix: e.target.value } : p))}
+                  style={{ ...inputStyle, height: 'auto', padding: '7px 10px', lineHeight: 1.55, resize: 'vertical' }}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>កថាខណ្ឌទី២</label>
+                <textarea
+                  rows={2}
+                  value={enrollTemplateDraft.bodyParagraph2 || ''}
+                  onChange={(e) => setEnrollTemplateDraft((p) => (p ? { ...p, bodyParagraph2: e.target.value } : p))}
+                  style={{ ...inputStyle, height: 'auto', padding: '7px 10px', lineHeight: 1.55, resize: 'vertical' }}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>កថាខណ្ឌទី៣</label>
+                <textarea
+                  rows={2}
+                  value={enrollTemplateDraft.bodyParagraph3 || ''}
+                  onChange={(e) => setEnrollTemplateDraft((p) => (p ? { ...p, bodyParagraph3: e.target.value } : p))}
+                  style={{ ...inputStyle, height: 'auto', padding: '7px 10px', lineHeight: 1.55, resize: 'vertical' }}
+                />
+              </div>
+            </div>
+
+            {/* 4. Attachments List */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: 10, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <span style={{ fontSize: 12.2, fontWeight: 800, color: '#0f172a' }}>៤. ឯកសារភ្ជាប់មកជាមួយ</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEnrollTemplateDraft((p) => {
+                      if (!p) return p;
+                      const list = Array.isArray(p.attachments) ? p.attachments : [];
+                      const nextIdxKh = toKhmerDigits(list.length + 1);
+                      return {
+                        ...p,
+                        attachments: [...list, { label: `${nextIdxKh}.`, unit: '១ច្បាប់។' }]
+                      };
+                    })
+                  }
+                  style={{
+                    height: 27,
+                    padding: '0 9px',
+                    borderRadius: 7,
+                    border: 'none',
+                    background: '#0f766e',
+                    color: '#ffffff',
+                    fontSize: 11.4,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Plus size={12.5} /> បន្ថែមជួរ
+                </button>
+              </div>
+              <div>
+                <label style={labelStyle}>ចំណងជើងឯកសារភ្ជាប់</label>
+                <input
+                  type="text"
+                  value={enrollTemplateDraft.attachmentsHeading || ''}
+                  onChange={(e) => setEnrollTemplateDraft((p) => (p ? { ...p, attachmentsHeading: e.target.value } : p))}
+                  style={inputStyle}
+                />
+              </div>
+              {(enrollTemplateDraft.attachments || []).map((att, attIdx) => (
+                <div key={`tpl-att-${attIdx}`} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <input
+                    type="text"
+                    placeholder="ឈ្មោះឯកសារភ្ជាប់ (ឧ. ១.សំបុត្របញ្ជាក់កំណើត)"
+                    value={att.label || ''}
+                    onChange={(e) =>
+                      setEnrollTemplateDraft((p) => {
+                        if (!p) return p;
+                        const nextList = [...(p.attachments || [])];
+                        nextList[attIdx] = { ...nextList[attIdx], label: e.target.value };
+                        return { ...p, attachments: nextList };
+                      })
+                    }
+                    style={{ ...inputStyle, flex: 1 }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="១ច្បាប់។"
+                    value={att.unit || ''}
+                    onChange={(e) =>
+                      setEnrollTemplateDraft((p) => {
+                        if (!p) return p;
+                        const nextList = [...(p.attachments || [])];
+                        nextList[attIdx] = { ...nextList[attIdx], unit: e.target.value };
+                        return { ...p, attachments: nextList };
+                      })
+                    }
+                    style={{ ...inputStyle, width: 92, flexShrink: 0 }}
+                  />
+                  <button
+                    type="button"
+                    title="លុបជួរនេះ"
+                    onClick={() =>
+                      setEnrollTemplateDraft((p) => {
+                        if (!p) return p;
+                        return { ...p, attachments: (p.attachments || []).filter((_, i) => i !== attIdx) };
+                      })
+                    }
+                    style={{
+                      width: 34,
+                      height: 36,
+                      borderRadius: 8,
+                      border: '1px solid #fecaca',
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* 5. Place & Signature Title */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: 10, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+              <div style={{ fontSize: 12.2, fontWeight: 800, color: '#0f172a' }}>៥. ទីកន្លែង និងហត្ថលេខា</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '0.85fr 1.15fr', gap: 8 }}>
+                <div>
+                  <label style={labelStyle}>ឈ្មោះទីកន្លែង</label>
+                  <input
+                    type="text"
+                    placeholder="ខេមវ័ន"
+                    value={enrollTemplateDraft.defaultPlace || ''}
+                    onChange={(e) => setEnrollTemplateDraft((p) => (p ? { ...p, defaultPlace: e.target.value } : p))}
+                    style={inputStyle}
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>ចំណងជើងហត្ថលេខា</label>
+                  <input
+                    type="text"
+                    placeholder="ហត្ថលេខា និងឈ្មោះសាមីខ្លួន"
+                    value={enrollTemplateDraft.signatureTitle || ''}
+                    onChange={(e) => setEnrollTemplateDraft((p) => (p ? { ...p, signatureTitle: e.target.value } : p))}
+                    style={inputStyle}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
         </ReportSectionDrawer>
       )}
 

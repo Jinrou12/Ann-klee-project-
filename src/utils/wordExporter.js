@@ -5295,8 +5295,34 @@ export async function exportAdminBlueprintToWord(
  */
 export async function exportStudentEnrollFormToWord(
   student,
-  { gradeKey = '', activeYear = '2026', useKhmerNumerals = true, fileName = 'ពាក្យសុំចុះឈ្មោះចូលរៀន.docx', mobileWysiwyg = false } = {}
+  { gradeKey = '', activeYear = '2026', useKhmerNumerals = true, fileName = 'ពាក្យសុំចុះឈ្មោះចូលរៀន.docx', mobileWysiwyg = false, template = null } = {}
 ) {
+  const tSrc = template && typeof template === 'object' ? template : {};
+  const tpl = {
+    mainTitle: tSrc.mainTitle !== undefined ? String(tSrc.mainTitle) : 'ពាក្យសុំចុះឈ្មោះ',
+    schoolSubtitle: tSrc.schoolSubtitle !== undefined ? String(tSrc.schoolSubtitle) : 'ចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+    greetingTop: tSrc.greetingTop !== undefined ? String(tSrc.greetingTop) : 'ក្រាបថ្វាយបង្គំ',
+    greetingRecipient: tSrc.greetingRecipient !== undefined ? String(tSrc.greetingRecipient) : 'ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+    salutation: tSrc.salutation !== undefined ? String(tSrc.salutation) : 'ជាទីគោរពសក្ការ!',
+    bodyParagraph1Prefix:
+      tSrc.bodyParagraph1Prefix !== undefined
+        ? String(tSrc.bodyParagraph1Prefix)
+        : 'សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ',
+    bodyParagraph2:
+      tSrc.bodyParagraph2 !== undefined
+        ? String(tSrc.bodyParagraph2)
+        : 'អាស្រ័យដូចបានប្រគេនខាងលើ សូម ព្រះគ្រូចៅអធិការ និមន្តពិនិត្យ និងសម្រេចដោយសេចក្តីអនុគ្រោះ។',
+    bodyParagraph3:
+      tSrc.bodyParagraph3 !== undefined
+        ? String(tSrc.bodyParagraph3)
+        : 'សូមព្រះចៅអធិការទទួលយកនូវសេចក្តីគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំព្រះករុណា។',
+    attachmentsHeading: tSrc.attachmentsHeading !== undefined ? String(tSrc.attachmentsHeading) : 'សូមភ្ជាប់មកជាមួយនូវ៖',
+    attachments: Array.isArray(tSrc.attachments)
+      ? tSrc.attachments.filter((a) => a && typeof a === 'object').map((a) => ({ label: String(a.label ?? ''), unit: String(a.unit ?? '') }))
+      : [{ label: '១.សំបុត្របញ្ជាក់កំណើត', unit: '១ច្បាប់។' }],
+    defaultPlace: tSrc.defaultPlace !== undefined ? String(tSrc.defaultPlace) : 'ខេមវ័ន',
+    signatureTitle: tSrc.signatureTitle !== undefined ? String(tSrc.signatureTitle) : 'ហត្ថលេខា និងឈ្មោះសាមីខ្លួន'
+  };
   const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v ?? ''));
   const yNum = parseInt(String(activeYear || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
   const yKh = fmt(yNum);
@@ -5326,8 +5352,8 @@ export async function exportStudentEnrollFormToWord(
   const isSamanera = rawRank === 'សាមណេរ' || (!rawRank && !isBlank && rec.gender === 'បព្វជិត');
   const chk = (b) => (b ? '☑' : '☐');
   const rawDocType = String(rec.monkDocType || '').trim();
-  const isSanghaDika = rawDocType === 'សង្ឃដីកា' || (!rawDocType && Boolean(rec.monkDocNo));
-  const isChhaya = rawDocType === 'ឆាយា';
+  const isChhaya = rawDocType === 'ឆាយា' || (!rawDocType && isBhikkhu && Boolean(rec.monkDocNo));
+  const isSanghaDika = rawDocType === 'សង្ឃដីកា' || (!rawDocType && !isBhikkhu && Boolean(rec.monkDocNo));
   const rawRole = String(rec.studentRole || '').trim();
   const isMonkStd = rawRole === 'សមណៈសិស្ស' || (!rawRole && !isBlank);
   const isLayStd = rawRole === 'និស្សិត';
@@ -5391,10 +5417,12 @@ export async function exportStudentEnrollFormToWord(
     )
   );
 
-  parts.push(wParagraph('ពាក្យសុំចុះឈ្មោះ', { font: FONT_MOUL, sizePt: 12, align: 'center', color: '000000', spaceBefore: 40, spaceAfter: 15 }));
+  if (tpl.mainTitle) {
+    parts.push(wParagraph(tpl.mainTitle, { font: FONT_MOUL, sizePt: 12, align: 'center', color: '000000', spaceBefore: 40, spaceAfter: 15 }));
+  }
   parts.push(
     wParagraph(
-      `ចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ${gradeText === 'មត្តេយ្យ' ? `ថ្នាក់ ${gradeText}` : `ថ្នាក់ទី ${fill(gradeText, '........')}`}`,
+      `${tpl.schoolSubtitle} ${gradeText === 'មត្តេយ្យ' ? `ថ្នាក់ ${gradeText}` : `ថ្នាក់ទី ${fill(gradeText, '........')}`}`,
       { font: FONT_MOUL, sizePt: 10.8, align: 'center', color: '000000', spaceAfter: 80 }
     )
   );
@@ -5412,40 +5440,62 @@ export async function exportStudentEnrollFormToWord(
   parts.push(lineP(`ទូរស័ព្ទអាណាព្យាបាលលេខ៖ ${fill(parentPhones.join(' , '), '............................................................................')}`));
   parts.push(lineP(`ទូរស័ព្ទព្រះចៅអធិការវត្តលេខ៖ ${fill(abbotPhones.join(' , '), '........................................................................')}`));
 
-  parts.push(wParagraph('ក្រាបថ្វាយបង្គំ', { font: FONT_MOUL, sizePt: 11, align: 'center', color: '000000', spaceBefore: 80, spaceAfter: 15 }));
-  parts.push(wParagraph('ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 11, align: 'center', color: '000000', spaceAfter: 25 }));
-  parts.push(wParagraph('ជាទីគោរពសក្ការ!', { font: FONT_MOUL, sizePt: 10.5, align: 'right', color: '000000', spaceAfter: 60 }));
+  if (tpl.greetingTop) {
+    parts.push(wParagraph(tpl.greetingTop, { font: FONT_MOUL, sizePt: 11, align: 'center', color: '000000', spaceBefore: 80, spaceAfter: 15 }));
+  }
+  if (tpl.greetingRecipient) {
+    parts.push(wParagraph(tpl.greetingRecipient, { font: FONT_MOUL, sizePt: 11, align: 'center', color: '000000', spaceAfter: 25 }));
+  }
+  if (tpl.salutation) {
+    parts.push(wParagraph(tpl.salutation, { font: FONT_MOUL, sizePt: 10.5, align: 'right', color: '000000', spaceAfter: 60 }));
+  }
 
-  parts.push(
-    wParagraph(
-      `សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ ${isBlank ? '២០២...... ២០២......' : `${yKh}-${yNextKh}`}។`,
-      { font: FONT_SIEMREAP, sizePt: bodyPt, align: 'both', firstLine: 500, color: '000000', spaceAfter: 35, lineSpacing: 276 }
-    )
-  );
-  parts.push(
-    wParagraph(
-      'អាស្រ័យដូចបានប្រគេនខាងលើ សូម ព្រះគ្រូចៅអធិការ និមន្តពិនិត្យ និងសម្រេចដោយសេចក្តីអនុគ្រោះ។',
-      { font: FONT_SIEMREAP, sizePt: bodyPt, align: 'both', firstLine: 500, color: '000000', spaceAfter: 35, lineSpacing: 276 }
-    )
-  );
-  parts.push(
-    wParagraph(
-      'សូមព្រះចៅអធិការទទួលយកនូវសេចក្តីគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំព្រះករុណា។',
-      { font: FONT_SIEMREAP, sizePt: bodyPt, align: 'both', firstLine: 500, color: '000000', spaceAfter: 60, lineSpacing: 276 }
-    )
-  );
+  if (tpl.bodyParagraph1Prefix) {
+    parts.push(
+      wParagraph(
+        `${tpl.bodyParagraph1Prefix} ${isBlank ? '២០២...... ២០២......' : `${yKh}-${yNextKh}`}។`,
+        { font: FONT_SIEMREAP, sizePt: bodyPt, align: 'both', firstLine: 500, color: '000000', spaceAfter: 35, lineSpacing: 276 }
+      )
+    );
+  }
+  if (tpl.bodyParagraph2) {
+    parts.push(
+      wParagraph(
+        tpl.bodyParagraph2,
+        { font: FONT_SIEMREAP, sizePt: bodyPt, align: 'both', firstLine: 500, color: '000000', spaceAfter: 35, lineSpacing: 276 }
+      )
+    );
+  }
+  if (tpl.bodyParagraph3) {
+    parts.push(
+      wParagraph(
+        tpl.bodyParagraph3,
+        { font: FONT_SIEMREAP, sizePt: bodyPt, align: 'both', firstLine: 500, color: '000000', spaceAfter: 60, lineSpacing: 276 }
+      )
+    );
+  }
 
-  parts.push(wParagraph('សូមភ្ជាប់មកជាមួយនូវ៖', { font: FONT_MOUL, sizePt: 10.5, align: 'left', color: '000000', spaceAfter: 25 }));
-  parts.push(lineP('១.សំបុត្របញ្ជាក់កំណើត............................................................................... ១ច្បាប់។'));
+  if (tpl.attachmentsHeading) {
+    parts.push(wParagraph(tpl.attachmentsHeading, { font: FONT_MOUL, sizePt: 10.5, align: 'left', color: '000000', spaceAfter: 25 }));
+  }
+  tpl.attachments.forEach((att) => {
+    const lbl = String(att?.label || '').trim();
+    const unit = String(att?.unit || '').trim();
+    if (!lbl && !unit) return;
+    parts.push(lineP(`${lbl}...............................................................................${unit ? ` ${unit}` : ''}`));
+  });
 
   const lunarText = String(rec.enrollLunarDate || '').trim() || `ថ្ងៃ..................... ខែ.............. ឆ្នាំ... ព.ស.${fmt(yNum + 544)}`;
-  const solarText = String(rec.enrollSolarDate || '').trim() || `ខេមវ័ន, ថ្ងៃទី........... ខែ.............. ឆ្នាំ${yKh}`;
+  const placeName = String(rec.enrollPlace || '').trim() || tpl.defaultPlace || 'ខេមវ័ន';
+  const solarText = String(rec.enrollSolarDate || '').trim() || `${placeName}, ថ្ងៃទី........... ខែ.............. ឆ្នាំ${yKh}`;
   const leftW = Math.round(contentW * 0.42);
   const rightW = contentW - leftW;
   const rightXml = [
     wParagraph(lunarText, { font: FONT_SIEMREAP, sizePt: 10.2, align: 'center', color: '000000', spaceAfter: 15 }),
     wParagraph(solarText, { font: FONT_SIEMREAP, sizePt: 10.2, align: 'center', color: '000000', spaceAfter: 30 }),
-    wParagraph('ហត្ថលេខា និងឈ្មោះសាមីខ្លួន', { font: FONT_MOUL, sizePt: 10.8, align: 'center', color: '000000', spaceAfter: isBlank ? 0 : 420 }),
+    ...(tpl.signatureTitle
+      ? [wParagraph(tpl.signatureTitle, { font: FONT_MOUL, sizePt: 10.8, align: 'center', color: '000000', spaceAfter: isBlank ? 0 : 420 })]
+      : []),
     ...(!isBlank ? [wParagraph(rec.name, { font: FONT_SIEMREAP, sizePt: 11, bold: true, align: 'center', color: '000000' })] : [])
   ].join('');
   parts.push(

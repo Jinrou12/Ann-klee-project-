@@ -8,6 +8,64 @@ const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
 const MOUL_FONT = DOC_FONTS.MOUL;
 const T = DOC_TYPOGRAPHY;
 
+export const DEFAULT_ENROLL_FORM_TEMPLATE = {
+  mainTitle: 'ពាក្យសុំចុះឈ្មោះ',
+  schoolSubtitle: 'ចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+  greetingTop: 'ក្រាបថ្វាយបង្គំ',
+  greetingRecipient: 'ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+  salutation: 'ជាទីគោរពសក្ការ!',
+  bodyParagraph1Prefix:
+    'សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ',
+  bodyParagraph2:
+    'អាស្រ័យដូចបានប្រគេនខាងលើ សូម ព្រះគ្រូចៅអធិការ និមន្តពិនិត្យ និងសម្រេចដោយសេចក្តីអនុគ្រោះ។',
+  bodyParagraph3:
+    'សូមព្រះចៅអធិការទទួលយកនូវសេចក្តីគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំព្រះករុណា។',
+  attachmentsHeading: 'សូមភ្ជាប់មកជាមួយនូវ៖',
+  attachments: [{ label: '១.សំបុត្របញ្ជាក់កំណើត', unit: '១ច្បាប់។' }],
+  defaultPlace: 'ខេមវ័ន',
+  signatureTitle: 'ហត្ថលេខា និងឈ្មោះសាមីខ្លួន'
+};
+
+export function resolveEnrollFormTemplate(customTemplate = null) {
+  const src = customTemplate && typeof customTemplate === 'object' ? customTemplate : {};
+  const hasCustomAtts = Array.isArray(src.attachments);
+  const rawAtts = hasCustomAtts ? src.attachments : DEFAULT_ENROLL_FORM_TEMPLATE.attachments;
+  const cleanAtts = rawAtts
+    .filter((a) => a && typeof a === 'object')
+    .map((a) => ({
+      label: String(a.label ?? ''),
+      unit: String(a.unit ?? '')
+    }));
+  return {
+    mainTitle: src.mainTitle !== undefined ? String(src.mainTitle) : DEFAULT_ENROLL_FORM_TEMPLATE.mainTitle,
+    schoolSubtitle:
+      src.schoolSubtitle !== undefined ? String(src.schoolSubtitle) : DEFAULT_ENROLL_FORM_TEMPLATE.schoolSubtitle,
+    greetingTop: src.greetingTop !== undefined ? String(src.greetingTop) : DEFAULT_ENROLL_FORM_TEMPLATE.greetingTop,
+    greetingRecipient:
+      src.greetingRecipient !== undefined
+        ? String(src.greetingRecipient)
+        : DEFAULT_ENROLL_FORM_TEMPLATE.greetingRecipient,
+    salutation: src.salutation !== undefined ? String(src.salutation) : DEFAULT_ENROLL_FORM_TEMPLATE.salutation,
+    bodyParagraph1Prefix:
+      src.bodyParagraph1Prefix !== undefined
+        ? String(src.bodyParagraph1Prefix)
+        : DEFAULT_ENROLL_FORM_TEMPLATE.bodyParagraph1Prefix,
+    bodyParagraph2:
+      src.bodyParagraph2 !== undefined ? String(src.bodyParagraph2) : DEFAULT_ENROLL_FORM_TEMPLATE.bodyParagraph2,
+    bodyParagraph3:
+      src.bodyParagraph3 !== undefined ? String(src.bodyParagraph3) : DEFAULT_ENROLL_FORM_TEMPLATE.bodyParagraph3,
+    attachmentsHeading:
+      src.attachmentsHeading !== undefined
+        ? String(src.attachmentsHeading)
+        : DEFAULT_ENROLL_FORM_TEMPLATE.attachmentsHeading,
+    attachments: hasCustomAtts ? cleanAtts : DEFAULT_ENROLL_FORM_TEMPLATE.attachments.map((x) => ({ ...x })),
+    defaultPlace:
+      src.defaultPlace !== undefined ? String(src.defaultPlace) : DEFAULT_ENROLL_FORM_TEMPLATE.defaultPlace,
+    signatureTitle:
+      src.signatureTitle !== undefined ? String(src.signatureTitle) : DEFAULT_ENROLL_FORM_TEMPLATE.signatureTitle
+  };
+}
+
 const DOTTED_LINE_BG = {
   backgroundImage: 'radial-gradient(circle, #1f2937 0.72px, transparent 0.85px)',
   backgroundSize: '4.5px 2px',
@@ -122,8 +180,10 @@ export default function OfficialStudentEnrollFormDocument({
   student = null,
   gradeKey = '',
   activeYear = '2026',
-  useKhmerNumerals = true
+  useKhmerNumerals = true,
+  template = null
 }) {
+  const tpl = resolveEnrollFormTemplate(template);
   const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v ?? ''));
   const yNum = parseInt(String(activeYear || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
   const yKh = fmt(yNum);
@@ -144,10 +204,10 @@ export default function OfficialStudentEnrollFormDocument({
   const isSamanera =
     rawRank === 'សាមណេរ' || (!rawRank && !isBlankTemplate && (rec.gender === 'បព្វជិត' || rec.gender === 'សមណសិស្ស'));
 
-  // Derive monastic document type checkboxes (សង្ឃដីកា vs ឆាយា)
+  // Derive monastic document type checkboxes (សង្ឃដីកា vs ឆាយា) synced with ភិក្ខុ/សាមណេរ
   const rawDocType = String(rec.monkDocType || '').trim();
-  const isSanghaDika = rawDocType === 'សង្ឃដីកា' || (!rawDocType && Boolean(rec.monkDocNo));
-  const isChhaya = rawDocType === 'ឆាយា';
+  const isChhaya = rawDocType === 'ឆាយា' || (!rawDocType && isBhikkhu && Boolean(rec.monkDocNo));
+  const isSanghaDika = rawDocType === 'សង្ឃដីកា' || (!rawDocType && !isBhikkhu && Boolean(rec.monkDocNo));
 
   // Derive student role checkboxes (សមណៈសិស្ស vs និស្សិត)
   const rawStudentRole = String(rec.studentRole || '').trim();
@@ -191,7 +251,7 @@ export default function OfficialStudentEnrollFormDocument({
   const lunarLine =
     String(rec.enrollLunarDate || '').trim() ||
     `ថ្ងៃ....................... ខែ................ ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}`;
-  const placeName = String(rec.enrollPlace || '').trim() || 'ខេមវ័ន';
+  const placeName = String(rec.enrollPlace || '').trim() || tpl.defaultPlace || 'ខេមវ័ន';
   const solarLine =
     String(rec.enrollSolarDate || '').trim() ||
     `${placeName}, ថ្ងៃទី............ ខែ................ ឆ្នាំ${yKh}`;
@@ -274,7 +334,7 @@ export default function OfficialStudentEnrollFormDocument({
 
       {/* Main Centered Title */}
       <div style={{ textAlign: 'center', marginBottom: 8, lineHeight: 1.65 }}>
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>ពាក្យសុំចុះឈ្មោះ</div>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 16 }}>{tpl.mainTitle}</div>
         <div
           style={{
             display: 'inline-flex',
@@ -287,7 +347,7 @@ export default function OfficialStudentEnrollFormDocument({
           }}
         >
           <span>
-            ចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង {isKindergarten ? 'ថ្នាក់' : 'ថ្នាក់ទី'}
+            {tpl.schoolSubtitle} {isKindergarten ? 'ថ្នាក់' : 'ថ្នាក់ទី'}
           </span>
           <DottedFill value={gradeNum} minWidth={isKindergarten ? 76 : 48} flex={0} bold />
         </div>
@@ -391,64 +451,78 @@ export default function OfficialStudentEnrollFormDocument({
 
       {/* Greeting Header */}
       <div style={{ textAlign: 'center', marginTop: 10, lineHeight: 1.65 }}>
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>ក្រាបថ្វាយបង្គំ</div>
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>
-          ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
+        {tpl.greetingTop && <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>{tpl.greetingTop}</div>}
+        {tpl.greetingRecipient && (
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5 }}>
+            {tpl.greetingRecipient}
+          </div>
+        )}
+      </div>
+      {tpl.salutation && (
+        <div
+          style={{
+            textAlign: 'right',
+            fontFamily: MOUL_FONT,
+            fontWeight: 400,
+            fontSize: 13.8,
+            marginTop: 2,
+            marginBottom: 6,
+            paddingRight: 4
+          }}
+        >
+          {tpl.salutation}
         </div>
-      </div>
-      <div
-        style={{
-          textAlign: 'right',
-          fontFamily: MOUL_FONT,
-          fontWeight: 400,
-          fontSize: 13.8,
-          marginTop: 2,
-          marginBottom: 6,
-          paddingRight: 4
-        }}
-      >
-        ជាទីគោរពសក្ការ!
-      </div>
+      )}
 
       {/* Body Request Paragraphs */}
       <div style={{ fontSize: 14.5, lineHeight: 1.82, textAlign: 'justify' }}>
-        <div style={{ textIndent: 34, marginBottom: 4 }}>
-          សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ{' '}
-          {isBlankTemplate ? (
-            <span style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400 }}>២០២...... ២០២......</span>
-          ) : (
-            <strong>
-              {yKh}-{yNextKh}
-            </strong>
-          )}
-          ។
-        </div>
-        <div style={{ textIndent: 34, marginBottom: 4 }}>
-          អាស្រ័យដូចបានប្រគេនខាងលើ សូម ព្រះគ្រូចៅអធិការ និមន្តពិនិត្យ និងសម្រេចដោយសេចក្តីអនុគ្រោះ។
-        </div>
-        <div style={{ textIndent: 34, marginBottom: 6 }}>
-          សូមព្រះចៅអធិការទទួលយកនូវសេចក្តីគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំព្រះករុណា។
-        </div>
+        {tpl.bodyParagraph1Prefix && (
+          <div style={{ textIndent: 34, marginBottom: 4 }}>
+            {tpl.bodyParagraph1Prefix}{' '}
+            {isBlankTemplate ? (
+              <span style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400 }}>២០២...... ២០២......</span>
+            ) : (
+              <strong>
+                {yKh}-{yNextKh}
+              </strong>
+            )}
+            ។
+          </div>
+        )}
+        {tpl.bodyParagraph2 && (
+          <div style={{ textIndent: 34, marginBottom: 4 }}>
+            {tpl.bodyParagraph2}
+          </div>
+        )}
+        {tpl.bodyParagraph3 && (
+          <div style={{ textIndent: 34, marginBottom: 6 }}>
+            {tpl.bodyParagraph3}
+          </div>
+        )}
       </div>
 
       {/* Attachment Section */}
       <div style={{ marginTop: 4 }}>
-        <div
-          style={{
-            fontFamily: MOUL_FONT,
-            fontWeight: 400,
-            fontSize: 13.8,
-            textDecoration: 'underline',
-            marginBottom: 2
-          }}
-        >
-          សូមភ្ជាប់មកជាមួយនូវ៖
-        </div>
-        <div style={rowStyle}>
-          <span style={lblStyle}>១.សំបុត្របញ្ជាក់កំណើត</span>
-          <DottedFill value="" minWidth={180} flex={1} />
-          <span style={lblStyle}>១ច្បាប់។</span>
-        </div>
+        {tpl.attachmentsHeading && (
+          <div
+            style={{
+              fontFamily: MOUL_FONT,
+              fontWeight: 400,
+              fontSize: 13.8,
+              textDecoration: 'underline',
+              marginBottom: 2
+            }}
+          >
+            {tpl.attachmentsHeading}
+          </div>
+        )}
+        {tpl.attachments.map((att, attIdx) => (
+          <div key={`att-${attIdx}`} style={rowStyle}>
+            <span style={lblStyle}>{att.label}</span>
+            <DottedFill value="" minWidth={140} flex={1} />
+            {att.unit && <span style={lblStyle}>{att.unit}</span>}
+          </div>
+        ))}
       </div>
 
       {/* Date & Signature Block (Right-aligned) */}
@@ -459,9 +533,11 @@ export default function OfficialStudentEnrollFormDocument({
         <div style={{ width: '58%', textAlign: 'center', lineHeight: 1.72 }}>
           <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.8, whiteSpace: 'nowrap' }}>{lunarLine}</div>
           <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.8, whiteSpace: 'nowrap' }}>{solarLine}</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2, marginTop: 4 }}>
-            ហត្ថលេខា និងឈ្មោះសាមីខ្លួន
-          </div>
+          {tpl.signatureTitle && (
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2, marginTop: 4 }}>
+              {tpl.signatureTitle}
+            </div>
+          )}
           {!isBlankTemplate && (
             <div style={{ marginTop: 42, fontFamily: SIEMREAP_FONT, fontWeight: 700, fontSize: 14.5 }}>
               {rec.name}

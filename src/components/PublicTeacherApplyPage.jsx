@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
 import AdminBlueprintSheet from './AdminBlueprintSheet';
+import PublicFormValidationPopup, { scrollAndFocusPublicField } from './PublicFormValidationPopup';
 import {
   TEACHER_ROLE_OPTIONS,
   buildTeacherApplicationBlueprint,
@@ -166,6 +167,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
 
   // Submission & Edit-Again State
   const [errors, setErrors] = useState({});
+  const [validationPopupItems, setValidationPopupItems] = useState([]);
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedResult, setSubmittedResult] = useState(null);
@@ -324,22 +326,42 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
 
   const validateForm = () => {
     const nextErr = {};
-    if (!roleType.trim()) nextErr.roleType = 'សូមជ្រើសរើស ឬវាយមុខតំណែងស្នើបម្រើការងារ';
-    if (!nameKh.trim()) nextErr.nameKh = 'សូមបញ្ចូលគោត្តនាម-នាមជាភាសាខ្មែរ';
-    if (!gender) nextErr.gender = 'សូមជ្រើសរើសភេទ';
-    if (!computedDobAge.dob) nextErr.dob = 'សូមជ្រើសរើសថ្ងៃ ខែ ឆ្នាំកំណើតឱ្យគ្រប់';
-    if (!education.trim()) nextErr.education = 'សូមបញ្ចូលកម្រិតវប្បធម៌';
-    if (!phone.trim()) nextErr.phone = 'សូមបញ្ចូលលេខទូរស័ព្ទទំនាក់ទំនង';
+    const missing = [];
+    if (!roleType.trim()) {
+      nextErr.roleType = 'សូមជ្រើសរើស ឬវាយមុខតំណែងស្នើបម្រើការងារ';
+      missing.push({ key: 'roleType', label: 'មុខតំណែងស្នើបម្រើការងារ', message: nextErr.roleType });
+    }
+    if (!nameKh.trim()) {
+      nextErr.nameKh = 'សូមបញ្ចូលគោត្តនាម-នាមជាភាសាខ្មែរ';
+      missing.push({ key: 'nameKh', label: 'គោត្តនាម និងនាម (ខ្មែរ)', message: nextErr.nameKh });
+    }
+    if (!gender) {
+      nextErr.gender = 'សូមជ្រើសរើសភេទ';
+      missing.push({ key: 'gender', label: 'ភេទ', message: nextErr.gender });
+    }
+    if (!computedDobAge.dob) {
+      nextErr.dob = 'សូមជ្រើសរើសថ្ងៃ ខែ ឆ្នាំកំណើតឱ្យគ្រប់';
+      missing.push({ key: 'dob', label: 'ថ្ងៃ ខែ ឆ្នាំកំណើត', message: nextErr.dob });
+    }
+    if (!education.trim()) {
+      nextErr.education = 'សូមបញ្ចូលកម្រិតវប្បធម៌';
+      missing.push({ key: 'education', label: 'កម្រិតវប្បធម៌', message: nextErr.education });
+    }
+    if (!phone.trim()) {
+      nextErr.phone = 'សូមបញ្ចូលលេខទូរស័ព្ទទំនាក់ទំនង';
+      missing.push({ key: 'phone', label: 'លេខទូរស័ព្ទទំនាក់ទំនង', message: nextErr.phone });
+    }
     setErrors(nextErr);
-    return Object.keys(nextErr).length === 0;
+    return missing;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitError('');
-    if (!validateForm()) {
+    const missingItems = validateForm();
+    if (missingItems.length > 0) {
       setSubmitError('សូមបំពេញប្រឡោះដែលមានសញ្ញា * ឱ្យគ្រប់ជាមុនសិន!');
-      window.scrollTo({ top: 140, behavior: 'smooth' });
+      setValidationPopupItems(missingItems);
       return;
     }
 
@@ -946,7 +968,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
             <div style={sectionCardStyle}>
               <SectionTitle icon={User} number="២" title="មុខតំណែង និងព័ត៌មានផ្ទាល់ខ្លួន" />
 
-              <div>
+              <div data-field-key="roleType">
                 <label style={fieldLabelStyle}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <Briefcase size={14} color="#be123c" /> សុំបម្រើការងារជា (មុខតំណែង) <span style={{ color: '#dc2626' }}>*</span>
@@ -993,7 +1015,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                 {errors.roleType && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.roleType}</div>}
               </div>
 
-              <div>
+              <div data-field-key="nameKh">
                 <label style={fieldLabelStyle}>
                   គោត្តនាម និងនាម (ខ្មែរ) <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -1021,7 +1043,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                 />
               </div>
 
-              <div>
+              <div data-field-key="gender">
                 <label style={fieldLabelStyle}>
                   ភេទ <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -1056,7 +1078,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                 {errors.gender && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.gender}</div>}
               </div>
 
-              <div>
+              <div data-field-key="dob">
                 <label style={fieldLabelStyle}>
                   ថ្ងៃ ខែ ឆ្នាំកំណើត <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -1180,7 +1202,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                 </div>
               </div>
 
-              <div>
+              <div data-field-key="education">
                 <label style={fieldLabelStyle}>
                   កម្រិតវប្បធម៌ <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -1346,7 +1368,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
               )}
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 10 }}>
-                <div>
+                <div data-field-key="phone">
                   <label style={fieldLabelStyle}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                       <Phone size={14} color="#be123c" /> លេខទូរស័ព្ទទំនាក់ទំនង <span style={{ color: '#dc2626' }}>*</span>
@@ -1531,6 +1553,16 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
           </div>
         </div>
       )}
+
+      <PublicFormValidationPopup
+        items={validationPopupItems}
+        onClose={() => setValidationPopupItems([])}
+        onJumpToField={(item) => {
+          setValidationPopupItems([]);
+          scrollAndFocusPublicField(item?.key);
+        }}
+        accentColor="#be123c"
+      />
     </div>
   );
 }

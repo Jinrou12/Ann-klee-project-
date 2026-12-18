@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
 import AdminBlueprintSheet from './AdminBlueprintSheet';
+import PublicFormValidationPopup, { scrollAndFocusPublicField } from './PublicFormValidationPopup';
 import { TEACHER_ROLE_OPTIONS, buildTeacherLeaveBlueprint } from '../utils/adminDocBlueprint';
 import {
   fetchTeacherHrConfig,
@@ -119,6 +120,7 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
   const [reason, setReason] = useState('');
 
   const [errors, setErrors] = useState({});
+  const [validationPopupItems, setValidationPopupItems] = useState([]);
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedResult, setSubmittedResult] = useState(null);
@@ -163,21 +165,38 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
 
   const validateForm = () => {
     const nextErr = {};
-    if (!teacherName.trim()) nextErr.teacherName = 'សូមបញ្ចូលឈ្មោះគ្រូសុំច្បាប់';
-    if (!gender) nextErr.gender = 'សូមជ្រើសរើសភេទ';
-    if (!subjectOrClass.trim()) nextErr.subjectOrClass = 'សូមបញ្ចូលថ្នាក់ ឬមុខវិជ្ជាបង្រៀន';
-    if (!fromDateKh || !toDateKh || !effectiveDays) nextErr.dates = 'សូមជ្រើសរើសថ្ងៃចាប់ផ្ដើម និងថ្ងៃបញ្ចប់ឱ្យត្រឹមត្រូវ';
-    if (!reason.trim()) nextErr.reason = 'សូមបញ្ជាក់មូលហេតុសុំច្បាប់';
+    const missing = [];
+    if (!teacherName.trim()) {
+      nextErr.teacherName = 'សូមបញ្ចូលឈ្មោះគ្រូសុំច្បាប់';
+      missing.push({ key: 'teacherName', label: 'ឈ្មោះគ្រូសុំច្បាប់', message: nextErr.teacherName });
+    }
+    if (!gender) {
+      nextErr.gender = 'សូមជ្រើសរើសភេទ';
+      missing.push({ key: 'gender', label: 'ភេទ', message: nextErr.gender });
+    }
+    if (!subjectOrClass.trim()) {
+      nextErr.subjectOrClass = 'សូមបញ្ចូលថ្នាក់ ឬមុខវិជ្ជាបង្រៀន';
+      missing.push({ key: 'subjectOrClass', label: 'មុខវិជ្ជា / ថ្នាក់បង្រៀន', message: nextErr.subjectOrClass });
+    }
+    if (!fromDateKh || !toDateKh || !effectiveDays) {
+      nextErr.dates = 'សូមជ្រើសរើសថ្ងៃចាប់ផ្ដើម និងថ្ងៃបញ្ចប់ឱ្យត្រឹមត្រូវ';
+      missing.push({ key: 'dates', label: 'ថ្ងៃចាប់ផ្ដើម និងដល់ថ្ងៃឈប់សម្រាក', message: nextErr.dates });
+    }
+    if (!reason.trim()) {
+      nextErr.reason = 'សូមបញ្ជាក់មូលហេតុសុំច្បាប់';
+      missing.push({ key: 'reason', label: 'មូលហេតុសុំច្បាប់', message: nextErr.reason });
+    }
     setErrors(nextErr);
-    return Object.keys(nextErr).length === 0;
+    return missing;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitError('');
-    if (!validateForm()) {
+    const missingItems = validateForm();
+    if (missingItems.length > 0) {
       setSubmitError('សូមបំពេញប្រឡោះដែលមានសញ្ញា * ឱ្យគ្រប់ជាមុនសិន!');
-      window.scrollTo({ top: 140, behavior: 'smooth' });
+      setValidationPopupItems(missingItems);
       return;
     }
 
@@ -476,7 +495,7 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
             <div style={sectionCardStyle}>
               <SectionTitle icon={User} number="១" title="ព័ត៌មានគ្រូសុំច្បាប់" />
 
-              <div>
+              <div data-field-key="teacherName">
                 <label style={fieldLabelStyle}>
                   ឈ្មោះគ្រូសុំច្បាប់ <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -493,7 +512,7 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
                 {errors.teacherName && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.teacherName}</div>}
               </div>
 
-              <div>
+              <div data-field-key="gender">
                 <label style={fieldLabelStyle}>
                   ភេទ <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -558,7 +577,7 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
                 <input type="text" placeholder="ឧ. គ្រូបង្រៀន" value={position} onChange={(e) => setPosition(e.target.value)} style={fieldInputStyle(false)} />
               </div>
 
-              <div>
+              <div data-field-key="subjectOrClass">
                 <label style={fieldLabelStyle}>
                   មុខវិជ្ជា / ថ្នាក់បង្រៀន <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -624,7 +643,7 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
             <div style={sectionCardStyle}>
               <SectionTitle icon={Calendar} number="២" title="រយៈពេល និងមូលហេតុឈប់សម្រាក" />
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
+              <div data-field-key="dates" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
                 <div style={{ minWidth: 0 }}>
                   <label style={fieldLabelStyle}>
                     ចាប់ពីថ្ងៃ <span style={{ color: '#dc2626' }}>*</span>
@@ -680,7 +699,7 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
               )}
               {errors.dates && <div style={{ fontSize: 12, color: '#dc2626' }}>{errors.dates}</div>}
 
-              <div>
+              <div data-field-key="reason">
                 <label style={fieldLabelStyle}>
                   មូលហេតុសុំច្បាប់ <span style={{ color: '#dc2626' }}>*</span>
                 </label>
@@ -765,6 +784,16 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
           </form>
         )}
       </main>
+
+      <PublicFormValidationPopup
+        items={validationPopupItems}
+        onClose={() => setValidationPopupItems([])}
+        onJumpToField={(item) => {
+          setValidationPopupItems([]);
+          scrollAndFocusPublicField(item?.key);
+        }}
+        accentColor="#be123c"
+      />
     </div>
   );
 }

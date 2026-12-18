@@ -483,7 +483,19 @@ export function OfficialStudentStatsListDocument({
   }, [rows]);
 
   return (
-    <div id={id} className="printable-document" data-orientation="portrait" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div
+      id={id}
+      data-multi-page-admin-report="true"
+      data-orientation="portrait"
+      style={{
+        position: 'relative',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 18,
+        width: '100%'
+      }}
+    >
       {pages.map((pg, pageIdx) => {
         const isFirst = pageIdx === 0;
         const isLast = pageIdx === pages.length - 1;
@@ -494,11 +506,15 @@ export function OfficialStudentStatsListDocument({
             data-orientation="portrait"
             style={{
               width: '794px',
+              minWidth: '794px',
+              maxWidth: '794px',
               minHeight: '1123px',
               background: '#ffffff',
               color: '#000000',
               padding: '36px 42px 40px',
               boxSizing: 'border-box',
+              boxShadow: '0 10px 28px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.06)',
+              borderRadius: 2,
               fontFamily: DOC_FONTS.body,
               fontSize: '10pt',
               lineHeight: 1.58,

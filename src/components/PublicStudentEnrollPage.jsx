@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
 import OfficialStudentEnrollFormDocument from './OfficialStudentEnrollFormDocument';
+import PublicFormValidationPopup, { scrollAndFocusPublicField } from './PublicFormValidationPopup';
 import {
   fetchStudentEnrollConfig,
   fetchReturningStudentDirectory,
@@ -55,10 +56,10 @@ import { INITIAL_STUDENT_PROFILES_2026 } from '../utils/studentHistoryData';
 import { KHMER_SOLAR_MONTHS } from '../utils/khmerCalendar';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
 
-const GENDER_OPTIONS = ['បព្វជិត', 'ប្រុស', 'ស្រី'];
-const MONK_RANK_OPTIONS = ['សាមណេរ', 'ភិក្ខុ', 'គ្រហស្ថ'];
+const LAY_GENDER_OPTIONS = ['ប្រុស', 'ស្រី'];
+const MONK_RANK_OPTIONS = ['សាមណេរ', 'ភិក្ខុ'];
 const MONK_DOC_TYPE_OPTIONS = ['សង្ឃដីកា', 'ឆាយា'];
-const STUDENT_ROLE_OPTIONS = ['សមណៈសិស្ស', 'និស្សិត'];
+const STUDENT_ROLE_OPTIONS = ['សមណៈសិស្ស'];
 const DAYS_LIST = Array.from({ length: 31 }, (_, i) => i + 1);
 const CURRENT_YEAR = new Date().getFullYear();
 const STUDENT_BIRTH_YEARS = Array.from({ length: 35 }, (_, i) => CURRENT_YEAR - 4 - i);
@@ -339,6 +340,50 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
   const [guardianDistrict, setGuardianDistrict] = useState('');
   const [guardianProvince, setGuardianProvince] = useState('កំពង់ចាម');
 
+  // 3-Way Monastic Sync: ភេទ (បព្វជិត ឬ គ្រហស្ថ -> ប្រុស/ស្រី) <-> បួសជា (សាមណេរ/ភិក្ខុ) <-> កាន់លេខឯកសារ (សង្ឃដីកា/ឆាយា)
+  const isMonk = gender === 'បព្វជិត';
+
+  const handleGenderCategoryChange = (category) => {
+    if (category === 'បព្វជិត') {
+      setGender('បព្វជិត');
+      if (monkRank === 'ភិក្ខុ') {
+        setMonkDocType('ឆាយា');
+      } else {
+        setMonkRank('សាមណេរ');
+        setMonkDocType('សង្ឃដីកា');
+      }
+      setStudentRole('សមណៈសិស្ស');
+    } else {
+      setGender((prev) => (prev === 'ស្រី' ? 'ស្រី' : 'ប្រុស'));
+      setMonkRank('');
+      setVassa('');
+      setMonkDocType('');
+      setMonkDocNo('');
+    }
+  };
+
+  const handleMonkRankSync = (nextRank) => {
+    setMonkRank(nextRank);
+    if (nextRank === 'សាមណេរ') {
+      setGender('បព្វជិត');
+      setMonkDocType('សង្ឃដីកា');
+    } else if (nextRank === 'ភិក្ខុ') {
+      setGender('បព្វជិត');
+      setMonkDocType('ឆាយា');
+    }
+  };
+
+  const handleMonkDocTypeSync = (nextDocType) => {
+    setMonkDocType(nextDocType);
+    if (nextDocType === 'សង្ឃដីកា') {
+      setGender('បព្វជិត');
+      setMonkRank('សាមណេរ');
+    } else if (nextDocType === 'ឆាយា') {
+      setGender('បព្វជិត');
+      setMonkRank('ភិក្ខុ');
+    }
+  };
+
   // 3 Photo Slots: (1) 4x6 Profile (Camera + Upload), (2) Enrollment Form (Camera-only), (3) Birth Certificate (Camera-only)
   const [photoUrl, setPhotoUrl] = useState('');
   const [enrollFormPhotoUrl, setEnrollFormPhotoUrl] = useState('');
@@ -516,13 +561,14 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
 
   // Submission & Edit-Again State
   const [errors, setErrors] = useState({});
+  const [validationPopupItems, setValidationPopupItems] = useState([]);
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedResult, setSubmittedResult] = useState(null);
   const [editingMeta, setEditingMeta] = useState(null); // { submissionId, recordId, submittedAt }
 
   useEffect(() => {
-    document.title = `ពាក្យសុំចូលរៀនសមណសិស្ស ${academicYearKh} — ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង`;
+    document.title = `ចុះឈ្មោះចូលរៀនសមណ-សិស្ស ${academicYearKh} — ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង`;
   }, [academicYearKh]);
 
   const loadDirectoryAndSubs = async () => {
@@ -737,7 +783,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
       .slice(0, 6);
   }, [name, unifiedRoster, matchedReturning, dismissedAutoMatch]);
 
-  const applyReturningStudentAutoFill = (stu) => {
+  const applyReturningStudentAutoFill = (stu, { preserveDraft = false } = {}) => {
     const dobParts = parseDobToParts(stu.dob);
     const gType = stu.guardianType === 'abbot' ? 'abbot' : 'parents';
     const pOwner =
@@ -771,33 +817,58 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
     collectPhone(stu.secondaryPhone, secOwner);
     collectPhone(stu.thirdPhone, thirdOwner);
 
+    // When clicking Auto-Fill inside the form (`preserveDraft: true`):
+    // - NEVER wipe newly uploaded/captured photos (user's fresh photo always takes priority!)
+    // - NEVER overwrite already-typed fields with empty strings from an incomplete old student record!
+    const fillText = (incoming, fallback = '') => (prev) => {
+      const inc = String(incoming || '').trim();
+      if (!preserveDraft) return inc || fallback;
+      if (inc) return inc;
+      return String(prev || '').trim() ? prev : fallback;
+    };
+    const fillPhoto = (incoming) => (prev) => {
+      const inc = String(incoming || '').trim();
+      if (!preserveDraft) return inc;
+      return String(prev || '').trim() ? prev : inc;
+    };
+
+    const resolvedGender = String(stu.gender || '').trim() || 'បព្វជិត';
+    const resolvedRank =
+      String(stu.monkRank || '').trim() ||
+      (resolvedGender === 'បព្វជិត' ? 'សាមណេរ' : 'គ្រហស្ថ');
+    const resolvedDocType =
+      resolvedRank === 'គ្រហស្ថ'
+        ? ''
+        : String(stu.monkDocType || '').trim() ||
+          (resolvedRank === 'ភិក្ខុ' ? 'ឆាយា' : 'សង្ឃដីកា');
+
     setMatchedReturning(stu);
     setDismissedAutoMatch(false);
     setName(stu.name || '');
-    setNameLatin(stu.nameLatin || '');
-    setGender(stu.gender || 'បព្វជិត');
-    setMonkRank(stu.monkRank || (stu.gender === 'បព្វជិត' ? 'សាមណេរ' : 'គ្រហស្ថ'));
-    setVassa(stu.vassa || '');
-    setTempleName(stu.templeName || '');
-    setTempleVillage(stu.templeVillage || '');
-    setTempleCommune(stu.templeCommune || '');
-    setTempleDistrict(stu.templeDistrict || '');
-    setTempleProvince(stu.templeProvince || 'កំពង់ចាម');
-    setMonkDocType(stu.monkDocType || 'សង្ឃដីកា');
-    setMonkDocNo(stu.monkDocNo || '');
-    setStudentRole(stu.studentRole || 'សមណៈសិស្ស');
-    setStudyPlace(stu.studyPlace || 'វត្តខេមវ័ន (បឹងស្នាយ)');
+    setNameLatin(fillText(stu.nameLatin));
+    setGender(fillText(resolvedGender, 'បព្វជិត'));
+    setMonkRank(fillText(resolvedRank, 'សាមណេរ'));
+    setVassa(fillText(stu.vassa));
+    setTempleName(fillText(stu.templeName));
+    setTempleVillage(fillText(stu.templeVillage));
+    setTempleCommune(fillText(stu.templeCommune));
+    setTempleDistrict(fillText(stu.templeDistrict));
+    setTempleProvince(fillText(stu.templeProvince, 'កំពង់ចាម'));
+    setMonkDocType(resolvedRank === 'គ្រហស្ថ' ? '' : fillText(resolvedDocType, 'សង្ឃដីកា'));
+    setMonkDocNo(fillText(stu.monkDocNo));
+    setStudentRole('សមណៈសិស្ស');
+    setStudyPlace(fillText(stu.studyPlace, 'វត្តខេមវ័ន (បឹងស្នាយ)'));
     setTargetGrade(stu.currentGradeKey || stu.suggestedNextGradeKey || 'k');
-    setDobDay(dobParts.day);
-    setDobMonth(dobParts.month);
-    setDobYear(dobParts.year);
-    setVillage(stu.village || '');
-    setCommune(stu.commune || '');
-    setDistrict(stu.district || '');
-    setProvince(stu.province || 'កំពង់ចាម');
-    setPhotoUrl(stu.photoUrl || '');
-    setEnrollFormPhotoUrl(stu.enrollFormPhotoUrl || '');
-    setBirthCertPhotoUrl(stu.birthCertPhotoUrl || '');
+    setDobDay(fillText(dobParts.day));
+    setDobMonth(fillText(dobParts.month));
+    setDobYear(fillText(dobParts.year));
+    setVillage(fillText(stu.village));
+    setCommune(fillText(stu.commune));
+    setDistrict(fillText(stu.district));
+    setProvince(fillText(stu.province, 'កំពង់ចាម'));
+    setPhotoUrl(fillPhoto(stu.photoUrl));
+    setEnrollFormPhotoUrl(fillPhoto(stu.enrollFormPhotoUrl));
+    setBirthCertPhotoUrl(fillPhoto(stu.birthCertPhotoUrl));
     if (stu.onlineSubmissionId) {
       setEditingMeta({
         submissionId: stu.onlineSubmissionId,
@@ -808,17 +879,17 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
       setEditingMeta(null);
     }
 
-    setFatherName(stu.fatherName || '');
-    setMotherName(stu.motherName || '');
-    setParentPhone(parentPhones[0] || '');
-    setParentPhone2(parentPhones[1] || '');
-    setShowParentPhone2(Boolean(parentPhones[1]));
-    setAbbotName(stu.abbotName || '');
-    setAbbotPhone(nextAbbotPhone);
-    setGuardianVillage(stu.guardianVillage || '');
-    setGuardianCommune(stu.guardianCommune || '');
-    setGuardianDistrict(stu.guardianDistrict || '');
-    setGuardianProvince(stu.guardianProvince || stu.province || 'កំពង់ចាម');
+    setFatherName(fillText(stu.fatherName));
+    setMotherName(fillText(stu.motherName));
+    setParentPhone(fillText(parentPhones[0]));
+    setParentPhone2(fillText(parentPhones[1]));
+    setShowParentPhone2((prev) => Boolean(parentPhones[1]) || (preserveDraft && prev));
+    setAbbotName(fillText(stu.abbotName));
+    setAbbotPhone(fillText(nextAbbotPhone));
+    setGuardianVillage(fillText(stu.guardianVillage));
+    setGuardianCommune(fillText(stu.guardianCommune));
+    setGuardianDistrict(fillText(stu.guardianDistrict));
+    setGuardianProvince(fillText(stu.guardianProvince || stu.province, 'កំពង់ចាម'));
     setPhotoError('');
     setErrors({});
     setSubmitError('');
@@ -870,7 +941,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
   const handleOpenStudentFromRoster = (stu) => {
     // Hard guard: only students registered on THIS device can be edited from this device!
     if (!stu?.isOwnedByMe) return;
-    applyReturningStudentAutoFill(stu);
+    applyReturningStudentAutoFill(stu, { preserveDraft: false });
     setSubmittedResult(null);
     setPageMode('form');
     const chk = stu.checklist || evaluateStudentEnrollChecklist(stu);
@@ -905,20 +976,41 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
     if (cleanAbbotPhone) phonesList.push({ phone: cleanAbbotPhone, owner: 'abbot' });
 
     const nextErr = {};
-    if (!name.trim()) nextErr.name = 'សូមបញ្ចូលគោត្តនាម-នាមសមណសិស្ស';
-    if (!isReturning && !resolvedDob) nextErr.dob = 'សូមជ្រើសរើសថ្ងៃ ខែ ឆ្នាំកំណើតឱ្យគ្រប់';
+    const missingItems = [];
+    if (!name.trim()) {
+      nextErr.name = 'សូមបញ្ចូលគោត្តនាម-នាមសមណសិស្ស';
+      missingItems.push({
+        key: 'name',
+        label: 'គោត្តនាម និងនាម (ខ្មែរ)',
+        message: nextErr.name,
+        step: 'personal',
+        tabLabel: 'ប្រវត្តិរូបផ្ទាល់ខ្លួន'
+      });
+    }
+    if (!isReturning && !resolvedDob) {
+      nextErr.dob = 'សូមជ្រើសរើសថ្ងៃ ខែ ឆ្នាំកំណើតឱ្យគ្រប់';
+      missingItems.push({
+        key: 'dob',
+        label: 'ថ្ងៃ ខែ ឆ្នាំកំណើត',
+        message: nextErr.dob,
+        step: 'personal',
+        tabLabel: 'ប្រវត្តិរូបផ្ទាល់ខ្លួន'
+      });
+    }
     if (phonesList.length === 0) {
       nextErr.phone = 'សូមបញ្ចូលលេខទូរស័ព្ទយ៉ាងតិច ១ លេខ (លេខឪពុកម្ដាយ ឬលេខព្រះគ្រូចៅអធិការ)';
+      missingItems.push({
+        key: 'phone',
+        label: 'លេខទូរស័ព្ទទំនាក់ទំនង',
+        message: nextErr.phone,
+        step: 'guardian',
+        tabLabel: 'ព័ត៌មានអាណាព្យាបាល'
+      });
     }
     setErrors(nextErr);
-    if (Object.keys(nextErr).length > 0) {
-      if (nextErr.name || nextErr.dob) {
-        setActiveStep('personal');
-      } else {
-        setActiveStep('guardian');
-      }
+    if (missingItems.length > 0) {
       setSubmitError(nextErr.phone || 'សូមបំពេញប្រឡោះដែលមានសញ្ញា * ឱ្យគ្រប់ជាមុនសិន!');
-      window.scrollTo({ top: 140, behavior: 'smooth' });
+      setValidationPopupItems(missingItems);
       return;
     }
 
@@ -992,17 +1084,17 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
         name: name.trim(),
         nameLatin: nameLatin.trim().toUpperCase(),
         gender,
-        monkRank: monkRank === 'គ្រហស្ថ' ? '' : monkRank,
-        vassa: vassa.trim(),
-        templeName: templeName.trim(),
-        templeVillage: templeVillage.trim(),
-        templeCommune: templeCommune.trim(),
-        templeDistrict: templeDistrict.trim(),
-        templeProvince: templeProvince.trim(),
-        monkDocType,
-        monkDocNo: monkDocNo.trim(),
-        studentRole,
-        studyPlace: studyPlace.trim(),
+        monkRank: isMonk ? (monkRank === 'ភិក្ខុ' ? 'ភិក្ខុ' : 'សាមណេរ') : '',
+        vassa: isMonk ? vassa.trim() : '',
+        templeName: isMonk ? templeName.trim() : '',
+        templeVillage: isMonk ? templeVillage.trim() : '',
+        templeCommune: isMonk ? templeCommune.trim() : '',
+        templeDistrict: isMonk ? templeDistrict.trim() : '',
+        templeProvince: isMonk ? templeProvince.trim() : '',
+        monkDocType: isMonk ? monkDocType : '',
+        monkDocNo: isMonk ? monkDocNo.trim() : '',
+        studentRole: isMonk ? studentRole || 'សមណៈសិស្ស' : '',
+        studyPlace: isMonk ? studyPlace.trim() : '',
         targetGradeKey: targetGrade,
         dob: resolvedDob,
         age: resolvedAge,
@@ -1179,7 +1271,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
               fontFamily: "'Khmer OS Muol Light', 'Moul', serif"
             }}
           >
-            ចុះឈ្មោះចូលរៀនសមណសិស្ស ឆ្នាំសិក្សា {academicYearKh}
+            ចុះឈ្មោះចូលរៀនសមណ-សិស្ស ឆ្នាំសិក្សា {academicYearKh}
           </h1>
           <div style={{ fontSize: 13.5, fontWeight: 600, opacity: 0.95 }}>
             សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
@@ -1745,6 +1837,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                       gradeKey={submittedResult.targetGradeKey}
                       activeYear={year}
                       useKhmerNumerals
+                      template={config?.enrollFormTemplate || null}
                     />
                   </A4SheetScaler>
                 </div>
@@ -2171,15 +2264,15 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                 <div style={sectionCardStyle}>
                   <SectionTitle icon={User} number="២" title="ព័ត៌មានសមណសិស្ស" />
 
-                  <div>
+                  <div data-field-key="name">
                     <label style={fieldLabelStyle}>
-                      គោត្តនាម និងនាម (ខ្មែរ) ឬវាយ ID សិស្សចាស់ <span style={{ color: '#dc2626' }}>*</span>
+                      គោត្តនាម និងនាម (ខ្មែរ) <span style={{ color: '#dc2626' }}>*</span>
                     </label>
                     <div style={{ position: 'relative' }}>
                       <Search size={16} color="#64748b" style={{ position: 'absolute', left: 12, top: 14, pointerEvents: 'none' }} />
                       <input
                         type="text"
-                        placeholder="វាយឈ្មោះ (ឧ. ធាន មាសឆៃ) ឬ ID (ឧ. 1309)..."
+                        placeholder="វាយឈ្មោះ..."
                         value={name}
                         onChange={(e) => {
                           const v = e.target.value;
@@ -2190,9 +2283,6 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                         }}
                         style={{ ...fieldInputStyle(Boolean(errors.name)), padding: '10px 13px 10px 36px' }}
                       />
-                    </div>
-                    <div style={{ fontSize: 11.8, color: '#64748b', marginTop: 4, lineHeight: 1.5 }}>
-                      💡 បើជា <strong>សមណសិស្សចាស់</strong> វាយឈ្មោះ ឬ ID នឹងលោតទិន្នន័យចាស់ AUTO • បើជា <strong>សិស្សថ្មី</strong> សូមបន្តបំពេញថ្មីទាំងអស់។
                     </div>
                     {errors.name && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.name}</div>}
 
@@ -2279,7 +2369,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                               key={`${stu.profileId}-${stu.studentId}-${stu.name}`}
                               type="button"
                               disabled={lockedOther}
-                              onClick={() => !lockedOther && applyReturningStudentAutoFill(stu)}
+                              onClick={() => !lockedOther && applyReturningStudentAutoFill(stu, { preserveDraft: true })}
                               style={{
                                 textAlign: 'left',
                                 padding: '9px 11px',
@@ -2316,7 +2406,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                   </div>
 
                   <div>
-                    <label style={fieldLabelStyle}>អក្សរឡាតាំង (អង់គ្លេស — សម្រាប់លើពាក្យសុំ)</label>
+                    <label style={fieldLabelStyle}>អក្សរឡាតាំង</label>
                     <input
                       type="text"
                       placeholder="ឧ. RUOS NARANN"
@@ -2326,67 +2416,68 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                     />
                   </div>
 
-                  <div>
-                    <label style={fieldLabelStyle}>
-                      ថ្នាក់ស្នើចូលរៀន {matchedReturning ? `(ឆ្នាំសិក្សា ${academicYearKh})` : ''}
-                    </label>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                      {ENROLL_GRADE_OPTIONS.map((g) => {
-                        const active = targetGrade === g.id;
-                        return (
-                          <button
-                            key={g.id}
-                            type="button"
-                            onClick={() => setTargetGrade(g.id)}
-                            style={{
-                              height: 42,
-                              borderRadius: 11,
-                              border: `1.5px solid ${active ? '#0f766e' : '#cbd5e1'}`,
-                              background: active ? 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)' : '#f8fafc',
-                              color: active ? '#ffffff' : '#1e293b',
-                              fontSize: 14,
-                              fontWeight: 700,
-                              fontFamily: 'inherit',
-                              cursor: 'pointer'
-                            }}
-                          >
+                  {/* Grade & Gender Category (បព្វជិត / គ្រហស្ថ) in 1 Single Row */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <div>
+                      <label style={fieldLabelStyle}>ថ្នាក់ស្នើចូលរៀន</label>
+                      <select
+                        value={targetGrade}
+                        onChange={(e) => setTargetGrade(e.target.value)}
+                        style={fieldInputStyle(false)}
+                      >
+                        {ENROLL_GRADE_OPTIONS.map((g) => (
+                          <option key={g.id} value={g.id}>
                             {g.label}
-                          </button>
-                        );
-                      })}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label style={fieldLabelStyle}>ភេទ</label>
+                      <select
+                        value={isMonk ? 'បព្វជិត' : 'គ្រហស្ថ'}
+                        onChange={(e) => handleGenderCategoryChange(e.target.value)}
+                        style={fieldInputStyle(false)}
+                      >
+                        <option value="បព្វជិត">បព្វជិត</option>
+                        <option value="គ្រហស្ថ">គ្រហស្ថ</option>
+                      </select>
                     </div>
                   </div>
 
-                  <div>
-                    <label style={fieldLabelStyle}>ភេទ</label>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-                      {GENDER_OPTIONS.map((opt) => {
-                        const active = gender === opt;
-                        return (
-                          <button
-                            key={opt}
-                            type="button"
-                            onClick={() => setGender(opt)}
-                            style={{
-                              height: 42,
-                              borderRadius: 11,
-                              border: `1.5px solid ${active ? '#0f766e' : '#cbd5e1'}`,
-                              background: active ? 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)' : '#f8fafc',
-                              color: active ? '#ffffff' : '#1e293b',
-                              fontSize: 14,
-                              fontWeight: 700,
-                              fontFamily: 'inherit',
-                              cursor: 'pointer'
-                            }}
-                          >
-                            {opt}
-                          </button>
-                        );
-                      })}
+                  {/* When គ្រហស្ថ is selected -> reveal ប្រុស / ស្រី selector */}
+                  {!isMonk && (
+                    <div>
+                      <label style={fieldLabelStyle}>ជ្រើសភេទគ្រហស្ថ</label>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        {LAY_GENDER_OPTIONS.map((opt) => {
+                          const active = gender === opt;
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => setGender(opt)}
+                              style={{
+                                height: 42,
+                                borderRadius: 11,
+                                border: `1.5px solid ${active ? '#0f766e' : '#cbd5e1'}`,
+                                background: active ? 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)' : '#f8fafc',
+                                color: active ? '#ffffff' : '#1e293b',
+                                fontSize: 14,
+                                fontWeight: 700,
+                                fontFamily: 'inherit',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
-                  <div>
+                  <div data-field-key="dob">
                     <label style={fieldLabelStyle}>
                       ថ្ងៃ ខែ ឆ្នាំកំណើត {!matchedReturning && <span style={{ color: '#dc2626' }}>*</span>}
                     </label>
@@ -2448,7 +2539,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
 
                 {/* BIRTHPLACE CARD */}
                 <div style={sectionCardStyle}>
-                  <SectionTitle icon={MapPin} number="៣" title="ទីកន្លែងកំណើតសមណសិស្ស" />
+                  <SectionTitle icon={MapPin} number="៣" title="ទីកន្លែងកំណើត" />
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                     <div>
@@ -2470,21 +2561,22 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                   </div>
                 </div>
 
-                {/* MONASTIC / ORDINATION CARD (Matches Image 3 Official Form) */}
+                {/* MONASTIC / ORDINATION CARD — Shown ONLY for បព្វជិត (Hidden automatically for គ្រហស្ថ!) */}
+                {isMonk && (
                 <div style={sectionCardStyle}>
-                  <SectionTitle icon={BookOpen} number="៣.១" title="ព័ត៌មានបួស វត្ត និងសង្ឃដីកា (លើក្រដាសពាក្យសុំ)" />
+                  <SectionTitle icon={BookOpen} number="៣.១" title="ព័ត៌មានបួស វត្ត" />
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.7fr', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: 10 }}>
                     <div>
                       <label style={fieldLabelStyle}>បួសជា</label>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                         {MONK_RANK_OPTIONS.map((rk) => {
                           const active = monkRank === rk;
                           return (
                             <button
                               key={rk}
                               type="button"
-                              onClick={() => setMonkRank(rk)}
+                              onClick={() => handleMonkRankSync(rk)}
                               style={{
                                 height: 42,
                                 borderRadius: 10,
@@ -2558,7 +2650,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                             <button
                               key={dt}
                               type="button"
-                              onClick={() => setMonkDocType(dt)}
+                              onClick={() => handleMonkDocTypeSync(dt)}
                               style={{
                                 height: 42,
                                 borderRadius: 10,
@@ -2583,12 +2675,12 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                     </div>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '0.75fr 1.5fr', gap: 10 }}>
                     <div>
                       <label style={fieldLabelStyle}>ជា</label>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 6 }}>
                         {STUDENT_ROLE_OPTIONS.map((sr) => {
-                          const active = studentRole === sr;
+                          const active = (studentRole || 'សមណៈសិស្ស') === sr;
                           return (
                             <button
                               key={sr}
@@ -2600,7 +2692,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                                 border: `1.5px solid ${active ? '#0f766e' : '#cbd5e1'}`,
                                 background: active ? '#f0fdfa' : '#f8fafc',
                                 color: active ? '#0f766e' : '#334155',
-                                fontSize: 12.4,
+                                fontSize: 12.8,
                                 fontWeight: 800,
                                 fontFamily: 'inherit',
                                 cursor: 'pointer'
@@ -2618,6 +2710,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                     </div>
                   </div>
                 </div>
+                )}
 
                 <button
                   type="button"
@@ -2712,7 +2805,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                     </div>
                   </div>
 
-                  <div>
+                  <div data-field-key="phone">
                     <label style={fieldLabelStyle}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <Phone size={14} color="#047857" />
@@ -2849,23 +2942,6 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                       style={fieldInputStyle(Boolean(errors.phone))}
                     />
                     {errors.phone && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 5, fontWeight: 700 }}>{errors.phone}</div>}
-                  </div>
-
-                  <div style={{ fontSize: 12.2, color: '#475569', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '9px 12px', lineHeight: 1.6 }}>
-                    💡 អាចបំពេញ<strong>ទាំង ២</strong> (ឪពុកម្ដាយ និងព្រះគ្រូចៅអធិការ) ឬបំពេញតែផ្នែកណាដែលមាន — តម្រូវឱ្យមានលេខទូរស័ព្ទយ៉ាងតិច ១ លេខ។
-                  </div>
-
-                  <div style={{ fontSize: 12.2, color: '#475569', background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: 10, padding: '9px 12px', lineHeight: 1.6 }}>
-                    🏷️{' '}
-                    {matchedReturning ? (
-                      <>
-                        <strong>សមណសិស្សចាស់ (ID: {matchedReturning.studentId || 'ដើម'})៖</strong> ព័ត៌មាននឹងធ្វើបច្ចុប្បន្នភាពចូលប្រព័ន្ធសាលាដោយស្វ័យប្រវត្តិ និង<strong>មិនស្ទួនឈ្មោះទេ</strong>។
-                      </>
-                    ) : (
-                      <>
-                        <strong>ID សម្គាល់ផ្លូវការ៖</strong> សិស្សថ្មីនឹងរត់ចូលបញ្ជី <strong>«រងចាំ Test»</strong> ហើយទទួលបានលេខ ID បន្តស្វ័យប្រវត្តិក្រោយពេលប្រឡងជាប់ចូលរៀនផ្លូវការ។
-                      </>
-                    )}
                   </div>
                 </div>
 
@@ -3080,6 +3156,16 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
           </div>
         </div>
       )}
+      <PublicFormValidationPopup
+        items={validationPopupItems}
+        onClose={() => setValidationPopupItems([])}
+        onJumpToField={(item) => {
+          setValidationPopupItems([]);
+          if (item?.step) setActiveStep(item.step);
+          scrollAndFocusPublicField(item?.key, { delayMs: 120 });
+        }}
+        accentColor="#0f766e"
+      />
     </div>
   );
 }
