@@ -18,7 +18,12 @@ import StudentHistoryView from './components/StudentHistoryView';
 import SchoolClassroomAdminView from './components/SchoolClassroomAdminView';
 import AdminModulePlaceholderView from './components/AdminModulePlaceholderView';
 import StudentMasterModal from './components/StudentMasterModal';
-import { findExtraAdminModule } from './utils/adminModulesConfig';
+import {
+  findExtraAdminModule,
+  sanitizeHomeAppMode,
+  loadHomeAppMode,
+  saveHomeAppMode
+} from './utils/adminModulesConfig';
 import ApiKeyModal from './components/ApiKeyModal';
 
 // Mobile-Dedicated Components (Rule: Strict PC vs Mobile Isolation)
@@ -178,12 +183,14 @@ export default function App() {
   // Active view states + Keep-Alive LRU cache (PC keeps up to 6 visited modules, Mobile keeps last 4 to save RAM)
   // CRITICAL PERF: `mountedModes` preserves STABLE DOM insertion order so switching cached modules NEVER detaches/re-appends
   // 1,100+ node DOM subtrees via appendChild; recency order is tracked purely in `mountedLruRef`.
-  const [appMode, setAppMode] = useState('main'); // 'main' | 'admin_report' | 'award_ceremony' | ...
-  const [visualAppMode, setVisualAppMode] = useState('main');
-  const visualAppModeRef = useRef('main');
-  const [mountedModes, setMountedModes] = useState(['main']);
-  const mountedModesRef = useRef(['main']);
-  const mountedLruRef = useRef(['main']);
+  const initialHomeMode = sanitizeHomeAppMode(appState?.meta?.homeAppMode || loadHomeAppMode());
+  const [appMode, setAppMode] = useState(initialHomeMode); // 'main' | 'admin_report' | 'award_ceremony' | ...
+  const [visualAppMode, setVisualAppMode] = useState(initialHomeMode);
+  const visualAppModeRef = useRef(initialHomeMode);
+  const hasUserNavigatedRef = useRef(false);
+  const [mountedModes, setMountedModes] = useState([initialHomeMode]);
+  const mountedModesRef = useRef([initialHomeMode]);
+  const mountedLruRef = useRef([initialHomeMode]);
   const [isModeTransitionPending, startModeTransition] = useTransition();
   const [historyTabRequest, setHistoryTabRequest] = useState(null);
   const [activeTab, setActiveTab] = useState('leave'); // 'leave' | 'idcard' | 'finance' | 'upload' | 'summary'
@@ -229,10 +236,13 @@ export default function App() {
     });
   }, [isMobile, appMode]);
 
-  const switchAppMode = useCallback((nextOrUpdater) => {
+  const switchAppMode = useCallback((nextOrUpdater, options = {}) => {
     const next = typeof nextOrUpdater === 'function'
       ? nextOrUpdater(visualAppModeRef.current)
       : nextOrUpdater;
+    if (options?.userInitiated !== false) {
+      hasUserNavigatedRef.current = true;
+    }
     if (next === visualAppModeRef.current) return;
     visualAppModeRef.current = next;
     const limit = isMobileRef.current ? 4 : 6;
@@ -253,6 +263,21 @@ export default function App() {
       setAppMode(next);
     });
   }, [recordLruVisit, ensureMountedMode, startModeTransition]);
+
+  const homeAppMode = sanitizeHomeAppMode(appState?.meta?.homeAppMode || loadHomeAppMode());
+  const prevHomeAppModeRef = useRef(homeAppMode);
+
+  // Cloud-Synced Homepage Watcher: keeps localStorage cache warm & follows live Realtime Homepage changes across PC <-> Mobile
+  useEffect(() => {
+    saveHomeAppMode(homeAppMode);
+    const prevHome = prevHomeAppModeRef.current;
+    if (prevHome !== homeAppMode) {
+      prevHomeAppModeRef.current = homeAppMode;
+      if (!hasUserNavigatedRef.current || visualAppModeRef.current === prevHome) {
+        switchAppMode(homeAppMode, { userInitiated: false });
+      }
+    }
+  }, [homeAppMode, switchAppMode]);
 
   const switchActiveTab = useCallback((nextTab) => {
     setVisualActiveTab(nextTab);
@@ -705,6 +730,71 @@ export default function App() {
             });
             const existingRecIds = new Set(currentList.map((r) => r?.id).filter(Boolean));
 
+            const normTName = (v) => String(v || '').replace(/[\s\u200B]+/g, '').trim().toLowerCase();
+            const normTDigits = (v) =>
+              String(v || '')
+                .replace(/[០-៩]/g, (c) => String(c.charCodeAt(0) - 0x17e0))
+                .replace(/[^0-9]/g, '');
+            const normTVal = (v) =>
+              String(v || '')
+                .replace(/[០-៩]/g, (c) => String(c.charCodeAt(0) - 0x17e0))
+                .replace(/\s+/g, '')
+                .trim()
+                .toLowerCase();
+
+            const isSemanticTeacherDuplicate = (existingRow, incomingRec) => {
+              if (!existingRow || !incomingRec) return false;
+              if (ft === 'application') {
+                const n1 = normTName(existingRow.nameKh);
+                const n2 = normTName(incomingRec.nameKh);
+                if (!n1 || !n2 || n1 !== n2) return false;
+                const d1 = normTVal(existingRow.dob);
+                const d2 = normTVal(incomingRec.dob);
+                const p1 = normTDigits(existingRow.phone);
+                const p2 = normTDigits(incomingRec.phone);
+                const id1 = normTVal(existingRow.idCardNo);
+                const id2 = normTVal(incomingRec.idCardNo);
+                if (id1 && id2 && id1 === id2) return true;
+                if (d1 && d2 && d1 === d2) return true;
+                if (p1 && p2 && p1 === p2) return true;
+                if ((!d1 || !d2) && (!p1 || !p2)) return true;
+                return false;
+              }
+              if (ft === 'certificate') {
+                const n1 = normTName(existingRow.teacherName);
+                const n2 = normTName(incomingRec.teacherName);
+                if (!n1 || !n2 || n1 !== n2) return false;
+                const s1 = normTVal(existingRow.solarDate);
+                const s2 = normTVal(incomingRec.solarDate);
+                if (s1 && s2 && s1 === s2) return true;
+                return !s1 && !s2 && normTVal(existingRow.position) === normTVal(incomingRec.position);
+              }
+              if (ft === 'leave') {
+                const n1 = normTName(existingRow.teacherName);
+                const n2 = normTName(incomingRec.teacherName);
+                if (!n1 || !n2 || n1 !== n2) return false;
+                const f1 = normTVal(existingRow.fromDate);
+                const f2 = normTVal(incomingRec.fromDate);
+                const c1 = normTVal(existingRow.daysCount);
+                const c2 = normTVal(incomingRec.daysCount);
+                return Boolean(f1 && f2 && f1 === f2 && (!c1 || !c2 || c1 === c2));
+              }
+              return false;
+            };
+
+            const mergePreservingAdminFields = (cur, incomingRec, subId, incomingUpdated) => ({
+              ...cur,
+              ...incomingRec,
+              id: cur.id,
+              onlineSubmissionId: subId,
+              submittedVia: 'online',
+              onlineUpdatedAt: incomingUpdated,
+              ...(cur.docNoLine ? { docNoLine: cur.docNoLine } : {}),
+              ...(cur.approvedDaysText ? { approvedDaysText: cur.approvedDaysText } : {}),
+              ...(cur.directorLunarDate ? { directorLunarDate: cur.directorLunarDate } : {}),
+              ...(cur.directorSolarDate ? { directorSolarDate: cur.directorSolarDate } : {})
+            });
+
             const freshRecords = [];
             let listUpdatedInPlace = false;
             groupItems.forEach((item) => {
@@ -713,27 +803,42 @@ export default function App() {
               const incomingUpdated = String(item.updatedAt || item.record?.updatedAt || item.submittedAt || '');
               if (existingSubIndex.has(subId)) {
                 const hitIdx = existingSubIndex.get(subId);
-                const cur = currentList[hitIdx];
-                const prevUpdated = String(cur?.onlineUpdatedAt || cur?.updatedAt || cur?.submittedAt || '');
-                if (incomingUpdated && incomingUpdated > prevUpdated) {
-                  // Update existing paper in-place while preserving admin-entered official fields
-                  currentList[hitIdx] = {
-                    ...cur,
-                    ...item.record,
-                    id: cur.id,
-                    onlineSubmissionId: subId,
-                    submittedVia: 'online',
-                    onlineUpdatedAt: incomingUpdated,
-                    ...(cur.docNoLine ? { docNoLine: cur.docNoLine } : {}),
-                    ...(cur.approvedDaysText ? { approvedDaysText: cur.approvedDaysText } : {}),
-                    ...(cur.directorLunarDate ? { directorLunarDate: cur.directorLunarDate } : {}),
-                    ...(cur.directorSolarDate ? { directorSolarDate: cur.directorSolarDate } : {})
-                  };
-                  listUpdatedInPlace = true;
+                if (hitIdx >= 0) {
+                  const cur = currentList[hitIdx];
+                  const prevUpdated = String(cur?.onlineUpdatedAt || cur?.updatedAt || cur?.submittedAt || '');
+                  if (incomingUpdated && incomingUpdated > prevUpdated) {
+                    currentList[hitIdx] = mergePreservingAdminFields(cur, item.record, subId, incomingUpdated);
+                    listUpdatedInPlace = true;
+                  }
                 }
                 return;
               }
               if (item.record?.id && existingRecIds.has(item.record.id)) return;
+
+              // Semantic duplicate guard: merge re-submitted same-person teacher forms in-place (ZERO duplicate rows!)
+              const curDupIdx = currentList.findIndex((r) => isSemanticTeacherDuplicate(r, item.record));
+              if (curDupIdx >= 0) {
+                const cur = currentList[curDupIdx];
+                const prevUpdated = String(cur?.onlineUpdatedAt || cur?.updatedAt || cur?.submittedAt || '');
+                if (!prevUpdated || !incomingUpdated || incomingUpdated >= prevUpdated) {
+                  currentList[curDupIdx] = mergePreservingAdminFields(cur, item.record, subId, incomingUpdated);
+                  existingSubIndex.set(subId, curDupIdx);
+                  listUpdatedInPlace = true;
+                }
+                return;
+              }
+
+              const batchDupIdx = freshRecords.findIndex((r) => isSemanticTeacherDuplicate(r, item.record));
+              if (batchDupIdx >= 0) {
+                const cur = freshRecords[batchDupIdx];
+                const prevUpdated = String(cur?.onlineUpdatedAt || cur?.updatedAt || cur?.submittedAt || '');
+                if (!prevUpdated || !incomingUpdated || incomingUpdated >= prevUpdated) {
+                  freshRecords[batchDupIdx] = mergePreservingAdminFields(cur, item.record, subId, incomingUpdated);
+                }
+                existingSubIndex.set(subId, -1);
+                return;
+              }
+
               existingSubIndex.set(subId, -1);
               freshRecords.push({
                 ...item.record,
@@ -3784,18 +3889,42 @@ export default function App() {
   // Stable navigation & modal callbacks so memoized Header / MonthSelector never re-render needlessly
   const handleOpenStudentMaster = useCallback(() => setIsStudentModalOpen(true), []);
   const handleOpenSettingsModal = useCallback(() => setIsApiKeyModalOpen(true), []);
-  const handleGoHome = useCallback(() => switchAppMode('main'), [switchAppMode]);
+  const mutateHomeAppMode = useCallback((nextModeId) => {
+    const cleanHome = sanitizeHomeAppMode(nextModeId);
+    saveHomeAppMode(cleanHome);
+    prevHomeAppModeRef.current = cleanHome;
+    if (permRef.current.role !== 'user') {
+      commitUserEdit(prev => ({
+        ...prev,
+        meta: {
+          ...(prev.meta || {}),
+          homeAppMode: cleanHome
+        }
+      }), { permission: 'any' });
+    } else {
+      setAppState(prev => ({
+        ...prev,
+        meta: {
+          ...(prev.meta || {}),
+          homeAppMode: cleanHome
+        }
+      }));
+    }
+    switchAppMode(cleanHome, { userInitiated: true });
+    return true;
+  }, [commitUserEdit, switchAppMode]);
+  const handleGoHome = useCallback(() => switchAppMode(homeAppMode), [switchAppMode, homeAppMode]);
   const handleSelectAppMode = useCallback(
-    (modeId) => switchAppMode(prev => (prev === modeId ? 'main' : modeId)),
-    [switchAppMode]
+    (modeId) => switchAppMode(prev => (prev === modeId ? homeAppMode : modeId)),
+    [switchAppMode, homeAppMode]
   );
   const handleToggleAppMode = useCallback(
-    () => switchAppMode(prev => (prev === 'admin_report' ? 'main' : 'admin_report')),
-    [switchAppMode]
+    () => switchAppMode(prev => (prev === 'admin_report' ? homeAppMode : 'admin_report')),
+    [switchAppMode, homeAppMode]
   );
   const handleToggleAwardMode = useCallback(
-    () => switchAppMode(prev => (prev === 'award_ceremony' ? 'main' : 'award_ceremony')),
-    [switchAppMode]
+    () => switchAppMode(prev => (prev === 'award_ceremony' ? homeAppMode : 'award_ceremony')),
+    [switchAppMode, homeAppMode]
   );
   const handleToggleMobilePreviewA4 = useCallback(() => setMobilePreviewA4(prev => !prev), []);
   const handleMobileNavSelectTab = useCallback((tab) => {
@@ -3837,19 +3966,14 @@ export default function App() {
         isMonthLocked={isMonthLockedByRule}
         onToggleMonthLock={mutateToggleMonthLock}
         enableMultiPeriod={
-          (visualAppMode === 'main' && effectiveVisualActiveTab === 'summary') ||
-          visualAppMode === 'hourly_teacher_report'
+          visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'
         }
         periodMode={
           visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'
             ? summaryPeriodMode
-            : visualAppMode === 'hourly_teacher_report'
-              ? hourlyPeriodMode
-              : 'month'
+            : 'month'
         }
-        onSelectPeriodMode={
-          visualAppMode === 'hourly_teacher_report' ? setHourlyPeriodMode : setSummaryPeriodMode
-        }
+        onSelectPeriodMode={setSummaryPeriodMode}
         sectionMode={
           visualAppMode === 'hourly_teacher_report'
             ? 'hourly'
@@ -3876,20 +4000,19 @@ export default function App() {
           mobilePreviewA4={mobilePreviewA4}
           onToggleMobilePreviewA4={handleToggleMobilePreviewA4}
           appMode={visualAppMode}
+          homeMode={homeAppMode}
+          onSetHomeMode={mutateHomeAppMode}
           onGoHome={handleGoHome}
           onSelectAppMode={handleSelectAppMode}
           onToggleAppMode={handleToggleAppMode}
           onToggleAwardMode={handleToggleAwardMode}
           enableMultiPeriod={
-            (visualAppMode === 'main' && effectiveVisualActiveTab === 'summary') ||
-            visualAppMode === 'hourly_teacher_report'
+            visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'
           }
           periodMode={
             visualAppMode === 'main' && effectiveVisualActiveTab === 'summary'
               ? summaryPeriodMode
-              : visualAppMode === 'hourly_teacher_report'
-                ? hourlyPeriodMode
-                : 'month'
+              : 'month'
           }
         />
 
@@ -4083,7 +4206,11 @@ export default function App() {
                 deps={[
                   activeYear,
                   currentMonthKey,
+                  presentMonthKey,
+                  availableMonths,
                   hourlyPeriodMode,
+                  isOldLockedMonth,
+                  isMonthLockedByRule,
                   appState.adminReports,
                   appState.meta.useKhmerNumerals,
                   isMobile,
@@ -4094,6 +4221,8 @@ export default function App() {
                   canDownloadPdf,
                   canExportOffice,
                   handlePrint,
+                  mutateMonth,
+                  mutateToggleMonthLock,
                   mutateAdminReport,
                   handleGoHome
                 ]}
@@ -4101,8 +4230,15 @@ export default function App() {
                   <HourlyTeacherReportView
                     key={`hourly-${activeYear}-${hourlyPeriodMode}-${hourlyPeriodMode === 'month' ? currentMonthKey : 'agg'}`}
                     currentMonthKey={currentMonthKey}
+                    presentMonthKey={presentMonthKey}
+                    availableMonths={availableMonths}
                     periodMode={hourlyPeriodMode}
                     onSelectPeriodMode={setHourlyPeriodMode}
+                    onSelectMonth={mutateMonth}
+                    isMonthLocked={isOldLockedMonth}
+                    isMonthLockedFn={isMonthLockedByRule}
+                    canUnlockMonth={isOwner || isAdmin}
+                    onToggleMonthLock={() => mutateToggleMonthLock(currentMonthKey)}
                     adminReports={appState.adminReports}
                     useKhmerNumerals={appState.meta.useKhmerNumerals}
                     isMobile={isMobile}

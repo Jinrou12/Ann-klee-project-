@@ -91,6 +91,7 @@ export const EXTRA_ADMIN_MODULES = [
 ];
 
 export const MODULE_BAR_ORDER_STORAGE_KEY = 'ann_klee_module_bar_order_v1';
+export const HOME_APP_MODE_STORAGE_KEY = 'ann_klee_home_app_mode_v1';
 
 export const DEFAULT_MODULE_BAR_ORDER = [
   ...EXTRA_ADMIN_MODULES.map((item) => item.id),
@@ -98,34 +99,77 @@ export const DEFAULT_MODULE_BAR_ORDER = [
   'admin_report'
 ];
 
-export function sanitizeModuleBarOrder(savedOrder) {
-  const validSet = new Set(DEFAULT_MODULE_BAR_ORDER);
+export const ALL_APP_MODE_IDS = ['main', ...DEFAULT_MODULE_BAR_ORDER];
+
+export function sanitizeHomeAppMode(rawMode) {
+  return ALL_APP_MODE_IDS.includes(rawMode) ? rawMode : 'main';
+}
+
+export function loadHomeAppMode() {
+  if (typeof window === 'undefined') return 'main';
+  try {
+    const raw = window.localStorage.getItem(HOME_APP_MODE_STORAGE_KEY);
+    return sanitizeHomeAppMode(raw);
+  } catch {
+    return 'main';
+  }
+}
+
+export function saveHomeAppMode(modeId) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(HOME_APP_MODE_STORAGE_KEY, sanitizeHomeAppMode(modeId));
+  } catch {
+    // Ignore storage quota / private-mode errors cleanly
+  }
+}
+
+export function sanitizeModuleBarOrder(savedOrder, homeMode = 'main') {
+  const safeHome = sanitizeHomeAppMode(homeMode);
+  const expectedIds = ALL_APP_MODE_IDS.filter((id) => id !== safeHome);
+  const validSet = new Set(expectedIds);
   const cleaned = Array.isArray(savedOrder)
     ? savedOrder.filter((id, idx, arr) => validSet.has(id) && arr.indexOf(id) === idx)
     : [];
-  for (const id of DEFAULT_MODULE_BAR_ORDER) {
+  for (const id of expectedIds) {
     if (!cleaned.includes(id)) cleaned.push(id);
   }
   return cleaned;
 }
 
-export function loadModuleBarOrder() {
-  if (typeof window === 'undefined') return [...DEFAULT_MODULE_BAR_ORDER];
+export function swapModuleIntoHomeSlot(currentOrder, draggedId, prevHomeMode = 'main') {
+  const safeNewHome = sanitizeHomeAppMode(draggedId);
+  const safeOldHome = sanitizeHomeAppMode(prevHomeMode);
+  if (safeNewHome === safeOldHome) {
+    return sanitizeModuleBarOrder(currentOrder, safeNewHome);
+  }
+  const base = Array.isArray(currentOrder) ? [...currentOrder] : [];
+  const idx = base.indexOf(safeNewHome);
+  if (idx >= 0) {
+    base[idx] = safeOldHome;
+  } else {
+    base.push(safeOldHome);
+  }
+  return sanitizeModuleBarOrder(base, safeNewHome);
+}
+
+export function loadModuleBarOrder(homeMode = 'main') {
+  if (typeof window === 'undefined') return sanitizeModuleBarOrder(DEFAULT_MODULE_BAR_ORDER, homeMode);
   try {
     const raw = window.localStorage.getItem(MODULE_BAR_ORDER_STORAGE_KEY);
-    if (!raw) return [...DEFAULT_MODULE_BAR_ORDER];
-    return sanitizeModuleBarOrder(JSON.parse(raw));
+    if (!raw) return sanitizeModuleBarOrder(DEFAULT_MODULE_BAR_ORDER, homeMode);
+    return sanitizeModuleBarOrder(JSON.parse(raw), homeMode);
   } catch {
-    return [...DEFAULT_MODULE_BAR_ORDER];
+    return sanitizeModuleBarOrder(DEFAULT_MODULE_BAR_ORDER, homeMode);
   }
 }
 
-export function saveModuleBarOrder(order) {
+export function saveModuleBarOrder(order, homeMode = 'main') {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(
       MODULE_BAR_ORDER_STORAGE_KEY,
-      JSON.stringify(sanitizeModuleBarOrder(order))
+      JSON.stringify(sanitizeModuleBarOrder(order, homeMode))
     );
   } catch {
     // Ignore storage quota / private-mode errors cleanly

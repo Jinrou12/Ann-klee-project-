@@ -816,7 +816,9 @@ export default function ExamApplicationView({
                 { text: 'ខេត្ត', sub: true }
               ]
             ],
-            colPercents: [4.5, 16, 8, 4.5, 7.5, 6, 10.5, 10.5, 9, 16.5, 7],
+            colPercents: [4.2, 16.2, 7.8, 4.2, 7.4, 7.8, 10.8, 10.8, 9.4, 15.4, 6.0],
+            fontSizePt: 9.2,
+            headerFontSizePt: 9,
             colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
             rows: livePaliModel.rows.map((r) => [
               r.noText,
@@ -890,7 +892,7 @@ export default function ExamApplicationView({
               { text: 'ខេត្ត', sub: true }
             ]
           ],
-          colWidths: [6, 22, 10, 6, 10, 8, 14, 14, 12, 22, 12],
+          colWidths: [5.5, 21, 10.5, 5.5, 10, 10, 14.5, 14.5, 12.5, 20, 9],
           colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
           rows: livePaliModel.rows.map((r) => [
             r.noText,

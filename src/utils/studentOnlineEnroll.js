@@ -5,13 +5,16 @@ import { supabase } from './supabaseClient';
 import { toKhmerDigits, toArabicDigits } from './khmerNumerals';
 import { getLiveTodayKhmerDates } from './khmerCalendar';
 import { DEFAULT_TELEGRAM_CONFIG, DEFAULT_SUBSCRIBERS, cleanBotToken } from './telegramService';
+import { isValidPhotoSrc } from './photoStorageService';
 
 export const DEFAULT_ENROLL_FEE_KHR = 40000;
 
 /**
  * Single Source of Truth 3-Checkbox Evaluator for every Student Enrollment Record:
- *   Box 1 (`personalDone`):  ប្រវត្តិរូបផ្ទាល់ខ្លួន (name + dob + at least one birthplace field)
- *   Box 2 (`guardianDone`):  ព័ត៌មានអាណាព្យាបាល (father/mother/abbot name + at least 1 phone)
+ *   Box 1 (`personalDone`):  ប្រវត្តិរូបផ្ទាល់ខ្លួន (name + 4x6 profile photo + dob + birthplace)
+ *   Box 2 (`guardianDone`):  ព័ត៌មានអាណាព្យាបាល
+ *                            - If guardian is ចៅអធិការ: only requires abbot name + abbot phone!
+ *                            - Otherwise: requires parent name + parent phone (+ abbot phone for monk students)
  *   Box 3 (`paidDone`):      បង់លុយ (ticked by school Admin -> synced live to Cloud & `/enroll` link)
  */
 export function evaluateStudentEnrollChecklist(row = {}) {
@@ -23,26 +26,81 @@ export function evaluateStudentEnrollChecklist(row = {}) {
       String(row?.district || '').trim() ||
       String(row?.province || '').trim()
   );
-  const personalMissing = [];
-  if (!hasName) personalMissing.push('ឈ្មោះ');
-  if (!hasDob) personalMissing.push('ថ្ងៃកំណើត');
-  if (!hasBirthplace) personalMissing.push('ទីកន្លែងកំណើត');
-  const personalDone = personalMissing.length === 0;
+  const hasProfilePhoto = isValidPhotoSrc(row?.photoUrl);
 
-  const hasGuardianName = Boolean(
-    String(row?.fatherName || '').trim() ||
-      String(row?.motherName || '').trim() ||
-      String(row?.abbotName || '').trim()
+  const personalMissingItems = [];
+  if (!hasName) personalMissingItems.push({ key: 'name', label: 'ឈ្មោះ', shortLabel: 'ឈ្មោះ' });
+  if (!hasProfilePhoto) personalMissingItems.push({ key: 'photo', label: 'រូប ៤×៦', shortLabel: 'រូប' });
+  if (!hasDob) personalMissingItems.push({ key: 'dob', label: 'ថ្ងៃខែឆ្នាំកំណើត', shortLabel: 'ថ្ងៃកើត' });
+  if (!hasBirthplace) personalMissingItems.push({ key: 'birthplace', label: 'ទីកន្លែងកំណើត', shortLabel: 'ទីកើត' });
+
+  const personalMissing = personalMissingItems.map((it) => it.label);
+  const personalMissingKeys = personalMissingItems.map((it) => it.key);
+  const personalDone = personalMissingItems.length === 0;
+
+  const hasParentsName = Boolean(
+    String(row?.fatherName || '').trim() || String(row?.motherName || '').trim()
   );
-  const hasGuardianPhone = Boolean(
-    String(row?.guardianPhone || '').trim() ||
-      String(row?.secondaryPhone || '').trim() ||
-      String(row?.thirdPhone || '').trim()
-  );
-  const guardianMissing = [];
-  if (!hasGuardianName) guardianMissing.push('ឈ្មោះឪពុកម្ដាយ/ព្រះចៅអធិការ');
-  if (!hasGuardianPhone) guardianMissing.push('លេខទូរស័ព្ទ');
-  const guardianDone = guardianMissing.length === 0;
+  const hasAbbotName = Boolean(String(row?.abbotName || '').trim());
+  const isAbbotGuardian = row?.guardianType === 'abbot' || (hasAbbotName && !hasParentsName);
+  const isLayStudent =
+    row?.gender === 'ប្រុស' ||
+    row?.gender === 'ស្រី' ||
+    row?.gender === 'គ្រហស្ថ' ||
+    row?.studentRole === 'សិស្ស';
+
+  const p1 = String(row?.guardianPhone || '').trim();
+  const o1 =
+    row?.guardianPhoneOwner === 'abbot'
+      ? 'abbot'
+      : row?.guardianPhoneOwner === 'parents'
+        ? 'parents'
+        : isAbbotGuardian
+          ? 'abbot'
+          : 'parents';
+  const p2 = String(row?.secondaryPhone || '').trim();
+  const o2 =
+    row?.secondaryPhoneOwner === 'abbot'
+      ? 'abbot'
+      : row?.secondaryPhoneOwner === 'parents'
+        ? 'parents'
+        : o1 === 'abbot'
+          ? 'parents'
+          : 'abbot';
+  const p3 = String(row?.thirdPhone || '').trim();
+  const o3 = row?.thirdPhoneOwner === 'parents' ? 'parents' : 'abbot';
+
+  const hasParentPhone = Boolean((p1 && o1 === 'parents') || (p2 && o2 === 'parents') || (p3 && o3 === 'parents'));
+  const hasAbbotPhone = Boolean((p1 && o1 === 'abbot') || (p2 && o2 === 'abbot') || (p3 && o3 === 'abbot'));
+
+  const guardianMissingItems = [];
+  if (isAbbotGuardian) {
+    // Abbot-only guardian: only require abbot name + abbot phone (never demand parents)
+    if (!hasAbbotName) {
+      guardianMissingItems.push({ key: 'guardian_name', label: 'ឈ្មោះចៅអធិការ', shortLabel: 'ឈ្មោះចៅអធិការ' });
+    }
+    if (!hasAbbotPhone) {
+      guardianMissingItems.push({ key: 'abbot_phone', label: 'លេខចៅអធិការ', shortLabel: 'លេខចៅអធិការ' });
+    }
+  } else {
+    if (!hasParentsName) {
+      guardianMissingItems.push({
+        key: 'guardian_name',
+        label: isLayStudent ? 'ឈ្មោះម៉ែឪ' : 'ឈ្មោះម៉ែឪ/ចៅអធិការ',
+        shortLabel: 'ឈ្មោះ'
+      });
+    }
+    if (!hasParentPhone) {
+      guardianMissingItems.push({ key: 'parent_phone', label: 'លេខទូរស័ព្ទម៉ែឪ', shortLabel: 'លេខម៉ែឪ' });
+    }
+    if (!isLayStudent && !hasAbbotPhone) {
+      guardianMissingItems.push({ key: 'abbot_phone', label: 'លេខចៅអធិការ', shortLabel: 'លេខចៅអធិការ' });
+    }
+  }
+
+  const guardianMissing = guardianMissingItems.map((it) => it.label);
+  const guardianMissingKeys = guardianMissingItems.map((it) => it.key);
+  const guardianDone = guardianMissingItems.length === 0;
 
   const paidDone = Boolean(row?.enrollFeePaid);
   const allDone = personalDone && guardianDone && paidDone;
@@ -52,8 +110,14 @@ export function evaluateStudentEnrollChecklist(row = {}) {
     guardianDone,
     paidDone,
     allDone,
+    hasProfilePhoto,
+    isAbbotGuardian,
     personalMissing,
-    guardianMissing
+    personalMissingKeys,
+    personalMissingItems,
+    guardianMissing,
+    guardianMissingKeys,
+    guardianMissingItems
   };
 }
 

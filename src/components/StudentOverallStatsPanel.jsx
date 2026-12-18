@@ -11,13 +11,25 @@ import {
   FileText,
   TrendingUp,
   TrendingDown,
-  Minus
+  Minus,
+  ArrowLeftRight
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
-import { DOC_FONTS } from '../utils/documentTypographyStandard';
+import KhmerRoyalDivider from './KhmerRoyalDivider';
+import {
+  DOC_FONTS,
+  DOC_TYPOGRAPHY,
+  DOC_A4_METRICS,
+  getSingleLineAutoFitStyle
+} from '../utils/documentTypographyStandard';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
 import { getLiveTodayKhmerDates } from '../utils/khmerCalendar';
 import { STATS_GRADES } from '../utils/studentOverallStatsEngine';
+
+const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
+const MOUL_FONT = DOC_FONTS.MOUL;
+const T = DOC_TYPOGRAPHY;
+const A4_P = DOC_A4_METRICS.portrait;
 
 const formatKhrAmount = (num, useKhmerNumerals) => {
   const formatted = Number(num || 0).toLocaleString('en-US');
@@ -30,8 +42,8 @@ const A4_TBL_STYLE = {
   borderSpacing: 0,
   borderTop: '0.55px solid #4b5563',
   borderLeft: '0.55px solid #4b5563',
-  fontFamily: DOC_FONTS.body,
-  fontSize: '9.4pt',
+  fontFamily: SIEMREAP_FONT,
+  fontSize: T.tableCompact.cellPx,
   lineHeight: 1.5,
   background: 'transparent'
 };
@@ -41,6 +53,8 @@ const A4_TH_STYLE = {
   borderBottom: '0.55px solid #4b5563',
   padding: '5px 4px',
   textAlign: 'center',
+  fontFamily: SIEMREAP_FONT,
+  fontSize: T.tableCompact.headerPx,
   fontWeight: 700,
   color: '#000000',
   background: 'transparent',
@@ -52,6 +66,8 @@ const A4_TD_STYLE = {
   borderBottom: '0.55px solid #4b5563',
   padding: '4.2px 5px',
   textAlign: 'center',
+  fontFamily: SIEMREAP_FONT,
+  fontSize: T.tableCompact.cellPx,
   color: '#000000',
   background: 'transparent',
   verticalAlign: 'middle'
@@ -67,6 +83,13 @@ export function getStatsPaperMeta(paperId, stats, useKhmerNumerals = true) {
       short: 'សង្ខេបស្ថិតិរួម',
       title: `របាយការណ៍ស្ថិតិរួមសមណសិស្ស ឆ្នាំសិក្សា ${range}`,
       filePrefix: `ស្ថិតិរួមសមណសិស្ស`,
+      isPrevYearList: false
+    },
+    comparison: {
+      id: 'comparison',
+      short: 'តារាងប្រៀបធៀប',
+      title: `តារាងប្រៀបធៀបស្ថិតិសមណសិស្ស ឆ្នាំសិក្សា ${range}`,
+      filePrefix: `តារាងប្រៀបធៀបសមណសិស្ស`,
       isPrevYearList: false
     },
     all: {
@@ -116,6 +139,20 @@ export function getStatsPaperMeta(paperId, stats, useKhmerNumerals = true) {
       short: 'លុបឈ្មោះ/បោះបង់',
       title: `បញ្ជីសមណសិស្សលុបឈ្មោះ / បោះបង់ ឆ្នាំសិក្សា ${range}`,
       filePrefix: `បញ្ជីសិស្សលុបឈ្មោះ`,
+      isPrevYearList: false
+    },
+    removedCurrentNew: {
+      id: 'removedCurrentNew',
+      short: 'សិស្សថ្មីបោះបង់',
+      title: `បញ្ជីសមណសិស្សថ្មីលុបឈ្មោះ / បោះបង់ ឆ្នាំសិក្សា ${range}`,
+      filePrefix: `បញ្ជីសិស្សថ្មីលុបឈ្មោះ`,
+      isPrevYearList: false
+    },
+    removedCurrentOld: {
+      id: 'removedCurrentOld',
+      short: 'សិស្សចាស់បោះបង់',
+      title: `បញ្ជីសមណសិស្សចាស់លុបឈ្មោះ / បោះបង់ ឆ្នាំសិក្សា ${range}`,
+      filePrefix: `បញ្ជីសិស្សចាស់លុបឈ្មោះ`,
       isPrevYearList: false
     },
     paid: {
@@ -174,8 +211,8 @@ export function buildStatsRowStatusNote(stu, paperId) {
   if (paperId === 'prevRemovedStillOut') {
     return 'លុបឈ្មោះ/បោះបង់ឆ្នាំមុន';
   }
-  if (paperId === 'removedCurrent') {
-    return 'លុបឈ្មោះ/បោះបង់';
+  if (paperId === 'removedCurrent' || paperId === 'removedCurrentNew' || paperId === 'removedCurrentOld') {
+    return `${stu.status || 'ថ្មី'} • លុបឈ្មោះ/បោះបង់`;
   }
   if (paperId === 'graduatedPrev') {
     return 'បញ្ចប់ថ្នាក់ទី៣';
@@ -220,42 +257,83 @@ export function OfficialStudentOverallStatsDocument({
       className="printable-document admin-a4-page-sheet"
       data-orientation="portrait"
       style={{
-        width: '794px',
-        minHeight: '1123px',
+        width: `${A4_P.widthPx}px`,
+        minHeight: `${A4_P.heightPx}px`,
         background: '#ffffff',
         color: '#000000',
         padding: '38px 46px 42px',
         boxSizing: 'border-box',
-        fontFamily: DOC_FONTS.body,
-        fontSize: '10.2pt',
-        lineHeight: 1.65,
+        fontFamily: SIEMREAP_FONT,
+        fontSize: T.body.screenPx,
+        lineHeight: 1.62,
         position: 'relative',
         margin: '0 auto'
       }}
     >
-      {/* Royal Header */}
-      <div style={{ textAlign: 'center', marginBottom: 14 }}>
-        <div style={{ fontFamily: DOC_FONTS.moul, fontSize: '11.5pt', lineHeight: 1.85 }}>
+      {/* Royal Header (Rule 22 Canonical Muol Light + KhmerRoyalDivider) */}
+      <div style={{ textAlign: 'center', marginBottom: 12 }}>
+        <div
+          style={{
+            fontFamily: MOUL_FONT,
+            fontWeight: 400,
+            fontSize: T.kingdom.screenPx,
+            lineHeight: T.kingdom.lineHeight,
+            whiteSpace: 'nowrap'
+          }}
+        >
           ព្រះរាជាណាចក្រកម្ពុជា
         </div>
-        <div style={{ fontFamily: DOC_FONTS.moul, fontSize: '10.5pt', lineHeight: 1.8 }}>
-          ជាតិ សាសនា ព្រះមហាក្សត្រ
+        <div
+          style={{
+            fontFamily: MOUL_FONT,
+            fontWeight: 400,
+            fontSize: T.motto.screenPx,
+            lineHeight: T.motto.lineHeight,
+            whiteSpace: 'nowrap'
+          }}
+        >
+          ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
         </div>
-        <div style={{ fontSize: '9.5pt', letterSpacing: '3px', marginTop: 1 }}>••••••</div>
+        <div style={{ marginTop: 3 }}>
+          <KhmerRoyalDivider width={118} height={8} color="#000000" />
+        </div>
       </div>
 
-      {/* Document Title */}
+      {/* Document Title (Rule 22 Canonical) */}
       <div style={{ textAlign: 'center', marginBottom: 14 }}>
-        <div style={{ fontFamily: DOC_FONTS.moul, fontSize: '11.5pt', lineHeight: 1.85 }}>
+        <div
+          style={{
+            fontFamily: MOUL_FONT,
+            fontWeight: 400,
+            fontSize: T.titleMain.screenPx,
+            lineHeight: T.titleMain.lineHeight
+          }}
+        >
           របាយការណ៍ស្ថិតិរួមសមណសិស្ស ឆ្នាំសិក្សា {academicRange}
         </div>
-        <div style={{ fontSize: '10pt', fontWeight: 700, marginTop: 2 }}>
+        <div
+          style={{
+            fontFamily: SIEMREAP_FONT,
+            fontWeight: 400,
+            fontSize: T.titleSchool.screenPx,
+            lineHeight: T.titleSchool.lineHeight,
+            marginTop: 2
+          }}
+        >
           សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម
         </div>
       </div>
 
       {/* Section 1: Grade Comparison Table */}
-      <div style={{ fontWeight: 700, fontSize: '10.2pt', marginBottom: 5 }}>
+      <div
+        style={{
+          fontFamily: MOUL_FONT,
+          fontWeight: 400,
+          fontSize: T.sectionHeading.screenPx,
+          lineHeight: 1.65,
+          marginBottom: 5
+        }}
+      >
         ១. តារាងស្ថិតិសមណសិស្សតាមថ្នាក់ {stats.hasPrevYearComparison ? `(ប្រៀបធៀបឆ្នាំសិក្សា ${prevAcademicRange} និង ${academicRange})` : `(ឆ្នាំសិក្សា ${academicRange})`}
       </div>
       <table style={A4_TBL_STYLE}>
@@ -319,59 +397,112 @@ export function OfficialStudentOverallStatsDocument({
         </tbody>
       </table>
 
-      {/* Section 2: Key Indicators & Tracking Summary */}
-      <div style={{ fontWeight: 700, fontSize: '10.2pt', marginTop: 14, marginBottom: 5 }}>
-        ២. សង្ខេបការតាមដានសិស្សឆ្នាំមុន ការបង់លុយ និងឯកសារភ្ជាប់
+      {/* Section 2: Clear Structured 5-Column Summary Table (Easy to Scan at a Glance) */}
+      <div
+        style={{
+          fontFamily: MOUL_FONT,
+          fontWeight: 400,
+          fontSize: T.sectionHeading.screenPx,
+          lineHeight: 1.65,
+          marginTop: 14,
+          marginBottom: 5
+        }}
+      >
+        ២. សង្ខេបស្ថានភាពសមណសិស្ស ការបង់លុយ និងឯកសារ
       </div>
-      <table style={A4_TBL_STYLE}>
-        <tbody>
-          <tr>
-            <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8, width: '36%', fontWeight: 700 }}>សមណសិស្សសកម្ម / លុបឈ្មោះឆ្នាំនេះ</td>
-            <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8 }}>
-              សកម្ម <strong>{fmt(t.currentActive)}</strong> អង្គ/នាក់ • លុបឈ្មោះ/បោះបង់ <strong>{fmt(t.currentRemoved)}</strong> អង្គ/នាក់ • ចុះឈ្មោះ Online <strong>{fmt(t.onlineEnrolledCount)}</strong> អង្គ
-            </td>
-          </tr>
-          {stats.hasPrevYearComparison && (
-            <>
+      {(() => {
+        const hasGuardianCount = Math.max(0, t.currentTotal - t.missingGuardianCount);
+        const hasPhoto4x6Count = Math.max(0, t.currentTotal - t.missingPhoto4x6Count);
+        const hasEnrollFormCount = Math.max(0, t.currentTotal - t.missingEnrollFormCount);
+        const hasBirthCertCount = Math.max(0, t.currentTotal - t.missingBirthCertCount);
+        const monkCount = stats.demographics.byMonkRole
+          .filter((m) => m.label === 'ភិក្ខុ' || m.label === 'សាមណេរ')
+          .reduce((s, m) => s + m.count, 0);
+        const layCount = Math.max(0, t.currentTotal - monkCount);
+        const roleDetail =
+          stats.demographics.byMonkRole.map((m) => `${m.label} ${fmt(m.count)}`).join(' • ') || '—';
+
+        const summaryRows = [
+          {
+            label: 'ស្ថានភាពសិក្សាឆ្នាំនេះ',
+            doneText: `សកម្ម ${fmt(t.currentActive)} អង្គ`,
+            missText: `ឈប់/លុប ${fmt(t.currentRemoved)} អង្គ`,
+            note: `ចុះឈ្មោះ Online៖ ${fmt(t.onlineEnrolledCount)} អង្គ`
+          },
+          ...(stats.hasPrevYearComparison
+            ? [
+                {
+                  label: `សិស្សឆ្នាំមុន (${fmt(stats.prevYear)}) បន្តរៀន`,
+                  doneText: `មកវិញ ${fmt(t.prevReEnrolledCount)} អង្គ`,
+                  missText: `មិនទាន់មក ${fmt(t.notYetEnrolledCount)} អង្គ`,
+                  note: `ចប់ទី៣៖ ${fmt(t.graduatedPrevCount)} • លុបត្រឡប់វិញ៖ ${fmt(t.prevRemovedReturnedCount)}`
+                }
+              ]
+            : []),
+          {
+            label: 'ការបង់លុយចុះឈ្មោះ',
+            doneText: `បង់រួច ${fmt(t.paidCount)} អង្គ`,
+            missText: `មិនទាន់បង់ ${fmt(t.unpaidCount)} អង្គ`,
+            note: `ប្រាក់ប្រមូលបាន៖ ${formatKhrAmount(t.totalCollectedKhr, useKhmerNumerals)} រៀល`
+          },
+          {
+            label: 'ព័ត៌មានអាណាព្យាបាល',
+            doneText: `មាន ${fmt(hasGuardianCount)} អង្គ`,
+            missText: `នៅខ្វះ ${fmt(t.missingGuardianCount)} អង្គ`,
+            note: `គ្រប់ទាំង ៣ ប្រអប់៖ ${fmt(t.completeAll3Count)} អង្គ`
+          },
+          {
+            label: 'រូបថត ៤×៦',
+            doneText: `មាន ${fmt(hasPhoto4x6Count)} អង្គ`,
+            missText: `នៅខ្វះ ${fmt(t.missingPhoto4x6Count)} អង្គ`,
+            note: `ពាក្យចុះឈ្មោះ៖ មាន ${fmt(hasEnrollFormCount)} / ខ្វះ ${fmt(t.missingEnrollFormCount)}`
+          },
+          {
+            label: 'សំបុត្រកំណើត (រូបថត)',
+            doneText: `មាន ${fmt(hasBirthCertCount)} អង្គ`,
+            missText: `នៅខ្វះ ${fmt(t.missingBirthCertCount)} អង្គ`,
+            note: 'ឯកសារថតភ្ជាប់ក្នុងប្រព័ន្ធ'
+          },
+          {
+            label: 'ឋានន្តរស័ក្ដិ / ភេទ',
+            doneText: `បព្វជិត ${fmt(monkCount)} អង្គ`,
+            missText: `គ្រហស្ថ ${fmt(layCount)} នាក់`,
+            note: roleDetail
+          }
+        ];
+
+        return (
+          <table style={A4_TBL_STYLE}>
+            <thead>
               <tr>
-                <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8, fontWeight: 700 }}>សិស្សឆ្នាំមុនមិនទាន់មកចុះឈ្មោះ</td>
-                <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8 }}>
-                  <strong>{fmt(t.notYetEnrolledCount)}</strong> អង្គ (ក្នុងចំណោមអ្នកត្រូវបន្តថ្នាក់ {fmt(t.prevEligibleContinue)} អង្គ • មិនរាប់អ្នកចប់ថ្នាក់ទី៣ ចំនួន {fmt(t.graduatedPrevCount)} អង្គ)
-                </td>
+                <th style={{ ...A4_TH_STYLE, width: '6%' }}>ល.រ</th>
+                <th style={{ ...A4_TH_STYLE, width: '28%' }}>ខ្លឹមសារសង្ខេប</th>
+                <th style={{ ...A4_TH_STYLE, width: '17%' }}>មាន / សកម្ម</th>
+                <th style={{ ...A4_TH_STYLE, width: '18%' }}>នៅខ្វះ / ឈប់</th>
+                <th style={{ ...A4_TH_STYLE, width: '31%' }}>កំណត់សម្គាល់</th>
               </tr>
-              <tr>
-                <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8, fontWeight: 700 }}>សិស្សធ្លាប់លុបឈ្មោះឆ្នាំមុន ({fmt(t.prevRemovedAll)} អង្គ)</td>
-                <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8 }}>
-                  ត្រឡប់មកចុះឈ្មោះវិញឆ្នាំនេះ <strong>{fmt(t.prevRemovedReturnedCount)}</strong> អង្គ • មិនទាន់ត្រឡប់ <strong>{fmt(t.prevRemovedStillOutCount)}</strong> អង្គ
-                </td>
-              </tr>
-            </>
-          )}
-          <tr>
-            <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8, fontWeight: 700 }}>ស្ថានភាពបង់លុយចុះឈ្មោះ</td>
-            <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8 }}>
-              បានបង់ <strong>{fmt(t.paidCount)}</strong> អង្គ (សរុប <strong>{formatKhrAmount(t.totalCollectedKhr, useKhmerNumerals)} រៀល</strong>) • មិនទាន់បង់ <strong>{fmt(t.unpaidCount)}</strong> អង្គ
-            </td>
-          </tr>
-          <tr>
-            <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8, fontWeight: 700 }}>ភាពពេញលេញនៃឯកសារ & រូបភាព</td>
-            <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8 }}>
-              គ្រប់ទាំង ៣ ប្រអប់ <strong>{fmt(t.completeAll3Count)}</strong> អង្គ • ខ្វះអាណាព្យាបាល <strong>{fmt(t.missingGuardianCount)}</strong> • ខ្វះរូប ៤×៦ <strong>{fmt(t.missingPhoto4x6Count)}</strong> • ខ្វះពាក្យចុះឈ្មោះ <strong>{fmt(t.missingEnrollFormCount)}</strong> • ខ្វះសំបុត្រកំណើត <strong>{fmt(t.missingBirthCertCount)}</strong>
-            </td>
-          </tr>
-          <tr>
-            <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8, fontWeight: 700 }}>បែងចែកតាមឋានន្តរ / ភេទ</td>
-            <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8 }}>
-              {stats.demographics.byMonkRole.map((m) => `${m.label}៖ ${fmt(m.count)} អង្គ/នាក់`).join(' • ') || '—'}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            </thead>
+            <tbody>
+              {summaryRows.map((row, idx) => (
+                <tr key={`sec2-${idx}`}>
+                  <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
+                  <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 7, fontWeight: 700 }}>{row.label}</td>
+                  <td style={{ ...A4_TD_STYLE, fontWeight: 700, whiteSpace: 'nowrap' }}>{row.doneText}</td>
+                  <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>{row.missText}</td>
+                  <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 7 }}>{row.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        );
+      })()}
 
       {/* Section 3 & 4: Provinces & Age Brackets */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 14 }}>
         <div>
-          <div style={{ fontWeight: 700, fontSize: '10pt', marginBottom: 4 }}>៣. ស្ថិតិតាមរាជធានី / ខេត្ត (សំខាន់ៗ)</div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8, lineHeight: 1.6, marginBottom: 4 }}>
+            ៣. ស្ថិតិតាមរាជធានី / ខេត្ត (សំខាន់ៗ)
+          </div>
           <table style={A4_TBL_STYLE}>
             <thead>
               <tr>
@@ -398,7 +529,9 @@ export function OfficialStudentOverallStatsDocument({
         </div>
 
         <div>
-          <div style={{ fontWeight: 700, fontSize: '10pt', marginBottom: 4 }}>៤. បែងចែកតាមចន្លោះអាយុ & វត្ត</div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8, lineHeight: 1.6, marginBottom: 4 }}>
+            ៤. បែងចែកតាមចន្លោះអាយុ & វត្ត
+          </div>
           <table style={A4_TBL_STYLE}>
             <thead>
               <tr>
@@ -416,7 +549,7 @@ export function OfficialStudentOverallStatsDocument({
             </tbody>
           </table>
           {stats.demographics.byTemple.length > 0 && (
-            <div style={{ fontSize: '8.8pt', marginTop: 6, lineHeight: 1.5 }}>
+            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 12.5, marginTop: 6, lineHeight: 1.55 }}>
               <strong>វត្តសំខាន់ៗ៖</strong>{' '}
               {stats.demographics.byTemple
                 .slice(0, 4)
@@ -427,18 +560,80 @@ export function OfficialStudentOverallStatsDocument({
         </div>
       </div>
 
-      {/* Signature Footer */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 26, paddingLeft: 16, paddingRight: 16 }}>
-        <div style={{ textAlign: 'center', width: '44%' }}>
-          <div style={{ fontWeight: 700 }}>បានឃើញ និងឯកភាព</div>
-          <div style={{ fontFamily: DOC_FONTS.moul, fontSize: '9.8pt', marginTop: 2 }}>
+      {/* Signature Footer (Rule 22 Canonical) */}
+      <div
+        className="signature-block avoid-break"
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          marginTop: 22,
+          paddingLeft: 10,
+          paddingRight: 10
+        }}
+      >
+        <div style={{ textAlign: 'center', width: '46%' }}>
+          <div
+            style={{
+              fontFamily: MOUL_FONT,
+              fontWeight: 400,
+              fontSize: T.motto.screenPx,
+              lineHeight: T.signatureTitle.lineHeight,
+              whiteSpace: 'nowrap'
+            }}
+          >
+            បានឃើញ និងឯកភាព
+          </div>
+          <div
+            style={{
+              fontFamily: MOUL_FONT,
+              fontWeight: 400,
+              fontSize: T.signatureTitle.screenPx,
+              lineHeight: T.signatureTitle.lineHeight,
+              marginTop: 2,
+              whiteSpace: 'nowrap'
+            }}
+          >
             ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សា
           </div>
         </div>
         <div style={{ textAlign: 'center', width: '50%' }}>
-          <div style={{ fontSize: '9.5pt' }}>{liveDates.lunarDateText}</div>
-          <div style={{ fontSize: '9.5pt' }}>{liveDates.solarDatePlace}</div>
-          <div style={{ fontFamily: DOC_FONTS.moul, fontSize: '9.8pt', marginTop: 3 }}>
+          <div
+            style={{
+              fontFamily: SIEMREAP_FONT,
+              lineHeight: T.signatureDate.lineHeight,
+              ...getSingleLineAutoFitStyle(liveDates.lunarDateText, {
+                baseFontSize: T.signatureDate.screenPx,
+                maxChars: 42,
+                minFontSize: 12.5
+              })
+            }}
+          >
+            {liveDates.lunarDateText}
+          </div>
+          <div
+            style={{
+              fontFamily: SIEMREAP_FONT,
+              lineHeight: T.signatureDate.lineHeight,
+              ...getSingleLineAutoFitStyle(liveDates.solarDatePlace, {
+                baseFontSize: T.signatureDate.screenPx,
+                maxChars: 42,
+                minFontSize: 12.5
+              })
+            }}
+          >
+            {liveDates.solarDatePlace}
+          </div>
+          <div
+            style={{
+              fontFamily: MOUL_FONT,
+              fontWeight: 400,
+              fontSize: T.signatureTitle.screenPx,
+              lineHeight: T.signatureTitle.lineHeight,
+              marginTop: 4,
+              whiteSpace: 'nowrap'
+            }}
+          >
             អ្នកធ្វើរបាយការណ៍
           </div>
         </div>
@@ -467,11 +662,11 @@ export function OfficialStudentStatsListDocument({
   const isPrevOnly = Boolean(paperMeta?.isPrevYearList);
   const showActionsCol = !isPrevOnly && !isExportingPdf && Boolean(onOpenEditStudent || onJumpToEnrollStudent);
 
-  // Split rows cleanly across A4 pages so long lists (e.g. 56 students) print cleanly without overflowing
+  // Split rows cleanly across A4 pages so long lists print cleanly at Rule 22 canonical typography without overflowing
   const pages = useMemo(() => {
     if (rows.length === 0) return [{ rows: [], startIdx: 0 }];
-    const FIRST_PAGE_MAX = 23;
-    const NEXT_PAGE_MAX = 29;
+    const FIRST_PAGE_MAX = 20;
+    const NEXT_PAGE_MAX = 25;
     const out = [];
     let cursor = 0;
     while (cursor < rows.length) {
@@ -481,6 +676,9 @@ export function OfficialStudentStatsListDocument({
     }
     return out;
   }, [rows]);
+
+  const listTitleText = paperMeta?.title || 'បញ្ជីឈ្មោះសមណសិស្ស';
+  const listTitleFontSize = listTitleText.length > 52 ? T.titleSub.screenPx : T.titleMain.screenPx;
 
   return (
     <div
@@ -505,18 +703,18 @@ export function OfficialStudentStatsListDocument({
             className="admin-a4-page-sheet"
             data-orientation="portrait"
             style={{
-              width: '794px',
-              minWidth: '794px',
-              maxWidth: '794px',
-              minHeight: '1123px',
+              width: `${A4_P.widthPx}px`,
+              minWidth: `${A4_P.widthPx}px`,
+              maxWidth: `${A4_P.widthPx}px`,
+              minHeight: `${A4_P.heightPx}px`,
               background: '#ffffff',
               color: '#000000',
-              padding: '36px 42px 40px',
+              padding: '36px 42px 42px',
               boxSizing: 'border-box',
               boxShadow: '0 10px 28px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.06)',
               borderRadius: 2,
-              fontFamily: DOC_FONTS.body,
-              fontSize: '10pt',
+              fontFamily: SIEMREAP_FONT,
+              fontSize: T.body.screenPx,
               lineHeight: 1.58,
               position: 'relative',
               margin: '0 auto',
@@ -527,20 +725,53 @@ export function OfficialStudentStatsListDocument({
             {isFirst && (
               <>
                 <div style={{ textAlign: 'center', marginBottom: 10 }}>
-                  <div style={{ fontFamily: DOC_FONTS.moul, fontSize: '11.2pt', lineHeight: 1.8 }}>
+                  <div
+                    style={{
+                      fontFamily: MOUL_FONT,
+                      fontWeight: 400,
+                      fontSize: T.kingdom.screenPx,
+                      lineHeight: T.kingdom.lineHeight,
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
                     ព្រះរាជាណាចក្រកម្ពុជា
                   </div>
-                  <div style={{ fontFamily: DOC_FONTS.moul, fontSize: '10.2pt', lineHeight: 1.75 }}>
-                    ជាតិ សាសនា ព្រះមហាក្សត្រ
+                  <div
+                    style={{
+                      fontFamily: MOUL_FONT,
+                      fontWeight: 400,
+                      fontSize: T.motto.screenPx,
+                      lineHeight: T.motto.lineHeight,
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
                   </div>
-                  <div style={{ fontSize: '9.2pt', letterSpacing: '3px', marginTop: 1 }}>••••••</div>
+                  <div style={{ marginTop: 3 }}>
+                    <KhmerRoyalDivider width={118} height={8} color="#000000" />
+                  </div>
                 </div>
 
                 <div style={{ textAlign: 'center', marginBottom: 12 }}>
-                  <div style={{ fontFamily: DOC_FONTS.moul, fontSize: '11pt', lineHeight: 1.8 }}>
-                    {paperMeta?.title || 'បញ្ជីឈ្មោះសមណសិស្ស'}
+                  <div
+                    style={{
+                      fontFamily: MOUL_FONT,
+                      fontWeight: 400,
+                      fontSize: listTitleFontSize,
+                      lineHeight: T.titleMain.lineHeight
+                    }}
+                  >
+                    {listTitleText}
                   </div>
-                  <div style={{ fontSize: '9.8pt', fontWeight: 700, marginTop: 1 }}>
+                  <div
+                    style={{
+                      fontFamily: SIEMREAP_FONT,
+                      fontWeight: 400,
+                      fontSize: T.titleSchool.screenPx,
+                      lineHeight: T.titleSchool.lineHeight,
+                      marginTop: 2
+                    }}
+                  >
                     សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម
                     {gradeFilterLabel && gradeFilterLabel !== 'គ្រប់ថ្នាក់' ? ` • ${gradeFilterLabel}` : ''}
                   </div>
@@ -549,9 +780,18 @@ export function OfficialStudentStatsListDocument({
             )}
 
             {!isFirst && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9pt', color: '#334155', marginBottom: 8 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontFamily: SIEMREAP_FONT,
+                  fontSize: T.pageFooter.screenPx,
+                  color: '#334155',
+                  marginBottom: 8
+                }}
+              >
                 <span>{paperMeta?.title}</span>
-                <span>ទំព័រ {fmt(pageIdx + 1)} / {fmt(pages.length)}</span>
+                <span>ទំព័រទី{fmt(pageIdx + 1)} នៃ{fmt(pages.length)}</span>
               </div>
             )}
 
@@ -566,7 +806,7 @@ export function OfficialStudentStatsListDocument({
                   <th style={{ ...A4_TH_STYLE, width: '13%' }}>រាជធានី/ខេត្ត</th>
                   <th style={{ ...A4_TH_STYLE, width: '14%' }}>លេខទូរស័ព្ទ</th>
                   {showActionsCol && (
-                    <th className="no-print" style={{ ...A4_TH_STYLE, width: '8%', fontSize: '8.4pt' }}>
+                    <th className="no-print" style={{ ...A4_TH_STYLE, width: '8%', fontSize: 11.5 }}>
                       សកម្មភាព
                     </th>
                   )}
@@ -588,19 +828,19 @@ export function OfficialStudentStatsListDocument({
                     const cleanTel = toArabicDigits(String(stu.guardianPhone || '')).replace(/[^0-9+]/g, '');
                     return (
                       <tr key={`${paperMeta?.id}-${stu.id || stu.name}-${rowNo}`}>
-                        <td style={A4_TD_STYLE}>{fmt(rowNo)}</td>
+                        <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>{fmt(rowNo)}</td>
                         <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 7, fontWeight: 700 }}>
                           {stu.name}
                         </td>
-                        <td style={A4_TD_STYLE}>{gLabel || '—'}</td>
-                        <td style={{ ...A4_TD_STYLE, fontFamily: 'monospace', fontSize: '9pt' }}>
+                        <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>{gLabel || '—'}</td>
+                        <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>
                           {stu.studentId || '—'}
                         </td>
-                        <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 6, fontSize: '8.9pt' }}>
+                        <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 6 }}>
                           {buildStatsRowStatusNote(stu, paperMeta?.id)}
                         </td>
-                        <td style={{ ...A4_TD_STYLE, fontSize: '9pt' }}>{stu.province || '—'}</td>
-                        <td style={{ ...A4_TD_STYLE, fontSize: '9pt', whiteSpace: 'nowrap' }}>
+                        <td style={A4_TD_STYLE}>{stu.province || '—'}</td>
+                        <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>
                           {cleanTel ? (
                             <a href={`tel:${cleanTel}`} style={{ color: 'inherit', textDecoration: 'none' }}>
                               {fmt(stu.guardianPhone)}
@@ -644,21 +884,90 @@ export function OfficialStudentStatsListDocument({
 
             {isLast && (
               <>
-                <div style={{ marginTop: 10, fontWeight: 700, fontSize: '9.8pt' }}>
+                <div
+                  style={{
+                    marginTop: 10,
+                    fontFamily: SIEMREAP_FONT,
+                    fontWeight: 700,
+                    fontSize: T.signatureDate.screenPx
+                  }}
+                >
                   សរុបចំនួន៖ {fmt(rows.length)} អង្គ/នាក់
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 22, paddingLeft: 16, paddingRight: 16 }}>
-                  <div style={{ textAlign: 'center', width: '44%' }}>
-                    <div style={{ fontWeight: 700 }}>បានឃើញ និងឯកភាព</div>
-                    <div style={{ fontFamily: DOC_FONTS.moul, fontSize: '9.8pt', marginTop: 2 }}>
+                <div
+                  className="signature-block avoid-break"
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    marginTop: 20,
+                    paddingLeft: 10,
+                    paddingRight: 10
+                  }}
+                >
+                  <div style={{ textAlign: 'center', width: '46%' }}>
+                    <div
+                      style={{
+                        fontFamily: MOUL_FONT,
+                        fontWeight: 400,
+                        fontSize: T.motto.screenPx,
+                        lineHeight: T.signatureTitle.lineHeight,
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      បានឃើញ និងឯកភាព
+                    </div>
+                    <div
+                      style={{
+                        fontFamily: MOUL_FONT,
+                        fontWeight: 400,
+                        fontSize: T.signatureTitle.screenPx,
+                        lineHeight: T.signatureTitle.lineHeight,
+                        marginTop: 2,
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
                       ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សា
                     </div>
                   </div>
                   <div style={{ textAlign: 'center', width: '50%' }}>
-                    <div style={{ fontSize: '9.5pt' }}>{liveDates.lunarDateText}</div>
-                    <div style={{ fontSize: '9.5pt' }}>{liveDates.solarDatePlace}</div>
-                    <div style={{ fontFamily: DOC_FONTS.moul, fontSize: '9.8pt', marginTop: 3 }}>
+                    <div
+                      style={{
+                        fontFamily: SIEMREAP_FONT,
+                        lineHeight: T.signatureDate.lineHeight,
+                        ...getSingleLineAutoFitStyle(liveDates.lunarDateText, {
+                          baseFontSize: T.signatureDate.screenPx,
+                          maxChars: 42,
+                          minFontSize: 12.5
+                        })
+                      }}
+                    >
+                      {liveDates.lunarDateText}
+                    </div>
+                    <div
+                      style={{
+                        fontFamily: SIEMREAP_FONT,
+                        lineHeight: T.signatureDate.lineHeight,
+                        ...getSingleLineAutoFitStyle(liveDates.solarDatePlace, {
+                          baseFontSize: T.signatureDate.screenPx,
+                          maxChars: 42,
+                          minFontSize: 12.5
+                        })
+                      }}
+                    >
+                      {liveDates.solarDatePlace}
+                    </div>
+                    <div
+                      style={{
+                        fontFamily: MOUL_FONT,
+                        fontWeight: 400,
+                        fontSize: T.signatureTitle.screenPx,
+                        lineHeight: T.signatureTitle.lineHeight,
+                        marginTop: 4,
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
                       អ្នកធ្វើរបាយការណ៍
                     </div>
                   </div>
@@ -667,8 +976,17 @@ export function OfficialStudentStatsListDocument({
             )}
 
             {pages.length > 1 && (
-              <div style={{ position: 'absolute', bottom: 16, right: 42, fontSize: '8.5pt', color: '#475569' }}>
-                ទំព័រ {fmt(pageIdx + 1)} / {fmt(pages.length)}
+              <div
+                style={{
+                  position: 'absolute',
+                  bottom: 16,
+                  right: 42,
+                  fontFamily: SIEMREAP_FONT,
+                  fontSize: T.pageFooter.screenPx,
+                  color: '#475569'
+                }}
+              >
+                ទំព័រទី{fmt(pageIdx + 1)} នៃ{fmt(pages.length)}
               </div>
             )}
           </div>
@@ -679,10 +997,351 @@ export function OfficialStudentStatsListDocument({
 }
 
 /**
+ * Canonical 794px Portrait A4 Official Year-over-Year Comparison Paper (ក្រដាសតារាងប្រៀបធៀប)
+ * Strictly follows Rule 22 typography + Rule 11 single-edge hairlines.
+ */
+export function OfficialStudentYearComparisonDocument({
+  id = 'printable-student-overall-stats',
+  comparison,
+  useKhmerNumerals = true
+}) {
+  if (!comparison) return null;
+  const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v ?? ''));
+  const yAKh = fmt(comparison.yearA);
+  const yBKh = fmt(comparison.yearB);
+  const rangeA = `${yAKh}-${fmt(comparison.yearA + 1)}`;
+  const rangeB = `${yBKh}-${fmt(comparison.yearB + 1)}`;
+  const liveDates = getLiveTodayKhmerDates(new Date(), { useKhmerNumerals });
+
+  const formatDiff = (val, isCurrency = false) => {
+    const n = Number(val || 0);
+    if (n === 0) return fmt(0);
+    const absText = isCurrency ? formatKhrAmount(Math.abs(n), useKhmerNumerals) : fmt(Math.abs(n));
+    return n > 0 ? `+${absText}` : `-${absText}`;
+  };
+
+  const formatPct = (pct) => {
+    if (pct === null || pct === undefined) return '—';
+    if (pct === 0) return `${fmt(0)}%`;
+    return pct > 0 ? `+${fmt(pct)}%` : `-${fmt(Math.abs(pct))}%`;
+  };
+
+  const titleText = `តារាងប្រៀបធៀបស្ថិតិសមណសិស្ស ឆ្នាំសិក្សា ${rangeA} និង ${rangeB}`;
+
+  return (
+    <div
+      id={id}
+      className="printable-document admin-a4-page-sheet"
+      data-orientation="portrait"
+      style={{
+        width: `${A4_P.widthPx}px`,
+        minHeight: `${A4_P.heightPx}px`,
+        background: '#ffffff',
+        color: '#000000',
+        padding: '38px 46px 42px',
+        boxSizing: 'border-box',
+        fontFamily: SIEMREAP_FONT,
+        fontSize: T.body.screenPx,
+        lineHeight: 1.62,
+        position: 'relative',
+        margin: '0 auto'
+      }}
+    >
+      {/* Royal Header */}
+      <div style={{ textAlign: 'center', marginBottom: 12 }}>
+        <div
+          style={{
+            fontFamily: MOUL_FONT,
+            fontWeight: 400,
+            fontSize: T.kingdom.screenPx,
+            lineHeight: T.kingdom.lineHeight,
+            whiteSpace: 'nowrap'
+          }}
+        >
+          ព្រះរាជាណាចក្រកម្ពុជា
+        </div>
+        <div
+          style={{
+            fontFamily: MOUL_FONT,
+            fontWeight: 400,
+            fontSize: T.motto.screenPx,
+            lineHeight: T.motto.lineHeight,
+            whiteSpace: 'nowrap'
+          }}
+        >
+          ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+        </div>
+        <div style={{ marginTop: 3 }}>
+          <KhmerRoyalDivider width={118} height={8} color="#000000" />
+        </div>
+      </div>
+
+      {/* Document Title */}
+      <div style={{ textAlign: 'center', marginBottom: 14 }}>
+        <div
+          style={{
+            fontFamily: MOUL_FONT,
+            fontWeight: 400,
+            fontSize: titleText.length > 52 ? T.titleSub.screenPx : T.titleMain.screenPx,
+            lineHeight: T.titleMain.lineHeight
+          }}
+        >
+          {titleText}
+        </div>
+        <div
+          style={{
+            fontFamily: SIEMREAP_FONT,
+            fontWeight: 400,
+            fontSize: T.titleSchool.screenPx,
+            lineHeight: T.titleSchool.lineHeight,
+            marginTop: 2
+          }}
+        >
+          សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម
+        </div>
+      </div>
+
+      {/* Section 1: Per-Grade Comparison Table */}
+      <div
+        style={{
+          fontFamily: MOUL_FONT,
+          fontWeight: 400,
+          fontSize: T.sectionHeading.screenPx,
+          lineHeight: 1.65,
+          marginBottom: 5
+        }}
+      >
+        ១. តារាងប្រៀបធៀបចំនួនសមណសិស្សតាមថ្នាក់ ({rangeA} ទល់ {rangeB})
+      </div>
+      <table style={A4_TBL_STYLE}>
+        <thead>
+          <tr>
+            <th style={{ ...A4_TH_STYLE, width: '17%' }}>កម្រិតថ្នាក់</th>
+            <th style={A4_TH_STYLE}>ឆ្នាំ {yAKh}<br />(សរុប)</th>
+            <th style={A4_TH_STYLE}>ឆ្នាំ {yAKh}<br />(សកម្ម)</th>
+            <th style={A4_TH_STYLE}>ឆ្នាំ {yBKh}<br />(សរុប)</th>
+            <th style={A4_TH_STYLE}>ឆ្នាំ {yBKh}<br />(សកម្ម)</th>
+            <th style={A4_TH_STYLE}>កើន / ថយ<br />(សរុប)</th>
+            <th style={A4_TH_STYLE}>ភាគរយ<br />(%)</th>
+            <th style={A4_TH_STYLE}>ថ្មី / ចាស់<br />({yBKh})</th>
+          </tr>
+        </thead>
+        <tbody>
+          {comparison.gradeRows.map((g) => (
+            <tr key={g.gradeKey}>
+              <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8, fontWeight: 700 }}>{g.label}</td>
+              <td style={A4_TD_STYLE}>{fmt(g.totalA)}</td>
+              <td style={A4_TD_STYLE}>{fmt(g.activeA)}</td>
+              <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(g.totalB)}</td>
+              <td style={A4_TD_STYLE}>{fmt(g.activeB)}</td>
+              <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{formatDiff(g.diffTotal)}</td>
+              <td style={A4_TD_STYLE}>{formatPct(g.pctTotal)}</td>
+              <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>
+                {fmt(g.newB)} / {fmt(g.oldB)}
+              </td>
+            </tr>
+          ))}
+          <tr>
+            <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8, fontWeight: 700 }}>សរុបរួម</td>
+            <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.totals.totalA)}</td>
+            <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.totals.activeA)}</td>
+            <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.totals.totalB)}</td>
+            <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.totals.activeB)}</td>
+            <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{formatDiff(comparison.totals.diffTotal)}</td>
+            <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{formatPct(comparison.totals.pctTotal)}</td>
+            <td style={{ ...A4_TD_STYLE, fontWeight: 700, whiteSpace: 'nowrap' }}>
+              {fmt(comparison.totals.newB)} / {fmt(comparison.totals.oldB)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Section 2: Key Indicators Comparison */}
+      <div
+        style={{
+          fontFamily: MOUL_FONT,
+          fontWeight: 400,
+          fontSize: T.sectionHeading.screenPx,
+          lineHeight: 1.65,
+          marginTop: 16,
+          marginBottom: 5
+        }}
+      >
+        ២. ប្រៀបធៀបសូចនាករសំខាន់ៗរវាងឆ្នាំសិក្សាទាំងពីរ
+      </div>
+      <table style={A4_TBL_STYLE}>
+        <thead>
+          <tr>
+            <th style={{ ...A4_TH_STYLE, width: '7%' }}>ល.រ</th>
+            <th style={{ ...A4_TH_STYLE, width: '43%' }}>សូចនាករប្រៀបធៀប</th>
+            <th style={{ ...A4_TH_STYLE, width: '16%' }}>ឆ្នាំ {yAKh}</th>
+            <th style={{ ...A4_TH_STYLE, width: '16%' }}>ឆ្នាំ {yBKh}</th>
+            <th style={{ ...A4_TH_STYLE, width: '18%' }}>កើន / ថយ</th>
+          </tr>
+        </thead>
+        <tbody>
+          {comparison.indicatorRows.map((ind, idx) => (
+            <tr key={ind.id}>
+              <td style={A4_TD_STYLE}>{fmt(idx + 1)}</td>
+              <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8, fontWeight: 700 }}>{ind.label}</td>
+              <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>
+                {ind.isCurrency ? formatKhrAmount(ind.valA, useKhmerNumerals) : fmt(ind.valA)} {ind.unit}
+              </td>
+              <td style={{ ...A4_TD_STYLE, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                {ind.isCurrency ? formatKhrAmount(ind.valB, useKhmerNumerals) : fmt(ind.valB)} {ind.unit}
+              </td>
+              <td style={{ ...A4_TD_STYLE, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                {formatDiff(ind.diff, ind.isCurrency)} {ind.unit}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {/* Section 3: Cross-Year Student Flow Summary */}
+      <div
+        style={{
+          fontFamily: MOUL_FONT,
+          fontWeight: 400,
+          fontSize: T.sectionHeading.screenPx,
+          lineHeight: 1.65,
+          marginTop: 16,
+          marginBottom: 5
+        }}
+      >
+        ៣. សង្ខេបការផ្លាស់ប្ដូរសមណសិស្សពីឆ្នាំ {yAKh} ទៅឆ្នាំ {yBKh}
+      </div>
+      {comparison.hasDataA && comparison.hasDataB ? (
+        <table style={A4_TBL_STYLE}>
+          <thead>
+            <tr>
+              <th style={{ ...A4_TH_STYLE, width: '25%' }}>បន្តការសិក្សា</th>
+              <th style={{ ...A4_TH_STYLE, width: '25%' }}>មិនទាន់មកចុះឈ្មោះ</th>
+              <th style={{ ...A4_TH_STYLE, width: '25%' }}>បញ្ចប់ថ្នាក់ទី៣</th>
+              <th style={{ ...A4_TH_STYLE, width: '25%' }}>ធ្លាប់លុប→ត្រឡប់វិញ</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.reEnrolledCount)} អង្គ</td>
+              <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.notYetEnrolledCount)} អង្គ</td>
+              <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.graduatedCount)} អង្គ</td>
+              <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.returnedAfterRemovalCount)} អង្គ</td>
+            </tr>
+          </tbody>
+        </table>
+      ) : (
+        <div
+          style={{
+            fontFamily: SIEMREAP_FONT,
+            fontSize: T.tableCompact.cellPx,
+            padding: '8px 12px',
+            border: '0.55px solid #4b5563',
+            lineHeight: 1.6
+          }}
+        >
+          <strong>កំណត់សម្គាល់៖</strong>{' '}
+          {!comparison.hasDataA && !comparison.hasDataB
+            ? `ឆ្នាំសិក្សា ${rangeA} និង ${rangeB} មិនទាន់មានទិន្នន័យសមណសិស្សនៅឡើយទេ។`
+            : !comparison.hasDataB
+              ? `ឆ្នាំសិក្សា ${rangeB} មិនទាន់មានទិន្នន័យចុះឈ្មោះនៅឡើយទេ — ប្រព័ន្ធនឹងគណនាប្រៀបធៀបស្វ័យប្រវត្តិភ្លាមពេលមានទិន្នន័យឆ្នាំ ${yBKh}។`
+              : `ឆ្នាំសិក្សា ${rangeA} មិនទាន់មានទិន្នន័យក្នុងប្រព័ន្ធនៅឡើយទេ។`}
+        </div>
+      )}
+
+      {/* Signature Footer */}
+      <div
+        className="signature-block avoid-break"
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          marginTop: 26,
+          paddingLeft: 10,
+          paddingRight: 10
+        }}
+      >
+        <div style={{ textAlign: 'center', width: '46%' }}>
+          <div
+            style={{
+              fontFamily: MOUL_FONT,
+              fontWeight: 400,
+              fontSize: T.motto.screenPx,
+              lineHeight: T.signatureTitle.lineHeight,
+              whiteSpace: 'nowrap'
+            }}
+          >
+            បានឃើញ និងឯកភាព
+          </div>
+          <div
+            style={{
+              fontFamily: MOUL_FONT,
+              fontWeight: 400,
+              fontSize: T.signatureTitle.screenPx,
+              lineHeight: T.signatureTitle.lineHeight,
+              marginTop: 2,
+              whiteSpace: 'nowrap'
+            }}
+          >
+            ព្រះនាយកសាលាពុទ្ធិកបឋមសិក្សា
+          </div>
+        </div>
+        <div style={{ textAlign: 'center', width: '50%' }}>
+          <div
+            style={{
+              fontFamily: SIEMREAP_FONT,
+              lineHeight: T.signatureDate.lineHeight,
+              ...getSingleLineAutoFitStyle(liveDates.lunarDateText, {
+                baseFontSize: T.signatureDate.screenPx,
+                maxChars: 42,
+                minFontSize: 12.5
+              })
+            }}
+          >
+            {liveDates.lunarDateText}
+          </div>
+          <div
+            style={{
+              fontFamily: SIEMREAP_FONT,
+              lineHeight: T.signatureDate.lineHeight,
+              ...getSingleLineAutoFitStyle(liveDates.solarDatePlace, {
+                baseFontSize: T.signatureDate.screenPx,
+                maxChars: 42,
+                minFontSize: 12.5
+              })
+            }}
+          >
+            {liveDates.solarDatePlace}
+          </div>
+          <div
+            style={{
+              fontFamily: MOUL_FONT,
+              fontWeight: 400,
+              fontSize: T.signatureTitle.screenPx,
+              lineHeight: T.signatureTitle.lineHeight,
+              marginTop: 4,
+              whiteSpace: 'nowrap'
+            }}
+          >
+            អ្នកធ្វើរបាយការណ៍
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Interactive 1-Row Merged KPI Cards + Instant Official A4 Paper Viewer for «ស្ថិតិរួម» (/mp)
  */
 export default function StudentOverallStatsPanel({
   stats,
+  comparisonData = null,
+  comparisonYears = [],
+  compareYearA = null,
+  compareYearB = null,
+  onChangeCompareYearA = null,
+  onChangeCompareYearB = null,
   selectedPaper = 'summary',
   onSelectPaper = null,
   isMobile = false,
@@ -714,7 +1373,7 @@ export default function StudentOverallStatsPanel({
   );
 
   const filteredPaperRows = useMemo(() => {
-    if (activePaper === 'summary') return [];
+    if (activePaper === 'summary' || activePaper === 'comparison') return [];
     const raw = stats.lists[activePaper] || [];
     const q = toArabicDigits(String(searchText || '').trim()).toLowerCase();
     const qCompact = q.replace(/\s+/g, '');
@@ -745,21 +1404,21 @@ export default function StudentOverallStatsPanel({
     if (diff === null || diff === undefined) return null;
     if (diff > 0) {
       return (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10.5, fontWeight: 800, padding: '1px 5.5px', borderRadius: 999, background: '#dcfce7', color: '#15803d' }}>
-          <TrendingUp size={10.5} /> +{fmt(diff)}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2.5, fontSize: 12, fontWeight: 800, padding: '2px 7px', borderRadius: 999, background: '#dcfce7', color: '#15803d' }}>
+          <TrendingUp size={12} /> +{fmt(diff)}
         </span>
       );
     }
     if (diff < 0) {
       return (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10.5, fontWeight: 800, padding: '1px 5.5px', borderRadius: 999, background: '#fee2e2', color: '#b91c1c' }}>
-          <TrendingDown size={10.5} /> -{fmt(Math.abs(diff))}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2.5, fontSize: 12, fontWeight: 800, padding: '2px 7px', borderRadius: 999, background: '#fee2e2', color: '#b91c1c' }}>
+          <TrendingDown size={12} /> -{fmt(Math.abs(diff))}
         </span>
       );
     }
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, fontSize: 10.5, fontWeight: 800, padding: '1px 5.5px', borderRadius: 999, background: '#f1f5f9', color: '#475569' }}>
-        <Minus size={10.5} /> ០
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2.5, fontSize: 12, fontWeight: 800, padding: '2px 7px', borderRadius: 999, background: '#f1f5f9', color: '#475569' }}>
+        <Minus size={12} /> ០
       </span>
     );
   };
@@ -775,16 +1434,17 @@ export default function StudentOverallStatsPanel({
           setPaper(id);
         }}
         style={{
-          padding: '2px 7px',
+          padding: '3.5px 9px',
           borderRadius: 999,
-          border: `1px solid ${active ? activeColor : '#cbd5e1'}`,
+          border: `1.2px solid ${active ? activeColor : '#cbd5e1'}`,
           background: active ? activeColor : activeBg || '#ffffff',
           color: active ? '#ffffff' : activeColor,
-          fontSize: 10.4,
+          fontSize: 12.2,
           fontWeight: 800,
           fontFamily: 'inherit',
           cursor: 'pointer',
-          whiteSpace: 'nowrap'
+          whiteSpace: 'nowrap',
+          lineHeight: 1.35
         }}
       >
         {label}
@@ -800,7 +1460,7 @@ export default function StudentOverallStatsPanel({
       title: 'សរុបឆ្នាំនេះ (ថ្មី/ចាស់)',
       value: `${fmt(t.currentTotal)} អង្គ`,
       badge: renderDeltaBadge(t.diffVsPrevActive),
-      icon: <Users size={15} color="#0f766e" />,
+      icon: <Users size={17} color="#0f766e" />,
       bg: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)',
       border: '#5eead4',
       valueColor: '#0f172a',
@@ -811,17 +1471,26 @@ export default function StudentOverallStatsPanel({
     },
     {
       mainId: stats.hasPrevYearComparison ? 'notYetEnrolled' : 'removedCurrent',
-      activeIds: stats.hasPrevYearComparison ? ['notYetEnrolled', 'graduatedPrev'] : ['removedCurrent'],
+      activeIds: stats.hasPrevYearComparison
+        ? ['notYetEnrolled', 'graduatedPrev']
+        : ['removedCurrent', 'removedCurrentNew', 'removedCurrentOld'],
       title: stats.hasPrevYearComparison ? `មិនទាន់ចុះឈ្មោះ (${fmt(stats.prevYear)})` : 'លុបឈ្មោះ / បោះបង់',
       value: `${fmt(stats.hasPrevYearComparison ? t.notYetEnrolledCount : t.currentRemoved)} អង្គ`,
-      badge: null,
-      icon: <Clock size={15} color="#d97706" />,
+      badge: stats.hasPrevYearComparison ? null : (
+        <span style={{ fontSize: 11.8, fontWeight: 800, color: '#047857', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '1.5px 7px', borderRadius: 999, whiteSpace: 'nowrap' }}>
+          សកម្ម {fmt(t.currentActive)}
+        </span>
+      ),
+      icon: <Clock size={17} color="#d97706" />,
       bg: 'linear-gradient(135deg, #fffbeb 0%, #ffffff 100%)',
       border: '#fcd34d',
       valueColor: '#b45309',
       pills: stats.hasPrevYearComparison
         ? [renderMiniPill('graduatedPrev', `ចប់ទី៣ ${fmt(t.graduatedPrevCount)}`, '#475569', '#f8fafc')]
-        : [renderMiniPill('removedCurrent', `សកម្ម ${fmt(t.currentActive)}`, '#b45309', '#fef3c7')]
+        : [
+            renderMiniPill('removedCurrentNew', `ថ្មី ${fmt(t.currentRemovedNew)}`, '#b45309', '#fef3c7'),
+            renderMiniPill('removedCurrentOld', `ចាស់ ${fmt(t.currentRemovedOld)}`, '#b91c1c', '#fef2f2')
+          ]
     },
     {
       mainId: stats.hasPrevYearComparison ? 'prevRemovedReturned' : 'missingPhotos',
@@ -833,7 +1502,7 @@ export default function StudentOverallStatsPanel({
         ? `${fmt(t.prevRemovedReturnedCount)} / ${fmt(t.prevRemovedAll)}`
         : `${fmt(stats.lists.missingPhotos.length)} អង្គ`,
       badge: null,
-      icon: <RotateCcw size={15} color="#7c3aed" />,
+      icon: <RotateCcw size={17} color="#7c3aed" />,
       bg: 'linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%)',
       border: '#c4b5fd',
       valueColor: '#6d28d9',
@@ -853,11 +1522,11 @@ export default function StudentOverallStatsPanel({
       title: 'បង់លុយ & ឯកសារ',
       value: `${fmt(t.paidCount)} / ${fmt(t.currentTotal)}`,
       badge: (
-        <span style={{ fontSize: 10, fontWeight: 800, color: '#047857', background: '#dcfce7', padding: '1px 5.5px', borderRadius: 999 }}>
+        <span style={{ fontSize: 12, fontWeight: 800, color: '#047857', background: '#dcfce7', padding: '2px 7px', borderRadius: 999, whiteSpace: 'nowrap' }}>
           {formatKhrAmount(t.totalCollectedKhr, useKhmerNumerals)} ៛
         </span>
       ),
-      icon: <CheckSquare size={15} color="#059669" />,
+      icon: <CheckSquare size={17} color="#059669" />,
       bg: 'linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%)',
       border: '#86efac',
       valueColor: '#047857',
@@ -872,7 +1541,7 @@ export default function StudentOverallStatsPanel({
       title: 'រង់ចាំ Test / ID',
       value: `${fmt(t.pendingIdCount)} អង្គ`,
       badge: null,
-      icon: <Tag size={15} color="#2563eb" />,
+      icon: <Tag size={17} color="#2563eb" />,
       bg: 'linear-gradient(135deg, #eff6ff 0%, #ffffff 100%)',
       border: '#93c5fd',
       valueColor: '#1d4ed8',
@@ -892,7 +1561,7 @@ export default function StudentOverallStatsPanel({
           isMobile
             ? {
                 display: 'flex',
-                gap: 8,
+                gap: 9,
                 overflowX: 'auto',
                 scrollbarWidth: 'none',
                 paddingBottom: 2,
@@ -901,7 +1570,7 @@ export default function StudentOverallStatsPanel({
             : {
                 display: 'grid',
                 gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-                gap: 9
+                gap: 10
               }
         }
       >
@@ -920,9 +1589,9 @@ export default function StudentOverallStatsPanel({
                 }
               }}
               style={{
-                minWidth: isMobile ? 168 : 0,
+                minWidth: isMobile ? 205 : 0,
                 flex: isMobile ? '0 0 auto' : undefined,
-                padding: '9px 10px',
+                padding: '11px 12px',
                 borderRadius: 13,
                 border: `${isCardActive ? '2px' : '1.5px'} solid ${isCardActive ? '#0f766e' : card.border}`,
                 background: card.bg,
@@ -930,23 +1599,23 @@ export default function StudentOverallStatsPanel({
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                gap: 5,
+                gap: 7,
                 boxShadow: isCardActive ? '0 4px 12px rgba(15, 118, 110, 0.16)' : '0 1px 4px rgba(15, 23, 42, 0.04)'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                <span style={{ fontSize: 11, fontWeight: 800, color: '#475569', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+                <span style={{ fontSize: 13, fontWeight: 800, color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {card.title}
                 </span>
                 <span style={{ flexShrink: 0 }}>{card.icon}</span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: isMobile ? 17 : 18.5, fontWeight: 900, color: card.valueColor, lineHeight: 1.15 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: isMobile ? 20.5 : 22.5, fontWeight: 900, color: card.valueColor, lineHeight: 1.15 }}>
                   {card.value}
                 </span>
                 {card.badge}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                 {card.pills}
               </div>
             </div>
@@ -993,11 +1662,37 @@ export default function StudentOverallStatsPanel({
             <BarChart3 size={13.5} /> ក្រដាសសង្ខេបស្ថិតិរួម
           </button>
 
+          <button
+            type="button"
+            onClick={() => setPaper('comparison')}
+            style={{
+              height: 31,
+              padding: '0 11px',
+              borderRadius: 9,
+              border: `1.5px solid ${activePaper === 'comparison' ? '#1d4ed8' : '#cbd5e1'}`,
+              background: activePaper === 'comparison' ? '#1d4ed8' : '#f8fafc',
+              color: activePaper === 'comparison' ? '#ffffff' : '#1e293b',
+              fontSize: 11.8,
+              fontWeight: 800,
+              fontFamily: 'inherit',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              cursor: 'pointer'
+            }}
+          >
+            <ArrowLeftRight size={13.5} /> ក្រដាសតារាងប្រៀបធៀប
+          </button>
+
           <span style={{ fontSize: 11.8, fontWeight: 800, color: '#0369a1', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <FileText size={13.5} />
             <span>
               កំពុងមើល៖ {paperMeta.short}
-              {activePaper !== 'summary' ? ` (${fmt(filteredPaperRows.length)} អង្គ)` : ` • ${academicRange}`}
+              {activePaper === 'comparison' && comparisonData
+                ? ` • ${fmt(comparisonData.yearA)} ↔ ${fmt(comparisonData.yearB)}`
+                : activePaper !== 'summary'
+                  ? ` (${fmt(filteredPaperRows.length)} អង្គ)`
+                  : ` • ${academicRange}`}
             </span>
           </span>
 
@@ -1008,7 +1703,58 @@ export default function StudentOverallStatsPanel({
           )}
         </div>
 
-        {activePaper !== 'summary' && (
+        {activePaper === 'comparison' && comparisonYears.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11.4, fontWeight: 800, color: '#475569' }}>ប្រៀបធៀប៖</span>
+            <select
+              value={String(compareYearA || '')}
+              onChange={(e) => onChangeCompareYearA && onChangeCompareYearA(Number(e.target.value))}
+              style={{
+                height: 30,
+                padding: '0 8px',
+                borderRadius: 8,
+                border: '1.5px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#0f172a',
+                fontSize: 11.8,
+                fontWeight: 800,
+                fontFamily: 'inherit',
+                cursor: 'pointer'
+              }}
+            >
+              {comparisonYears.map((yr) => (
+                <option key={`ya-${yr}`} value={String(yr)}>
+                  {fmt(yr)}-{fmt(yr + 1)}
+                </option>
+              ))}
+            </select>
+            <span style={{ fontSize: 12, fontWeight: 900, color: '#1d4ed8' }}>↔</span>
+            <select
+              value={String(compareYearB || '')}
+              onChange={(e) => onChangeCompareYearB && onChangeCompareYearB(Number(e.target.value))}
+              style={{
+                height: 30,
+                padding: '0 8px',
+                borderRadius: 8,
+                border: '1.5px solid #cbd5e1',
+                background: '#ffffff',
+                color: '#0f172a',
+                fontSize: 11.8,
+                fontWeight: 800,
+                fontFamily: 'inherit',
+                cursor: 'pointer'
+              }}
+            >
+              {comparisonYears.map((yr) => (
+                <option key={`yb-${yr}`} value={String(yr)}>
+                  {fmt(yr)}-{fmt(yr + 1)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {activePaper !== 'summary' && activePaper !== 'comparison' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <div style={{ position: 'relative', width: isMobile ? 165 : 200 }}>
               <Search size={13} color="#64748b" style={{ position: 'absolute', left: 9, top: 9, pointerEvents: 'none' }} />
@@ -1059,10 +1805,19 @@ export default function StudentOverallStatsPanel({
         )}
       </div>
 
-      {/* LIVE OFFICIAL A4 PAPER DISPLAY (Summary Report OR Any Clicked Box's Student List Paper!) */}
-      <A4SheetScaler key={`stats-paper-${stats.year}-${activePaper}-${gradeFilter}`} orientation="portrait">
+      {/* LIVE OFFICIAL A4 PAPER DISPLAY (Summary Report | Year Comparison | Clicked Box List!) */}
+      <A4SheetScaler
+        key={`stats-paper-${stats.year}-${activePaper}-${gradeFilter}-${compareYearA || ''}-${compareYearB || ''}`}
+        orientation="portrait"
+      >
         {activePaper === 'summary' ? (
           <OfficialStudentOverallStatsDocument id={docId} stats={stats} useKhmerNumerals={useKhmerNumerals} />
+        ) : activePaper === 'comparison' ? (
+          <OfficialStudentYearComparisonDocument
+            id={docId}
+            comparison={comparisonData}
+            useKhmerNumerals={useKhmerNumerals}
+          />
         ) : (
           <OfficialStudentStatsListDocument
             id={docId}

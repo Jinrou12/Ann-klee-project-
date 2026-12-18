@@ -1379,12 +1379,14 @@ export const INITIAL_STUDENT_PROFILES_2026 = {
 };
 
 /**
- * Verified 2026–2027 Student IDs (អត្តលេខ / ID សម្គាល់ — 100 matched across 4 grades).
+ * Verified 2026–2027 Student IDs (អត្តលេខ / ID — 102 matched across 4 grades: 1227–1328 contiguous, 0 gaps).
  * Keyed by stable profile id so grade transfers (e.g. prof-k-1 ឃី ម៉េងលាភ in g1) stay 100% accurate.
+ * Remaining 3 dropped/inactive students (prof-k-19, prof-k-23, prof-k-24) are intentionally left blank.
  */
 export const STUDENT_IDS_2026_BY_PROFILE_ID = {
   // ថ្នាក់មត្តេយ្យ (+ prof-k-1 ឃី ម៉េងលាភ ដែលបច្ចុប្បន្ននៅថ្នាក់ទី១)
   'prof-k-1': '1307',
+  'prof-k-2': '1308',
   'prof-k-3': '1309',
   'prof-k-4': '1310',
   'prof-k-5': '1311',
@@ -1403,6 +1405,7 @@ export const STUDENT_IDS_2026_BY_PROFILE_ID = {
   'prof-k-18': '1324',
   'prof-k-20': '1326',
   'prof-k-21': '1327',
+  'prof-k-22': '1325',
 
   // ថ្នាក់ទី១
   'prof-g1-1': '1284',
@@ -1514,6 +1517,13 @@ const STUDENT_IDS_2026_BY_COMPACT_NAME = (() => {
 export function applySeededStudentIds2026(profilesObj) {
   if (!profilesObj || typeof profilesObj !== 'object') return profilesObj;
   const next = { ...profilesObj };
+  const usedIds = new Set();
+  ['k', 'g1', 'g2', 'g3'].forEach((gKey) => {
+    (next[gKey] || []).forEach((row) => {
+      const existing = String(row?.studentId || '').trim();
+      if (existing) usedIds.add(existing);
+    });
+  });
   ['k', 'g1', 'g2', 'g3'].forEach((gKey) => {
     if (!Array.isArray(next[gKey])) return;
     next[gKey] = next[gKey].map((row) => {
@@ -1522,7 +1532,9 @@ export function applySeededStudentIds2026(profilesObj) {
       const byId = STUDENT_IDS_2026_BY_PROFILE_ID[row.id];
       const byName = STUDENT_IDS_2026_BY_COMPACT_NAME.get(normalizeCompactStudentName(row.name));
       const matchedId = byId || byName || '';
-      return matchedId ? { ...row, studentId: matchedId } : row;
+      if (!matchedId || usedIds.has(matchedId)) return row;
+      usedIds.add(matchedId);
+      return { ...row, studentId: matchedId };
     });
   });
   return next;

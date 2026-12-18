@@ -52,7 +52,11 @@ import {
   getLandscapeCellAutoFitStyle
 } from '../utils/documentTypographyStandard';
 import { INITIAL_STUDENT_PROFILES_2026, buildAutoStudentIdPlan } from '../utils/studentHistoryData';
-import { buildStudentOverallStats } from '../utils/studentOverallStatsEngine';
+import {
+  buildStudentOverallStats,
+  listAvailableComparisonYears,
+  buildStudentYearComparison
+} from '../utils/studentOverallStatsEngine';
 import {
   buildPublicStudentEnrollUrl,
   fetchStudentEnrollConfig,
@@ -338,29 +342,29 @@ function OfficialStudentProfilesDoc({
         >
           <colgroup>
             <col style={{ width: '3.5%' }} />
-            <col style={{ width: '13.5%' }} />
+            <col style={{ width: '5.5%' }} />
+            <col style={{ width: '15%' }} />
             <col style={{ width: '5.5%' }} />
             <col style={{ width: '4.5%' }} />
-            <col style={{ width: '8.5%' }} />
+            <col style={{ width: '9%' }} />
             <col style={{ width: '4%' }} />
-            <col style={{ width: '9.5%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '13.5%' }} />
             <col style={{ width: '10.5%' }} />
+            <col style={{ width: '10.5%' }} />
+            <col style={{ width: '10.5%' }} />
+            <col style={{ width: '10.5%' }} />
+            <col style={{ width: '11%' }} />
             <InlineActionCol show={showActionCol} width={actionColWidth} />
           </colgroup>
           <thead>
             <tr>
               <th rowSpan={2} style={thStyle}>ល.រ</th>
+              <th rowSpan={2} style={thStyle}>ID</th>
               <th rowSpan={2} style={thStyle}>គោត្តនាម-នាម</th>
               <th rowSpan={2} style={thStyle}>ភេទ</th>
               <th rowSpan={2} style={thStyle}>សិស្ស</th>
               <th rowSpan={2} style={thStyle}>ថ្ងៃខែឆ្នាំកំណើត</th>
               <th rowSpan={2} style={thStyle}>អាយុ</th>
               <th colSpan={4} style={thStyle}>ទីកន្លែងកំណើត</th>
-              <th rowSpan={2} style={thStyle}>ID សម្គាល់</th>
               <th rowSpan={2} style={thStyle}>លេខទូរស័ព្ទ</th>
               <InlineActionTh show={showActionCol} rowSpan={2} width={actionColWidth} />
             </tr>
@@ -460,7 +464,7 @@ function OfficialStudentProfilesDoc({
                       ? (e) => {
                           const td = e.target.closest ? e.target.closest('td') : null;
                           const colIdx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
-                          const fields = ['no', 'name', 'gender', 'status', 'dob', 'age', 'village', 'commune', 'district', 'province', 'studentId', 'guardianPhone'];
+                          const fields = ['no', 'studentId', 'name', 'gender', 'status', 'dob', 'age', 'village', 'commune', 'district', 'province', 'guardianPhone'];
                           const focus = fields[colIdx] && fields[colIdx] !== 'no' ? fields[colIdx] : 'name';
                           startEdit(focus);
                         }
@@ -476,22 +480,22 @@ function OfficialStudentProfilesDoc({
                   style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
                 >
                   <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
-                  {renderCell('name', r.name, 'left', 'text', 132)}
-                  {renderCell('gender', r.gender, 'center', 'gender', 54)}
-                  {renderCell('status', r.status, 'center', 'status', 44)}
-                  {renderCell('dob', fmt(r.dob), 'center', 'text', 84)}
-                  {renderCell('age', fmt(r.age), 'center', 'text', 38)}
-                  {renderCell('village', r.village, 'center', 'text', 94)}
-                  {renderCell('commune', r.commune, 'center', 'text', 88)}
-                  {renderCell('district', r.district, 'center', 'text', 88)}
-                  {renderCell('province', r.province, 'center', 'text', 88)}
-                  {renderCell('studentId', r.studentId || '', 'center', 'text', 132)}
+                  {renderCell('studentId', r.studentId || '', 'center', 'text', 56)}
+                  {renderCell('name', r.name, 'left', 'text', 150)}
+                  {renderCell('gender', r.gender, 'center', 'gender', 55)}
+                  {renderCell('status', r.status, 'center', 'status', 45)}
+                  {renderCell('dob', fmt(r.dob), 'center', 'text', 90)}
+                  {renderCell('age', fmt(r.age), 'center', 'text', 40)}
+                  {renderCell('village', r.village, 'center', 'text', 104)}
+                  {renderCell('commune', r.commune, 'center', 'text', 104)}
+                  {renderCell('district', r.district, 'center', 'text', 104)}
+                  {renderCell('province', r.province, 'center', 'text', 104)}
                   {renderCell(
                     'guardianPhone',
                     fmt(r.guardianPhone),
                     'center',
                     'text',
-                    102
+                    110
                   )}
                   {showActionCol && isEditing && onDeleteRow ? (
                     <td
@@ -1202,6 +1206,7 @@ export default function StudentHistoryView({
   const [gradeTab, setGradeTab] = useState('k'); // 'k' | 'g1' | 'g2' | 'g3'
   const [profileSheetMode, setProfileSheetMode] = useState('student'); // 'student' | 'guardian' (right paper bookmark!)
   const [enrollStatusFilter, setEnrollStatusFilter] = useState('all'); // 'all' | 'missing_personal' | 'missing_guardian' | 'unpaid' | 'paid' | 'complete'
+  const [enrollSubFilter, setEnrollSubFilter] = useState('all'); // 'all' | 'photo' | 'dob' | 'birthplace' | 'name' | 'guardian_name' | 'parent_phone' | 'abbot_phone'
   const [enrollGradeScope, setEnrollGradeScope] = useState('all'); // 'all' | 'k' | 'g1' | 'g2' | 'g3'
   const [selectedEnrollKey, setSelectedEnrollKey] = useState(''); // '' = blank form, or `${gradeKey}:${rowId}`
   const [enrollPreviewMode, setEnrollPreviewMode] = useState('a4'); // 'a4' | 'docs'
@@ -1210,6 +1215,8 @@ export default function StudentHistoryView({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'ថ្មី' | 'ចាស់'
   const [rowModal, setRowModal] = useState(null);
+  const [drawerTab, setDrawerTab] = useState('personal'); // 'personal' | 'guardian' | 'monastic'
+  const [showExtraPhones, setShowExtraPhones] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
   const [isEditingHistory, setIsEditingHistory] = useState(false);
@@ -1417,6 +1424,31 @@ export default function StudentHistoryView({
       }),
     [activeYear, gradesData, adminReports, studentMaster]
   );
+
+  const comparisonYearInfo = useMemo(
+    () => listAvailableComparisonYears({ activeYear, adminReports }),
+    [activeYear, adminReports]
+  );
+  const [compareYearA, setCompareYearA] = useState(() => comparisonYearInfo.defaultYearA);
+  const [compareYearB, setCompareYearB] = useState(() => comparisonYearInfo.defaultYearB);
+
+  useEffect(() => {
+    setCompareYearA(comparisonYearInfo.defaultYearA);
+    setCompareYearB(comparisonYearInfo.defaultYearB);
+  }, [activeYear, comparisonYearInfo.defaultYearA, comparisonYearInfo.defaultYearB]);
+
+  const yearComparisonData = useMemo(
+    () =>
+      buildStudentYearComparison({
+        yearA: compareYearA,
+        yearB: compareYearB,
+        activeYear,
+        gradesData,
+        adminReports,
+        studentMaster
+      }),
+    [compareYearA, compareYearB, activeYear, gradesData, adminReports, studentMaster]
+  );
   const isNewYear = yNum > 2026;
   const canDockRightProfileBookmark = !isMobile && viewportWidth >= 1320;
   const profileDesktopScale =
@@ -1506,6 +1538,7 @@ export default function StudentHistoryView({
         id: `admin-${storageKey}`,
         studentProfilesV1: true,
         seededStudentIds2026: true,
+        seededStudentIds2026GapFillV2: true,
         ...nextGrades
       });
       publishReturningStudentDirectory(activeYear, nextGrades).catch(() => {});
@@ -1540,15 +1573,49 @@ export default function StudentHistoryView({
     let missingPersonal = 0;
     let missingGuardian = 0;
     let complete = 0;
+    let missPhoto = 0;
+    let missDob = 0;
+    let missBirthplace = 0;
+    let missName = 0;
+    let missGuardianName = 0;
+    let missParentPhone = 0;
+    let missAbbotPhone = 0;
     scoped.forEach((r) => {
       const c = r.__checklist;
       if (c.paidDone) paid += 1;
       else unpaid += 1;
-      if (!c.personalDone) missingPersonal += 1;
-      if (!c.guardianDone) missingGuardian += 1;
+      if (!c.personalDone) {
+        missingPersonal += 1;
+        const pKeys = c.personalMissingKeys || [];
+        if (pKeys.includes('photo')) missPhoto += 1;
+        if (pKeys.includes('dob')) missDob += 1;
+        if (pKeys.includes('birthplace')) missBirthplace += 1;
+        if (pKeys.includes('name')) missName += 1;
+      }
+      if (!c.guardianDone) {
+        missingGuardian += 1;
+        const gKeys = c.guardianMissingKeys || [];
+        if (gKeys.includes('guardian_name')) missGuardianName += 1;
+        if (gKeys.includes('parent_phone')) missParentPhone += 1;
+        if (gKeys.includes('abbot_phone')) missAbbotPhone += 1;
+      }
       if (c.allDone) complete += 1;
     });
-    return { total: scoped.length, paid, unpaid, missingPersonal, missingGuardian, complete };
+    return {
+      total: scoped.length,
+      paid,
+      unpaid,
+      missingPersonal,
+      missingGuardian,
+      complete,
+      missPhoto,
+      missDob,
+      missBirthplace,
+      missName,
+      missGuardianName,
+      missParentPhone,
+      missAbbotPhone
+    };
   }, [allGradeEnrollRows, enrollGradeScope]);
 
   const filteredEnrollRows = useMemo(() => {
@@ -1558,8 +1625,14 @@ export default function StudentHistoryView({
     return allGradeEnrollRows.filter((r) => {
       if (enrollGradeScope !== 'all' && r.__gradeKey !== enrollGradeScope) return false;
       const c = r.__checklist;
-      if (enrollStatusFilter === 'missing_personal' && c.personalDone) return false;
-      if (enrollStatusFilter === 'missing_guardian' && c.guardianDone) return false;
+      if (enrollStatusFilter === 'missing_personal') {
+        if (c.personalDone) return false;
+        if (enrollSubFilter !== 'all' && !(c.personalMissingKeys || []).includes(enrollSubFilter)) return false;
+      }
+      if (enrollStatusFilter === 'missing_guardian') {
+        if (c.guardianDone) return false;
+        if (enrollSubFilter !== 'all' && !(c.guardianMissingKeys || []).includes(enrollSubFilter)) return false;
+      }
       if (enrollStatusFilter === 'unpaid' && c.paidDone) return false;
       if (enrollStatusFilter === 'paid' && !c.paidDone) return false;
       if (enrollStatusFilter === 'complete' && !c.allDone) return false;
@@ -1574,7 +1647,7 @@ export default function StudentHistoryView({
         String(r.guardianPhone || '').toLowerCase().includes(qAscii)
       );
     });
-  }, [allGradeEnrollRows, enrollGradeScope, enrollStatusFilter, searchQuery]);
+  }, [allGradeEnrollRows, enrollGradeScope, enrollStatusFilter, enrollSubFilter, searchQuery]);
 
   const selectedEnrollStudent = useMemo(() => {
     if (!selectedEnrollKey) return null;
@@ -1630,6 +1703,7 @@ export default function StudentHistoryView({
         id: `admin-${storageKey}`,
         studentProfilesV1: true,
         seededStudentIds2026: true,
+        seededStudentIds2026GapFillV2: true,
         dismissedEnrollIds: nextDismissed,
         ...nextGrades
       });
@@ -1860,6 +1934,7 @@ export default function StudentHistoryView({
         id: `admin-${storageKey}`,
         studentProfilesV1: true,
         seededStudentIds2026: true,
+        seededStudentIds2026GapFillV2: true,
         ...gradesData,
         enrollFormTemplate: cleanTpl
       });
@@ -1875,7 +1950,7 @@ export default function StudentHistoryView({
   }, [canEdit, enrollTemplateDraft, onUpdateAdminReport, storageKey, rawSaved, gradesData, activeYear, showToast]);
 
   const openEditRowDrawer = useCallback(
-    (row, overrideGradeKey = null) => {
+    (row, overrideGradeKey = null, initialTab = null) => {
       if (!row) return;
       setEnrollTemplateDraft(null);
       const resolvedGradeKey = overrideGradeKey || row.__gradeKey || gradeTab;
@@ -1884,12 +1959,19 @@ export default function StudentHistoryView({
       delete cleanRow.__gradeLabel;
       delete cleanRow.__enrollKey;
       delete cleanRow.__checklist;
+      const inferredAbbot =
+        row.guardianType === 'abbot' ||
+        (Boolean(String(row.abbotName || '').trim()) &&
+          !String(row.fatherName || '').trim() &&
+          !String(row.motherName || '').trim());
+      setDrawerTab(initialTab || (isGuardianSheet ? 'guardian' : 'personal'));
+      setShowExtraPhones(Boolean(String(row.secondaryPhone || '').trim() || String(row.thirdPhone || '').trim()));
       setRowModal({
         gradeKey: resolvedGradeKey,
         isNew: false,
         form: {
           ...cleanRow,
-          guardianType: row.guardianType === 'abbot' ? 'abbot' : 'parents',
+          guardianType: inferredAbbot ? 'abbot' : 'parents',
           fatherName: row.fatherName || '',
           motherName: row.motherName || '',
           abbotName: row.abbotName || '',
@@ -1897,7 +1979,10 @@ export default function StudentHistoryView({
           guardianCommune: row.guardianCommune || '',
           guardianDistrict: row.guardianDistrict || '',
           guardianProvince: row.guardianProvince || '',
-          guardianPhoneOwner: resolveGuardianPhoneOwner(row),
+          guardianPhoneOwner: resolveGuardianPhoneOwner({
+            ...row,
+            guardianType: inferredAbbot ? 'abbot' : 'parents'
+          }),
           secondaryPhone: row.secondaryPhone || '',
           secondaryPhoneOwner: resolveSecondaryPhoneOwner(row),
           thirdPhone: row.thirdPhone || '',
@@ -1921,7 +2006,7 @@ export default function StudentHistoryView({
         }
       });
     },
-    [gradeTab]
+    [gradeTab, isGuardianSheet]
   );
 
   const handleQuickTogglePhoneOwner = useCallback(
@@ -1952,11 +2037,78 @@ export default function StudentHistoryView({
     [canEdit, gradesData, gradeTab, commitGrades]
   );
 
+  const checkDuplicateStudentBeforeSave = useCallback(
+    ({ excludeId = null, name = '', dob = '', studentId = '' }) => {
+      const targetNameKey = normalizeStudentNameKey(name);
+      const targetId = toArabicDigits(String(studentId || '')).trim();
+      const targetDob = toArabicDigits(String(dob || '')).replace(/\s+/g, '').trim();
+
+      let idConflict = null;
+      let nameConflict = null;
+
+      for (const gt of GRADE_TABS) {
+        const rows = gradesData[gt.id] || [];
+        for (const row of rows) {
+          if (!row || (excludeId && row.id === excludeId)) continue;
+          const rowId = toArabicDigits(String(row.studentId || '')).trim();
+          if (targetId && rowId && rowId === targetId && !idConflict) {
+            idConflict = { row, gradeLabel: gt.label };
+          }
+          const rowNameKey = normalizeStudentNameKey(row.name);
+          if (targetNameKey && rowNameKey && rowNameKey === targetNameKey && !nameConflict) {
+            nameConflict = { row, gradeLabel: gt.label };
+          }
+        }
+      }
+
+      if (idConflict) {
+        alert(
+          `⚠️ លេខ ID «${targetId}» មានម្ចាស់រួចហើយ!\n` +
+            `• សមណសិស្ស៖ ${idConflict.row.name} (${idConflict.gradeLabel})\n` +
+            `សូមប្ដូរទៅប្រើលេខ ID ផ្សេង ដើម្បីកុំឱ្យជាន់គ្នា។`
+        );
+        return false;
+      }
+
+      if (nameConflict) {
+        const existingDob = toArabicDigits(String(nameConflict.row.dob || '')).replace(/\s+/g, '').trim();
+        const isSameOrUnknownDob = !targetDob || !existingDob || targetDob === existingDob;
+        if (isSameOrUnknownDob) {
+          alert(
+            `⚠️ ឈ្មោះ «${nameConflict.row.name}» មានក្នុង ${nameConflict.gradeLabel} រួចហើយ!\n` +
+              `សូមពិនិត្យឡើងវិញ ដើម្បីកុំឱ្យស្ទួនទិន្នន័យសមណសិស្សដដែល។`
+          );
+          return false;
+        }
+        const okDifferentPerson = window.confirm(
+          `⚠️ មានសមណសិស្សឈ្មោះ «${nameConflict.row.name}» ក្នុង ${nameConflict.gradeLabel} រួចហើយ (កើតថ្ងៃ ${nameConflict.row.dob})។\n` +
+            `តើសមណសិស្សថ្មីនេះពិតជាអង្គ/នាក់ផ្សេងគ្នាដែលឈ្មោះដូចគ្នាមែនទេ?`
+        );
+        if (!okDifferentPerson) return false;
+      }
+
+      return true;
+    },
+    [gradesData]
+  );
+
   const handleSaveRow = () => {
     if (!rowModal) return;
     const name = String(rowModal.form.name || '').trim();
     if (!name) {
       alert('សូមបញ្ចូលគោត្តនាម-នាមសមណសិស្ស!');
+      return;
+    }
+    const cleanDob = toArabicDigits(String(rowModal.form.dob || '')).trim();
+    const cleanStudentId = toArabicDigits(String(rowModal.form.studentId || '')).trim();
+    if (
+      !checkDuplicateStudentBeforeSave({
+        excludeId: rowModal.isNew ? null : rowModal.form.id,
+        name,
+        dob: cleanDob,
+        studentId: cleanStudentId
+      })
+    ) {
       return;
     }
     const gKey = rowModal.gradeKey;
@@ -1973,9 +2125,9 @@ export default function StudentHistoryView({
     const clean = {
       ...rowModal.form,
       name,
-      dob: toArabicDigits(String(rowModal.form.dob || '')).trim(),
+      dob: cleanDob,
       age: toArabicDigits(String(rowModal.form.age || '')).trim(),
-      studentId: String(rowModal.form.studentId || '').trim(),
+      studentId: cleanStudentId,
       guardianType: gType,
       fatherName: String(rowModal.form.fatherName || '').trim(),
       motherName: String(rowModal.form.motherName || '').trim(),
@@ -2007,6 +2159,19 @@ export default function StudentHistoryView({
     const name = String(values?.name || '').trim();
     if (!name) {
       showToast('ឈ្មោះមិនអាចទទេបានទេ');
+      return;
+    }
+    const existingRow = (gradesData[gradeTab] || []).find((r) => r.id === rowId);
+    if (
+      existingRow &&
+      normalizeStudentNameKey(name) !== normalizeStudentNameKey(existingRow.name) &&
+      !checkDuplicateStudentBeforeSave({
+        excludeId: rowId,
+        name,
+        dob: existingRow.dob || '',
+        studentId: ''
+      })
+    ) {
       return;
     }
     const fName = String(values.fatherName || '').trim();
@@ -2052,6 +2217,18 @@ export default function StudentHistoryView({
       showToast('ឈ្មោះមិនអាចទទេបានទេ');
       return;
     }
+    const cleanDob = toArabicDigits(String(values.dob || '')).trim();
+    const cleanStudentId = toArabicDigits(String(values.studentId || '')).trim();
+    if (
+      !checkDuplicateStudentBeforeSave({
+        excludeId: rowId,
+        name,
+        dob: cleanDob,
+        studentId: cleanStudentId
+      })
+    ) {
+      return;
+    }
     const list = (gradesData[gradeTab] || []).map((r) =>
       r.id === rowId
         ? {
@@ -2059,13 +2236,13 @@ export default function StudentHistoryView({
             name,
             gender: values.gender || 'បព្វជិត',
             status: values.status || 'ថ្មី',
-            dob: toArabicDigits(String(values.dob || '')).trim(),
+            dob: cleanDob,
             age: toArabicDigits(String(values.age || '')).trim(),
             village: String(values.village || '').trim(),
             commune: String(values.commune || '').trim(),
             district: String(values.district || '').trim(),
             province: String(values.province || '').trim(),
-            studentId: String(values.studentId || '').trim(),
+            studentId: cleanStudentId,
             guardianPhone: toArabicDigits(String(values.guardianPhone || '')).trim()
           }
         : r
@@ -2291,40 +2468,73 @@ export default function StudentHistoryView({
         [/ទី៣|ទី ៣|3/, 'g3']
       ];
       let importedTotal = 0;
+      let skippedDupRows = 0;
+      let clearedDupIds = 0;
+      const seenNameDobKeys = new Set();
+      const seenStudentIds = new Set();
       for (const sName of wb.SheetNames) {
         const hit = mapSheets.find(([re]) => re.test(sName));
         if (!hit) continue;
         const gKey = hit[1];
         const rows = XLSX.utils.sheet_to_json(wb.Sheets[sName], { header: 1, defval: '', raw: true });
-        const headerRowText = (rows[1] || []).concat(rows[2] || []).map((c) => String(c || ''));
+        const headerCandidates = [rows[0] || [], rows[1] || [], rows[2] || [], rows[3] || []];
+        const headerRowText = headerCandidates.flat().map((c) => String(c || ''));
         const hasSeparateParents = headerRowText.some((h) => h.includes('ឪពុក')) && headerRowText.some((h) => h.includes('ម្ដាយ') || h.includes('ម្តាយ'));
+        const isLeadingIdCol =
+          !hasSeparateParents &&
+          headerCandidates.some((hr) => /\bid\b|សម្គាល់|អត្តលេខ/i.test(String(hr[1] || '').trim()));
         const hasStudentIdCol = !hasSeparateParents && headerRowText.some((h) => /\bid\b|សម្គាល់|អត្តលេខ/i.test(h));
         const list = [];
         for (let i = 2; i < rows.length; i++) {
           const r = rows[i] || [];
-          const name = String(r[1] || '').trim();
+          const nameIdx = isLeadingIdCol ? 2 : 1;
+          const name = String(r[nameIdx] || '').trim();
           if (!name || name.includes('គោត្តនាម')) continue;
-          let dob = String(r[4] || '').trim();
-          if (typeof r[4] === 'number' && r[4] > 20000) {
-            const d = XLSX.SSF.parse_date_code(r[4]);
+          const dobIdx = isLeadingIdCol ? 5 : 4;
+          let dob = String(r[dobIdx] || '').trim();
+          if (typeof r[dobIdx] === 'number' && r[dobIdx] > 20000) {
+            const d = XLSX.SSF.parse_date_code(r[dobIdx]);
             if (d) dob = `${String(d.d).padStart(2, '0')}/${String(d.m).padStart(2, '0')}/${d.y}`;
           }
-          const studentId = hasStudentIdCol ? String(r[10] || '').trim() : '';
+          let studentId = toArabicDigits(
+            isLeadingIdCol
+              ? String(r[1] || '').trim()
+              : hasStudentIdCol
+                ? String(r[10] || '').trim()
+                : ''
+          ).trim();
+          const nameKey = normalizeStudentNameKey(name);
+          const dobKey = toArabicDigits(dob).replace(/\s+/g, '').trim();
+          const dupRowKey = `${nameKey}|${dobKey}`;
+          if (nameKey && seenNameDobKeys.has(dupRowKey)) {
+            skippedDupRows += 1;
+            continue;
+          }
+          if (nameKey) seenNameDobKeys.add(dupRowKey);
+          if (studentId) {
+            if (seenStudentIds.has(studentId)) {
+              studentId = '';
+              clearedDupIds += 1;
+            } else {
+              seenStudentIds.add(studentId);
+            }
+          }
           const fatherName = hasSeparateParents ? String(r[10] || '').trim() : '';
           const motherName = hasSeparateParents ? String(r[11] || '').trim() : '';
-          const phoneColIdx = hasSeparateParents ? 12 : hasStudentIdCol ? 11 : 10;
+          const phoneColIdx = hasSeparateParents ? 12 : isLeadingIdCol || hasStudentIdCol ? 11 : 10;
           const rawPhone = toArabicDigits(String(r[phoneColIdx] || '')).replace(/[^0-9]/g, '');
+          const off = isLeadingIdCol ? 1 : 0;
           list.push({
             id: `prof-${gKey}-imp-${list.length + 1}`,
             name,
-            gender: String(r[2] || 'បព្វជិត').trim(),
-            status: String(r[3] || '').trim() === 'ចាស' ? 'ចាស់' : (String(r[3] || 'ថ្មី').trim() || 'ថ្មី'),
+            gender: String(r[2 + off] || 'បព្វជិត').trim(),
+            status: String(r[3 + off] || '').trim() === 'ចាស' ? 'ចាស់' : (String(r[3 + off] || 'ថ្មី').trim() || 'ថ្មី'),
             dob,
-            age: String(r[5] || '').trim(),
-            village: String(r[6] || '').trim(),
-            commune: String(r[7] || '').trim(),
-            district: String(r[8] || '').trim(),
-            province: String(r[9] || '').trim(),
+            age: String(r[5 + off] || '').trim(),
+            village: String(r[6 + off] || '').trim(),
+            commune: String(r[7 + off] || '').trim(),
+            district: String(r[8 + off] || '').trim(),
+            province: String(r[9 + off] || '').trim(),
             studentId,
             fatherName,
             motherName,
@@ -2337,7 +2547,11 @@ export default function StudentHistoryView({
         }
       }
       if (importedTotal === 0) throw new Error('រកមិនឃើញទិន្នន័យប្រវត្តិរូបសមណសិស្សក្នុងឯកសារ Excel នេះទេ!');
-      commitGrades(next, `បាន Import ប្រវត្តិរូបសមណសិស្ស ${fmtNum(importedTotal)} អង្គ/នាក់`);
+      const dedupeNote =
+        skippedDupRows > 0 || clearedDupIds > 0
+          ? ` (បានច្រោះស្ទួន ${fmtNum(skippedDupRows)} ជួរ${clearedDupIds > 0 ? ` • ដក ID ជាន់ ${fmtNum(clearedDupIds)}` : ''})`
+          : '';
+      commitGrades(next, `បាន Import ប្រវត្តិរូបសមណសិស្ស ${fmtNum(importedTotal)} អង្គ/នាក់${dedupeNote}`);
     } catch (err) {
       alert(err?.message || 'មិនអាច Import ឯកសារ Excel បានទេ');
     }
@@ -2391,6 +2605,75 @@ export default function StudentHistoryView({
   const handleDownloadWord = async () => {
     if (isStatsTab) {
       const st = overallStats;
+      if (selectedStatsPaper === 'comparison' && yearComparisonData) {
+        const cmp = yearComparisonData;
+        const yAKh = fmtNum(cmp.yearA);
+        const yBKh = fmtNum(cmp.yearB);
+        const rangeA = `${yAKh}-${fmtNum(cmp.yearA + 1)}`;
+        const rangeB = `${yBKh}-${fmtNum(cmp.yearB + 1)}`;
+        const fmtDiffW = (val, isCurr = false) => {
+          const n = Number(val || 0);
+          if (n === 0) return fmtNum(0);
+          const absTxt = isCurr ? fmtNum(Math.abs(n).toLocaleString('en-US')) : fmtNum(Math.abs(n));
+          return n > 0 ? `+${absTxt}` : `-${absTxt}`;
+        };
+        const fmtPctW = (p) => (p === null || p === undefined ? '—' : p === 0 ? `${fmtNum(0)}%` : p > 0 ? `+${fmtNum(p)}%` : `-${fmtNum(Math.abs(p))}%`);
+        await exportGenericAdminDocToWord({
+          fileName: `តារាងប្រៀបធៀបសមណសិស្ស_${cmp.yearA}_${cmp.yearB}.docx`,
+          orientation: 'portrait',
+          centeredKingdomHeader: true,
+          hideRoyalHeader: false,
+          mobileWysiwyg: isMobile,
+          titleBlocks: [
+            { text: `តារាងប្រៀបធៀបស្ថិតិសមណសិស្ស ឆ្នាំសិក្សា ${rangeA} និង ${rangeB}`, sizePt: DOC_TYPOGRAPHY.titleMain.wordPt, moul: true },
+            { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម', sizePt: DOC_TYPOGRAPHY.titleSchool.wordPt, moul: false }
+          ],
+          table: {
+            colPercents: [18, 11, 11, 11, 11, 12, 11, 15],
+            headerRows: [
+              [
+                { text: 'កម្រិតថ្នាក់' },
+                { text: `ឆ្នាំ ${yAKh} (សរុប)` },
+                { text: `ឆ្នាំ ${yAKh} (សកម្ម)` },
+                { text: `ឆ្នាំ ${yBKh} (សរុប)` },
+                { text: `ឆ្នាំ ${yBKh} (សកម្ម)` },
+                { text: 'កើន / ថយ' },
+                { text: 'ភាគរយ' },
+                { text: `ថ្មី / ចាស់ (${yBKh})` }
+              ]
+            ],
+            rows: [
+              ...cmp.gradeRows.map((g) => [
+                { text: g.label, align: 'left' },
+                { text: fmtNum(g.totalA), align: 'center' },
+                { text: fmtNum(g.activeA), align: 'center' },
+                { text: fmtNum(g.totalB), align: 'center' },
+                { text: fmtNum(g.activeB), align: 'center' },
+                { text: fmtDiffW(g.diffTotal), align: 'center' },
+                { text: fmtPctW(g.pctTotal), align: 'center' },
+                { text: `${fmtNum(g.newB)} / ${fmtNum(g.oldB)}`, align: 'center' }
+              ]),
+              [
+                { text: 'សរុបរួម', align: 'left' },
+                { text: fmtNum(cmp.totals.totalA), align: 'center' },
+                { text: fmtNum(cmp.totals.activeA), align: 'center' },
+                { text: fmtNum(cmp.totals.totalB), align: 'center' },
+                { text: fmtNum(cmp.totals.activeB), align: 'center' },
+                { text: fmtDiffW(cmp.totals.diffTotal), align: 'center' },
+                { text: fmtPctW(cmp.totals.pctTotal), align: 'center' },
+                { text: `${fmtNum(cmp.totals.newB)} / ${fmtNum(cmp.totals.oldB)}`, align: 'center' }
+              ]
+            ]
+          },
+          afterTableParagraphs: cmp.indicatorRows.map((ind) => ({
+            text: `• ${ind.label}៖ ឆ្នាំ ${yAKh} = ${ind.isCurrency ? fmtNum(Number(ind.valA || 0).toLocaleString('en-US')) : fmtNum(ind.valA)} ${ind.unit} | ឆ្នាំ ${yBKh} = ${ind.isCurrency ? fmtNum(Number(ind.valB || 0).toLocaleString('en-US')) : fmtNum(ind.valB)} ${ind.unit} (${fmtDiffW(ind.diff, ind.isCurrency)} ${ind.unit})`,
+            bold: ind.id === 'total' || ind.id === 'active',
+            sizePt: DOC_TYPOGRAPHY.signatureDate.wordPt,
+            align: 'left'
+          }))
+        });
+        return;
+      }
       if (selectedStatsPaper !== 'summary') {
         const listRows = st.lists[selectedStatsPaper] || [];
         const isPrevOnly = activeStatsPaperMeta.isPrevYearList;
@@ -2401,8 +2684,8 @@ export default function StudentHistoryView({
           hideRoyalHeader: false,
           mobileWysiwyg: isMobile,
           titleBlocks: [
-            { text: activeStatsPaperMeta.title, sizePt: 11, moul: true },
-            { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម', sizePt: 9.8, moul: false }
+            { text: activeStatsPaperMeta.title, sizePt: DOC_TYPOGRAPHY.titleMain.wordPt, moul: true },
+            { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម', sizePt: DOC_TYPOGRAPHY.titleSchool.wordPt, moul: false }
           ],
           table: {
             colPercents: [6, 23, 13, 10, 21, 13, 14],
@@ -2431,7 +2714,7 @@ export default function StudentHistoryView({
             {
               text: `សរុបចំនួន៖ ${fmtNum(listRows.length)} អង្គ/នាក់`,
               bold: true,
-              sizePt: 10,
+              sizePt: DOC_TYPOGRAPHY.signatureDate.wordPt,
               align: 'left'
             }
           ]
@@ -2515,8 +2798,8 @@ export default function StudentHistoryView({
         hideRoyalHeader: false,
         mobileWysiwyg: isMobile,
         titleBlocks: [
-          { text: `របាយការណ៍ស្ថិតិរួមសមណសិស្ស ឆ្នាំសិក្សា ${academicYearRange}`, sizePt: 11.5, moul: true },
-          { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម', sizePt: 10, moul: false }
+          { text: `របាយការណ៍ស្ថិតិរួមសមណសិស្ស ឆ្នាំសិក្សា ${academicYearRange}`, sizePt: DOC_TYPOGRAPHY.titleMain.wordPt, moul: true },
+          { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម', sizePt: DOC_TYPOGRAPHY.titleSchool.wordPt, moul: false }
         ],
         table: {
           colPercents,
@@ -2527,7 +2810,7 @@ export default function StudentHistoryView({
           {
             text: `• សរុបសមណសិស្ស៖ ${fmtNum(t.currentTotal)} អង្គ (សិស្សថ្មី ${fmtNum(t.newCount)} អង្គ • សិស្សចាស់ ${fmtNum(t.oldCount)} អង្គ • បង់លុយរួច ${fmtNum(t.paidCount)} អង្គ)`,
             bold: true,
-            sizePt: 10,
+            sizePt: DOC_TYPOGRAPHY.signatureDate.wordPt,
             align: 'left'
           },
           ...(hasPrev
@@ -2535,7 +2818,7 @@ export default function StudentHistoryView({
                 {
                   text: `• សិស្សឆ្នាំមុនមិនទាន់មកចុះឈ្មោះ៖ ${fmtNum(t.notYetEnrolledCount)} អង្គ (មិនរាប់អ្នកចប់ទី៣ ${fmtNum(t.graduatedPrevCount)} អង្គ) • ធ្លាប់លុបឈ្មោះត្រឡប់មកវិញ៖ ${fmtNum(t.prevRemovedReturnedCount)} អង្គ`,
                   bold: false,
-                  sizePt: 10,
+                  sizePt: DOC_TYPOGRAPHY.signatureDate.wordPt,
                   align: 'left'
                 }
               ]
@@ -2543,7 +2826,7 @@ export default function StudentHistoryView({
           {
             text: `• ឯកសារខ្វះ៖ ខ្វះអាណាព្យាបាល ${fmtNum(t.missingGuardianCount)} • ខ្វះរូប ៤×៦ ${fmtNum(t.missingPhoto4x6Count)} • ខ្វះពាក្យចុះឈ្មោះ ${fmtNum(t.missingEnrollFormCount)} • ខ្វះសំបុត្រកំណើត ${fmtNum(t.missingBirthCertCount)}`,
             bold: false,
-            sizePt: 9.8,
+            sizePt: DOC_TYPOGRAPHY.signatureDate.wordPt,
             align: 'left'
           }
         ]
@@ -2635,17 +2918,17 @@ export default function StudentHistoryView({
         { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម', sizePt: 10.5, moul: false }
       ],
       table: {
-        colPercents: [3.5, 13.5, 5.5, 4.5, 8.5, 4, 9.5, 9, 9, 9, 13.5, 10.5],
+        colPercents: [3.5, 5.5, 15, 5.5, 4.5, 9, 4, 10.5, 10.5, 10.5, 10.5, 11],
         headerRows: [
           [
             { text: 'ល.រ', rowSpan: 2 },
+            { text: 'ID', rowSpan: 2 },
             { text: 'គោត្តនាម-នាម', rowSpan: 2 },
             { text: 'ភេទ', rowSpan: 2 },
             { text: 'សិស្ស', rowSpan: 2 },
             { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
             { text: 'អាយុ', rowSpan: 2 },
             { text: 'ទីកន្លែងកំណើត', colSpan: 4 },
-            { text: 'ID សម្គាល់', rowSpan: 2 },
             { text: 'លេខទូរស័ព្ទ', rowSpan: 2 }
           ],
           [
@@ -2657,6 +2940,7 @@ export default function StudentHistoryView({
         ],
         rows: exportRows.map((r, i) => [
           { text: fmtNum(i + 1), align: 'center' },
+          { text: r.studentId || '', align: 'center' },
           { text: r.name, align: 'left' },
           { text: r.gender, align: 'center' },
           { text: r.status, align: 'center' },
@@ -2666,7 +2950,6 @@ export default function StudentHistoryView({
           { text: r.commune, align: 'center' },
           { text: r.district, align: 'center' },
           { text: r.province, align: 'center' },
-          { text: r.studentId || '', align: 'center' },
           { text: fmtNum(r.guardianPhone), align: 'center' }
         ])
       },
@@ -2767,6 +3050,60 @@ export default function StudentHistoryView({
             rows: summaryRows,
             afterTableLines: [
               `សរុបទឹកប្រាក់ចុះឈ្មោះបានទទួល៖ ${fmtNum(Number(t.totalCollectedKhr || 0).toLocaleString('en-US'))} រៀល • ធ្លាប់លុបត្រឡប់មកវិញ៖ ${fmtNum(t.prevRemovedReturnedCount)} អង្គ`
+            ]
+          },
+          {
+            sheetName: 'ប្រៀបធៀបឆ្នាំ',
+            orientation: 'landscape',
+            titleLines: [
+              `តារាងប្រៀបធៀបស្ថិតិសមណសិស្ស ឆ្នាំសិក្សា ${fmtNum(yearComparisonData.yearA)}-${fmtNum(yearComparisonData.yearA + 1)} និង ${fmtNum(yearComparisonData.yearB)}-${fmtNum(yearComparisonData.yearB + 1)}`,
+              'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម'
+            ],
+            colWidths: [18, 13, 13, 13, 13, 12, 11, 15],
+            headerRows: [
+              [
+                { text: 'កម្រិតថ្នាក់' },
+                { text: `ឆ្នាំ ${fmtNum(yearComparisonData.yearA)} (សរុប)` },
+                { text: `ឆ្នាំ ${fmtNum(yearComparisonData.yearA)} (សកម្ម)` },
+                { text: `ឆ្នាំ ${fmtNum(yearComparisonData.yearB)} (សរុប)` },
+                { text: `ឆ្នាំ ${fmtNum(yearComparisonData.yearB)} (សកម្ម)` },
+                { text: 'កើន / ថយ' },
+                { text: 'ភាគរយ (%)' },
+                { text: `ថ្មី / ចាស់ (${fmtNum(yearComparisonData.yearB)})` }
+              ]
+            ],
+            colAligns: ['left', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+            rows: [
+              ...yearComparisonData.gradeRows.map((g) => [
+                g.label,
+                fmtNum(g.totalA),
+                fmtNum(g.activeA),
+                fmtNum(g.totalB),
+                fmtNum(g.activeB),
+                g.diffTotal > 0 ? `+${fmtNum(g.diffTotal)}` : g.diffTotal < 0 ? `-${fmtNum(Math.abs(g.diffTotal))}` : fmtNum(0),
+                g.pctTotal === null ? '—' : g.pctTotal > 0 ? `+${fmtNum(g.pctTotal)}%` : g.pctTotal < 0 ? `-${fmtNum(Math.abs(g.pctTotal))}%` : `${fmtNum(0)}%`,
+                `${fmtNum(g.newB)} / ${fmtNum(g.oldB)}`
+              ]),
+              [
+                'សរុបរួម',
+                fmtNum(yearComparisonData.totals.totalA),
+                fmtNum(yearComparisonData.totals.activeA),
+                fmtNum(yearComparisonData.totals.totalB),
+                fmtNum(yearComparisonData.totals.activeB),
+                yearComparisonData.totals.diffTotal > 0
+                  ? `+${fmtNum(yearComparisonData.totals.diffTotal)}`
+                  : yearComparisonData.totals.diffTotal < 0
+                    ? `-${fmtNum(Math.abs(yearComparisonData.totals.diffTotal))}`
+                    : fmtNum(0),
+                yearComparisonData.totals.pctTotal === null
+                  ? '—'
+                  : yearComparisonData.totals.pctTotal > 0
+                    ? `+${fmtNum(yearComparisonData.totals.pctTotal)}%`
+                    : yearComparisonData.totals.pctTotal < 0
+                      ? `-${fmtNum(Math.abs(yearComparisonData.totals.pctTotal))}%`
+                      : `${fmtNum(0)}%`,
+                `${fmtNum(yearComparisonData.totals.newB)} / ${fmtNum(yearComparisonData.totals.oldB)}`
+              ]
             ]
           },
           {
@@ -2879,17 +3216,17 @@ export default function StudentHistoryView({
           `ប្រវត្តិរូបសមណសិស្ស ${label} ឆ្នាំសិក្សា ${academicYearRange}`,
           'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម'
         ],
-        colWidths: [6, 20, 9, 8, 13, 7, 14, 13, 13, 13, 18, 16],
+        colWidths: [6, 9, 22, 9, 8, 14, 7, 15, 15, 15, 15, 16],
         headerRows: [
           [
             { text: 'ល.រ', rowSpan: 2 },
+            { text: 'ID', rowSpan: 2 },
             { text: 'គោត្តនាម-នាម', rowSpan: 2 },
             { text: 'ភេទ', rowSpan: 2 },
             { text: 'សិស្ស', rowSpan: 2 },
             { text: 'ថ្ងៃខែឆ្នាំកំណើត', rowSpan: 2 },
             { text: 'អាយុ', rowSpan: 2 },
             { text: 'ទីកន្លែងកំណើត', colSpan: 4 },
-            { text: 'ID សម្គាល់', rowSpan: 2 },
             { text: 'លេខទូរស័ព្ទ', rowSpan: 2 }
           ],
           [
@@ -2899,9 +3236,10 @@ export default function StudentHistoryView({
             { text: 'រាជធានី/ខេត្ត', sub: true }
           ]
         ],
-        colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
+        colAligns: ['center', 'center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
         rows: gRows.map((r, i) => [
           fmtNum(i + 1),
+          r.studentId || '',
           r.name,
           r.gender,
           r.status,
@@ -2911,7 +3249,6 @@ export default function StudentHistoryView({
           r.commune,
           r.district,
           r.province,
-          r.studentId || '',
           fmtNum(r.guardianPhone)
         ]),
         afterTableLines: [`សរុបសមណសិស្ស${label}៖ ${fmtNum(gRows.length)} អង្គ/នាក់`]
@@ -3130,7 +3467,9 @@ export default function StudentHistoryView({
                   <>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        setDrawerTab('personal');
+                        setShowExtraPhones(false);
                         setRowModal({
                           gradeKey: gradeTab,
                           isNew: true,
@@ -3161,8 +3500,8 @@ export default function StudentHistoryView({
                             thirdPhone: '',
                             thirdPhoneOwner: 'abbot'
                           }
-                        })
-                      }
+                        });
+                      }}
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#334155', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
                     >
                       <Plus size={14} /> បន្ថែមប្រវត្តិសិស្ស
@@ -3281,7 +3620,7 @@ export default function StudentHistoryView({
               onDownloadPdf={handleDownloadPdf}
               onPrint={onPrint}
               isExportingPdf={isExportingPdf}
-              excelLabel={isProfilesTab || isStatsTab ? 'Excel (4 Sheets)' : 'Excel'}
+              excelLabel={isProfilesTab ? 'Excel (4 Sheets)' : isStatsTab ? 'Excel (5 Sheets)' : 'Excel'}
               reportTitle={
                 isStatsTab
                   ? `${activeStatsPaperMeta.filePrefix}_${activeYear}`
@@ -3430,6 +3769,12 @@ export default function StudentHistoryView({
           <StudentOverallStatsPanel
             key={`stats-panel-${activeYear}`}
             stats={overallStats}
+            comparisonData={yearComparisonData}
+            comparisonYears={comparisonYearInfo.years}
+            compareYearA={compareYearA}
+            compareYearB={compareYearB}
+            onChangeCompareYearA={setCompareYearA}
+            onChangeCompareYearB={setCompareYearB}
             selectedPaper={selectedStatsPaper}
             onSelectPaper={setSelectedStatsPaper}
             isMobile={isMobile}
@@ -3528,31 +3873,160 @@ export default function StudentHistoryView({
         >
           {/* LEFT PANE (PC): 3-Checkbox Registration & Payment Tracker Panel (Image 3) */}
           <div className="no-print" style={{ minWidth: 0, background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 16, padding: isMobile ? 12 : 14, boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {/* Summary Strip */}
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(5, 1fr)', gap: 7 }}>
-              <div style={{ padding: '7px 9px', borderRadius: 10, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: 10.6, fontWeight: 700, color: '#64748b', whiteSpace: 'nowrap' }}>សរុបចុះឈ្មោះ</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: '#0f172a' }}>{fmtNum(enrollStats.total)} អង្គ</div>
-              </div>
-              <div style={{ padding: '7px 9px', borderRadius: 10, background: '#ecfdf5', border: '1px solid #6ee7b7' }}>
-                <div style={{ fontSize: 10.6, fontWeight: 700, color: '#047857', whiteSpace: 'nowrap' }}>☑ បានបង់លុយ</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: '#047857' }}>{fmtNum(enrollStats.paid)} អង្គ</div>
-              </div>
-              <div style={{ padding: '7px 9px', borderRadius: 10, background: '#fffbeb', border: '1px solid #fcd34d' }}>
-                <div style={{ fontSize: 10.6, fontWeight: 700, color: '#b45309', whiteSpace: 'nowrap' }}>☐ មិនទាន់បង់</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: '#b45309' }}>{fmtNum(enrollStats.unpaid)} អង្គ</div>
-              </div>
-              <div style={{ padding: '7px 9px', borderRadius: 10, background: '#fef2f2', border: '1px solid #fecaca' }}>
-                <div style={{ fontSize: 10.6, fontWeight: 700, color: '#b91c1c', whiteSpace: 'nowrap' }}>☐ ខ្វះអាណា</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: '#b91c1c' }}>{fmtNum(enrollStats.missingGuardian)} អង្គ</div>
-              </div>
-              <div style={{ padding: '7px 9px', borderRadius: 10, background: '#eff6ff', border: '1px solid #93c5fd', gridColumn: isMobile ? 'span 2' : undefined }}>
-                <div style={{ fontSize: 10.6, fontWeight: 700, color: '#1d4ed8', whiteSpace: 'nowrap' }}>🌟 គ្រប់ទាំង ៣</div>
-                <div style={{ fontSize: 16, fontWeight: 900, color: '#1d4ed8' }}>{fmtNum(enrollStats.complete)} អង្គ</div>
-              </div>
+            {/* Clickable 6-Box Summary & Status Filter Strip (Embedded Filters — No Duplicate Pill Bar) */}
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(3, minmax(0, 1fr))' : 'repeat(6, minmax(0, 1fr))', gap: 6 }}>
+              {[
+                { id: 'all', label: 'សរុប', count: enrollStats.total, bg: '#f8fafc', border: '#cbd5e1', activeBg: '#0f172a', activeBorder: '#0f172a', color: '#0f172a', subColor: '#475569' },
+                { id: 'missing_personal', label: '☐ ខ្វះប្រវត្តិ', count: enrollStats.missingPersonal, bg: '#fff7ed', border: '#fed7aa', activeBg: '#ea580c', activeBorder: '#ea580c', color: '#c2410c', subColor: '#c2410c' },
+                { id: 'missing_guardian', label: '☐ ខ្វះអាណា', count: enrollStats.missingGuardian, bg: '#fef2f2', border: '#fecaca', activeBg: '#dc2626', activeBorder: '#dc2626', color: '#b91c1c', subColor: '#b91c1c' },
+                { id: 'unpaid', label: '☐ មិនទាន់បង់', count: enrollStats.unpaid, bg: '#fffbeb', border: '#fcd34d', activeBg: '#d97706', activeBorder: '#d97706', color: '#b45309', subColor: '#b45309' },
+                { id: 'paid', label: '☑ បានបង់', count: enrollStats.paid, bg: '#ecfdf5', border: '#6ee7b7', activeBg: '#059669', activeBorder: '#059669', color: '#047857', subColor: '#047857' },
+                { id: 'complete', label: '🌟 គ្រប់ ៣', count: enrollStats.complete, bg: '#eff6ff', border: '#93c5fd', activeBg: '#2563eb', activeBorder: '#2563eb', color: '#1d4ed8', subColor: '#1d4ed8' }
+              ].map((card) => {
+                const active = enrollStatusFilter === card.id;
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setEnrollStatusFilter((prev) => (prev === card.id && card.id !== 'all' ? 'all' : card.id));
+                      setEnrollSubFilter('all');
+                    }}
+                    title={`ចុចដើម្បីច្រោះ៖ ${card.label}`}
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: 10,
+                      border: `1.5px solid ${active ? card.activeBorder : card.border}`,
+                      background: active ? card.activeBg : card.bg,
+                      color: active ? '#ffffff' : card.color,
+                      textAlign: 'left',
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      boxShadow: active ? '0 3px 10px rgba(15, 23, 42, 0.16)' : 'none',
+                      transition: 'all 0.15s ease',
+                      minWidth: 0
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 10.4,
+                        fontWeight: 800,
+                        color: active ? 'rgba(255, 255, 255, 0.92)' : card.subColor,
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}
+                    >
+                      {card.label}
+                    </div>
+                    <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.25, marginTop: 1, whiteSpace: 'nowrap' }}>
+                      {fmtNum(card.count)} <span style={{ fontSize: 11.2, fontWeight: 700 }}>អង្គ</span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Search + Grade Scope + Blank Form Button */}
+            {/* Detailed Sub-Filter Bar for «ខ្វះប្រវត្តិ» & «ខ្វះអាណា» — Filter exact missing item in 1 tap! */}
+            {enrollStatusFilter === 'missing_personal' && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 5,
+                  padding: '6px 9px',
+                  borderRadius: 10,
+                  background: '#fff7ed',
+                  border: '1px solid #fed7aa'
+                }}
+              >
+                <span style={{ fontSize: 11.4, fontWeight: 800, color: '#9a3412', marginRight: 2 }}>
+                  ច្រោះតាមមុខខ្វះ៖
+                </span>
+                {[
+                  { id: 'all', label: `ទាំងអស់ (${fmtNum(enrollStats.missingPersonal)})` },
+                  { id: 'photo', label: `រូប ៤×៦ (${fmtNum(enrollStats.missPhoto)})` },
+                  { id: 'dob', label: `ថ្ងៃកំណើត (${fmtNum(enrollStats.missDob)})` },
+                  { id: 'birthplace', label: `ទីកន្លែងកើត (${fmtNum(enrollStats.missBirthplace)})` },
+                  ...(enrollStats.missName > 0 ? [{ id: 'name', label: `ឈ្មោះ (${fmtNum(enrollStats.missName)})` }] : [])
+                ].map((chip) => {
+                  const active = enrollSubFilter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setEnrollSubFilter(chip.id)}
+                      style={{
+                        padding: '3.5px 9px',
+                        borderRadius: 999,
+                        border: `1.5px solid ${active ? '#ea580c' : '#fdba74'}`,
+                        background: active ? '#ea580c' : '#ffffff',
+                        color: active ? '#ffffff' : '#9a3412',
+                        fontSize: 11.4,
+                        fontWeight: 800,
+                        fontFamily: 'inherit',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {enrollStatusFilter === 'missing_guardian' && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 5,
+                  padding: '6px 9px',
+                  borderRadius: 10,
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca'
+                }}
+              >
+                <span style={{ fontSize: 11.4, fontWeight: 800, color: '#991b1b', marginRight: 2 }}>
+                  ច្រោះតាមមុខខ្វះ៖
+                </span>
+                {[
+                  { id: 'all', label: `ទាំងអស់ (${fmtNum(enrollStats.missingGuardian)})` },
+                  { id: 'guardian_name', label: `ឈ្មោះ (${fmtNum(enrollStats.missGuardianName)})` },
+                  { id: 'parent_phone', label: `លេខម៉ែឪ (${fmtNum(enrollStats.missParentPhone)})` },
+                  { id: 'abbot_phone', label: `លេខចៅអធិការ (${fmtNum(enrollStats.missAbbotPhone)})` }
+                ].map((chip) => {
+                  const active = enrollSubFilter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setEnrollSubFilter(chip.id)}
+                      style={{
+                        padding: '3.5px 9px',
+                        borderRadius: 999,
+                        border: `1.5px solid ${active ? '#dc2626' : '#fca5a5'}`,
+                        background: active ? '#dc2626' : '#ffffff',
+                        color: active ? '#ffffff' : '#991b1b',
+                        fontSize: 11.4,
+                        fontWeight: 800,
+                        fontFamily: 'inherit',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {chip.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Search + Grade Scope */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 7 }}>
               <div style={{ position: 'relative', flex: '1 1 180px' }}>
                 <Search size={14} color="#64748b" style={{ position: 'absolute', left: 10, top: 10, pointerEvents: 'none' }} />
@@ -3590,240 +4064,400 @@ export default function StudentHistoryView({
                   );
                 })}
               </div>
-
-              <button
-                type="button"
-                onClick={() => setSelectedEnrollKey('')}
-                style={{
-                  height: 31,
-                  padding: '0 10px',
-                  borderRadius: 9,
-                  border: `1.5px solid ${!selectedEnrollKey ? '#0f766e' : '#cbd5e1'}`,
-                  background: !selectedEnrollKey ? '#0f766e' : '#ffffff',
-                  color: !selectedEnrollKey ? '#ffffff' : '#334155',
-                  fontSize: 11.6,
-                  fontWeight: 800,
-                  fontFamily: 'inherit',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  cursor: 'pointer'
-                }}
-              >
-                <FileText size={13} />
-                <span>ក្រដាសទទេ</span>
-              </button>
             </div>
 
-            {/* 3-Checkbox Status Filter Pills */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-              {[
-                { id: 'all', label: `ទាំងអស់ (${fmtNum(enrollStats.total)})` },
-                { id: 'missing_personal', label: `☐ ខ្វះប្រវត្តិរូប (${fmtNum(enrollStats.missingPersonal)})` },
-                { id: 'missing_guardian', label: `☐ ខ្វះអាណាព្យាបាល (${fmtNum(enrollStats.missingGuardian)})` },
-                { id: 'unpaid', label: `☐ មិនទាន់បង់លុយ (${fmtNum(enrollStats.unpaid)})` },
-                { id: 'paid', label: `☑ បានបង់លុយ (${fmtNum(enrollStats.paid)})` },
-                { id: 'complete', label: `🌟 គ្រប់ទាំង ៣ (${fmtNum(enrollStats.complete)})` }
-              ].map((f) => {
-                const active = enrollStatusFilter === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setEnrollStatusFilter(f.id)}
-                    style={{
-                      padding: '4px 9px',
-                      borderRadius: 999,
-                      border: `1.5px solid ${active ? '#0f766e' : '#cbd5e1'}`,
-                      background: active ? '#0f766e' : '#ffffff',
-                      color: active ? '#ffffff' : '#334155',
-                      fontSize: 11.4,
-                      fontWeight: 700,
-                      fontFamily: 'inherit',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Scrollable Student Checklist with Interactive Box 3 (Payment) + New-Year Delete */}
-            <div style={{ maxHeight: isMobile ? 340 : 'calc(100vh - 320px)', minHeight: isMobile ? undefined : 420, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6, paddingRight: 2 }}>
+            {/* Scrollable Crisp Table with Sticky Header, Interactive Payment Toggle & Edit/Delete */}
+            <div
+              style={{
+                maxHeight: isMobile ? 380 : 'calc(100vh - 285px)',
+                minHeight: isMobile ? undefined : 440,
+                overflowY: 'auto',
+                overflowX: 'auto',
+                border: '1px solid #cbd5e1',
+                borderRadius: 12,
+                background: '#ffffff'
+              }}
+            >
               {filteredEnrollRows.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: 24, color: '#64748b', fontSize: 13 }}>
+                <div style={{ textAlign: 'center', padding: 28, color: '#64748b', fontSize: 13 }}>
                   មិនមានឈ្មោះសមណសិស្សដែលត្រូវនឹងការស្វែងរកទេ
                 </div>
               ) : (
-                filteredEnrollRows.map((r, idx) => {
-                  const c = r.__checklist;
-                  const isSelected = selectedEnrollKey === r.__enrollKey;
-                  const shortGrade = GRADE_TABS.find((gt) => gt.id === r.__gradeKey)?.short || r.__gradeLabel;
-                  return (
-                    <div
-                      key={r.__enrollKey}
-                      onClick={() => setSelectedEnrollKey(r.__enrollKey)}
-                      style={{
-                        display: 'flex',
-                        flexDirection: isMobile ? 'column' : 'row',
-                        alignItems: isMobile ? 'stretch' : 'center',
-                        justifyContent: 'space-between',
-                        gap: 6,
-                        padding: '8px 10px',
-                        borderRadius: 11,
-                        border: `1.5px solid ${isSelected ? '#0284c7' : c.allDone ? '#86efac' : '#e2e8f0'}`,
-                        background: isSelected ? '#f0f9ff' : '#ffffff',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flex: '1 1 130px' }}>
-                        <span style={{ minWidth: 23, height: 23, borderRadius: 6, background: isSelected ? '#0284c7' : '#f1f5f9', color: isSelected ? '#ffffff' : '#334155', fontSize: 11.2, fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          {fmtNum(idx + 1)}
-                        </span>
-                        <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: 13.2, fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 165 }} title={r.name}>
-                            {r.name}
-                          </span>
-                          <span style={{ fontSize: 10.2, fontWeight: 800, padding: '1px 6px', borderRadius: 999, background: '#e0f2fe', color: '#0369a1', whiteSpace: 'nowrap' }}>
-                            {shortGrade}
-                          </span>
-                          {r.studentId && (
-                            <span style={{ fontSize: 10.2, fontWeight: 700, padding: '1px 5px', borderRadius: 999, background: '#f1f5f9', color: '#475569', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-                              {r.studentId}
+                <table
+                  style={{
+                    width: '100%',
+                    minWidth: isMobile ? 540 : 0,
+                    borderCollapse: 'separate',
+                    borderSpacing: 0,
+                    fontSize: 12.2
+                  }}
+                >
+                  <thead>
+                    <tr>
+                      <th style={{ position: 'sticky', top: 0, zIndex: 2, width: 34, padding: '8px 5px', background: '#f1f5f9', color: '#334155', fontSize: 11.2, fontWeight: 800, textAlign: 'center', borderBottom: '1.5px solid #cbd5e1', borderRight: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>ល.រ</th>
+                      <th style={{ position: 'sticky', top: 0, zIndex: 2, width: 52, padding: '8px 5px', background: '#f1f5f9', color: '#334155', fontSize: 11.2, fontWeight: 800, textAlign: 'center', borderBottom: '1.5px solid #cbd5e1', borderRight: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>ID</th>
+                      <th style={{ position: 'sticky', top: 0, zIndex: 2, padding: '8px 8px', background: '#f1f5f9', color: '#334155', fontSize: 11.2, fontWeight: 800, textAlign: 'left', borderBottom: '1.5px solid #cbd5e1', borderRight: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>គោត្តនាម-នាម</th>
+                      <th style={{ position: 'sticky', top: 0, zIndex: 2, width: 62, padding: '8px 5px', background: '#f1f5f9', color: '#334155', fontSize: 11.2, fontWeight: 800, textAlign: 'center', borderBottom: '1.5px solid #cbd5e1', borderRight: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>ថ្នាក់</th>
+                      <th style={{ position: 'sticky', top: 0, zIndex: 2, minWidth: 68, padding: '8px 5px', background: '#f1f5f9', color: '#334155', fontSize: 11.2, fontWeight: 800, textAlign: 'center', borderBottom: '1.5px solid #cbd5e1', borderRight: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>ប្រវត្តិរូប</th>
+                      <th style={{ position: 'sticky', top: 0, zIndex: 2, minWidth: 110, padding: '8px 5px', background: '#f1f5f9', color: '#334155', fontSize: 11.2, fontWeight: 800, textAlign: 'center', borderBottom: '1.5px solid #cbd5e1', borderRight: '1px solid #e2e8f0', whiteSpace: 'nowrap' }}>អាណាព្យាបាល</th>
+                      <th style={{ position: 'sticky', top: 0, zIndex: 2, width: 82, padding: '8px 5px', background: '#f1f5f9', color: '#334155', fontSize: 11.2, fontWeight: 800, textAlign: 'center', borderBottom: '1.5px solid #cbd5e1', borderRight: canEdit ? '1px solid #e2e8f0' : 'none', whiteSpace: 'nowrap' }}>បង់លុយ</th>
+                      {canEdit && (
+                        <th style={{ position: 'sticky', top: 0, zIndex: 2, width: !isMobile && isNewYear ? 62 : 38, padding: '8px 5px', background: '#f1f5f9', color: '#334155', fontSize: 11.2, fontWeight: 800, textAlign: 'center', borderBottom: '1.5px solid #cbd5e1', whiteSpace: 'nowrap' }}>កែ</th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredEnrollRows.map((r, idx) => {
+                      const c = r.__checklist;
+                      const isSelected = selectedEnrollKey === r.__enrollKey;
+                      const shortGrade = GRADE_TABS.find((gt) => gt.id === r.__gradeKey)?.short || r.__gradeLabel;
+                      const rowBg = isSelected
+                        ? '#e0f2fe'
+                        : c.allDone
+                          ? '#f0fdf4'
+                          : idx % 2 === 1
+                            ? '#f8fafc'
+                            : '#ffffff';
+                      const photoCount =
+                        (isValidPhotoSrc(r.enrollFormPhotoUrl) ? 1 : 0) +
+                        (isValidPhotoSrc(r.birthCertPhotoUrl) ? 1 : 0);
+                      return (
+                        <tr
+                          key={r.__enrollKey}
+                          onClick={() => setSelectedEnrollKey(r.__enrollKey)}
+                          style={{
+                            background: rowBg,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <td
+                            style={{
+                              padding: '7px 5px',
+                              textAlign: 'center',
+                              fontWeight: 800,
+                              fontSize: 11.4,
+                              color: isSelected ? '#0369a1' : '#475569',
+                              borderBottom: '1px solid #e2e8f0',
+                              borderRight: '1px solid #f1f5f9',
+                              boxShadow: isSelected ? 'inset 3px 0 0 #0284c7' : 'none',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {fmtNum(idx + 1)}
+                          </td>
+                          <td
+                            style={{
+                              padding: '7px 5px',
+                              textAlign: 'center',
+                              fontFamily: 'monospace',
+                              fontSize: 11.4,
+                              fontWeight: 700,
+                              color: r.studentId ? '#334155' : '#94a3b8',
+                              borderBottom: '1px solid #e2e8f0',
+                              borderRight: '1px solid #f1f5f9',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {r.studentId || '—'}
+                          </td>
+                          <td
+                            style={{
+                              padding: '7px 8px',
+                              textAlign: 'left',
+                              borderBottom: '1px solid #e2e8f0',
+                              borderRight: '1px solid #f1f5f9',
+                              maxWidth: 185
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                              <span
+                                style={{
+                                  fontSize: 12.6,
+                                  fontWeight: 800,
+                                  color: '#0f172a',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis'
+                                }}
+                                title={r.name}
+                              >
+                                {r.name}
+                              </span>
+                              {photoCount > 0 && (
+                                <span
+                                  title="មានរូបឯកសារថតភ្លាមភ្ជាប់មកជាមួយ (ចុចជួរនេះដើម្បីមើល)"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 2,
+                                    fontSize: 10,
+                                    fontWeight: 800,
+                                    padding: '1px 5px',
+                                    borderRadius: 999,
+                                    background: '#ccfbf1',
+                                    color: '#0f766e',
+                                    whiteSpace: 'nowrap',
+                                    flexShrink: 0
+                                  }}
+                                >
+                                  <Camera size={10} />
+                                  {fmtNum(photoCount)}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td
+                            style={{
+                              padding: '7px 5px',
+                              textAlign: 'center',
+                              borderBottom: '1px solid #e2e8f0',
+                              borderRight: '1px solid #f1f5f9',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            <span style={{ fontSize: 10.6, fontWeight: 800, padding: '2px 7px', borderRadius: 999, background: '#e0f2fe', color: '#0369a1' }}>
+                              {shortGrade}
                             </span>
-                          )}
-                          {(isValidPhotoSrc(r.enrollFormPhotoUrl) || isValidPhotoSrc(r.birthCertPhotoUrl)) && (
-                            <span
-                              title="មានរូបឯកសារថតភ្លាមភ្ជាប់មកជាមួយ (ចុចជួរនេះដើម្បីមើល)"
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: 2.5, fontSize: 10, fontWeight: 800, padding: '1px 5px', borderRadius: 999, background: '#ccfbf1', color: '#0f766e', whiteSpace: 'nowrap' }}
+                          </td>
+                          <td
+                            onClick={(e) => {
+                              if (!c.personalDone && canEdit) {
+                                e.stopPropagation();
+                                setSelectedEnrollKey(r.__enrollKey);
+                                openEditRowDrawer(r, r.__gradeKey, 'personal');
+                              }
+                            }}
+                            style={{
+                              padding: '5px 4px',
+                              textAlign: 'center',
+                              borderBottom: '1px solid #e2e8f0',
+                              borderRight: '1px solid #f1f5f9'
+                            }}
+                          >
+                            {c.personalDone ? (
+                              <span
+                                title="ប្រវត្តិរូបផ្ទាល់ខ្លួនគ្រប់រួចរាល់ (ឈ្មោះ • រូប ៤×៦ • ថ្ងៃកំណើត • ទីកន្លែងកើត)"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 24,
+                                  height: 24,
+                                  borderRadius: 6,
+                                  border: '1.5px solid #6ee7b7',
+                                  background: '#ecfdf5',
+                                  color: '#047857'
+                                }}
+                              >
+                                <CheckSquare size={13} />
+                              </span>
+                            ) : (
+                              <div
+                                title={`ខ្វះ៖ ${c.personalMissing.join(', ')}${canEdit ? ' (ចុចដើម្បីបំពេញ)' : ''}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  flexWrap: 'wrap',
+                                  justifyContent: 'center',
+                                  gap: 2.5,
+                                  cursor: canEdit ? 'pointer' : 'default'
+                                }}
+                              >
+                                {(c.personalMissingItems || []).map((item) => (
+                                  <span
+                                    key={item.key}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      padding: '1.5px 5.5px',
+                                      borderRadius: 5,
+                                      border: '1px solid #fdba74',
+                                      background: '#fff7ed',
+                                      color: '#c2410c',
+                                      fontSize: 10.2,
+                                      fontWeight: 800,
+                                      whiteSpace: 'nowrap',
+                                      lineHeight: 1.3
+                                    }}
+                                  >
+                                    {item.shortLabel}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td
+                            onClick={(e) => {
+                              if (!c.guardianDone && canEdit) {
+                                e.stopPropagation();
+                                setSelectedEnrollKey(r.__enrollKey);
+                                openEditRowDrawer(r, r.__gradeKey, 'guardian');
+                              }
+                            }}
+                            style={{
+                              padding: '5px 4px',
+                              textAlign: 'center',
+                              borderBottom: '1px solid #e2e8f0',
+                              borderRight: '1px solid #f1f5f9'
+                            }}
+                          >
+                            {c.guardianDone ? (
+                              <span
+                                title={
+                                  c.isAbbotGuardian
+                                    ? 'ព័ត៌មានព្រះគ្រូចៅអធិការគ្រប់រួចរាល់'
+                                    : 'ព័ត៌មានអាណាព្យាបាលគ្រប់រួចរាល់'
+                                }
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: 3,
+                                  padding: c.isAbbotGuardian ? '2px 6px' : 0,
+                                  width: c.isAbbotGuardian ? 'auto' : 24,
+                                  height: 24,
+                                  borderRadius: 6,
+                                  border: '1.5px solid #6ee7b7',
+                                  background: '#ecfdf5',
+                                  color: '#047857',
+                                  fontSize: 10.2,
+                                  fontWeight: 800,
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                <CheckSquare size={13} />
+                                {c.isAbbotGuardian && <span>ចៅអធិការ</span>}
+                              </span>
+                            ) : (
+                              <div
+                                title={`ខ្វះ៖ ${c.guardianMissing.join(', ')}${canEdit ? ' (ចុចដើម្បីបំពេញ)' : ''}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  flexWrap: 'wrap',
+                                  justifyContent: 'center',
+                                  gap: 2.5,
+                                  cursor: canEdit ? 'pointer' : 'default'
+                                }}
+                              >
+                                {(c.guardianMissingItems || []).map((item) => (
+                                  <span
+                                    key={item.key}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      padding: '1.5px 5.5px',
+                                      borderRadius: 5,
+                                      border: '1px solid #fca5a5',
+                                      background: '#fef2f2',
+                                      color: '#b91c1c',
+                                      fontSize: 10.2,
+                                      fontWeight: 800,
+                                      whiteSpace: 'nowrap',
+                                      lineHeight: 1.3
+                                    }}
+                                  >
+                                    {item.shortLabel}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td
+                            onClick={(e) => e.stopPropagation()}
+                            style={{
+                              padding: '6px 5px',
+                              textAlign: 'center',
+                              borderBottom: '1px solid #e2e8f0',
+                              borderRight: canEdit ? '1px solid #f1f5f9' : 'none',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            <button
+                              type="button"
+                              disabled={!canEdit}
+                              onClick={() => handleToggleStudentEnrollPaid(r.__gradeKey, r.id)}
+                              title={canEdit ? 'ចុចធីក/ដកធីកស្ថានភាពបង់លុយ (Sync ទៅ Link ភ្លាម)' : 'ស្ថានភាពបង់លុយ'}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 3,
+                                padding: '3px 7px',
+                                borderRadius: 7,
+                                border: `1.5px solid ${c.paidDone ? '#059669' : '#f59e0b'}`,
+                                background: c.paidDone ? '#059669' : '#fffbeb',
+                                color: c.paidDone ? '#ffffff' : '#b45309',
+                                fontSize: 10.6,
+                                fontWeight: 800,
+                                fontFamily: 'inherit',
+                                cursor: canEdit ? 'pointer' : 'default',
+                                whiteSpace: 'nowrap'
+                              }}
                             >
-                              <Camera size={10} />
-                              {fmtNum((isValidPhotoSrc(r.enrollFormPhotoUrl) ? 1 : 0) + (isValidPhotoSrc(r.birthCertPhotoUrl) ? 1 : 0))}
-                            </span>
+                              {c.paidDone ? <CheckSquare size={12} /> : <Square size={12} />}
+                              <span>{c.paidDone ? 'បានបង់' : 'បង់លុយ'}</span>
+                            </button>
+                          </td>
+                          {canEdit && (
+                            <td
+                              onClick={(e) => e.stopPropagation()}
+                              style={{
+                                padding: '6px 5px',
+                                textAlign: 'center',
+                                borderBottom: '1px solid #e2e8f0',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedEnrollKey(r.__enrollKey);
+                                    openEditRowDrawer(r, r.__gradeKey);
+                                  }}
+                                  title="កែព័ត៌មានសមណសិស្ស"
+                                  style={{
+                                    width: 25,
+                                    height: 25,
+                                    borderRadius: 6,
+                                    border: '1px solid #cbd5e1',
+                                    background: '#ffffff',
+                                    color: '#334155',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  <Edit3 size={12} />
+                                </button>
+                                {!isMobile && isNewYear && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteNewYearStudent(r, r.__gradeKey)}
+                                    title="លុបសមណសិស្សនេះ (ឆ្នាំថ្មី)"
+                                    style={{
+                                      width: 25,
+                                      height: 25,
+                                      borderRadius: 6,
+                                      border: '1px solid #fecaca',
+                                      background: '#fef2f2',
+                                      color: '#dc2626',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
                           )}
-                        </div>
-                      </div>
-
-                      {/* 3 Status Checkboxes + Paper + Edit + Delete (New Year) */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4.5, flexWrap: isMobile ? 'wrap' : 'nowrap', flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
-                        <span
-                          title={c.personalDone ? 'ប្រវត្តិរូបផ្ទាល់ខ្លួនគ្រប់រួចរាល់' : `ខ្វះ៖ ${c.personalMissing.join(', ')}`}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 3,
-                            padding: '3.5px 6.5px',
-                            borderRadius: 7,
-                            border: `1.5px solid ${c.personalDone ? '#6ee7b7' : '#fecaca'}`,
-                            background: c.personalDone ? '#ecfdf5' : '#fef2f2',
-                            color: c.personalDone ? '#047857' : '#b91c1c',
-                            fontSize: 10.8,
-                            fontWeight: 800,
-                            whiteSpace: 'nowrap'
-                          }}
-                        >
-                          {c.personalDone ? <CheckSquare size={12} /> : <Square size={12} />}
-                          <span>ប្រវត្តិរូប</span>
-                        </span>
-
-                        <span
-                          title={c.guardianDone ? 'ព័ត៌មានអាណាព្យាបាលគ្រប់រួចរាល់' : `ខ្វះ៖ ${c.guardianMissing.join(', ')}`}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 3,
-                            padding: '3.5px 6.5px',
-                            borderRadius: 7,
-                            border: `1.5px solid ${c.guardianDone ? '#6ee7b7' : '#fecaca'}`,
-                            background: c.guardianDone ? '#ecfdf5' : '#fef2f2',
-                            color: c.guardianDone ? '#047857' : '#b91c1c',
-                            fontSize: 10.8,
-                            fontWeight: 800,
-                            whiteSpace: 'nowrap'
-                          }}
-                        >
-                          {c.guardianDone ? <CheckSquare size={12} /> : <Square size={12} />}
-                          <span>អាណាព្យាបាល</span>
-                        </span>
-
-                        <button
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() => handleToggleStudentEnrollPaid(r.__gradeKey, r.id)}
-                          title={canEdit ? 'ចុចធីក/ដកធីកស្ថានភាពបង់លុយ (Sync ទៅ Link ភ្លាម)' : 'ស្ថានភាពបង់លុយ'}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 3,
-                            padding: '3.5px 7.5px',
-                            borderRadius: 7,
-                            border: `1.5px solid ${c.paidDone ? '#059669' : '#f59e0b'}`,
-                            background: c.paidDone ? '#059669' : '#fffbeb',
-                            color: c.paidDone ? '#ffffff' : '#b45309',
-                            fontSize: 10.8,
-                            fontWeight: 800,
-                            fontFamily: 'inherit',
-                            cursor: canEdit ? 'pointer' : 'default',
-                            whiteSpace: 'nowrap'
-                          }}
-                        >
-                          {c.paidDone ? <CheckSquare size={12.5} /> : <Square size={12.5} />}
-                          <span>{c.paidDone ? 'បានបង់' : 'បង់លុយ'}</span>
-                        </button>
-
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedEnrollKey(r.__enrollKey);
-                              openEditRowDrawer(r, r.__gradeKey);
-                            }}
-                            title="កែព័ត៌មានសមណសិស្ស"
-                            style={{
-                              width: 26,
-                              height: 26,
-                              borderRadius: 7,
-                              border: '1px solid #cbd5e1',
-                              background: '#ffffff',
-                              color: '#334155',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: 'pointer',
-                              flexShrink: 0
-                            }}
-                          >
-                            <Edit3 size={12} />
-                          </button>
-                        )}
-
-                        {!isMobile && canEdit && isNewYear && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteNewYearStudent(r, r.__gradeKey)}
-                            title="លុបសមណសិស្សនេះ (ឆ្នាំថ្មី)"
-                            style={{
-                              width: 26,
-                              height: 26,
-                              borderRadius: 7,
-                              border: '1px solid #fecaca',
-                              background: '#fef2f2',
-                              color: '#dc2626',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              cursor: 'pointer',
-                              flexShrink: 0
-                            }}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               )}
             </div>
           </div>
@@ -3888,8 +4522,8 @@ export default function StudentHistoryView({
                         : 'ក្រដាសទទេ៖ ពាក្យសុំចុះឈ្មោះចូលរៀន'}
                     </span>
                   </span>
-                  {selectedEnrollStudent ? (
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
+                    {selectedEnrollStudent && (
                       <button
                         type="button"
                         onClick={() => setEnrollPreviewMode((prev) => (prev === 'docs' ? 'a4' : 'docs'))}
@@ -3925,31 +4559,34 @@ export default function StudentHistoryView({
                           </>
                         )}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedEnrollKey('');
-                          setEnrollPreviewMode('a4');
-                        }}
-                        style={{
-                          height: 27,
-                          padding: '0 9px',
-                          borderRadius: 7,
-                          border: '1px solid #cbd5e1',
-                          background: '#f8fafc',
-                          color: '#334155',
-                          fontSize: 11.2,
-                          fontWeight: 700,
-                          fontFamily: 'inherit',
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        ក្រដាសទទេ
-                      </button>
-                    </div>
-                  ) : (
-                    canEdit && (
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedEnrollKey('');
+                        setEnrollPreviewMode('a4');
+                      }}
+                      style={{
+                        height: 27,
+                        padding: '0 9px',
+                        borderRadius: 7,
+                        border: `1.5px solid ${!selectedEnrollStudent ? '#0f766e' : '#cbd5e1'}`,
+                        background: !selectedEnrollStudent ? '#0f766e' : '#f8fafc',
+                        color: !selectedEnrollStudent ? '#ffffff' : '#334155',
+                        fontSize: 11.2,
+                        fontWeight: 800,
+                        fontFamily: 'inherit',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4.5,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      <FileText size={12} />
+                      <span>ក្រដាសទទេ</span>
+                    </button>
+                    {!selectedEnrollStudent && canEdit && (
                       <button
                         type="button"
                         onClick={handleOpenEnrollPaperEdit}
@@ -3974,8 +4611,8 @@ export default function StudentHistoryView({
                       >
                         <Edit3 size={12} /> កែគម្រោងឆ្អឹង
                       </button>
-                    )
-                  )}
+                    )}
+                  </div>
                 </div>
 
                 {effectivePreviewMode === 'a4' ? (
@@ -4327,7 +4964,7 @@ export default function StudentHistoryView({
                         </div>
                         {r.studentId && (
                           <div style={{ fontSize: 11.8, color: '#334155', marginTop: 3, fontWeight: 700 }}>
-                            ID សម្គាល់៖ {r.studentId}
+                            ID៖ {r.studentId}
                           </div>
                         )}
                         {r.guardianPhone && (
@@ -4449,464 +5086,785 @@ export default function StudentHistoryView({
         </div>
       )}
 
-      {/* Docked Side / Bottom Drawer for Student Profile (Image 2 Style — Zero Dark Backdrop!) */}
-      {rowModal && (
-        <ReportSectionDrawer
-          isOpen
-          isMobile={isMobile}
-          sections={[{ id: 'student_profile', label: rowModal.isNew ? 'បន្ថែមប្រវត្តិរូបសមណសិស្ស' : 'កែប្រវត្តិរូបសមណសិស្ស' }]}
-          activeSectionId="student_profile"
-          onSelectSection={() => {}}
-          onSave={handleSaveRow}
-          onCancel={() => setRowModal(null)}
-          onDelete={null}
-          theme="sky"
-          headerHeight={headerHeight}
-          drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
-        >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-              {/* 4x6 Student Portrait Photo Control inside Edit Drawer */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 9, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc' }}>
-                <div style={{ width: 52, height: 64, borderRadius: 7, border: isValidPhotoSrc(rowModal.form.photoUrl) ? '1.5px solid #0f766e' : '1px dashed #94a3b8', background: '#ffffff', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#64748b', flexShrink: 0 }}>
-                  {isValidPhotoSrc(rowModal.form.photoUrl) ? (
-                    <img src={rowModal.form.photoUrl} alt="៤×៦" crossOrigin="anonymous" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  ) : (
-                    'រូប ៤×៦'
-                  )}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 5 }}>រូបថត ៤×៦ លោកបង (Supabase Storage)</div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button type="button" disabled={drawerPhotoBusy} onClick={() => drawerPhotoCameraRef.current?.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 30, padding: '0 9px', borderRadius: 7, border: 'none', background: '#0f766e', color: '#ffffff', fontSize: 11.8, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                      <Camera size={13} /> ថតភ្លាម
-                    </button>
-                    <button type="button" disabled={drawerPhotoBusy} onClick={() => drawerPhotoUploadRef.current?.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, height: 30, padding: '0 9px', borderRadius: 7, border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: 11.8, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                      <Upload size={13} /> Upload
-                    </button>
-                    {isValidPhotoSrc(rowModal.form.photoUrl) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const oldUrl = rowModal.form.photoUrl;
-                          setRowModal((p) => (p ? { ...p, form: { ...p.form, photoUrl: '' } } : p));
-                          if (oldUrl) deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
-                        }}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: 3, height: 30, padding: '0 8px', borderRadius: 7, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: 11.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                      >
-                        <Trash2 size={12} /> លុប
-                      </button>
-                    )}
-                  </div>
-                  <input ref={drawerPhotoCameraRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleDrawerPhotoPick(f); }} />
-                  <input ref={drawerPhotoUploadRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleDrawerPhotoPick(f); }} />
-                </div>
-              </div>
+      {/* Smart 3-Tab Docked Side / Bottom Drawer for Student Profile (/mp) */}
+      {rowModal && (() => {
+        const form = rowModal.form;
+        const liveChk = evaluateStudentEnrollChecklist(form);
+        const isLayStudent = form.gender === 'ប្រុស' || form.gender === 'ស្រី';
+        const isAbbotMode = form.guardianType === 'abbot';
+        const patchForm = (patch) =>
+          setRowModal((p) => (p ? { ...p, form: { ...p.form, ...(typeof patch === 'function' ? patch(p.form) : patch) } } : p));
 
-              {/* Camera-Only Attached Document Photos inside Edit Drawer (Enrollment Form + Birth Cert) */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                {[
-                  {
-                    slot: 'enrollForm',
-                    field: 'enrollFormPhotoUrl',
-                    title: 'ពាក្យសុំចុះឈ្មោះ',
-                    refObj: drawerEnrollDocCameraRef,
-                    accent: '#0369a1'
-                  },
-                  {
-                    slot: 'birthCert',
-                    field: 'birthCertPhotoUrl',
-                    title: 'សំបុត្រកំណើត',
-                    refObj: drawerBirthCertCameraRef,
-                    accent: '#0f766e'
+        const handleSmartDobChange = (rawVal) => {
+          const ascii = toArabicDigits(String(rawVal || ''));
+          const yrMatch = ascii.match(/(?:^|\D)((?:19|20)\d{2})(?:\D|$)/);
+          let nextAge = form.age || '';
+          if (yrMatch) {
+            const birthYr = parseInt(yrMatch[1], 10);
+            const refYr = parseInt(String(activeYear || new Date().getFullYear()), 10) || new Date().getFullYear();
+            const calc = refYr - birthYr;
+            if (calc >= 4 && calc <= 60) nextAge = String(calc);
+          }
+          patchForm({ dob: rawVal, age: nextAge });
+        };
+
+        const handleSmartGenderChange = (nextGender) => {
+          const lay = nextGender === 'ប្រុស' || nextGender === 'ស្រី';
+          patchForm({
+            gender: nextGender,
+            studentRole: lay ? 'សិស្ស' : 'សមណៈសិស្ស',
+            ...(lay ? { monkRank: '', vassa: '', monkDocNo: '' } : {})
+          });
+        };
+
+        const handleSmartGuardianMode = (mode) => {
+          if (mode === 'abbot') {
+            patchForm((cur) => ({
+              guardianType: 'abbot',
+              guardianPhoneOwner: !String(cur.guardianPhone || '').trim() ? 'abbot' : cur.guardianPhoneOwner || 'abbot'
+            }));
+          } else {
+            patchForm((cur) => ({
+              guardianType: 'parents',
+              guardianPhoneOwner: !String(cur.guardianPhone || '').trim() ? 'parents' : cur.guardianPhoneOwner || 'parents'
+            }));
+          }
+        };
+
+        const handleSmartMonkRank = (rank) => {
+          patchForm({
+            monkRank: rank,
+            ...(rank === 'ភិក្ខុ' ? { monkDocType: 'ឆាយា' } : rank === 'សាមណេរ' ? { monkDocType: 'សង្ឃដីកា' } : {})
+          });
+        };
+
+        const handleSmartMonkDocType = (docType) => {
+          patchForm({
+            monkDocType: docType,
+            ...(docType === 'ឆាយា' ? { monkRank: 'ភិក្ខុ' } : docType === 'សង្ឃដីកា' ? { monkRank: 'សាមណេរ' } : {})
+          });
+        };
+
+        const primaryOwner = form.guardianPhoneOwner === 'abbot' ? 'abbot' : 'parents';
+        const secondaryOwner =
+          form.secondaryPhoneOwner === 'abbot' || form.secondaryPhoneOwner === 'parents'
+            ? form.secondaryPhoneOwner
+            : primaryOwner === 'abbot'
+              ? 'parents'
+              : 'abbot';
+        const thirdOwner = form.thirdPhoneOwner === 'parents' ? 'parents' : 'abbot';
+        const hasAnyExtraPhone = Boolean(String(form.secondaryPhone || '').trim() || String(form.thirdPhone || '').trim());
+
+        const drawerTabsDef = [
+          {
+            id: 'personal',
+            label: '១. ប្រវត្តិ & រូប',
+            done: liveChk.personalDone,
+            missCount: (liveChk.personalMissingItems || []).length
+          },
+          {
+            id: 'guardian',
+            label: '២. អាណាព្យាបាល',
+            done: liveChk.guardianDone,
+            missCount: (liveChk.guardianMissingItems || []).length
+          },
+          {
+            id: 'monastic',
+            label: isLayStudent ? '៣. ការសិក្សា' : '៣. បព្វជិត / វត្ត',
+            done: true,
+            missCount: 0
+          }
+        ];
+
+        return (
+          <ReportSectionDrawer
+            isOpen
+            isMobile={isMobile}
+            sections={[
+              {
+                id: 'student_profile',
+                label: rowModal.isNew
+                  ? 'បន្ថែមប្រវត្តិរូបសមណសិស្ស'
+                  : form.name
+                    ? `កែ៖ ${form.name}`
+                    : 'កែប្រវត្តិរូបសមណសិស្ស'
+              }
+            ]}
+            activeSectionId="student_profile"
+            onSelectSection={() => {}}
+            onSave={handleSaveRow}
+            onCancel={() => setRowModal(null)}
+            onDelete={null}
+            theme="sky"
+            headerHeight={headerHeight}
+            drawerWidthPx={pcDockedLayout.isDocked ? pcDockedLayout.drawerWidth : null}
+          >
+            {/* Persistent hidden file inputs (mounted across all tabs so camera/upload refs always work) */}
+            <input ref={drawerPhotoCameraRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleDrawerPhotoPick(f); }} />
+            <input ref={drawerPhotoUploadRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleDrawerPhotoPick(f); }} />
+            <input ref={drawerEnrollDocCameraRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleDrawerDocPhotoPick(f, 'enrollForm'); }} />
+            <input ref={drawerBirthCertCameraRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleDrawerDocPhotoPick(f, 'birthCert'); }} />
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {/* Top Smart Status & Payment Quick-Toggle Strip */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 6,
+                  padding: '7px 9px',
+                  borderRadius: 10,
+                  background: liveChk.allDone ? '#ecfdf5' : '#f8fafc',
+                  border: `1.5px solid ${liveChk.allDone ? '#6ee7b7' : '#e2e8f0'}`
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    patchForm((cur) => {
+                      const nextPaid = !cur.enrollFeePaid;
+                      return {
+                        enrollFeePaid: nextPaid,
+                        enrollFeeAmount: nextPaid ? Number(cur.enrollFeeAmount) || DEFAULT_ENROLL_FEE_KHR : 0,
+                        enrollFeePaidAt: nextPaid ? cur.enrollFeePaidAt || new Date().toISOString() : ''
+                      };
+                    })
                   }
-                ].map((doc) => {
-                  const docUrl = rowModal.form[doc.field] || '';
-                  const hasImg = isValidPhotoSrc(docUrl);
-                  const isBusy = drawerDocBusySlot === doc.slot;
-                  return (
-                    <div key={doc.slot} style={{ padding: 8, borderRadius: 10, border: `1px solid ${hasImg ? '#99f6e4' : '#e2e8f0'}`, background: hasImg ? '#f0fdfa' : '#f8fafc', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div style={{ fontSize: 11.4, fontWeight: 800, color: '#334155' }}>{doc.title}</div>
-                      <button
-                        type="button"
-                        disabled={!hasImg}
-                        onClick={() => hasImg && setDocLightbox({ url: docUrl, title: `រូបថត${doc.title}`, studentName: rowModal.form.name || '' })}
-                        style={{ width: '100%', height: 64, padding: 0, borderRadius: 7, border: hasImg ? `1.5px solid ${doc.accent}` : '1px dashed #cbd5e1', background: '#ffffff', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: 10.6, fontWeight: 700, cursor: hasImg ? 'pointer' : 'default' }}
-                      >
-                        {hasImg ? (
-                          <img src={docUrl} alt={doc.title} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
-                        ) : (
-                          'មិនទាន់មានរូប'
-                        )}
-                      </button>
-                      <div style={{ display: 'flex', gap: 5 }}>
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    height: 28,
+                    padding: '0 9px',
+                    borderRadius: 8,
+                    border: `1.5px solid ${form.enrollFeePaid ? '#059669' : '#f59e0b'}`,
+                    background: form.enrollFeePaid ? '#059669' : '#fffbeb',
+                    color: form.enrollFeePaid ? '#ffffff' : '#b45309',
+                    fontSize: 11.4,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {form.enrollFeePaid ? <CheckSquare size={13} /> : <Square size={13} />}
+                  <span>{form.enrollFeePaid ? 'បានបង់លុយ' : 'មិនទាន់បង់លុយ'}</span>
+                </button>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                  {liveChk.allDone ? (
+                    <span style={{ fontSize: 11.2, fontWeight: 800, color: '#047857' }}>🌟 គ្រប់ព័ត៌មានទាំង ៣!</span>
+                  ) : (
+                    <>
+                      {!liveChk.personalDone && (
                         <button
                           type="button"
-                          disabled={Boolean(drawerDocBusySlot)}
-                          onClick={() => doc.refObj.current?.click()}
-                          style={{ flex: 1, height: 28, padding: '0 7px', borderRadius: 7, border: 'none', background: doc.accent, color: '#ffffff', fontSize: 11.2, fontWeight: 700, fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, cursor: 'pointer' }}
-                        >
-                          <Camera size={12} /> {isBusy ? 'ផ្ទុក...' : 'ថតភ្លាម'}
-                        </button>
-                        {hasImg && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const oldUrl = docUrl;
-                              setRowModal((p) => (p ? { ...p, form: { ...p.form, [doc.field]: '' } } : p));
-                              if (oldUrl) deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
-                            }}
-                            title={`លុបរូប${doc.title}`}
-                            style={{ width: 28, height: 28, borderRadius: 7, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
-                      </div>
-                      <input
-                        ref={doc.refObj}
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        style={{ display: 'none' }}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          e.target.value = '';
-                          if (f) handleDrawerDocPhotoPick(f, doc.slot);
-                        }}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8 }}>
-                <div><label style={labelStyle}>គោត្តនាម-នាម *</label><input type="text" value={rowModal.form.name || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, name: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ភេទ</label><select value={rowModal.form.gender || 'បព្វជិត'} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle}><option value="បព្វជិត">បព្វជិត</option><option value="ប្រុស">ប្រុស</option><option value="ស្រី">ស្រី</option></select></div>
-                <div><label style={labelStyle}>សិស្ស</label><select value={rowModal.form.status || 'ថ្មី'} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, status: e.target.value } }))} style={inputStyle}><option value="ថ្មី">ថ្មី</option><option value="ចាស់">ចាស់</option></select></div>
-              </div>
-              <div>
-                <label style={labelStyle}>ID សម្គាល់</label>
-                <input type="text" value={rowModal.form.studentId || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, studentId: e.target.value } }))} placeholder="វាយលេខ ID សម្គាល់សិស្ស" style={inputStyle} />
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.7fr 1.3fr', gap: 8 }}>
-                <div><label style={labelStyle}>ថ្ងៃខែឆ្នាំកំណើត</label><input type="text" value={rowModal.form.dob || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, dob: e.target.value } }))} placeholder="dd/mm/yyyy" style={inputStyle} /></div>
-                <div><label style={labelStyle}>អាយុ</label><input type="text" value={rowModal.form.age || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, age: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ទូរស័ព្ទអាណាព្យាបាល</label><input type="text" value={rowModal.form.guardianPhone || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, guardianPhone: e.target.value } }))} placeholder="097..." style={inputStyle} /></div>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <div><label style={labelStyle}>ភូមិ (កំណើតសិស្ស)</label><input type="text" value={rowModal.form.village || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, village: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ឃុំ/សង្កាត់ (កំណើតសិស្ស)</label><input type="text" value={rowModal.form.commune || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, commune: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>ស្រុក/ខណ្ឌ (កំណើតសិស្ស)</label><input type="text" value={rowModal.form.district || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, district: e.target.value } }))} style={inputStyle} /></div>
-                <div><label style={labelStyle}>រាជធានី/ខេត្ត (កំណើតសិស្ស)</label><input type="text" value={rowModal.form.province || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, province: e.target.value } }))} style={inputStyle} /></div>
-              </div>
-
-              {/* Guardian / Abbot Section (Synced to Sheet 2: ២. អាណាព្យាបាល / ព្រះគ្រូចៅអធិការ) */}
-              <div style={{ marginTop: 4, padding: '10px 11px', borderRadius: 11, border: '1.5px solid #99f6e4', background: '#f0fdfa', display: 'flex', flexDirection: 'column', gap: 9 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#0f766e' }}>
-                  ព័ត៌មានអាណាព្យាបាល / ព្រះគ្រូចៅអធិការ (ក្រដាសទី ២ — List មានសញ្ញាសម្គាល់)
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <div>
-                    <label style={labelStyle}>ឈ្មោះឪពុក</label>
-                    <input
-                      type="text"
-                      value={rowModal.form.fatherName || ''}
-                      onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, fatherName: e.target.value } }))}
-                      placeholder="គោត្តនាម-នាមឪពុក"
-                      style={inputStyle}
-                    />
-                  </div>
-                  <div>
-                    <label style={labelStyle}>ឈ្មោះម្ដាយ</label>
-                    <input
-                      type="text"
-                      value={rowModal.form.motherName || ''}
-                      onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, motherName: e.target.value } }))}
-                      placeholder="គោត្តនាម-នាមម្ដាយ"
-                      style={inputStyle}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label style={labelStyle}>ឈ្មោះព្រះគ្រូចៅអធិការ (វត្ត)</label>
-                  <input
-                    type="text"
-                    value={rowModal.form.abbotName || ''}
-                    onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, abbotName: e.target.value } }))}
-                    placeholder="ឧ. ព្រះធម្មសាលវង្ស សា វិរៈ ឬ ភិក្ខុ..."
-                    style={inputStyle}
-                  />
-                </div>
-
-                {/* Phone Owner Tag Selector */}
-                <div>
-                  <label style={labelStyle}>ម្ចាស់លេខទូរស័ព្ទទី ១ (សញ្ញាសម្គាល់លើក្រដាសទី ២)</label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                    {[
-                      { id: 'parents', label: '(ឪ/ម) លេខអាណាព្យាបាល' },
-                      { id: 'abbot', label: '(វត្ត) លេខព្រះគ្រូចៅអធិការ' }
-                    ].map((opt) => {
-                      const active = (rowModal.form.guardianPhoneOwner || 'parents') === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            setRowModal((p) => (p ? { ...p, form: { ...p.form, guardianPhoneOwner: opt.id } } : p))
-                          }
+                          onClick={() => setDrawerTab('personal')}
                           style={{
-                            height: 32,
-                            padding: '0 8px',
-                            borderRadius: 8,
-                            border: `1.5px solid ${active ? (opt.id === 'abbot' ? '#b45309' : '#047857') : '#cbd5e1'}`,
-                            background: active ? (opt.id === 'abbot' ? '#fef3c7' : '#dcfce7') : '#ffffff',
-                            color: active ? (opt.id === 'abbot' ? '#92400e' : '#065f46') : '#475569',
-                            fontSize: 11.6,
+                            padding: '2px 7px',
+                            borderRadius: 999,
+                            border: '1px solid #fdba74',
+                            background: '#fff7ed',
+                            color: '#c2410c',
+                            fontSize: 10.6,
                             fontWeight: 800,
                             fontFamily: 'inherit',
                             cursor: 'pointer'
                           }}
                         >
-                          {opt.label}
+                          ខ្វះ៖ {(liveChk.personalMissingItems || []).map((i) => i.shortLabel).join(', ')}
                         </button>
+                      )}
+                      {!liveChk.guardianDone && (
+                        <button
+                          type="button"
+                          onClick={() => setDrawerTab('guardian')}
+                          style={{
+                            padding: '2px 7px',
+                            borderRadius: 999,
+                            border: '1px solid #fca5a5',
+                            background: '#fef2f2',
+                            color: '#b91c1c',
+                            fontSize: 10.6,
+                            fontWeight: 800,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          ខ្វះ៖ {(liveChk.guardianMissingItems || []).map((i) => i.shortLabel).join(', ')}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* 3 Smart Section Tabs */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 5, padding: 3, borderRadius: 11, background: '#f1f5f9', border: '1px solid #cbd5e1' }}>
+                {drawerTabsDef.map((tab) => {
+                  const active = drawerTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setDrawerTab(tab.id)}
+                      style={{
+                        height: 33,
+                        padding: '0 6px',
+                        borderRadius: 8,
+                        border: 'none',
+                        background: active ? '#0369a1' : 'transparent',
+                        color: active ? '#ffffff' : '#334155',
+                        fontSize: 11.4,
+                        fontWeight: 800,
+                        fontFamily: 'inherit',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 4,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        boxShadow: active ? '0 2px 6px rgba(3, 105, 161, 0.22)' : 'none'
+                      }}
+                    >
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{tab.label}</span>
+                      {tab.missCount > 0 ? (
+                        <span
+                          style={{
+                            minWidth: 16,
+                            height: 16,
+                            padding: '0 4px',
+                            borderRadius: 999,
+                            background: active ? '#fef08a' : '#fee2e2',
+                            color: active ? '#854d0e' : '#b91c1c',
+                            fontSize: 10,
+                            fontWeight: 900,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          {fmtNum(tab.missCount)}
+                        </span>
+                      ) : tab.id !== 'monastic' ? (
+                        <span style={{ fontSize: 10.5, color: active ? '#86efac' : '#059669' }}>✓</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* TAB 1: Personal Info & Compact 3-in-1 Photo Strip */}
+              {drawerTab === 'personal' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  {/* Compact 3-Photo Row (4x6 Profile + Enroll Form + Birth Cert) */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 7 }}>
+                    {/* 4x6 Portrait */}
+                    <div style={{ padding: 7, borderRadius: 10, border: `1.5px solid ${isValidPhotoSrc(form.photoUrl) ? '#6ee7b7' : '#fdba74'}`, background: isValidPhotoSrc(form.photoUrl) ? '#f0fdfa' : '#fff7ed', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: isValidPhotoSrc(form.photoUrl) ? '#0f766e' : '#c2410c', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        រូប ៤×៦ {!isValidPhotoSrc(form.photoUrl) && '*'}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => (isValidPhotoSrc(form.photoUrl) ? setDocLightbox({ url: form.photoUrl, title: 'រូបថត ៤×៦', studentName: form.name || '' }) : drawerPhotoUploadRef.current?.click())}
+                        style={{ width: '100%', height: 62, padding: 0, borderRadius: 7, border: isValidPhotoSrc(form.photoUrl) ? '1.5px solid #0f766e' : '1px dashed #fb923c', background: '#ffffff', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9a3412', fontSize: 10.2, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        {isValidPhotoSrc(form.photoUrl) ? (
+                          <img src={form.photoUrl} alt="៤×៦" crossOrigin="anonymous" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                        ) : (
+                          'គ្មានរូប ៤×៦'
+                        )}
+                      </button>
+                      <div style={{ display: 'flex', gap: 3.5 }}>
+                        <button type="button" disabled={drawerPhotoBusy} onClick={() => drawerPhotoCameraRef.current?.click()} title="ថតរូប ៤×៦ ភ្លាម" style={{ flex: 1, height: 25, padding: '0 4px', borderRadius: 6, border: 'none', background: '#0f766e', color: '#ffffff', fontSize: 10.5, fontWeight: 700, fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer' }}>
+                          <Camera size={11} /> ថត
+                        </button>
+                        <button type="button" disabled={drawerPhotoBusy} onClick={() => drawerPhotoUploadRef.current?.click()} title="ជ្រើសរូបពីម៉ាស៊ីន" style={{ flex: 1, height: 25, padding: '0 4px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: 10.5, fontWeight: 700, fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 2, cursor: 'pointer' }}>
+                          <Upload size={10.5} /> រូប
+                        </button>
+                        {isValidPhotoSrc(form.photoUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const oldUrl = form.photoUrl;
+                              patchForm({ photoUrl: '' });
+                              if (oldUrl) deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+                            }}
+                            title="លុបរូប ៤×៦"
+                            style={{ width: 25, height: 25, borderRadius: 6, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Enroll Form & Birth Cert Slots */}
+                    {[
+                      { slot: 'enrollForm', field: 'enrollFormPhotoUrl', title: 'ពាក្យចុះឈ្មោះ', refObj: drawerEnrollDocCameraRef, accent: '#0369a1' },
+                      { slot: 'birthCert', field: 'birthCertPhotoUrl', title: 'សំបុត្រកំណើត', refObj: drawerBirthCertCameraRef, accent: '#0f766e' }
+                    ].map((doc) => {
+                      const docUrl = form[doc.field] || '';
+                      const hasImg = isValidPhotoSrc(docUrl);
+                      const isBusy = drawerDocBusySlot === doc.slot;
+                      return (
+                        <div key={doc.slot} style={{ padding: 7, borderRadius: 10, border: `1px solid ${hasImg ? '#99f6e4' : '#e2e8f0'}`, background: hasImg ? '#f0fdfa' : '#f8fafc', display: 'flex', flexDirection: 'column', gap: 5 }}>
+                          <div style={{ fontSize: 11, fontWeight: 800, color: '#334155', textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {doc.title}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!hasImg}
+                            onClick={() => hasImg && setDocLightbox({ url: docUrl, title: `រូបថត${doc.title}`, studentName: form.name || '' })}
+                            style={{ width: '100%', height: 62, padding: 0, borderRadius: 7, border: hasImg ? `1.5px solid ${doc.accent}` : '1px dashed #cbd5e1', background: '#ffffff', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: 10.2, fontWeight: 700, cursor: hasImg ? 'pointer' : 'default' }}
+                          >
+                            {hasImg ? (
+                              <img src={docUrl} alt={doc.title} style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
+                            ) : (
+                              'មិនទាន់មាន'
+                            )}
+                          </button>
+                          <div style={{ display: 'flex', gap: 3.5 }}>
+                            <button
+                              type="button"
+                              disabled={Boolean(drawerDocBusySlot)}
+                              onClick={() => doc.refObj.current?.click()}
+                              style={{ flex: 1, height: 25, padding: '0 4px', borderRadius: 6, border: 'none', background: doc.accent, color: '#ffffff', fontSize: 10.5, fontWeight: 700, fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer' }}
+                            >
+                              <Camera size={11} /> {isBusy ? '...' : 'ថត'}
+                            </button>
+                            {hasImg && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const oldUrl = docUrl;
+                                  patchForm({ [doc.field]: '' });
+                                  if (oldUrl) deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+                                }}
+                                title={`លុបរូប${doc.title}`}
+                                style={{ width: 25, height: 25, borderRadius: 6, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       );
                     })}
                   </div>
-                </div>
 
-                {/* Optional 2nd Phone Number (when student has BOTH Parent & Abbot numbers) */}
-                <div>
-                  <label style={labelStyle}>
-                    លេខទូរស័ព្ទទី ២ (ជម្រើស — បើមានទាំងលេខម៉ែឪ និងលេខព្រះគ្រូចៅអធិការ)
-                  </label>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRowModal((p) => {
-                          if (!p) return p;
-                          const cur =
-                            p.form.secondaryPhoneOwner === 'abbot' || p.form.secondaryPhoneOwner === 'parents'
-                              ? p.form.secondaryPhoneOwner
-                              : p.form.guardianPhoneOwner === 'abbot'
-                                ? 'parents'
-                                : 'abbot';
-                          return {
-                            ...p,
-                            form: { ...p.form, secondaryPhoneOwner: cur === 'abbot' ? 'parents' : 'abbot' }
-                          };
-                        })
-                      }
-                      title="ចុចប្ដូរម្ចាស់លេខទី ២៖ (ឪ/ម) ឬ (វត្ត)"
-                      style={{
-                        height: 36,
-                        padding: '0 10px',
-                        borderRadius: 8,
-                        border: `1.5px solid ${(rowModal.form.secondaryPhoneOwner || (rowModal.form.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot')) === 'abbot' ? '#b45309' : '#047857'}`,
-                        background: (rowModal.form.secondaryPhoneOwner || (rowModal.form.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot')) === 'abbot' ? '#fef3c7' : '#dcfce7',
-                        color: (rowModal.form.secondaryPhoneOwner || (rowModal.form.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot')) === 'abbot' ? '#92400e' : '#065f46',
-                        fontSize: 12,
-                        fontWeight: 800,
-                        fontFamily: 'inherit',
-                        whiteSpace: 'nowrap',
-                        cursor: 'pointer',
-                        flexShrink: 0
-                      }}
-                    >
-                      {(rowModal.form.secondaryPhoneOwner || (rowModal.form.guardianPhoneOwner === 'abbot' ? 'parents' : 'abbot')) === 'abbot'
-                        ? '(វត្ត)'
-                        : '(ឪ/ម)'}
-                    </button>
-                    <input
-                      type="text"
-                      value={rowModal.form.secondaryPhone || ''}
-                      onChange={(e) =>
-                        setRowModal((p) => (p ? { ...p, form: { ...p.form, secondaryPhone: e.target.value } } : p))
-                      }
-                      placeholder="ទុកទទេបើមានតែ ១ លេខ..."
-                      style={{ ...inputStyle, flex: 1 }}
-                    />
+                  {/* Row 1: Khmer Name + ID */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.85fr 0.85fr', gap: 8 }}>
+                    <div>
+                      <label style={labelStyle}>គោត្តនាម-នាម *</label>
+                      <input type="text" value={form.name || ''} onChange={(e) => patchForm({ name: e.target.value })} style={inputStyle} />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>ID</label>
+                      <input type="text" value={form.studentId || ''} onChange={(e) => patchForm({ studentId: e.target.value })} placeholder="1325" style={inputStyle} />
+                    </div>
+                  </div>
+
+                  {/* Row 2: Latin Name + Gender (Smart Sync) + Status */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.45fr 0.9fr 0.75fr', gap: 8 }}>
+                    <div>
+                      <label style={labelStyle}>អក្សរឡាតាំង</label>
+                      <input type="text" placeholder="SOK DARA" value={form.nameLatin || ''} onChange={(e) => patchForm({ nameLatin: e.target.value.toUpperCase() })} style={inputStyle} />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>ភេទ</label>
+                      <select value={form.gender || 'បព្វជិត'} onChange={(e) => handleSmartGenderChange(e.target.value)} style={inputStyle}>
+                        <option value="បព្វជិត">បព្វជិត</option>
+                        <option value="ប្រុស">ប្រុស</option>
+                        <option value="ស្រី">ស្រី</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style={labelStyle}>សិស្ស</label>
+                      <select value={form.status || 'ថ្មី'} onChange={(e) => patchForm({ status: e.target.value })} style={inputStyle}>
+                        <option value="ថ្មី">ថ្មី</option>
+                        <option value="ចាស់">ចាស់</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Row 3: DOB (Auto-Calculates Age!) + Age */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.7fr', gap: 8 }}>
+                    <div>
+                      <label style={labelStyle}>ថ្ងៃខែឆ្នាំកំណើត (គណនាអាយុ Auto)</label>
+                      <input type="text" value={form.dob || ''} onChange={(e) => handleSmartDobChange(e.target.value)} placeholder="dd/mm/yyyy" style={inputStyle} />
+                    </div>
+                    <div>
+                      <label style={labelStyle}>អាយុ</label>
+                      <input type="text" value={form.age || ''} onChange={(e) => patchForm({ age: e.target.value })} placeholder="Auto" style={inputStyle} />
+                    </div>
+                  </div>
+
+                  {/* Birthplace 2x2 Compact Card */}
+                  <div style={{ padding: '8px 10px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: 7 }}>
+                    <div style={{ fontSize: 11.8, fontWeight: 800, color: '#334155' }}>ទីកន្លែងកំណើតសិស្ស</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
+                      <div><label style={labelStyle}>ភូមិ</label><input type="text" value={form.village || ''} onChange={(e) => patchForm({ village: e.target.value })} style={inputStyle} /></div>
+                      <div><label style={labelStyle}>ឃុំ/សង្កាត់</label><input type="text" value={form.commune || ''} onChange={(e) => patchForm({ commune: e.target.value })} style={inputStyle} /></div>
+                      <div><label style={labelStyle}>ស្រុក/ខណ្ឌ</label><input type="text" value={form.district || ''} onChange={(e) => patchForm({ district: e.target.value })} style={inputStyle} /></div>
+                      <div><label style={labelStyle}>រាជធានី/ខេត្ត</label><input type="text" value={form.province || ''} onChange={(e) => patchForm({ province: e.target.value })} style={inputStyle} /></div>
+                    </div>
                   </div>
                 </div>
+              )}
 
-                {/* Optional 3rd Phone Number (e.g., Father + Mother + Abbot all saved!) */}
-                <div>
-                  <label style={labelStyle}>
-                    លេខទូរស័ព្ទទី ៣ (ជម្រើស — បើមានទាំងលេខឪពុក ម្ដាយ និងព្រះគ្រូចៅអធិការ)
-                  </label>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRowModal((p) => {
-                          if (!p) return p;
-                          const cur = p.form.thirdPhoneOwner === 'parents' ? 'parents' : 'abbot';
-                          return {
-                            ...p,
-                            form: { ...p.form, thirdPhoneOwner: cur === 'abbot' ? 'parents' : 'abbot' }
-                          };
-                        })
-                      }
-                      title="ចុចប្ដូរម្ចាស់លេខទី ៣៖ (ឪ/ម) ឬ (វត្ត)"
-                      style={{
-                        height: 36,
-                        padding: '0 10px',
-                        borderRadius: 8,
-                        border: `1.5px solid ${(rowModal.form.thirdPhoneOwner || 'abbot') === 'abbot' ? '#b45309' : '#047857'}`,
-                        background: (rowModal.form.thirdPhoneOwner || 'abbot') === 'abbot' ? '#fef3c7' : '#dcfce7',
-                        color: (rowModal.form.thirdPhoneOwner || 'abbot') === 'abbot' ? '#92400e' : '#065f46',
-                        fontSize: 12,
-                        fontWeight: 800,
-                        fontFamily: 'inherit',
-                        whiteSpace: 'nowrap',
-                        cursor: 'pointer',
-                        flexShrink: 0
-                      }}
-                    >
-                      {(rowModal.form.thirdPhoneOwner || 'abbot') === 'abbot' ? '(វត្ត)' : '(ឪ/ម)'}
-                    </button>
-                    <input
-                      type="text"
-                      value={rowModal.form.thirdPhone || ''}
-                      onChange={(e) =>
-                        setRowModal((p) => (p ? { ...p, form: { ...p.form, thirdPhone: e.target.value } } : p))
-                      }
-                      placeholder="ទុកទទេបើមិនមានលេខទី ៣..."
-                      style={{ ...inputStyle, flex: 1 }}
-                    />
+              {/* TAB 2: Smart Guardian / Abbot + Unified Collapsible Phones + Quick Address */}
+              {drawerTab === 'guardian' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  {/* Smart Mode Toggle: Parents vs Abbot */}
+                  <div style={{ padding: '9px 10px', borderRadius: 11, border: '1.5px solid #99f6e4', background: '#f0fdfa', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                      <span style={{ fontSize: 12, fontWeight: 800, color: '#0f766e' }}>ប្រភេទអាណាព្យាបាល</span>
+                      <div style={{ display: 'inline-flex', padding: 2.5, borderRadius: 999, background: '#ffffff', border: '1px solid #99f6e4', gap: 3 }}>
+                        {[
+                          { id: 'parents', label: 'ឪពុកម្ដាយ' },
+                          { id: 'abbot', label: 'ចៅអធិការ' }
+                        ].map((m) => {
+                          const active = (isAbbotMode ? 'abbot' : 'parents') === m.id;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => handleSmartGuardianMode(m.id)}
+                              style={{
+                                height: 26,
+                                padding: '0 11px',
+                                borderRadius: 999,
+                                border: 'none',
+                                background: active ? (m.id === 'abbot' ? '#b45309' : '#0f766e') : 'transparent',
+                                color: active ? '#ffffff' : '#334155',
+                                fontSize: 11.4,
+                                fontWeight: 800,
+                                fontFamily: 'inherit',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {m.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {isAbbotMode ? (
+                      <div>
+                        <label style={labelStyle}>ឈ្មោះព្រះគ្រូចៅអធិការ *</label>
+                        <input
+                          type="text"
+                          value={form.abbotName || ''}
+                          onChange={(e) => patchForm({ abbotName: e.target.value })}
+                          placeholder="ឧ. ព្រះធម្មសាលវង្ស សា វិរៈ ឬ ភិក្ខុ..."
+                          style={inputStyle}
+                        />
+                        <div style={{ fontSize: 10.8, color: '#0f766e', marginTop: 4 }}>
+                          💡 របៀបចៅអធិការ៖ បំពេញតែឈ្មោះ និងលេខចៅអធិការគ្រប់គ្រាន់ហើយ (មិនទាមទារម៉ែឪ)។
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                          <div>
+                            <label style={labelStyle}>ឈ្មោះឪពុក</label>
+                            <input type="text" value={form.fatherName || ''} onChange={(e) => patchForm({ fatherName: e.target.value })} placeholder="គោត្តនាម-នាមឪពុក" style={inputStyle} />
+                          </div>
+                          <div>
+                            <label style={labelStyle}>ឈ្មោះម្ដាយ</label>
+                            <input type="text" value={form.motherName || ''} onChange={(e) => patchForm({ motherName: e.target.value })} placeholder="គោត្តនាម-នាមម្ដាយ" style={inputStyle} />
+                          </div>
+                        </div>
+                        {Boolean(String(form.abbotName || '').trim()) && (
+                          <div>
+                            <label style={labelStyle}>ឈ្មោះព្រះគ្រូចៅអធិការ (បន្ថែម)</label>
+                            <input type="text" value={form.abbotName || ''} onChange={(e) => patchForm({ abbotName: e.target.value })} style={inputStyle} />
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
-                </div>
 
-                {/* Guardian Address Quick-Fill + 4 Fields */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                  <span style={{ fontSize: 11.8, fontWeight: 700, color: '#334155' }}>ទីតាំង/អាសយដ្ឋានអាណាព្យាបាល</span>
-                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRowModal((p) =>
-                          p
-                            ? {
-                                ...p,
-                                form: {
-                                  ...p.form,
-                                  guardianVillage: p.form.village || '',
-                                  guardianCommune: p.form.commune || '',
-                                  guardianDistrict: p.form.district || '',
-                                  guardianProvince: p.form.province || ''
-                                }
-                              }
-                            : p
-                        )
-                      }
-                      style={{ height: 25, padding: '0 8px', borderRadius: 6, border: '1px solid #0f766e', background: '#ffffff', color: '#0f766e', fontSize: 11, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                    >
-                      ដូចកំណើតសិស្ស
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRowModal((p) =>
-                          p
-                            ? {
-                                ...p,
-                                form: {
-                                  ...p.form,
-                                  guardianVillage: 'បឹងស្នាយ',
-                                  guardianCommune: 'សំបួរមាស',
-                                  guardianDistrict: 'ក្រុងកំពង់ចាម',
-                                  guardianProvince: 'កំពង់ចាម'
-                                }
-                              }
-                            : p
-                        )
-                      }
-                      style={{ height: 25, padding: '0 8px', borderRadius: 6, border: '1px solid #b45309', background: '#fffbeb', color: '#92400e', fontSize: 11, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                    >
-                      វត្តខេមវ័ន
-                    </button>
-                  </div>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <div><label style={labelStyle}>ភូមិ</label><input type="text" value={rowModal.form.guardianVillage || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, guardianVillage: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>ឃុំ/សង្កាត់</label><input type="text" value={rowModal.form.guardianCommune || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, guardianCommune: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>ស្រុក/ខណ្ឌ</label><input type="text" value={rowModal.form.guardianDistrict || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, guardianDistrict: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>រាជធានី/ខេត្ត</label><input type="text" value={rowModal.form.guardianProvince || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, guardianProvince: e.target.value } }))} style={inputStyle} /></div>
-                </div>
-              </div>
-
-              {/* Monastic Enrollment Form (Image 3) & Fee Payment Section */}
-              <div style={{ marginTop: 4, padding: '10px 11px', borderRadius: 11, border: '1.5px solid #93c5fd', background: '#eff6ff', display: 'flex', flexDirection: 'column', gap: 9 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#1d4ed8' }}>
-                  ព័ត៌មានពាក្យសុំចូលរៀន (រូបទី ៣) & ស្ថានភាពបង់លុយ
-                </div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 9, background: rowModal.form.enrollFeePaid ? '#ecfdf5' : '#fffbeb', border: `1.5px solid ${rowModal.form.enrollFeePaid ? '#059669' : '#f59e0b'}`, cursor: 'pointer', fontSize: 12.5, fontWeight: 800, color: rowModal.form.enrollFeePaid ? '#047857' : '#b45309' }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(rowModal.form.enrollFeePaid)}
-                    onChange={(e) =>
-                      setRowModal((p) =>
-                        p
-                          ? {
-                              ...p,
-                              form: {
-                                ...p.form,
-                                enrollFeePaid: e.target.checked,
-                                enrollFeeAmount: e.target.checked ? Number(p.form.enrollFeeAmount) || DEFAULT_ENROLL_FEE_KHR : 0,
-                                enrollFeePaidAt: e.target.checked ? p.form.enrollFeePaidAt || new Date().toISOString() : ''
-                              }
+                  {/* Unified Smart Phones Block */}
+                  <div style={{ padding: '9px 10px', borderRadius: 11, border: '1px solid #cbd5e1', background: '#ffffff', display: 'flex', flexDirection: 'column', gap: 7 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <span style={{ fontSize: 12, fontWeight: 800, color: '#0f172a' }}>លេខទូរស័ព្ទទំនាក់ទំនង</span>
+                      {!showExtraPhones && !hasAnyExtraPhone && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowExtraPhones(true);
+                            if (!isAbbotMode && !isLayStudent && !form.secondaryPhone) {
+                              patchForm({ secondaryPhoneOwner: 'abbot' });
                             }
-                          : p
-                      )
-                    }
-                    style={{ width: 17, height: 17, accentColor: '#059669' }}
-                  />
-                  <span>{rowModal.form.enrollFeePaid ? '☑ បានបង់លុយចុះឈ្មោះរួចរាល់ (Sync ទៅ Link ភ្លាម)' : '☐ មិនទាន់បង់លុយចុះឈ្មោះ'}</span>
-                </label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.8fr 0.7fr', gap: 8 }}>
-                  <div><label style={labelStyle}>អក្សរឡាតាំង</label><input type="text" placeholder="RUOS NARANN" value={rowModal.form.nameLatin || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, nameLatin: e.target.value.toUpperCase() } }))} style={inputStyle} /></div>
-                  <div>
-                    <label style={labelStyle}>បួសជា</label>
-                    <select value={rowModal.form.monkRank || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, monkRank: e.target.value } }))} style={inputStyle}>
-                      <option value="">—</option>
-                      <option value="សាមណេរ">សាមណេរ</option>
-                      <option value="ភិក្ខុ">ភិក្ខុ</option>
-                    </select>
+                          }}
+                          style={{
+                            height: 24,
+                            padding: '0 8px',
+                            borderRadius: 999,
+                            border: '1px solid #0369a1',
+                            background: '#f0f9ff',
+                            color: '#0369a1',
+                            fontSize: 10.8,
+                            fontWeight: 800,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {!isAbbotMode && !isLayStudent ? '+ បន្ថែមលេខចៅអធិការ / ទី២' : '+ បន្ថែមលេខទី ២'}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Phone 1 with inline Owner Pill */}
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={() => patchForm({ guardianPhoneOwner: primaryOwner === 'abbot' ? 'parents' : 'abbot' })}
+                        title="ចុចប្ដូរម្ចាស់លេខ៖ (ឪ/ម) ⇄ (វត្ត)"
+                        style={{
+                          height: 36,
+                          padding: '0 10px',
+                          borderRadius: 8,
+                          border: `1.5px solid ${primaryOwner === 'abbot' ? '#b45309' : '#047857'}`,
+                          background: primaryOwner === 'abbot' ? '#fef3c7' : '#dcfce7',
+                          color: primaryOwner === 'abbot' ? '#92400e' : '#065f46',
+                          fontSize: 11.6,
+                          fontWeight: 800,
+                          fontFamily: 'inherit',
+                          whiteSpace: 'nowrap',
+                          cursor: 'pointer',
+                          flexShrink: 0
+                        }}
+                      >
+                        {primaryOwner === 'abbot' ? '(វត្ត)' : '(ឪ/ម)'}
+                      </button>
+                      <input
+                        type="text"
+                        value={form.guardianPhone || ''}
+                        onChange={(e) => patchForm({ guardianPhone: e.target.value })}
+                        placeholder={primaryOwner === 'abbot' ? 'លេខព្រះគ្រូចៅអធិការ...' : 'លេខទូរស័ព្ទម៉ែឪ...'}
+                        style={{ ...inputStyle, flex: 1 }}
+                      />
+                    </div>
+
+                    {/* Phone 2 & 3 (only shown when expanded or populated) */}
+                    {(showExtraPhones || hasAnyExtraPhone) && (
+                      <>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => patchForm({ secondaryPhoneOwner: secondaryOwner === 'abbot' ? 'parents' : 'abbot' })}
+                            title="ចុចប្ដូរម្ចាស់លេខទី ២៖ (ឪ/ម) ⇄ (វត្ត)"
+                            style={{
+                              height: 36,
+                              padding: '0 10px',
+                              borderRadius: 8,
+                              border: `1.5px solid ${secondaryOwner === 'abbot' ? '#b45309' : '#047857'}`,
+                              background: secondaryOwner === 'abbot' ? '#fef3c7' : '#dcfce7',
+                              color: secondaryOwner === 'abbot' ? '#92400e' : '#065f46',
+                              fontSize: 11.6,
+                              fontWeight: 800,
+                              fontFamily: 'inherit',
+                              whiteSpace: 'nowrap',
+                              cursor: 'pointer',
+                              flexShrink: 0
+                            }}
+                          >
+                            {secondaryOwner === 'abbot' ? '(វត្ត)' : '(ឪ/ម)'}
+                          </button>
+                          <input
+                            type="text"
+                            value={form.secondaryPhone || ''}
+                            onChange={(e) => patchForm({ secondaryPhone: e.target.value })}
+                            placeholder={secondaryOwner === 'abbot' ? 'លេខចៅអធិការ (ទី ២)...' : 'លេខម៉ែឪ (ទី ២)...'}
+                            style={{ ...inputStyle, flex: 1 }}
+                          />
+                        </div>
+
+                        {(Boolean(String(form.secondaryPhone || '').trim()) || Boolean(String(form.thirdPhone || '').trim())) && (
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={() => patchForm({ thirdPhoneOwner: thirdOwner === 'abbot' ? 'parents' : 'abbot' })}
+                              title="ចុចប្ដូរម្ចាស់លេខទី ៣៖ (ឪ/ម) ⇄ (វត្ត)"
+                              style={{
+                                height: 36,
+                                padding: '0 10px',
+                                borderRadius: 8,
+                                border: `1.5px solid ${thirdOwner === 'abbot' ? '#b45309' : '#047857'}`,
+                                background: thirdOwner === 'abbot' ? '#fef3c7' : '#dcfce7',
+                                color: thirdOwner === 'abbot' ? '#92400e' : '#065f46',
+                                fontSize: 11.6,
+                                fontWeight: 800,
+                                fontFamily: 'inherit',
+                                whiteSpace: 'nowrap',
+                                cursor: 'pointer',
+                                flexShrink: 0
+                              }}
+                            >
+                              {thirdOwner === 'abbot' ? '(វត្ត)' : '(ឪ/ម)'}
+                            </button>
+                            <input
+                              type="text"
+                              value={form.thirdPhone || ''}
+                              onChange={(e) => patchForm({ thirdPhone: e.target.value })}
+                              placeholder="លេខទី ៣ (ជម្រើស)..."
+                              style={{ ...inputStyle, flex: 1 }}
+                            />
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
-                  <div><label style={labelStyle}>វស្សា</label><input type="text" placeholder="២" value={rowModal.form.vassa || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, vassa: e.target.value } }))} style={inputStyle} /></div>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.85fr 1fr', gap: 8 }}>
-                  <div><label style={labelStyle}>នៅវត្ត (បួស)</label><input type="text" placeholder="ឈ្មោះវត្ត..." value={rowModal.form.templeName || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, templeName: e.target.value } }))} style={inputStyle} /></div>
-                  <div>
-                    <label style={labelStyle}>ប្រភេទលិខិត</label>
-                    <select value={rowModal.form.monkDocType || 'សង្ឃដីកា'} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, monkDocType: e.target.value } }))} style={inputStyle}>
-                      <option value="សង្ឃដីកា">សង្ឃដីកា</option>
-                      <option value="ឆាយា">ឆាយា</option>
-                    </select>
+
+                  {/* Guardian Address with 1-Click Quick-Fill */}
+                  <div style={{ padding: '8px 10px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: 7 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                      <span style={{ fontSize: 11.8, fontWeight: 800, color: '#334155' }}>អាសយដ្ឋានអាណាព្យាបាល</span>
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patchForm((cur) => ({
+                              guardianVillage: cur.village || '',
+                              guardianCommune: cur.commune || '',
+                              guardianDistrict: cur.district || '',
+                              guardianProvince: cur.province || ''
+                            }))
+                          }
+                          style={{ height: 24, padding: '0 8px', borderRadius: 6, border: '1px solid #0f766e', background: '#ffffff', color: '#0f766e', fontSize: 10.8, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                        >
+                          ដូចកំណើតសិស្ស
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patchForm({
+                              guardianVillage: 'បឹងស្នាយ',
+                              guardianCommune: 'សំបួរមាស',
+                              guardianDistrict: 'ក្រុងកំពង់ចាម',
+                              guardianProvince: 'កំពង់ចាម'
+                            })
+                          }
+                          style={{ height: 24, padding: '0 8px', borderRadius: 6, border: '1px solid #b45309', background: '#fffbeb', color: '#92400e', fontSize: 10.8, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                        >
+                          វត្តខេមវ័ន
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
+                      <div><label style={labelStyle}>ភូមិ</label><input type="text" value={form.guardianVillage || ''} onChange={(e) => patchForm({ guardianVillage: e.target.value })} style={inputStyle} /></div>
+                      <div><label style={labelStyle}>ឃុំ/សង្កាត់</label><input type="text" value={form.guardianCommune || ''} onChange={(e) => patchForm({ guardianCommune: e.target.value })} style={inputStyle} /></div>
+                      <div><label style={labelStyle}>ស្រុក/ខណ្ឌ</label><input type="text" value={form.guardianDistrict || ''} onChange={(e) => patchForm({ guardianDistrict: e.target.value })} style={inputStyle} /></div>
+                      <div><label style={labelStyle}>រាជធានី/ខេត្ត</label><input type="text" value={form.guardianProvince || ''} onChange={(e) => patchForm({ guardianProvince: e.target.value })} style={inputStyle} /></div>
+                    </div>
                   </div>
-                  <div><label style={labelStyle}>លេខសង្ឃដីកា/ឆាយា</label><input type="text" placeholder="០៩៥២៧៥" value={rowModal.form.monkDocNo || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, monkDocNo: e.target.value } }))} style={inputStyle} /></div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <div><label style={labelStyle}>ភូមិ (វត្តបួស)</label><input type="text" value={rowModal.form.templeVillage || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, templeVillage: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>ឃុំ/សង្កាត់ (វត្តបួស)</label><input type="text" value={rowModal.form.templeCommune || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, templeCommune: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>ស្រុក/ក្រុង (វត្តបួស)</label><input type="text" value={rowModal.form.templeDistrict || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, templeDistrict: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>រាជធានី/ខេត្ត (វត្តបួស)</label><input type="text" value={rowModal.form.templeProvince || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, templeProvince: e.target.value } }))} style={inputStyle} /></div>
+              )}
+
+              {/* TAB 3: Smart Monastic / Temple Info (Auto-Hides Monk Fields for Lay Students + 3-Way Sync!) */}
+              {drawerTab === 'monastic' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  {isLayStudent ? (
+                    <div style={{ padding: '10px 11px', borderRadius: 11, border: '1px solid #cbd5e1', background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#475569' }}>
+                        សិស្សគ្រហស្ថ ({form.gender}) — ប្រព័ន្ធលាក់ផ្នែកបួស/វស្សាស្វ័យប្រវត្តិ។
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.4fr', gap: 8 }}>
+                        <div>
+                          <label style={labelStyle}>ឋានៈសិក្សា</label>
+                          <select
+                            value={form.studentRole === 'និស្សិត' ? 'សិស្ស' : form.studentRole || 'សិស្ស'}
+                            onChange={(e) => patchForm({ studentRole: e.target.value })}
+                            style={inputStyle}
+                          >
+                            <option value="សិស្ស">សិស្ស</option>
+                            <option value="សមណៈសិស្ស">សមណៈសិស្ស</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label style={labelStyle}>ទីកន្លែងស្នាក់នៅ / សិក្សា</label>
+                          <input type="text" placeholder="ភូមិ / វត្ត..." value={form.studyPlace || ''} onChange={(e) => patchForm({ studyPlace: e.target.value })} style={inputStyle} />
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ padding: '10px 11px', borderRadius: 11, border: '1.5px solid #93c5fd', background: '#eff6ff', display: 'flex', flexDirection: 'column', gap: 9 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                        <span style={{ fontSize: 12.2, fontWeight: 800, color: '#1d4ed8' }}>ព័ត៌មានបព្វជិត & វត្ត (Smart Auto-Sync)</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patchForm({
+                              templeName: 'វត្តខេមវ័ន (បឹងស្នាយ)',
+                              studyPlace: 'វត្តខេមវ័ន (បឹងស្នាយ)',
+                              templeVillage: 'បឹងស្នាយ',
+                              templeCommune: 'សំបួរមាស',
+                              templeDistrict: 'ក្រុងកំពង់ចាម',
+                              templeProvince: 'កំពង់ចាម'
+                            })
+                          }
+                          style={{ height: 24, padding: '0 8px', borderRadius: 6, border: '1px solid #b45309', background: '#fffbeb', color: '#92400e', fontSize: 10.8, fontWeight: 800, fontFamily: 'inherit', cursor: 'pointer' }}
+                        >
+                          ⚡ បំពេញវត្តខេមវ័ន
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 0.65fr 1fr 1.1fr', gap: 7 }}>
+                        <div>
+                          <label style={labelStyle}>បួសជា</label>
+                          <select value={form.monkRank || ''} onChange={(e) => handleSmartMonkRank(e.target.value)} style={inputStyle}>
+                            <option value="">—</option>
+                            <option value="សាមណេរ">សាមណេរ</option>
+                            <option value="ភិក្ខុ">ភិក្ខុ</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label style={labelStyle}>វស្សា</label>
+                          <input type="text" placeholder="២" value={form.vassa || ''} onChange={(e) => patchForm({ vassa: e.target.value })} style={inputStyle} />
+                        </div>
+                        <div>
+                          <label style={labelStyle}>ប្រភេទ</label>
+                          <select value={form.monkDocType || 'សង្ឃដីកា'} onChange={(e) => handleSmartMonkDocType(e.target.value)} style={inputStyle}>
+                            <option value="សង្ឃដីកា">សង្ឃដីកា</option>
+                            <option value="ឆាយា">ឆាយា</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label style={labelStyle}>លេខ</label>
+                          <input type="text" placeholder="០៩៥២៧៥" value={form.monkDocNo || ''} onChange={(e) => patchForm({ monkDocNo: e.target.value })} style={inputStyle} />
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        <div>
+                          <label style={labelStyle}>នៅវត្ត (បួស)</label>
+                          <input type="text" placeholder="ឈ្មោះវត្ត..." value={form.templeName || ''} onChange={(e) => patchForm({ templeName: e.target.value })} style={inputStyle} />
+                        </div>
+                        <div>
+                          <label style={labelStyle}>គង់/សិក្សានៅ</label>
+                          <input type="text" placeholder="វត្តខេមវ័ន (បឹងស្នាយ)" value={form.studyPlace || ''} onChange={(e) => patchForm({ studyPlace: e.target.value })} style={inputStyle} />
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
+                        <div><label style={labelStyle}>ភូមិ (វត្តបួស)</label><input type="text" value={form.templeVillage || ''} onChange={(e) => patchForm({ templeVillage: e.target.value })} style={inputStyle} /></div>
+                        <div><label style={labelStyle}>ឃុំ/សង្កាត់ (វត្តបួស)</label><input type="text" value={form.templeCommune || ''} onChange={(e) => patchForm({ templeCommune: e.target.value })} style={inputStyle} /></div>
+                        <div><label style={labelStyle}>ស្រុក/ក្រុង (វត្តបួស)</label><input type="text" value={form.templeDistrict || ''} onChange={(e) => patchForm({ templeDistrict: e.target.value })} style={inputStyle} /></div>
+                        <div><label style={labelStyle}>រាជធានី/ខេត្ត (វត្តបួស)</label><input type="text" value={form.templeProvince || ''} onChange={(e) => patchForm({ templeProvince: e.target.value })} style={inputStyle} /></div>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.4fr', gap: 8 }}>
-                  <div>
-                    <label style={labelStyle}>ជា</label>
-                    <select value={rowModal.form.studentRole || 'សមណៈសិស្ស'} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, studentRole: e.target.value } }))} style={inputStyle}>
-                      <option value="សមណៈសិស្ស">សមណៈសិស្ស</option>
-                      <option value="និស្សិត">និស្សិត</option>
-                    </select>
-                  </div>
-                  <div><label style={labelStyle}>នៅវត្ត (សិក្សា)</label><input type="text" placeholder="វត្តខេមវ័ន (បឹងស្នាយ)" value={rowModal.form.studyPlace || ''} onChange={(e) => setRowModal((p) => ({ ...p, form: { ...p.form, studyPlace: e.target.value } }))} style={inputStyle} /></div>
-                </div>
-              </div>
+              )}
             </div>
-        </ReportSectionDrawer>
-      )}
+          </ReportSectionDrawer>
+        );
+      })()}
 
       {/* Docked Side / Bottom Drawer for Blank-Paper Skeleton Template Editor (Live A4 Preview — /mp) */}
       {isEnrollTab && enrollTemplateDraft && (

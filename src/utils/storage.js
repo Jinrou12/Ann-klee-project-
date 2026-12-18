@@ -172,24 +172,53 @@ export function sanitizeAdminReportsState(rawReports) {
       fixed.migratedTeacherPech2026 = true;
       changed = true;
     }
-    if (month === 'hourly-teacher-2026-12' && !fixed.migratedTeacherPech2026 && Array.isArray(fixed.rows)) {
+    if (month === 'hourly-teacher-2026-11' && !fixed.migratedTeacherPechNov2026 && Array.isArray(fixed.rows)) {
       fixed.rows = fixed.rows.map(row =>
-        row && String(row.name || '').trim() === 'សេង សាវឿន' && (Number(row.hours) || 0) === 0
+        row && String(row.name || '').trim() === 'សេង សាវឿន'
           ? { ...row, name: 'ពេជ្រ ពង្សស្រីហ្គេក' }
           : row
       );
-      fixed.migratedTeacherPech2026 = true;
+      fixed.migratedTeacherPechNov2026 = true;
       changed = true;
     }
+    if (month === 'hourly-teacher-2026-12' && Array.isArray(fixed.rows)) {
+      if (!fixed.migratedTeacherPech2026) {
+        fixed.rows = fixed.rows.map(row =>
+          row && String(row.name || '').trim() === 'សេង សាវឿន' && (Number(row.hours) || 0) === 0
+            ? { ...row, name: 'ពេជ្រ ពង្សស្រីហ្គេក' }
+            : row
+        );
+        fixed.migratedTeacherPech2026 = true;
+        changed = true;
+      }
+      if (!fixed.cleanedFakeJuneSampleDec2026) {
+        const juneSampleHours = [7, 13, 12, 19, 20, 42];
+        const isExactJuneCopy =
+          fixed.rows.length === 6 &&
+          fixed.rows.every((row, idx) => Math.round(parseKhmerNumber(row?.hours)) === juneSampleHours[idx]);
+        if (isExactJuneCopy) {
+          fixed.rows = fixed.rows.map(row => ({
+            ...row,
+            name: String(row?.name || '').trim() === 'សេង សាវឿន' ? 'ពេជ្រ ពង្សស្រីហ្គេក' : row?.name,
+            hours: 0
+          }));
+          fixed.syncedToFinance = true;
+          fixed.autoInheritRosterIfZero = true;
+        }
+        fixed.cleanedFakeJuneSampleDec2026 = true;
+        changed = true;
+      }
+    }
 
-    // One-time seed of verified 2026–2027 student IDs (100/105) into student-history-profiles-2026 without overwriting custom IDs
-    if (month === 'student-history-profiles-2026' && !fixed.seededStudentIds2026) {
+    // One-time seed of verified 2026–2027 student IDs (102/105, filling leftover gaps 1308 & 1325) without overwriting custom IDs
+    if (month === 'student-history-profiles-2026' && (!fixed.seededStudentIds2026 || !fixed.seededStudentIds2026GapFillV2)) {
       const withIds = applySeededStudentIds2026(fixed);
       fixed.k = withIds.k;
       fixed.g1 = withIds.g1;
       fixed.g2 = withIds.g2;
       fixed.g3 = withIds.g3;
       fixed.seededStudentIds2026 = true;
+      fixed.seededStudentIds2026GapFillV2 = true;
       changed = true;
     }
 
@@ -1196,6 +1225,7 @@ export const INITIAL_METADATA = {
   lunarDateHeader: 'ថ្ងៃសុក្រ២រោច ខែទុតិយាសាឍ ឆ្នាំមមីអដ្ឋស័ក ព.ស.២៥៧០',
   solarDateHeader: 'ត្រូវនឹងថ្ងៃទី៣១ ខែកក្កដា ឆ្នាំ២០២៦',
   useKhmerNumerals: true,
+  homeAppMode: 'main',
 };
 
 const LAST_AUTO_MONTH_STORAGE_KEY = 'ann_klee_last_auto_month_v1';

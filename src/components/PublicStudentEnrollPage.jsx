@@ -1093,7 +1093,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
         templeProvince: isMonk ? templeProvince.trim() : '',
         monkDocType: isMonk ? monkDocType : '',
         monkDocNo: isMonk ? monkDocNo.trim() : '',
-        studentRole: isMonk ? studentRole || 'សមណៈសិស្ស' : '',
+        studentRole: isMonk ? studentRole || 'សមណៈសិស្ស' : 'សិស្ស',
         studyPlace: isMonk ? studyPlace.trim() : '',
         targetGradeKey: targetGrade,
         dob: resolvedDob,
@@ -1838,6 +1838,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                       activeYear={year}
                       useKhmerNumerals
                       template={config?.enrollFormTemplate || null}
+                      highlightExternalAttachments
                     />
                   </A4SheetScaler>
                 </div>

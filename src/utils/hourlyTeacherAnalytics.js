@@ -97,19 +97,112 @@ export function getHourlyTeacherMonthHours(monthKey = '2026-06', adminReports = 
   return 0;
 }
 
-export function buildDefaultHourlyTeacherState(monthKey = '2026-06') {
+const ACADEMIC_MONTH_ORDER_MAP = {
+  '05': 0,
+  '06': 1,
+  '07': 2,
+  '08': 3,
+  '09': 4,
+  '10': 5,
+  '11': 6,
+  '12': 7,
+  '01': 8,
+  '02': 9,
+  '03': 10,
+  '04': 11
+};
+
+export function toAcademicMonthOrder(monthKey = '2026-06') {
+  const m = String(monthKey || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return 0;
+  const y = parseInt(m[1], 10) || 2026;
+  const rank = ACADEMIC_MONTH_ORDER_MAP[m[2]] ?? 0;
+  return y * 12 + rank;
+}
+
+/**
+ * Find the most recent preceding saved hourly teacher roster (in academic-year chronological order)
+ * so renaming, adding, or deleting a teacher in Month N automatically carries forward to Month N+1, N+2...
+ * without ever altering historical months before Month N.
+ */
+function findLatestPrecedingHourlyRoster(monthKey = '2026-06', adminReports = {}) {
+  const targetOrder = toAcademicMonthOrder(monthKey);
+  if (!adminReports || typeof adminReports !== 'object') return null;
+
+  let bestOrder = -1;
+  let bestRows = null;
+  let bestRate = DEFAULT_HOURLY_RATE_KHR;
+
+  Object.entries(adminReports).forEach(([key, saved]) => {
+    const match = String(key || '').match(/^hourly-teacher-(\d{4}-\d{2})$/);
+    if (!match || !saved || !Array.isArray(saved.rows) || saved.rows.length === 0) return;
+    const candidateMonthKey = match[1];
+    const order = toAcademicMonthOrder(candidateMonthKey);
+    if (order >= targetOrder) return;
+    // Skip zero-hour auto-cleanup stubs so we inherit from the real latest edited roster
+    const sumHrs = saved.rows.reduce((acc, r) => acc + Math.max(0, parseKhmerNumber(r?.hours)), 0);
+    if (saved.autoInheritRosterIfZero && sumHrs === 0) return;
+
+    if (order > bestOrder) {
+      bestOrder = order;
+      bestRows = saved.rows;
+      bestRate = Math.max(0, Math.round(parseKhmerNumber(saved.defaultRate))) || DEFAULT_HOURLY_RATE_KHR;
+    }
+  });
+
+  if (!bestRows) return null;
+  return { rows: bestRows, defaultRate: bestRate, sourceOrder: bestOrder };
+}
+
+export function buildDefaultHourlyTeacherState(monthKey = '2026-06', adminReports = {}) {
   const { y, m, monthName, dates } = getHourlyMonthMeta(monthKey);
   const seeded = SEEDED_HOURLY_MONTHS_2026[monthKey] || null;
   const mPad = String(m).padStart(2, '0');
   // From Nov 2026 onward (Sem 2 & 2027+), ពេជ្រ ពង្សស្រីហ្គេក replaced resigned teacher សេង សាវឿន
   const useReplacementTeacher =
     y > 2026 || (y === 2026 && (mPad === '11' || mPad === '12' || mPad === '01' || mPad === '02' || mPad === '03' || mPad === '04'));
-  const rows = INITIAL_HOURLY_TEACHERS_2026_06.map((t, idx) => ({
-    ...t,
-    id: `ht-${monthKey}-${idx + 1}`,
-    name: useReplacementTeacher && t.name === 'សេង សាវឿន' ? 'ពេជ្រ ពង្សស្រីហ្គេក' : t.name,
-    hours: seeded ? (seeded.hours[idx] ?? 0) : 0
-  }));
+
+  let rows = [];
+  let inheritedRate = DEFAULT_HOURLY_RATE_KHR;
+
+  if (seeded) {
+    // Authentic seeded historical months (Jun–Oct 2026) keep their exact source records
+    rows = INITIAL_HOURLY_TEACHERS_2026_06.map((t, idx) => ({
+      ...t,
+      id: `ht-${monthKey}-${idx + 1}`,
+      hours: seeded.hours[idx] ?? 0
+    }));
+  } else {
+    // Any new/unsaved month dynamically inherits teacher names & rates from the latest preceding saved month (with 0 hours)
+    const inherited = findLatestPrecedingHourlyRoster(monthKey, adminReports);
+    if (inherited && inherited.rows.length > 0) {
+      const inheritedFromPreNov2026 = inherited.sourceOrder < toAcademicMonthOrder('2026-11');
+      inheritedRate = inherited.defaultRate || DEFAULT_HOURLY_RATE_KHR;
+      rows = inherited.rows
+        .filter((r) => String(r?.name || '').trim())
+        .map((t, idx) => {
+          const cleanName = String(t.name || '').trim();
+          const finalName =
+            useReplacementTeacher && inheritedFromPreNov2026 && cleanName === 'សេង សាវឿន'
+              ? 'ពេជ្រ ពង្សស្រីហ្គេក'
+              : cleanName;
+          return {
+            id: `ht-${monthKey}-${idx + 1}`,
+            name: finalName,
+            hours: 0,
+            rate: t.rate != null && String(t.rate).trim() !== '' ? t.rate : inheritedRate,
+            note: ''
+          };
+        });
+    } else {
+      rows = INITIAL_HOURLY_TEACHERS_2026_06.map((t, idx) => ({
+        ...t,
+        id: `ht-${monthKey}-${idx + 1}`,
+        name: useReplacementTeacher && t.name === 'សេង សាវឿន' ? 'ពេជ្រ ពង្សស្រីហ្គេក' : t.name,
+        hours: 0
+      }));
+    }
+  }
 
   const defaultLunar = seeded?.lunarDate || dates.lunarDateText || 'ថ្ងៃអង្គារ ១រោច ខែបឋមាសាឍ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០';
   const defaultSolar = seeded?.solarDate || dates.solarDateTextLeave || `ត្រូវនឹងថ្ងៃទី៣០ ខែ${monthName} ឆ្នាំ${toKhmerDigits(y)}`;
@@ -118,7 +211,7 @@ export function buildDefaultHourlyTeacherState(monthKey = '2026-06') {
     id: `admin-${getHourlyTeacherStorageKey(monthKey)}`,
     hourlyTeacherV1: true,
     monthKey,
-    defaultRate: DEFAULT_HOURLY_RATE_KHR,
+    defaultRate: inheritedRate,
     header: {
       ministry: 'មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម',
       school: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
@@ -164,7 +257,7 @@ function resolveSchoolAndLocation(rawSavedHeader = {}, defaultHeader = {}) {
 
 export function buildHourlyTeacherModel({ monthKey = '2026-06', adminReports = {}, useKhmerNumerals = true } = {}) {
   const storageKey = getHourlyTeacherStorageKey(monthKey);
-  const defaults = buildDefaultHourlyTeacherState(monthKey);
+  const defaults = buildDefaultHourlyTeacherState(monthKey, adminReports);
   const rawSaved = adminReports?.[storageKey] || null;
   const hasCustomOverride = Boolean(rawSaved && typeof rawSaved === 'object');
   const defaultRate =
@@ -178,7 +271,11 @@ export function buildHourlyTeacherModel({ monthKey = '2026-06', adminReports = {
     return `${fmtDigit(padded)} ម៉ោង`;
   };
 
-  const rawRows = Array.isArray(rawSaved?.rows) ? rawSaved.rows : defaults.rows;
+  const savedHoursSum = Array.isArray(rawSaved?.rows)
+    ? rawSaved.rows.reduce((acc, r) => acc + Math.max(0, parseKhmerNumber(r?.hours)), 0)
+    : 0;
+  const shouldUseInheritedDefaults = Boolean(rawSaved?.autoInheritRosterIfZero && savedHoursSum === 0);
+  const rawRows = Array.isArray(rawSaved?.rows) && !shouldUseInheritedDefaults ? rawSaved.rows : defaults.rows;
   let totalHours = 0;
   let totalAmount = 0;
 
@@ -370,7 +467,11 @@ export function buildHourlyTeacherPeriodModel({
 
   let totalHours = 0;
   let totalAmount = 0;
-  const rows = Array.from(teacherMap.values()).map((entry, idx) => {
+  const allEntries = Array.from(teacherMap.values());
+  // When at least 1 month has real hours in this period, hide 0-hour ghost/resigned teachers from the period summary
+  const visibleEntries =
+    activeMonthsCount > 0 ? allEntries.filter((entry) => entry.hours > 0) : allEntries;
+  const rows = visibleEntries.map((entry, idx) => {
     totalHours = roundHours(totalHours + entry.hours);
     totalAmount += entry.amount;
     const effectiveRate = entry.hours > 0 ? Math.round(entry.amount / entry.hours) : entry.rate;

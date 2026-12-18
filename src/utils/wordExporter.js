@@ -5298,9 +5298,35 @@ export async function exportStudentEnrollFormToWord(
   { gradeKey = '', activeYear = '2026', useKhmerNumerals = true, fileName = 'ពាក្យសុំចុះឈ្មោះចូលរៀន.docx', mobileWysiwyg = false, template = null } = {}
 ) {
   const tSrc = template && typeof template === 'object' ? template : {};
+  const isLegacyV1 = !tSrc.templateVersion || Number(tSrc.templateVersion) < 2;
+  const isLegacyTitlePair =
+    isLegacyV1 &&
+    String(tSrc.mainTitle ?? '').trim() === 'ពាក្យសុំចុះឈ្មោះ' &&
+    String(tSrc.schoolSubtitle ?? '').trim() === 'ចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+  const rawAtts = Array.isArray(tSrc.attachments)
+    ? tSrc.attachments.filter((a) => a && typeof a === 'object').map((a) => ({ label: String(a.label ?? ''), unit: String(a.unit ?? '') }))
+    : null;
+  const isLegacySingleAtt =
+    isLegacyV1 &&
+    Array.isArray(rawAtts) &&
+    rawAtts.length === 1 &&
+    rawAtts[0].label.trim() === '១.សំបុត្របញ្ជាក់កំណើត' &&
+    rawAtts[0].unit.trim() === '១ច្បាប់។';
+  const defaultAtts = [
+    { label: '១.សំបុត្របញ្ជាក់កំណើត', unit: '១ច្បាប់។' },
+    { label: '២.រូបថត ៤×៦', unit: '៤សន្លឹក។' }
+  ];
   const tpl = {
-    mainTitle: tSrc.mainTitle !== undefined ? String(tSrc.mainTitle) : 'ពាក្យសុំចុះឈ្មោះ',
-    schoolSubtitle: tSrc.schoolSubtitle !== undefined ? String(tSrc.schoolSubtitle) : 'ចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+    mainTitle: isLegacyTitlePair
+      ? 'ពាក្យសុំចុះឈ្មោះចូលរៀន'
+      : tSrc.mainTitle !== undefined
+        ? String(tSrc.mainTitle)
+        : 'ពាក្យសុំចុះឈ្មោះចូលរៀន',
+    schoolSubtitle: isLegacyTitlePair
+      ? 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង'
+      : tSrc.schoolSubtitle !== undefined
+        ? String(tSrc.schoolSubtitle)
+        : 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
     greetingTop: tSrc.greetingTop !== undefined ? String(tSrc.greetingTop) : 'ក្រាបថ្វាយបង្គំ',
     greetingRecipient: tSrc.greetingRecipient !== undefined ? String(tSrc.greetingRecipient) : 'ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
     salutation: tSrc.salutation !== undefined ? String(tSrc.salutation) : 'ជាទីគោរពសក្ការ!',
@@ -5317,9 +5343,7 @@ export async function exportStudentEnrollFormToWord(
         ? String(tSrc.bodyParagraph3)
         : 'សូមព្រះចៅអធិការទទួលយកនូវសេចក្តីគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំព្រះករុណា។',
     attachmentsHeading: tSrc.attachmentsHeading !== undefined ? String(tSrc.attachmentsHeading) : 'សូមភ្ជាប់មកជាមួយនូវ៖',
-    attachments: Array.isArray(tSrc.attachments)
-      ? tSrc.attachments.filter((a) => a && typeof a === 'object').map((a) => ({ label: String(a.label ?? ''), unit: String(a.unit ?? '') }))
-      : [{ label: '១.សំបុត្របញ្ជាក់កំណើត', unit: '១ច្បាប់។' }],
+    attachments: isLegacySingleAtt ? defaultAtts : rawAtts || defaultAtts,
     defaultPlace: tSrc.defaultPlace !== undefined ? String(tSrc.defaultPlace) : 'ខេមវ័ន',
     signatureTitle: tSrc.signatureTitle !== undefined ? String(tSrc.signatureTitle) : 'ហត្ថលេខា និងឈ្មោះសាមីខ្លួន'
   };
@@ -5355,8 +5379,9 @@ export async function exportStudentEnrollFormToWord(
   const isChhaya = rawDocType === 'ឆាយា' || (!rawDocType && isBhikkhu && Boolean(rec.monkDocNo));
   const isSanghaDika = rawDocType === 'សង្ឃដីកា' || (!rawDocType && !isBhikkhu && Boolean(rec.monkDocNo));
   const rawRole = String(rec.studentRole || '').trim();
-  const isMonkStd = rawRole === 'សមណៈសិស្ស' || (!rawRole && !isBlank);
-  const isLayStd = rawRole === 'និស្សិត';
+  const isLayGender = rec.gender === 'ប្រុស' || rec.gender === 'ស្រី' || rec.gender === 'គ្រហស្ថ';
+  const isLayStd = rawRole === 'សិស្ស' || rawRole === 'និស្សិត' || (!rawRole && !isBlank && isLayGender);
+  const isMonkStd = rawRole === 'សមណៈសិស្ស' || (!rawRole && !isBlank && !isLayGender);
 
   const parentPhones = [];
   const abbotPhones = [];
@@ -5436,7 +5461,7 @@ export async function exportStudentEnrollFormToWord(
   parts.push(lineP(`បួសជា៖ ភិក្ខុ ${chk(isBhikkhu)}  សាមណេរ ${chk(isSamanera)}  បាន ${fill(rec.vassa ? fmt(rec.vassa) : '', '........')} វស្សា នៅវត្ត ${fill(rec.templeName, '....................................')}`));
   parts.push(lineP(`ភូមិ ${fill(rec.templeVillage, '........................')} ឃុំ/សង្កាត់ ${fill(rec.templeCommune, '........................')} ស្រុក/ក្រុង ${fill(rec.templeDistrict, '........................')}`));
   parts.push(lineP(`រាជធានី/ខេត្ត ${fill(rec.templeProvince, '........................')} កាន់លេខសង្ឃដីកា ${chk(isSanghaDika)}  ឆាយា ${chk(isChhaya)}  ${fill(rec.monkDocNo ? fmt(rec.monkDocNo) : '', '..........................')}`));
-  parts.push(lineP(`ជាសមណៈសិស្ស ${chk(isMonkStd)}  និស្សិត ${chk(isLayStd)}  នៅ ${fill(rec.studyPlace || (!isBlank ? 'វត្តខេមវ័ន (បឹងស្នាយ)' : ''), '........................................')} ថ្នាក់ឆ្នាំទី ${fill(rec.studyYear || (!isBlank ? gradeText : ''), '........')}`));
+  parts.push(lineP(`ជាសមណៈសិស្ស ${chk(isMonkStd)}  សិស្ស ${chk(isLayStd)}  នៅ ${fill(rec.studyPlace || (!isBlank ? 'វត្តខេមវ័ន (បឹងស្នាយ)' : ''), '........................................')} ថ្នាក់ឆ្នាំទី ${fill(rec.studyYear || (!isBlank ? gradeText : ''), '........')}`));
   parts.push(lineP(`ទូរស័ព្ទអាណាព្យាបាលលេខ៖ ${fill(parentPhones.join(' , '), '............................................................................')}`));
   parts.push(lineP(`ទូរស័ព្ទព្រះចៅអធិការវត្តលេខ៖ ${fill(abbotPhones.join(' , '), '........................................................................')}`));
 

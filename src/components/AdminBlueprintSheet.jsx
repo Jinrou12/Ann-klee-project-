@@ -190,7 +190,7 @@ function renderSigLine(line, idx, { isDual = false } = {}) {
   );
 }
 
-function renderBlueprintBlock(block, key, defaultLineHeight) {
+function renderBlueprintBlock(block, key, defaultLineHeight, { highlightExternalAttachments = false } = {}) {
   if (!block) return null;
 
   if (block.type === 'titleBlock') {
@@ -285,11 +285,19 @@ function renderBlueprintBlock(block, key, defaultLineHeight) {
   }
 
   if (block.type === 'bulletList') {
+    const hasExternalItems = Boolean(
+      highlightExternalAttachments && (block.items || []).some((it) => it?.isExternalPaper)
+    );
     return (
       <div key={key} style={{ marginTop: block.marginTop || 0, marginBottom: block.marginBottom ?? 4 }}>
         {block.heading && (
           <div style={{ marginBottom: 4, fontWeight: 700, fontSize: T.body.screenPx }}>
-            {block.heading}
+            <span>{block.heading}</span>
+            {hasExternalItems && (
+              <span className="public-external-paper-note">
+                (ពណ៌ក្រហម = ត្រូវយកក្រដាសមកជូនសាលាផ្ទាល់)
+              </span>
+            )}
           </div>
         )}
         <div
@@ -299,11 +307,21 @@ function renderBlueprintBlock(block, key, defaultLineHeight) {
             fontSize: T.body.screenPx
           }}
         >
-          {(block.items || []).map((it, idx) => (
-            <div key={idx}>
-              {Array.isArray(it.runs) ? renderBlueprintRuns(it.runs) : it.text}
-            </div>
-          ))}
+          {(block.items || []).map((it, idx) => {
+            const isExtAlert = Boolean(highlightExternalAttachments && it?.isExternalPaper);
+            const content = Array.isArray(it.runs) ? renderBlueprintRuns(it.runs) : it.text;
+            return (
+              <div key={idx}>
+                {isExtAlert ? (
+                  <span className="public-external-paper-alert public-external-paper-alert--inline">
+                    {content}
+                  </span>
+                ) : (
+                  content
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
     );
@@ -614,7 +632,8 @@ function AdminBlueprintSheet({
   canEdit = false,
   activeEditSection = null,
   onSelectEditSection = null,
-  isMobile = false
+  isMobile = false,
+  highlightExternalAttachments = false
 }) {
   if (!blueprint) return null;
   const defaultLineHeight = blueprint.lineHeight || T.body.lineHeight;
@@ -652,7 +671,7 @@ function AdminBlueprintSheet({
         const rendered = grp.items.map(({ item, idx }) =>
           item.__isHeader
             ? <React.Fragment key={`hdr-${idx}`}>{renderBlueprintHeader(item.header)}</React.Fragment>
-            : renderBlueprintBlock(item, `blk-${idx}`, defaultLineHeight)
+            : renderBlueprintBlock(item, `blk-${idx}`, defaultLineHeight, { highlightExternalAttachments })
         );
         if (grp.zoneId) {
           return (

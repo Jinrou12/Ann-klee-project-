@@ -3969,3 +3969,88 @@ body.student-master-modal-open .monastic-app .romduol-3d-bookmark-rail .romduol-
 body.student-master-modal-open .monastic-app .romduol-3d-bookmark-rail .romduol-3d-node.is-active::after {
   animation-play-state: paused !important;
 }
+
+/* Public Online A4 Preview Only (/apply & /enroll): Red pulsing highlight for external physical papers
+   Strictly scoped to `.public-external-paper-alert` and stripped during Print / PDF export. */
+@keyframes publicExternalPaperPulse {
+  0%, 100% {
+    color: #dc2626;
+    background-color: rgba(254, 226, 226, 0.94);
+    box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.48);
+  }
+  50% {
+    color: #b91c1c;
+    background-color: rgba(254, 202, 202, 0.28);
+    box-shadow: inset 0 0 0 1px rgba(220, 38, 38, 0.16);
+  }
+}
+
+.printable-document:not(.pdf-rendering-active):not(.agy-print-page-sheet) .public-external-paper-alert {
+  color: #dc2626 !important;
+  font-weight: 700;
+  border-radius: 5px;
+  animation: publicExternalPaperPulse 1.65s ease-in-out infinite;
+}
+
+.printable-document:not(.pdf-rendering-active):not(.agy-print-page-sheet) .public-external-paper-alert--inline {
+  display: inline-block;
+  padding: 0 7px;
+  margin-left: -7px;
+}
+
+.printable-document:not(.pdf-rendering-active):not(.agy-print-page-sheet) .public-external-paper-alert--row {
+  padding: 0 7px;
+  margin-left: -7px;
+  margin-right: -7px;
+  width: calc(100% + 14px) !important;
+  box-sizing: border-box;
+}
+
+.printable-document:not(.pdf-rendering-active):not(.agy-print-page-sheet) .public-external-paper-alert .public-external-paper-dots {
+  background-image: radial-gradient(circle, #dc2626 0.72px, transparent 0.85px) !important;
+}
+
+.printable-document:not(.pdf-rendering-active):not(.agy-print-page-sheet) .public-external-paper-note {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-family: var(--font-content);
+  font-size: 12.2px;
+  font-weight: 700;
+  line-height: 1.55;
+  color: #dc2626 !important;
+  background-color: #fef2f2;
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  text-decoration: none;
+  vertical-align: middle;
+}
+
+.printable-document.pdf-rendering-active .public-external-paper-note,
+.printable-document.agy-print-page-sheet .public-external-paper-note {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .printable-document:not(.pdf-rendering-active):not(.agy-print-page-sheet) .public-external-paper-alert {
+    animation: none;
+    background-color: rgba(254, 226, 226, 0.88);
+    box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.42);
+  }
+}
+
+@media print {
+  .printable-document .public-external-paper-alert {
+    color: #000000 !important;
+    font-weight: 400 !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    animation: none !important;
+  }
+  .printable-document .public-external-paper-alert .public-external-paper-dots {
+    background-image: radial-gradient(circle, #1f2937 0.72px, transparent 0.85px) !important;
+  }
+  .printable-document .public-external-paper-note {
+    display: none !important;
+  }
+}

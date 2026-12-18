@@ -6,11 +6,13 @@ import {
   Trash2,
   ArrowLeft,
   Settings,
-  Copy
+  Lock,
+  RotateCcw
 } from 'lucide-react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
 import JoinedExportBar from './JoinedExportBar';
+import PeriodDropdown from './PeriodDropdown';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
 import ReportEditableZone from './ReportEditableZone';
 import KhmerRichTextarea from './KhmerRichTextarea';
@@ -30,7 +32,6 @@ import {
 } from '../utils/khmerNumerals';
 import {
   DEFAULT_HOURLY_RATE_KHR,
-  INITIAL_HOURLY_TEACHERS_2026_06,
   buildDefaultHourlyTeacherState,
   buildDefaultAggregatedHourlyMeta,
   buildHourlyTeacherPeriodModel
@@ -398,7 +399,15 @@ const labelStyle = {
 
 export default function HourlyTeacherReportView({
   currentMonthKey = '2026-06',
+  presentMonthKey = '',
+  availableMonths = [],
   periodMode = 'month',
+  onSelectPeriodMode,
+  onSelectMonth,
+  isMonthLocked = false,
+  isMonthLockedFn = null,
+  canUnlockMonth = false,
+  onToggleMonthLock,
   adminReports = {},
   useKhmerNumerals = true,
   isMobile = false,
@@ -421,12 +430,29 @@ export default function HourlyTeacherReportView({
   const { viewportWidth, headerHeight } = useDockedEditViewport(isMobile);
 
   const isAggregated = periodMode === 'semester1' || periodMode === 'semester2' || periodMode === 'year';
-  const canEditRows = canEdit && !isAggregated;
+  const isMonthlyLocked = !isAggregated && Boolean(isMonthLocked);
+  const effectiveCanEdit = Boolean(canEdit) && !isMonthlyLocked;
+  const canEditRows = effectiveCanEdit && !isAggregated;
   const metaSections = isAggregated ? HOURLY_AGG_META_SECTIONS : HOURLY_META_SECTIONS;
   const fmtDigit = useCallback(
     (v) => (useKhmerNumerals ? toKhmerDigits(v) : toArabicDigits(String(v ?? ''))),
     [useKhmerNumerals]
   );
+
+  // Extract current academic year for the single inline PeriodDropdown
+  const selectedYear = useMemo(() => {
+    const m = String(currentMonthKey || '2026-06').match(/^(\d{4})-/);
+    return m ? m[1] : '2026';
+  }, [currentMonthKey]);
+
+  const handleSelectMonthPill = (mKey) => {
+    if (typeof onSelectPeriodMode === 'function' && periodMode !== 'month') {
+      onSelectPeriodMode('month');
+    }
+    if (typeof onSelectMonth === 'function') {
+      onSelectMonth(mKey);
+    }
+  };
 
   const showToast = useCallback((msg) => {
     setToastMsg(msg);
@@ -455,11 +481,12 @@ export default function HourlyTeacherReportView({
         signatures: { ...def.signatures, ...(saved.signatures || {}) }
       };
     }
-    const def = buildDefaultHourlyTeacherState(currentMonthKey);
+    const def = buildDefaultHourlyTeacherState(currentMonthKey, adminReports);
     const saved = model.rawSaved || {};
     return {
       ...def,
       ...saved,
+      autoInheritRosterIfZero: false,
       defaultRate: model.defaultRate,
       header: {
         ...def.header,
@@ -476,15 +503,20 @@ export default function HourlyTeacherReportView({
       })),
       signatures: { ...def.signatures, ...(saved.signatures || {}) }
     };
-  }, [isAggregated, periodMode, currentMonthKey, model]);
+  }, [isAggregated, periodMode, currentMonthKey, adminReports, model]);
 
   const commitPayload = useCallback(
     (payload, msg) => {
       if (typeof onUpdateAdminReport === 'function') {
-        const finalPayload = isAggregated ? payload : { ...payload, syncedToFinance: true };
-        onUpdateAdminReport(model.storageKey, finalPayload);
+        const finalPayload = isAggregated
+          ? payload
+          : { ...payload, syncedToFinance: true, autoInheritRosterIfZero: false };
+        const ok = onUpdateAdminReport(model.storageKey, finalPayload);
+        if (ok === false) return false;
         if (msg) showToast(msg);
+        return true;
       }
+      return false;
     },
     [onUpdateAdminReport, model.storageKey, isAggregated, showToast]
   );
@@ -531,8 +563,8 @@ export default function HourlyTeacherReportView({
       if (idx >= 0) snap.rows[idx] = cleanRow;
       else snap.rows.push(cleanRow);
     }
-    commitPayload(snap, rowModal.isNew ? 'បានបន្ថែមឈ្មោះគ្រូប្រាក់ម៉ោង' : 'បានរក្សាទុកម៉ោងបង្រៀន');
-    setRowModal(null);
+    const savedOk = commitPayload(snap, rowModal.isNew ? 'បានបន្ថែមឈ្មោះគ្រូប្រាក់ម៉ោង' : 'បានរក្សាទុកម៉ោងបង្រៀន');
+    if (savedOk) setRowModal(null);
   };
 
   const handleInlineSaveRow = (rowId, values) => {
@@ -559,18 +591,17 @@ export default function HourlyTeacherReportView({
     if (!window.confirm(`តើបងពិតជាចង់លុបឈ្មោះគ្រូ «${row.name}» មែនទេ?`)) return;
     const snap = buildSnapshot();
     snap.rows = snap.rows.filter((r) => r.id !== row.id);
-    commitPayload(snap, `បានលុប «${row.name}» រួចរាល់`);
-    if (rowModal?.form?.id === row.id) setRowModal(null);
+    const savedOk = commitPayload(snap, `បានលុប «${row.name}» រួចរាល់`);
+    if (savedOk && rowModal?.form?.id === row.id) setRowModal(null);
   };
 
-  const handleCopyJuneSample = () => {
+  const handleClearMonthHours = () => {
+    if (!window.confirm(`តើបងពិតជាចង់សម្អាតម៉ោងបង្រៀនទាំងអស់ក្នុង ${model.monthLabel} ទៅ ០ ម៉ោង មែនទេ? (រក្សាឈ្មោះគ្រូទុកដដែល)`)) {
+      return;
+    }
     const snap = buildSnapshot();
-    snap.rows = INITIAL_HOURLY_TEACHERS_2026_06.map((t, idx) => ({
-      ...t,
-      id: `ht-${currentMonthKey}-${idx + 1}`,
-      rate: snap.defaultRate
-    }));
-    commitPayload(snap, 'បានចម្លងគំរូម៉ោងបង្រៀនខែមិថុនា២០២៦ រួចរាល់');
+    snap.rows = snap.rows.map((r) => ({ ...r, hours: 0 }));
+    commitPayload(snap, `បានសម្អាតម៉ោងបង្រៀន ${model.monthLabel} ទៅ ០ ម៉ោងរួចរាល់`);
   };
 
   const liveModel = useMemo(() => {
@@ -658,16 +689,18 @@ export default function HourlyTeacherReportView({
     }
     snap.header = { ...snap.header, ...metaDraft.header };
     snap.signatures = { ...snap.signatures, ...metaDraft.signatures };
-    commitPayload(
+    const savedOk = commitPayload(
       snap,
       isAggregated ? 'បានរក្សាទុកក្បាលឯកសារ និងហត្ថលេខា' : 'បានរក្សាទុកអត្រាប្រាក់ម៉ោង ក្បាលឯកសារ និងហត្ថលេខា'
     );
-    setMetaBaselineJson(JSON.stringify(metaDraft));
-    setActiveMetaSection(null);
+    if (savedOk) {
+      setMetaBaselineJson(JSON.stringify(metaDraft));
+      setActiveMetaSection(null);
+    }
   };
 
   const isAnyDrawerOpen = Boolean(
-    canEdit && !isExportingPdf && ((isEditingMeta && activeMetaSection && metaDraft) || rowModal)
+    effectiveCanEdit && !isExportingPdf && ((isEditingMeta && activeMetaSection && metaDraft) || rowModal)
   );
   const pcDockedLayout = useMemo(
     () =>
@@ -859,7 +892,7 @@ export default function HourlyTeacherReportView({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            {canEdit && (
+            {effectiveCanEdit && (
               <>
                 {canEditRows && (
                   <button
@@ -905,17 +938,18 @@ export default function HourlyTeacherReportView({
                   <Settings size={14} />
                   <span>{isEditingMeta ? 'បិទ Edit Mode' : isAggregated ? 'កែក្បាល/ហត្ថលេខា' : 'អត្រាម៉ោង/ក្បាល'}</span>
                 </button>
-                {canEditRows && currentMonthKey !== '2026-06' && model.totalHours === 0 && (
+                {canEditRows && model.totalHours > 0 && (
                   <button
                     type="button"
-                    onClick={handleCopyJuneSample}
+                    onClick={handleClearMonthHours}
+                    title="សម្អាតម៉ោងបង្រៀនខែនេះទៅ ០ ម៉ោង (រក្សាឈ្មោះគ្រូទុកដដែល)"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 5,
-                      background: '#f0fdfa',
-                      border: '1px solid #99f6e4',
-                      color: '#0f766e',
+                      background: '#fff1f2',
+                      border: '1px solid #fecdd3',
+                      color: '#be123c',
                       padding: isMobile ? '7px 10px' : '8px 11px',
                       borderRadius: 8,
                       fontSize: 12.2,
@@ -924,8 +958,8 @@ export default function HourlyTeacherReportView({
                       cursor: 'pointer'
                     }}
                   >
-                    <Copy size={14} />
-                    <span>យកគំរូមិថុនា</span>
+                    <RotateCcw size={13.5} />
+                    <span>សម្អាត → ០ ម៉ោង</span>
                   </button>
                 )}
               </>
@@ -945,10 +979,41 @@ export default function HourlyTeacherReportView({
           />
         </div>
 
-        {/* Crisp Summary Info Strip on PC */}
-        {!isMobile && (
-          <div style={{ marginTop: 10, paddingTop: 9, borderTop: '1px dashed #e2e8f0', textAlign: 'center', fontSize: 12.4, color: '#475569', fontWeight: 700 }}>
-            {model.monthLabel} •{' '}
+        {/* Crisp Summary Info Strip with Single Inline Period Selector (PC & Mobile /mp) */}
+        <div
+          style={{
+            marginTop: 10,
+            paddingTop: 9,
+            borderTop: '1px dashed #e2e8f0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: isMobile ? 'flex-start' : 'center',
+            flexWrap: 'wrap',
+            gap: isMobile ? 7 : 9,
+            fontSize: 12.4,
+            color: '#475569',
+            fontWeight: 700
+          }}
+        >
+          <PeriodDropdown
+            periodMode={periodMode}
+            setPeriodMode={onSelectPeriodMode}
+            selectedYear={selectedYear}
+            selectedMonth={currentMonthKey}
+            onSelectMonth={handleSelectMonthPill}
+            allAdminReports={adminReports}
+            sectionMode="hourly"
+            fmtNum={fmtDigit}
+            useKhmerNumerals={useKhmerNumerals}
+            isMobile={isMobile}
+            enableMultiPeriod={true}
+            latestMonthKey={presentMonthKey}
+            isMonthLocked={isMonthLockedFn}
+            compactTrigger={true}
+            variant="default"
+          />
+          <span>
+            •{' '}
             {isAggregated
               ? `មានទិន្នន័យ ${fmtDigit(model.activeMonthsCount)}/${fmtDigit(model.totalMonthsCount)} ខែ`
               : `អត្រា ${model.defaultRateText}/ម៉ោង`}{' '}
@@ -956,12 +1021,37 @@ export default function HourlyTeacherReportView({
             {isAggregated && (
               <span style={{ color: '#64748b', fontWeight: 600 }}> (បូកសរុបស្វ័យប្រវត្តិពីប្រចាំខែ)</span>
             )}
-          </div>
-        )}
+          </span>
+          {isMonthlyLocked && canUnlockMonth && typeof onToggleMonthLock === 'function' && (
+            <button
+              type="button"
+              onClick={onToggleMonthLock}
+              title="ខែនេះកំពុងជាប់សោការពារ — ចុចដើម្បីដោះសោ"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                height: 28,
+                padding: '0 9px',
+                borderRadius: 999,
+                border: '1px solid #f59e0b',
+                background: '#fffbeb',
+                color: '#b45309',
+                fontSize: 11.4,
+                fontWeight: 800,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <Lock size={12} /> ដោះសោ
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Image-2 Gold-Standard Edit Mode Bar + Docked Drawer (Meta & Header) */}
-      {canEdit && isEditingMeta && !isExportingPdf && (
+      {effectiveCanEdit && isEditingMeta && !isExportingPdf && (
         <>
           <ReportEditModeBar
             sections={metaSections}
@@ -1214,8 +1304,8 @@ export default function HourlyTeacherReportView({
             <OfficialHourlyTeacherDocument
               id="printable-hourly-teacher-document"
               model={liveModel}
-              editMode={canEdit && isEditingMeta && !isExportingPdf}
-              canEdit={canEdit && !isExportingPdf}
+              editMode={effectiveCanEdit && isEditingMeta && !isExportingPdf}
+              canEdit={effectiveCanEdit && !isExportingPdf}
               activeEditSection={activeMetaSection}
               onSelectEditSection={selectMetaSection}
               isMobile={isMobile}

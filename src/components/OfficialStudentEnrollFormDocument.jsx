@@ -9,8 +9,9 @@ const MOUL_FONT = DOC_FONTS.MOUL;
 const T = DOC_TYPOGRAPHY;
 
 export const DEFAULT_ENROLL_FORM_TEMPLATE = {
-  mainTitle: 'ពាក្យសុំចុះឈ្មោះ',
-  schoolSubtitle: 'ចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+  templateVersion: 2,
+  mainTitle: 'ពាក្យសុំចុះឈ្មោះចូលរៀន',
+  schoolSubtitle: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
   greetingTop: 'ក្រាបថ្វាយបង្គំ',
   greetingRecipient: 'ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
   salutation: 'ជាទីគោរពសក្ការ!',
@@ -21,13 +22,21 @@ export const DEFAULT_ENROLL_FORM_TEMPLATE = {
   bodyParagraph3:
     'សូមព្រះចៅអធិការទទួលយកនូវសេចក្តីគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំព្រះករុណា។',
   attachmentsHeading: 'សូមភ្ជាប់មកជាមួយនូវ៖',
-  attachments: [{ label: '១.សំបុត្របញ្ជាក់កំណើត', unit: '១ច្បាប់។' }],
+  attachments: [
+    { label: '១.សំបុត្របញ្ជាក់កំណើត', unit: '១ច្បាប់។' },
+    { label: '២.រូបថត ៤×៦', unit: '៤សន្លឹក។' }
+  ],
   defaultPlace: 'ខេមវ័ន',
   signatureTitle: 'ហត្ថលេខា និងឈ្មោះសាមីខ្លួន'
 };
 
 export function resolveEnrollFormTemplate(customTemplate = null) {
   const src = customTemplate && typeof customTemplate === 'object' ? customTemplate : {};
+  const isLegacyV1 = !src.templateVersion || Number(src.templateVersion) < 2;
+  const isLegacyTitlePair =
+    isLegacyV1 &&
+    String(src.mainTitle ?? '').trim() === 'ពាក្យសុំចុះឈ្មោះ' &&
+    String(src.schoolSubtitle ?? '').trim() === 'ចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
   const hasCustomAtts = Array.isArray(src.attachments);
   const rawAtts = hasCustomAtts ? src.attachments : DEFAULT_ENROLL_FORM_TEMPLATE.attachments;
   const cleanAtts = rawAtts
@@ -36,10 +45,24 @@ export function resolveEnrollFormTemplate(customTemplate = null) {
       label: String(a.label ?? ''),
       unit: String(a.unit ?? '')
     }));
+  const isLegacySingleAtt =
+    isLegacyV1 &&
+    hasCustomAtts &&
+    cleanAtts.length === 1 &&
+    cleanAtts[0].label.trim() === '១.សំបុត្របញ្ជាក់កំណើត' &&
+    cleanAtts[0].unit.trim() === '១ច្បាប់។';
   return {
-    mainTitle: src.mainTitle !== undefined ? String(src.mainTitle) : DEFAULT_ENROLL_FORM_TEMPLATE.mainTitle,
-    schoolSubtitle:
-      src.schoolSubtitle !== undefined ? String(src.schoolSubtitle) : DEFAULT_ENROLL_FORM_TEMPLATE.schoolSubtitle,
+    templateVersion: 2,
+    mainTitle: isLegacyTitlePair
+      ? DEFAULT_ENROLL_FORM_TEMPLATE.mainTitle
+      : src.mainTitle !== undefined
+        ? String(src.mainTitle)
+        : DEFAULT_ENROLL_FORM_TEMPLATE.mainTitle,
+    schoolSubtitle: isLegacyTitlePair
+      ? DEFAULT_ENROLL_FORM_TEMPLATE.schoolSubtitle
+      : src.schoolSubtitle !== undefined
+        ? String(src.schoolSubtitle)
+        : DEFAULT_ENROLL_FORM_TEMPLATE.schoolSubtitle,
     greetingTop: src.greetingTop !== undefined ? String(src.greetingTop) : DEFAULT_ENROLL_FORM_TEMPLATE.greetingTop,
     greetingRecipient:
       src.greetingRecipient !== undefined
@@ -58,7 +81,11 @@ export function resolveEnrollFormTemplate(customTemplate = null) {
       src.attachmentsHeading !== undefined
         ? String(src.attachmentsHeading)
         : DEFAULT_ENROLL_FORM_TEMPLATE.attachmentsHeading,
-    attachments: hasCustomAtts ? cleanAtts : DEFAULT_ENROLL_FORM_TEMPLATE.attachments.map((x) => ({ ...x })),
+    attachments: isLegacySingleAtt
+      ? DEFAULT_ENROLL_FORM_TEMPLATE.attachments.map((x) => ({ ...x }))
+      : hasCustomAtts
+        ? cleanAtts
+        : DEFAULT_ENROLL_FORM_TEMPLATE.attachments.map((x) => ({ ...x })),
     defaultPlace:
       src.defaultPlace !== undefined ? String(src.defaultPlace) : DEFAULT_ENROLL_FORM_TEMPLATE.defaultPlace,
     signatureTitle:
@@ -108,10 +135,11 @@ function getGradeNumberText(gradeKeyOrLabel, useKhmerNumerals = true) {
   return fmt(g);
 }
 
-function DottedFill({ value = '', minWidth = 42, flex = 1, align = 'center', bold = false }) {
+function DottedFill({ value = '', minWidth = 42, flex = 1, align = 'center', bold = false, className = '' }) {
   const text = String(value || '').trim();
   return (
     <span
+      className={className || undefined}
       style={{
         display: 'inline-block',
         flex: flex ? `${flex} 1 ${minWidth}px` : `0 0 ${minWidth}px`,
@@ -181,7 +209,8 @@ export default function OfficialStudentEnrollFormDocument({
   gradeKey = '',
   activeYear = '2026',
   useKhmerNumerals = true,
-  template = null
+  template = null,
+  highlightExternalAttachments = false
 }) {
   const tpl = resolveEnrollFormTemplate(template);
   const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v ?? ''));
@@ -209,10 +238,13 @@ export default function OfficialStudentEnrollFormDocument({
   const isChhaya = rawDocType === 'ឆាយា' || (!rawDocType && isBhikkhu && Boolean(rec.monkDocNo));
   const isSanghaDika = rawDocType === 'សង្ឃដីកា' || (!rawDocType && !isBhikkhu && Boolean(rec.monkDocNo));
 
-  // Derive student role checkboxes (សមណៈសិស្ស vs និស្សិត)
+  // Derive student role checkboxes (សមណៈសិស្ស vs សិស្ស)
   const rawStudentRole = String(rec.studentRole || '').trim();
-  const isMonkStudent = rawStudentRole === 'សមណៈសិស្ស' || (!rawStudentRole && !isBlankTemplate);
-  const isLayStudent = rawStudentRole === 'និស្សិត';
+  const isLayGender = rec.gender === 'ប្រុស' || rec.gender === 'ស្រី' || rec.gender === 'គ្រហស្ថ';
+  const isLayStudent =
+    rawStudentRole === 'សិស្ស' || rawStudentRole === 'និស្សិត' || (!rawStudentRole && !isBlankTemplate && isLayGender);
+  const isMonkStudent =
+    rawStudentRole === 'សមណៈសិស្ស' || (!rawStudentRole && !isBlankTemplate && !isLayGender);
 
   // Split phone numbers cleanly into Guardian/Parents vs Abbot
   const parentPhones = [];
@@ -428,7 +460,7 @@ export default function OfficialStudentEnrollFormDocument({
         <div style={rowStyle}>
           <span style={lblStyle}>ជាសមណៈសិស្ស</span>
           <InlineCheckBox checked={isMonkStudent} />
-          <span style={lblStyle}>និស្សិត</span>
+          <span style={lblStyle}>សិស្ស</span>
           <InlineCheckBox checked={isLayStudent} />
           <span style={lblStyle}>នៅ</span>
           <DottedFill value={studyPlaceDisplay} minWidth={185} flex={1.9} />
@@ -504,22 +536,41 @@ export default function OfficialStudentEnrollFormDocument({
       {/* Attachment Section */}
       <div style={{ marginTop: 4 }}>
         {tpl.attachmentsHeading && (
-          <div
-            style={{
-              fontFamily: MOUL_FONT,
-              fontWeight: 400,
-              fontSize: 13.8,
-              textDecoration: 'underline',
-              marginBottom: 2
-            }}
-          >
-            {tpl.attachmentsHeading}
+          <div style={{ marginBottom: 2 }}>
+            <span
+              style={{
+                fontFamily: MOUL_FONT,
+                fontWeight: 400,
+                fontSize: 13.8,
+                textDecoration: 'underline'
+              }}
+            >
+              {tpl.attachmentsHeading}
+            </span>
+            {highlightExternalAttachments && (tpl.attachments || []).length > 0 && (
+              <span className="public-external-paper-note">
+                (ពណ៌ក្រហម = ត្រូវយកក្រដាសមកជូនសាលាផ្ទាល់)
+              </span>
+            )}
           </div>
         )}
         {tpl.attachments.map((att, attIdx) => (
-          <div key={`att-${attIdx}`} style={rowStyle}>
+          <div
+            key={`att-${attIdx}`}
+            className={
+              highlightExternalAttachments
+                ? 'public-external-paper-alert public-external-paper-alert--row'
+                : undefined
+            }
+            style={rowStyle}
+          >
             <span style={lblStyle}>{att.label}</span>
-            <DottedFill value="" minWidth={140} flex={1} />
+            <DottedFill
+              value=""
+              minWidth={140}
+              flex={1}
+              className={highlightExternalAttachments ? 'public-external-paper-dots' : ''}
+            />
             {att.unit && <span style={lblStyle}>{att.unit}</span>}
           </div>
         ))}

@@ -158,6 +158,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
   const [photoDataUrl, setPhotoDataUrl] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState('');
+  const [photoPickerOpen, setPhotoPickerOpen] = useState(false);
   const [webcamOpen, setWebcamOpen] = useState(false);
   const [webcamError, setWebcamError] = useState('');
   const videoRef = useRef(null);
@@ -752,7 +753,11 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
             {/* Official A4 Sheet Preview (1:1 PC & Mobile Scaled) */}
             <div style={{ background: '#e2e8f0', borderRadius: 16, padding: '14px 8px', border: '1px solid #cbd5e1' }}>
               <A4SheetScaler orientation="portrait">
-                <AdminBlueprintSheet id={`public-teacher-apply-a4-${previewPart}`} blueprint={submittedBlueprint} />
+                <AdminBlueprintSheet
+                  id={`public-teacher-apply-a4-${previewPart}`}
+                  blueprint={submittedBlueprint}
+                  highlightExternalAttachments
+                />
               </A4SheetScaler>
             </div>
           </div>
@@ -797,15 +802,20 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
               </div>
             )}
 
-            {/* Photo 4x6 Capture / Upload Card */}
+            {/* Photo 4x6 (Embedded Click Picker) + Khmer/Latin Name Card */}
             <div style={sectionCardStyle}>
-              <SectionTitle icon={Camera} number="១" title="រូបថត ៤×៦ (ដាក់លើប្រវត្តិរូបសង្ខេប CV)" />
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-                <div
+              <SectionTitle icon={Camera} number="១" title="រូបថត ៤×៦ និងគោត្តនាម-នាម" />
+              <div style={{ display: 'flex', alignItems: 'stretch', gap: 13 }}>
+                <button
+                  type="button"
+                  disabled={photoBusy}
+                  onClick={() => setPhotoPickerOpen(true)}
+                  title="ចុចដើម្បីថតរូបភ្លាម ឬជ្រើសរូប (Upload)"
                   style={{
                     width: 102,
-                    height: 126,
-                    borderRadius: 10,
+                    minHeight: 132,
+                    padding: 0,
+                    borderRadius: 11,
                     border: photoDataUrl ? '2px solid #be123c' : '2px dashed #94a3b8',
                     background: '#f8fafc',
                     overflow: 'hidden',
@@ -814,154 +824,120 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                     alignItems: 'center',
                     justifyContent: 'center',
                     flexShrink: 0,
-                    position: 'relative'
+                    position: 'relative',
+                    cursor: photoBusy ? 'wait' : 'pointer',
+                    fontFamily: 'inherit'
                   }}
                 >
                   {photoBusy ? (
                     <RefreshCw size={22} color="#be123c" />
                   ) : photoDataUrl ? (
-                    <img
-                      src={photoDataUrl}
-                      alt="រូបថត ៤×៦"
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                    />
-                  ) : (
                     <>
-                      <User size={30} color="#94a3b8" />
-                      <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b', marginTop: 4 }}>
-                        រូបថត ៤×៦
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                <div style={{ flex: '1 1 200px', display: 'flex', flexDirection: 'column', gap: 9 }}>
-                  <div style={{ fontSize: 12.8, color: '#475569', lineHeight: 1.55 }}>
-                    ប្រព័ន្ធនឹង<strong>កាត់សមាមាត្រ ៤×៦ និងបង្រួមទំហំស្វ័យប្រវត្តិ</strong> ដើម្បីដាក់លើក្រដាស CV ឱ្យស្អាត។
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={handleOpenCamera}
-                      disabled={photoBusy}
-                      style={{
-                        flex: '1 1 120px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                        height: 42,
-                        padding: '0 13px',
-                        borderRadius: 11,
-                        border: 'none',
-                        background: 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)',
-                        color: '#ffffff',
-                        fontSize: 13.5,
-                        fontWeight: 700,
-                        fontFamily: 'inherit',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <Camera size={16} />
-                      <span>ថតរូបភ្លាម</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => uploadInputRef.current?.click()}
-                      disabled={photoBusy}
-                      style={{
-                        flex: '1 1 120px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                        height: 42,
-                        padding: '0 13px',
-                        borderRadius: 11,
-                        border: '1.5px solid #cbd5e1',
-                        background: '#f8fafc',
-                        color: '#0f172a',
-                        fontSize: 13.5,
-                        fontWeight: 700,
-                        fontFamily: 'inherit',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <Upload size={16} />
-                      <span>ជ្រើសរូប (Upload)</span>
-                    </button>
-
-                    {photoDataUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const oldUrl = photoDataUrl;
-                          setPhotoDataUrl('');
-                          if (oldUrl) deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
-                        }}
-                        title="លុបរូបថត"
+                      <img
+                        src={photoDataUrl}
+                        alt="រូបថត ៤×៦"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      />
+                      <span
                         style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          width: 42,
-                          height: 42,
-                          borderRadius: 11,
-                          border: '1.5px solid #fecaca',
-                          background: '#fef2f2',
-                          color: '#dc2626',
-                          cursor: 'pointer'
+                          position: 'absolute',
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          padding: '3px 4px',
+                          background: 'rgba(15, 23, 42, 0.68)',
+                          color: '#ffffff',
+                          fontSize: 10.5,
+                          fontWeight: 800,
+                          textAlign: 'center'
                         }}
                       >
-                        <Trash2 size={16} />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Hidden file inputs */}
-                  <input
-                    ref={cameraInputRef}
-                    type="file"
-                    accept="image/*"
-                    capture="user"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = '';
-                      if (f) handlePhotoFileSelected(f);
-                    }}
-                  />
-                  <input
-                    ref={uploadInputRef}
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = '';
-                      if (f) handlePhotoFileSelected(f);
-                    }}
-                  />
-                  {photoError && (
-                    <div
-                      role="alert"
-                      style={{
-                        fontSize: 12.6,
-                        color: '#b91c1c',
-                        fontWeight: 700,
-                        background: '#fef2f2',
-                        border: '1.5px solid #f87171',
-                        borderRadius: 10,
-                        padding: '8px 10px',
-                        lineHeight: 1.5
-                      }}
-                    >
-                      {photoError}
+                        ប្ដូររូប ៤×៦
+                      </span>
+                    </>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '8px 6px' }}>
+                      <div style={{ width: 34, height: 34, borderRadius: 10, background: '#ffe4e6', color: '#be123c', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Camera size={18} />
+                      </div>
+                      <span style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>រូបថត ៤×៦</span>
+                      <span style={{ fontSize: 10.2, fontWeight: 700, color: '#64748b' }}>ចុចថត / Upload</span>
                     </div>
                   )}
+                </button>
+
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 9 }}>
+                  <div data-field-key="nameKh">
+                    <label style={fieldLabelStyle}>
+                      គោត្តនាម និងនាម (ខ្មែរ) <span style={{ color: '#dc2626' }}>*</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="ឧ. សុខ ដារ៉ា"
+                      value={nameKh}
+                      onChange={(e) => {
+                        setNameKh(e.target.value);
+                        if (errors.nameKh) setErrors((p) => ({ ...p, nameKh: '' }));
+                      }}
+                      style={fieldInputStyle(Boolean(errors.nameKh))}
+                    />
+                    {errors.nameKh && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.nameKh}</div>}
+                  </div>
+
+                  <div>
+                    <label style={fieldLabelStyle}>អក្សរពុម្ពឡាតាំង (អង់គ្លេស)</label>
+                    <input
+                      type="text"
+                      placeholder="ឧ. SOK DARA"
+                      value={nameLatin}
+                      onChange={(e) => setNameLatin(e.target.value.toUpperCase())}
+                      style={fieldInputStyle(false)}
+                    />
+                  </div>
                 </div>
               </div>
+
+              {/* Hidden file inputs */}
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="user"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) handlePhotoFileSelected(f);
+                }}
+              />
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) handlePhotoFileSelected(f);
+                }}
+              />
+              {photoError && (
+                <div
+                  role="alert"
+                  style={{
+                    fontSize: 12.6,
+                    color: '#b91c1c',
+                    fontWeight: 700,
+                    background: '#fef2f2',
+                    border: '1.5px solid #f87171',
+                    borderRadius: 10,
+                    padding: '8px 10px',
+                    lineHeight: 1.5
+                  }}
+                >
+                  {photoError}
+                </div>
+              )}
             </div>
 
             {/* Section 2: Personal Info & Role */}
@@ -1013,34 +989,6 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                   style={fieldInputStyle(Boolean(errors.roleType))}
                 />
                 {errors.roleType && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.roleType}</div>}
-              </div>
-
-              <div data-field-key="nameKh">
-                <label style={fieldLabelStyle}>
-                  គោត្តនាម និងនាម (ខ្មែរ) <span style={{ color: '#dc2626' }}>*</span>
-                </label>
-                <input
-                  type="text"
-                  placeholder="ឧ. សុខ ដារ៉ា"
-                  value={nameKh}
-                  onChange={(e) => {
-                    setNameKh(e.target.value);
-                    if (errors.nameKh) setErrors((p) => ({ ...p, nameKh: '' }));
-                  }}
-                  style={fieldInputStyle(Boolean(errors.nameKh))}
-                />
-                {errors.nameKh && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.nameKh}</div>}
-              </div>
-
-              <div>
-                <label style={fieldLabelStyle}>អក្សរពុម្ពឡាតាំង (អង់គ្លេស)</label>
-                <input
-                  type="text"
-                  placeholder="ឧ. SOK DARA"
-                  value={nameLatin}
-                  onChange={(e) => setNameLatin(e.target.value.toUpperCase())}
-                  style={fieldInputStyle(false)}
-                />
               </div>
 
               <div data-field-key="gender">
@@ -1248,7 +1196,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
               </div>
 
               <div>
-                <label style={fieldLabelStyle}>លេខអត្តសញ្ញាណប័ណ្ណ ឬលិខិតឆ្លងដែន/ឆាយា</label>
+                <label style={fieldLabelStyle}>លេខអត្តសញ្ញាណប័ណ្ណ ឬឆាយា</label>
                 <input
                   type="text"
                   placeholder="វាយលេខអត្តសញ្ញាណប័ណ្ណ ឬឆាយា"
@@ -1258,29 +1206,54 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                 />
               </div>
 
-              <div>
-                <label style={fieldLabelStyle}>ស្ថានភាពបុគ្គលិក / គ្រូ</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 10
+                }}
+              >
+                <label style={{ ...fieldLabelStyle, marginBottom: 0 }}>ស្ថានភាពបុគ្គលិក / គ្រូ</label>
+                <div
+                  role="group"
+                  aria-label="ស្ថានភាពបុគ្គលិក ឬគ្រូ"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: 3,
+                    borderRadius: 999,
+                    background: '#f1f5f9',
+                    border: '1px solid #cbd5e1'
+                  }}
+                >
                   {STAFF_STATUS_OPTIONS.map((st) => {
                     const active = staffStatus === st;
                     return (
                       <button
                         key={st}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setStaffStatus(st)}
                         style={{
-                          height: 42,
-                          borderRadius: 11,
-                          border: `1.5px solid ${active ? '#be123c' : '#cbd5e1'}`,
-                          background: active ? 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)' : '#f8fafc',
-                          color: active ? '#ffffff' : '#1e293b',
-                          fontSize: 14,
-                          fontWeight: 700,
+                          height: 32,
+                          minWidth: 66,
+                          padding: '0 16px',
+                          borderRadius: 999,
+                          border: 'none',
+                          background: active ? 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)' : 'transparent',
+                          color: active ? '#ffffff' : '#334155',
+                          fontSize: 13.5,
+                          fontWeight: 800,
                           fontFamily: 'inherit',
-                          cursor: 'pointer'
+                          cursor: 'pointer',
+                          boxShadow: active ? '0 2px 6px rgba(190, 18, 60, 0.25)' : 'none',
+                          transition: 'all 0.15s ease'
                         }}
                       >
-                        {st === 'ថ្មី' ? 'បុគ្គលិក/គ្រូថ្មី' : 'បុគ្គលិក/គ្រូចាស់'}
+                        {st}
                       </button>
                     );
                   })}
@@ -1444,6 +1417,125 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
           </form>
         )}
       </main>
+
+      {/* Embedded 4x6 Photo Action Picker Modal (Triggered by tapping the 4x6 frame) */}
+      {photoPickerOpen && (
+        <div
+          onClick={() => setPhotoPickerOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2550,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: 340,
+              background: '#ffffff',
+              borderRadius: 18,
+              padding: 16,
+              boxShadow: '0 24px 60px rgba(15, 23, 42, 0.3)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 9
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 }}>
+              <span style={{ fontSize: 14.5, fontWeight: 800, color: '#0f172a' }}>រូបថត ៤×៦ (CV)</span>
+              <button
+                type="button"
+                onClick={() => setPhotoPickerOpen(false)}
+                style={{ width: 28, height: 28, borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#475569', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPhotoPickerOpen(false);
+                handleOpenCamera();
+              }}
+              style={{
+                height: 44,
+                borderRadius: 11,
+                border: 'none',
+                background: 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)',
+                color: '#ffffff',
+                fontSize: 13.8,
+                fontWeight: 800,
+                fontFamily: 'inherit',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 7,
+                cursor: 'pointer'
+              }}
+            >
+              <Camera size={17} /> ថតរូបភ្លាម
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPhotoPickerOpen(false);
+                uploadInputRef.current?.click();
+              }}
+              style={{
+                height: 44,
+                borderRadius: 11,
+                border: '1.5px solid #cbd5e1',
+                background: '#f8fafc',
+                color: '#0f172a',
+                fontSize: 13.8,
+                fontWeight: 800,
+                fontFamily: 'inherit',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 7,
+                cursor: 'pointer'
+              }}
+            >
+              <Upload size={17} /> ជ្រើសរូប (Upload)
+            </button>
+            {photoDataUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  const oldUrl = photoDataUrl;
+                  setPhotoDataUrl('');
+                  setPhotoPickerOpen(false);
+                  if (oldUrl) deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+                }}
+                style={{
+                  height: 40,
+                  borderRadius: 11,
+                  border: '1.5px solid #fecaca',
+                  background: '#fef2f2',
+                  color: '#dc2626',
+                  fontSize: 13.2,
+                  fontWeight: 800,
+                  fontFamily: 'inherit',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  cursor: 'pointer'
+                }}
+              >
+                <Trash2 size={15} /> លុបរូបថត
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Desktop Live Webcam 4x6 Capture Modal */}
       {webcamOpen && (

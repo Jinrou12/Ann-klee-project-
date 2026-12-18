@@ -279,6 +279,8 @@ export function buildStudentOverallStats({
   // Current year categorized student buckets
   const activeCurrentList = currentStudents.filter((s) => !s.__isRemovedCurrent);
   const removedCurrentList = currentStudents.filter((s) => s.__isRemovedCurrent);
+  const removedCurrentNewList = removedCurrentList.filter((s) => s.status === 'ថ្មី');
+  const removedCurrentOldList = removedCurrentList.filter((s) => s.status !== 'ថ្មី');
   const newStudentsList = currentStudents.filter((s) => s.status === 'ថ្មី');
   const oldStudentsList = currentStudents.filter((s) => s.status === 'ចាស់');
   const paidList = currentStudents.filter((s) => s.__checklist.paidDone);
@@ -369,6 +371,8 @@ export function buildStudentOverallStats({
       currentTotal: currentStudents.length,
       currentActive: activeCurrentList.length,
       currentRemoved: removedCurrentList.length,
+      currentRemovedNew: removedCurrentNewList.length,
+      currentRemovedOld: removedCurrentOldList.length,
       newCount: newStudentsList.length,
       oldCount: oldStudentsList.length,
       paidCount: paidList.length,
@@ -401,6 +405,8 @@ export function buildStudentOverallStats({
       prevRemovedReturned: prevRemovedReturnedList,
       prevRemovedStillOut: prevRemovedStillOutList,
       removedCurrent: removedCurrentList,
+      removedCurrentNew: removedCurrentNewList,
+      removedCurrentOld: removedCurrentOldList,
       graduatedPrev: graduatedPrevList,
       unpaid: unpaidList,
       paid: paidList,
@@ -414,6 +420,194 @@ export function buildStudentOverallStats({
       byTemple,
       byMonkRole,
       byAge
+    }
+  };
+}
+
+/**
+ * List available academic start years for Year-over-Year Comparison (always sorted ascending),
+ * plus a smart default comparison pair `(defaultYearA, defaultYearB)`.
+ */
+export function listAvailableComparisonYears({ activeYear, adminReports = {} } = {}) {
+  const yNum = parseInt(String(activeYear || '2026'), 10) || 2026;
+  const yearSet = new Set([2026, yNum - 1, yNum, yNum + 1]);
+  const populatedYears = new Set([2026]);
+
+  Object.keys(adminReports || {}).forEach((k) => {
+    const m = /^student-history-profiles-(\d{4})$/.exec(k);
+    if (!m) return;
+    const yr = parseInt(m[1], 10);
+    if (yr >= 2020 && yr <= 2045) {
+      yearSet.add(yr);
+      const rec = adminReports[k];
+      const count = ['k', 'g1', 'g2', 'g3'].reduce(
+        (sum, gk) => sum + (Array.isArray(rec?.[gk]) ? rec[gk].length : 0),
+        0
+      );
+      if (count > 0) populatedYears.add(yr);
+    }
+  });
+
+  const years = Array.from(yearSet)
+    .filter((y) => y >= 2024 && y <= 2045)
+    .sort((a, b) => a - b);
+
+  let defaultYearA = yNum - 1;
+  let defaultYearB = yNum;
+  if (!populatedYears.has(yNum - 1) && populatedYears.has(yNum)) {
+    defaultYearA = yNum;
+    defaultYearB = yNum + 1;
+  }
+
+  return { years, defaultYearA, defaultYearB };
+}
+
+/**
+ * Build a complete Year A vs Year B comparison model for the official A4 Comparison Paper,
+ * Word Export, and Excel Export.
+ */
+export function buildStudentYearComparison({
+  yearA,
+  yearB,
+  activeYear,
+  gradesData,
+  adminReports = {},
+  studentMaster = []
+}) {
+  const activeNum = parseInt(String(activeYear || '2026'), 10) || 2026;
+  const yA = parseInt(String(yearA || activeNum), 10) || activeNum;
+  const yB = parseInt(String(yearB || yA + 1), 10) || yA + 1;
+
+  const resolveBuckets = (yr) => {
+    if (yr === activeNum && gradesData) {
+      const total = ['k', 'g1', 'g2', 'g3'].reduce(
+        (sum, gk) => sum + (Array.isArray(gradesData?.[gk]) ? gradesData[gk].length : 0),
+        0
+      );
+      return { hasData: total > 0, buckets: gradesData };
+    }
+    return getGradesBucketForYear(yr, adminReports);
+  };
+
+  const srcA = resolveBuckets(yA);
+  const srcB = resolveBuckets(yB);
+
+  const statsA = buildStudentOverallStats({
+    activeYear: String(yA),
+    gradesData: srcA.buckets,
+    adminReports,
+    studentMaster
+  });
+  const statsB = buildStudentOverallStats({
+    activeYear: String(yB),
+    gradesData: srcB.buckets,
+    adminReports,
+    studentMaster
+  });
+
+  // Cross-year student retention / transition flow (Year A -> Year B)
+  const { aliasGroupByKey } = buildMasterAliasLookup(studentMaster);
+  const bById = new Map();
+  const bByName = new Map();
+  statsB.lists.all.forEach((stu) => {
+    const sid = String(stu.studentId || '').trim();
+    const nk = getCanonicalNameKey(stu.name, aliasGroupByKey);
+    if (sid) bById.set(sid, stu);
+    if (nk) bByName.set(nk, stu);
+  });
+
+  let reEnrolledCount = 0;
+  let notYetEnrolledCount = 0;
+  let graduatedCount = 0;
+  let returnedAfterRemovalCount = 0;
+
+  if (srcA.hasData && srcB.hasData) {
+    statsA.lists.all.forEach((stuA) => {
+      const sid = String(stuA.studentId || '').trim();
+      const nk = getCanonicalNameKey(stuA.name, aliasGroupByKey);
+      const matchedB = (sid && bById.get(sid)) || (nk && bByName.get(nk)) || null;
+      if (stuA.__isRemovedCurrent) {
+        if (matchedB) returnedAfterRemovalCount += 1;
+        return;
+      }
+      if (matchedB) {
+        reEnrolledCount += 1;
+      } else if (stuA.__gradeKey === 'g3') {
+        graduatedCount += 1;
+      } else {
+        notYetEnrolledCount += 1;
+      }
+    });
+  }
+
+  const calcPct = (a, b) => {
+    if (a === 0 && b === 0) return 0;
+    if (a === 0) return null;
+    return Math.round(((b - a) / a) * 100);
+  };
+
+  const gradeRows = STATS_GRADES.map((g, idx) => {
+    const rowA = statsA.gradeBreakdown[idx] || {};
+    const rowB = statsB.gradeBreakdown[idx] || {};
+    const totalA = rowA.currentTotal || 0;
+    const activeA = rowA.currentActive || 0;
+    const totalB = rowB.currentTotal || 0;
+    const activeB = rowB.currentActive || 0;
+    return {
+      gradeKey: g.id,
+      label: g.label,
+      short: g.short,
+      totalA,
+      activeA,
+      totalB,
+      activeB,
+      diffTotal: totalB - totalA,
+      diffActive: activeB - activeA,
+      pctTotal: calcPct(totalA, totalB),
+      newB: rowB.newCount || 0,
+      oldB: rowB.oldCount || 0
+    };
+  });
+
+  const tA = statsA.totals;
+  const tB = statsB.totals;
+
+  const totals = {
+    totalA: tA.currentTotal,
+    activeA: tA.currentActive,
+    totalB: tB.currentTotal,
+    activeB: tB.currentActive,
+    diffTotal: tB.currentTotal - tA.currentTotal,
+    diffActive: tB.currentActive - tA.currentActive,
+    pctTotal: calcPct(tA.currentTotal, tB.currentTotal),
+    newB: tB.newCount,
+    oldB: tB.oldCount
+  };
+
+  const indicatorRows = [
+    { id: 'total', label: 'សមណសិស្សសរុបក្នុងបញ្ជី', valA: tA.currentTotal, valB: tB.currentTotal, diff: tB.currentTotal - tA.currentTotal, unit: 'អង្គ' },
+    { id: 'active', label: 'សមណសិស្សកំពុងសិក្សា (សកម្ម)', valA: tA.currentActive, valB: tB.currentActive, diff: tB.currentActive - tA.currentActive, unit: 'អង្គ' },
+    { id: 'removed', label: 'សមណសិស្សឈប់ / លុបឈ្មោះ', valA: tA.currentRemoved, valB: tB.currentRemoved, diff: tB.currentRemoved - tA.currentRemoved, unit: 'អង្គ' },
+    { id: 'new', label: 'សមណសិស្សថ្មីចូលរៀន', valA: tA.newCount, valB: tB.newCount, diff: tB.newCount - tA.newCount, unit: 'អង្គ' },
+    { id: 'old', label: 'សមណសិស្សចាស់បន្តការសិក្សា', valA: tA.oldCount, valB: tB.oldCount, diff: tB.oldCount - tA.oldCount, unit: 'អង្គ' },
+    { id: 'paid', label: 'សមណសិស្សបានបង់លុយចុះឈ្មោះ', valA: tA.paidCount, valB: tB.paidCount, diff: tB.paidCount - tA.paidCount, unit: 'អង្គ' },
+    { id: 'khr', label: 'ទឹកប្រាក់ចុះឈ្មោះប្រមូលបាន', valA: tA.totalCollectedKhr, valB: tB.totalCollectedKhr, diff: tB.totalCollectedKhr - tA.totalCollectedKhr, unit: 'រៀល', isCurrency: true },
+    { id: 'complete', label: 'ឯកសារពេញលេញគ្រប់ទាំង ៣ ប្រអប់', valA: tA.completeAll3Count, valB: tB.completeAll3Count, diff: tB.completeAll3Count - tA.completeAll3Count, unit: 'អង្គ' }
+  ];
+
+  return {
+    yearA: yA,
+    yearB: yB,
+    hasDataA: srcA.hasData,
+    hasDataB: srcB.hasData,
+    gradeRows,
+    totals,
+    indicatorRows,
+    flowSummary: {
+      reEnrolledCount,
+      notYetEnrolledCount,
+      graduatedCount,
+      returnedAfterRemovalCount
     }
   };
 }

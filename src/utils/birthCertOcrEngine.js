@@ -334,6 +334,149 @@ function buildAutoStudentDocPrompt(referenceYear = 2026) {
   ].join('\n');
 }
 
+function buildPairedStudentDocsPrompt(referenceYear = 2026) {
+  return [
+    'អ្នកជាអ្នកជំនាញអានឯកសារសមណសិស្សកម្ពុជាជាគូ (២ សន្លឹកជាប់គ្នាជារបស់ **សមណសិស្សតែ ១ នាក់ដូចគ្នា**)៖',
+    '- សន្លឹកមួយគឺ «ពាក្យសុំចុះឈ្មោះចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង» (អក្សរព្រីន + សរសេរដៃ)',
+    '- សន្លឹកមួយទៀតគឺ «សំបុត្រកំណើត / សំបុត្របញ្ជាក់កំណើត / សេចក្ដីចម្លង» ផ្លូវការ',
+    'សូមផ្ទៀងផ្ទាត់ព័ត៌មានពីរូបទាំង ២ បញ្ចូលគ្នាជាព័ត៌មានសិស្សតែ ១ នាក់ដែលត្រឹមត្រូវបំផុត រួចបញ្ជូនជា JSON សុទ្ធតាមទម្រង់ខាងក្រោម៖',
+    '{',
+    '  "docType": "paired",',
+    '  "docKind": "ពាក្យចូលរៀន + សំបុត្រកំណើត",',
+    '  "image1Role": "enroll_form" ឬ "birth_cert",',
+    '  "image2Role": "birth_cert" ឬ "enroll_form",',
+    '  "gradeText": "ថ្នាក់មត្តេយ្យ ឬ ថ្នាក់ទី១ ឬ ថ្នាក់ទី២ ឬ ថ្នាក់ទី៣ (មើលលើពាក្យសុំចូលរៀន)",',
+    '  "familyName": "នាមត្រកូលសិស្សជាអក្សរខ្មែរពិត (យកសំបុត្រកំណើតជាគោល ផ្ទៀងនឹងពាក្យចូលរៀន)",',
+    '  "givenName": "នាមខ្លួនសិស្សជាអក្សរខ្មែរពិត (យកសំបុត្រកំណើតជាគោល ផ្ទៀងនឹងពាក្យចូលរៀន)",',
+    '  "fullName": "គោត្តនាម-នាមពេញរបស់សិស្សជាអក្សរខ្មែរ",',
+    '  "nameLatin": "អក្សរឡាតាំង UPPERCASE (ពីពាក្យសុំចូលរៀន ឬសំបុត្រកំណើត បើមាន)",',
+    '  "rawGender": "បព្វជិត" ឬ "ប្រុស" ឬ "ស្រី",',
+    '  "monkRank": "ភិក្ខុ" ឬ "សាមណេរ" ឬ "" (មើលប្រអប់ធីក ☑ លើពាក្យចូលរៀន),',
+    '  "dob": "DD/MM/YYYY ជាលេខអារ៉ាប់ (យកថ្ងៃខែឆ្នាំកំណើតទារក/សិស្សលើសំបុត្រកំណើតជាគោល មិនមែនឪពុកម្ដាយ ឬថ្ងៃចុះហត្ថលេខាទេ)",',
+    '  "age": "អាយុ/ព្រះជន្មជាលេខអារ៉ាប់",',
+    '  "village": "ភូមិកំណើតសិស្ស (គ្មានពាក្យ ភូមិ)",',
+    '  "commune": "ឃុំ/សង្កាត់កំណើតសិស្ស (គ្មានពាក្យ ឃុំ/សង្កាត់)",',
+    '  "district": "ស្រុក/ខណ្ឌកំណើតសិស្ស (គ្មានពាក្យ ស្រុក/ខណ្ឌ)",',
+    '  "province": "រាជធានី/ខេត្តកំណើតសិស្ស (គ្មានពាក្យ ខេត្ត/រាជធានី)",',
+    '  "fatherName": "ឈ្មោះឪពុក (ពីសំបុត្រកំណើត បើមាន)",',
+    '  "motherName": "ឈ្មោះម្ដាយ (ពីសំបុត្រកំណើត បើមាន)",',
+    '  "vassa": "ចំនួនវស្សា ជាលេខអារ៉ាប់ (ពីពាក្យចូលរៀន)",',
+    '  "templeName": "ឈ្មោះវត្តបួស (ពីពាក្យចូលរៀន)",',
+    '  "templeVillage": "ភូមិវត្តបួស (គ្មានពាក្យ ភូមិ)",',
+    '  "templeCommune": "ឃុំ/សង្កាត់វត្តបួស",',
+    '  "templeDistrict": "ស្រុក/ក្រុងវត្តបួស",',
+    '  "templeProvince": "រាជធានី/ខេត្តវត្តបួស",',
+    '  "monkDocType": "សង្ឃដីកា" ឬ "ឆាយា" ឬ "",',
+    '  "monkDocNo": "លេខសង្ឃដីកា/ឆាយា គ្រប់ខ្ទង់ជាលេខអារ៉ាប់ (បើមាន)",',
+    '  "studentRole": "សមណៈសិស្ស" ឬ "និស្សិត" ឬ "",',
+    '  "studyPlace": "ឈ្មោះវត្តស្នាក់នៅសិក្សា (ពីពាក្យចូលរៀន)",',
+    '  "guardianPhone": "លេខទូរស័ព្ទអាណាព្យាបាល គ្រប់ខ្ទង់ជាលេខអារ៉ាប់ (បើមានច្រើនផ្តាច់ដោយ ,)",',
+    '  "abbotPhone": "លេខទូរស័ព្ទព្រះចៅអធិការវត្ត គ្រប់ខ្ទង់ជាលេខអារ៉ាប់ (បើមានច្រើនផ្តាច់ដោយ ,)",',
+    '  "confidence": 0.96',
+    '}',
+    'ក្បួនដាច់ខាត៖',
+    '១. អាទិភាពសំបុត្រកំណើត៖ ប្រើសំបុត្រកំណើតជាគោលសម្រាប់ ឈ្មោះផ្លូវការ, ថ្ងៃខែឆ្នាំកំណើតទារក, ទីកន្លែងកំណើត, ឈ្មោះឪពុក និងឈ្មោះម្ដាយ (កុំច្រឡំថ្ងៃកំណើតឪពុកម្ដាយ ឬថ្ងៃចុះហត្ថលេខាឃុំ)។ បើអក្សរលើសំបុត្រកំណើតរាងព្រិល សូមផ្ទៀងជាមួយពាក្យសុំចូលរៀន។',
+    '២. អាទិភាពពាក្យសុំចូលរៀន៖ ស្រង់យក ថ្នាក់រៀន, អក្សរឡាតាំង, បួសជា (ភិក្ខុ/សាមណេរ), វស្សា, ឈ្មោះនិងអាសយដ្ឋានវត្តបួស, លេខសង្ឃដីកា/ឆាយា, វត្តស្នាក់នៅ, លេខទូរស័ព្ទអាណាព្យាបាល និងលេខទូរស័ព្ទព្រះចៅអធិការ ឱ្យគ្រប់ខ្ទង់ ១០០%។',
+    '៣. ប្រាប់ image1Role និង image2Role តាមការពិតលើរូបទី ១ និងរូបទី ២ (enroll_form ឬ birth_cert) ដើម្បីប្រព័ន្ធភ្ជាប់រូបត្រូវប្រឡោះដោយស្វ័យប្រវត្តិ។',
+    '៤. បំបែកទីកន្លែងកំណើតឱ្យដាច់ពីអាសយដ្ឋានវត្តបួស — ប្រឡោះណាគ្មានលើក្រដាសទាំង ២ ដាក់ "" ហាមស្មាន។',
+    `៥. ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear}។`
+  ].join('\n');
+}
+
+function normalizeParsedStudentScan(parsed, { referenceYear = 2026, monkMaleDefault = true, scanMode = 'auto' } = {}) {
+  const obj = Array.isArray(parsed) ? (parsed[0] || {}) : (parsed || {});
+  const rawDocType = cleanText(obj.docType || '').toLowerCase();
+  const rawDocKind = cleanText(obj.docKind || '');
+  const resolvedDocType =
+    scanMode === 'paired'
+      ? 'paired'
+      : scanMode === 'enroll_form'
+        ? 'enroll_form'
+        : scanMode === 'birth_cert'
+          ? 'birth_cert'
+          : rawDocType === 'enroll_form' || rawDocKind.includes('ចុះឈ្មោះ')
+            ? 'enroll_form'
+            : 'birth_cert';
+
+  const name = buildStudentFullName(obj.familyName, obj.givenName, obj.fullName);
+  const dob = normalizeBirthCertDob(obj.dob || obj.dateOfBirth || '');
+  const calcAge = calculateAgeFromDob(dob, referenceYear);
+  const explicitAge = toArabicDigits(cleanText(obj.age || '')).replace(/[^0-9]/g, '');
+  const age = calcAge || (Number(explicitAge) >= 5 && Number(explicitAge) <= 60 ? explicitAge : '');
+  const rawGender = cleanText(obj.rawGender || obj.gender || '');
+  const gender = normalizeBirthCertGender(rawGender, { monkMaleDefault });
+  const detectedGradeKey = normalizeGradeKeyFromScan(obj.gradeText || obj.grade || '');
+
+  const fatherName = cleanText(obj.fatherName || '');
+  const motherName = cleanText(obj.motherName || '');
+  const parentPhones = normalizePhoneListFromScan(obj.guardianPhone || obj.phone || '');
+  const abbotPhones = normalizePhoneListFromScan(obj.abbotPhone || '');
+
+  // Assign phone slots cleanly with accurate owner tags ((ឪ/ម) vs (វត្ត))
+  const phoneSlots = [];
+  parentPhones.forEach((p) => phoneSlots.push({ phone: p, owner: 'parents' }));
+  abbotPhones.forEach((p) => phoneSlots.push({ phone: p, owner: 'abbot' }));
+  const slot0 = phoneSlots[0] || { phone: '', owner: 'parents' };
+  const slot1 = phoneSlots[1] || { phone: '', owner: slot0.owner === 'abbot' ? 'parents' : 'abbot' };
+  const slot2 = phoneSlots[2] || { phone: '', owner: 'abbot' };
+
+  const monkRank = cleanText(obj.monkRank || '');
+  const monkDocType = cleanText(obj.monkDocType || '');
+  const studentRole = cleanText(obj.studentRole || '');
+
+  const image1Role = cleanText(obj.image1Role || '').toLowerCase();
+  const image2Role = cleanText(obj.image2Role || '').toLowerCase();
+  const swappedOrder = image1Role === 'birth_cert' && image2Role === 'enroll_form';
+
+  return {
+    docType: resolvedDocType,
+    docKind:
+      rawDocKind ||
+      (resolvedDocType === 'paired'
+        ? 'ពាក្យចូលរៀន + សំបុត្រកំណើត'
+        : resolvedDocType === 'enroll_form'
+          ? 'ពាក្យសុំចុះឈ្មោះ'
+          : 'សំបុត្រកំណើត'),
+    swappedOrder,
+    detectedGradeKey,
+    rawGender,
+    fatherName,
+    motherName,
+    confidence: Number.isFinite(Number(obj.confidence)) ? Number(obj.confidence) : 0.9,
+    profile: {
+      name,
+      nameLatin: cleanText(obj.nameLatin || '').toUpperCase(),
+      gender: monkRank === 'ភិក្ខុ' || monkRank === 'សាមណេរ' ? 'បព្វជិត' : gender,
+      monkRank: monkRank === 'ភិក្ខុ' || monkRank === 'សាមណេរ' ? monkRank : '',
+      vassa: toArabicDigits(cleanText(obj.vassa || '')).replace(/[^0-9]/g, ''),
+      templeName: cleanText(obj.templeName || ''),
+      templeVillage: stripAdminPrefix(obj.templeVillage || '', 'village'),
+      templeCommune: stripAdminPrefix(obj.templeCommune || '', 'commune'),
+      templeDistrict: stripAdminPrefix(obj.templeDistrict || '', 'district'),
+      templeProvince: stripAdminPrefix(obj.templeProvince || '', 'province'),
+      monkDocType: monkDocType === 'ឆាយា' ? 'ឆាយា' : monkDocType === 'សង្ឃដីកា' ? 'សង្ឃដីកា' : '',
+      monkDocNo: toArabicDigits(cleanText(obj.monkDocNo || '')).replace(/[^0-9A-Za-z/-]/g, ''),
+      studentRole: studentRole === 'និស្សិត' ? 'និស្សិត' : studentRole === 'សមណៈសិស្ស' ? 'សមណៈសិស្ស' : '',
+      studyPlace: cleanText(obj.studyPlace || ''),
+      status: 'ថ្មី',
+      dob,
+      age,
+      village: stripAdminPrefix(obj.village || '', 'village'),
+      commune: stripAdminPrefix(obj.commune || '', 'commune'),
+      district: stripAdminPrefix(obj.district || '', 'district'),
+      province: stripAdminPrefix(obj.province || '', 'province'),
+      fatherName,
+      motherName,
+      guardianPhone: slot0.phone,
+      guardianPhoneOwner: slot0.owner,
+      secondaryPhone: slot1.phone,
+      secondaryPhoneOwner: slot1.owner,
+      thirdPhone: slot2.phone,
+      thirdPhoneOwner: slot2.owner
+    }
+  };
+}
+
 /**
  * Scan a Student Document photo — supports Auto-Detect ('auto'), Birth Certificate ('birth_cert'),
  * OR handwritten Student Enrollment Form ('enroll_form' / Image 3).
@@ -409,86 +552,154 @@ export async function scanStudentDocumentImage({
       hedgeDelayMs: 8500
     });
 
-    const obj = Array.isArray(parsed) ? (parsed[0] || {}) : (parsed || {});
-    const rawDocType = cleanText(obj.docType || '').toLowerCase();
-    const rawDocKind = cleanText(obj.docKind || '');
-    const resolvedDocType =
-      scanMode === 'enroll_form'
-        ? 'enroll_form'
-        : scanMode === 'birth_cert'
-          ? 'birth_cert'
-          : rawDocType === 'enroll_form' || rawDocKind.includes('ចុះឈ្មោះ')
-            ? 'enroll_form'
-            : 'birth_cert';
-
-    const name = buildStudentFullName(obj.familyName, obj.givenName, obj.fullName);
-    const dob = normalizeBirthCertDob(obj.dob || obj.dateOfBirth || '');
-    const calcAge = calculateAgeFromDob(dob, referenceYear);
-    const explicitAge = toArabicDigits(cleanText(obj.age || '')).replace(/[^0-9]/g, '');
-    const age = calcAge || (Number(explicitAge) >= 5 && Number(explicitAge) <= 60 ? explicitAge : '');
-    const rawGender = cleanText(obj.rawGender || obj.gender || '');
-    const gender = normalizeBirthCertGender(rawGender, { monkMaleDefault });
-    const detectedGradeKey = normalizeGradeKeyFromScan(obj.gradeText || obj.grade || '');
-
-    const fatherName = cleanText(obj.fatherName || '');
-    const motherName = cleanText(obj.motherName || '');
-    const parentPhones = normalizePhoneListFromScan(obj.guardianPhone || obj.phone || '');
-    const abbotPhones = normalizePhoneListFromScan(obj.abbotPhone || '');
-
-    // Assign phone slots cleanly with accurate owner tags ((ឪ/ម) vs (វត្ត))
-    const phoneSlots = [];
-    parentPhones.forEach((p) => phoneSlots.push({ phone: p, owner: 'parents' }));
-    abbotPhones.forEach((p) => phoneSlots.push({ phone: p, owner: 'abbot' }));
-    const slot0 = phoneSlots[0] || { phone: '', owner: 'parents' };
-    const slot1 = phoneSlots[1] || { phone: '', owner: slot0.owner === 'abbot' ? 'parents' : 'abbot' };
-    const slot2 = phoneSlots[2] || { phone: '', owner: 'abbot' };
-
-    const monkRank = cleanText(obj.monkRank || '');
-    const monkDocType = cleanText(obj.monkDocType || '');
-    const studentRole = cleanText(obj.studentRole || '');
-
+    const normalized = normalizeParsedStudentScan(parsed, { referenceYear, monkMaleDefault, scanMode });
     return {
       rotatedDataUrl: workingDataUrl,
       rotatedDegrees,
-      docType: resolvedDocType,
-      docKind:
-        rawDocKind || (resolvedDocType === 'enroll_form' ? 'ពាក្យសុំចុះឈ្មោះ' : 'សំបុត្រកំណើត'),
-      detectedGradeKey,
-      rawGender,
-      fatherName,
-      motherName,
-      confidence: Number.isFinite(Number(obj.confidence)) ? Number(obj.confidence) : 0.9,
-      profile: {
-        name,
-        nameLatin: cleanText(obj.nameLatin || '').toUpperCase(),
-        gender: monkRank === 'ភិក្ខុ' || monkRank === 'សាមណេរ' ? 'បព្វជិត' : gender,
-        monkRank: monkRank === 'ភិក្ខុ' || monkRank === 'សាមណេរ' ? monkRank : '',
-        vassa: toArabicDigits(cleanText(obj.vassa || '')).replace(/[^0-9]/g, ''),
-        templeName: cleanText(obj.templeName || ''),
-        templeVillage: stripAdminPrefix(obj.templeVillage || '', 'village'),
-        templeCommune: stripAdminPrefix(obj.templeCommune || '', 'commune'),
-        templeDistrict: stripAdminPrefix(obj.templeDistrict || '', 'district'),
-        templeProvince: stripAdminPrefix(obj.templeProvince || '', 'province'),
-        monkDocType: monkDocType === 'ឆាយា' ? 'ឆាយា' : monkDocType === 'សង្ឃដីកា' ? 'សង្ឃដីកា' : '',
-        monkDocNo: toArabicDigits(cleanText(obj.monkDocNo || '')).replace(/[^0-9A-Za-z/-]/g, ''),
-        studentRole: studentRole === 'និស្សិត' ? 'និស្សិត' : studentRole === 'សមណៈសិស្ស' ? 'សមណៈសិស្ស' : '',
-        studyPlace: cleanText(obj.studyPlace || ''),
-        status: 'ថ្មី',
-        dob,
-        age,
-        village: stripAdminPrefix(obj.village || '', 'village'),
-        commune: stripAdminPrefix(obj.commune || '', 'commune'),
-        district: stripAdminPrefix(obj.district || '', 'district'),
-        province: stripAdminPrefix(obj.province || '', 'province'),
-        fatherName,
-        motherName,
-        guardianPhone: slot0.phone,
-        guardianPhoneOwner: slot0.owner,
-        secondaryPhone: slot1.phone,
-        secondaryPhoneOwner: slot1.owner,
-        thirdPhone: slot2.phone,
-        thirdPhoneOwner: slot2.owner
+      ...normalized
+    };
+  } catch (err) {
+    throw new Error(formatKhmerScanError(err));
+  } finally {
+    setScanInProgress(false);
+  }
+}
+
+/**
+ * Scan BOTH paired documents of 1 student (Enrollment Form + Birth Certificate) in ONE single Gemini request!
+ * 2x faster, 1/2 API calls, cross-verifies Birth Cert + Enroll Form into ONE unified profile,
+ * and auto-detects if the user shot them in reverse order.
+ */
+export async function scanStudentDocumentPair({
+  enrollDataUrl = '',
+  enrollFileSize = 0,
+  birthCertDataUrl = '',
+  birthCertFileSize = 0,
+  referenceYear = 2026,
+  monkMaleDefault = true,
+  skipAutoOrient = false,
+  apiKey = '',
+  onStage = null
+}) {
+  const hasEnroll = Boolean(enrollDataUrl);
+  const hasBirth = Boolean(birthCertDataUrl);
+  if (!hasEnroll && !hasBirth) {
+    throw new Error('មិនមានរូបភាពសម្រាប់ស្កេនទេ');
+  }
+
+  // Single-sheet fallback when student packet only has 1 sheet
+  if (hasEnroll && !hasBirth) {
+    const res = await scanStudentDocumentImage({
+      dataUrl: enrollDataUrl,
+      originalFileSizeBytes: enrollFileSize,
+      referenceYear,
+      scanMode: 'auto',
+      monkMaleDefault,
+      skipAutoOrient,
+      apiKey,
+      onStage
+    });
+    const isActuallyBirth = res.docType === 'birth_cert';
+    return {
+      ...res,
+      enrollDataUrl: isActuallyBirth ? '' : res.rotatedDataUrl,
+      birthCertDataUrl: isActuallyBirth ? res.rotatedDataUrl : '',
+      swappedOrder: isActuallyBirth
+    };
+  }
+
+  if (!hasEnroll && hasBirth) {
+    const res = await scanStudentDocumentImage({
+      dataUrl: birthCertDataUrl,
+      originalFileSizeBytes: birthCertFileSize,
+      referenceYear,
+      scanMode: 'auto',
+      monkMaleDefault,
+      skipAutoOrient,
+      apiKey,
+      onStage
+    });
+    const isActuallyEnroll = res.docType === 'enroll_form';
+    return {
+      ...res,
+      enrollDataUrl: isActuallyEnroll ? res.rotatedDataUrl : '',
+      birthCertDataUrl: isActuallyEnroll ? '' : res.rotatedDataUrl,
+      swappedOrder: isActuallyEnroll
+    };
+  }
+
+  // Paired 2-sheet combined OCR in ONE call
+  const effectiveKey = apiKey || getStoredApiKey() || '';
+  setScanInProgress(true);
+  try {
+    let workingEnrollUrl = enrollDataUrl;
+    let workingBirthUrl = birthCertDataUrl;
+
+    const orientBestEffort = async (url) => {
+      try {
+        const orientRes = await detectUprightRotationWithAI(url, effectiveKey);
+        if (orientRes && [90, 180, 270].includes(orientRes.degrees)) {
+          const rot = await rotateImageDataUrl(url, orientRes.degrees, 1600);
+          if (rot?.dataUrl) return rot.dataUrl;
+        }
+      } catch {
+        // Best-effort only
       }
+      return url;
+    };
+
+    if (!skipAutoOrient) {
+      onStage?.('orienting');
+      [workingEnrollUrl, workingBirthUrl] = await Promise.all([
+        orientBestEffort(workingEnrollUrl),
+        orientBestEffort(workingBirthUrl)
+      ]);
+    }
+
+    onStage?.('reading');
+    const [enrollCompressed, birthCompressed, birthFocusCrop] = await Promise.all([
+      compressImageForOCR(workingEnrollUrl, enrollFileSize, 'image/jpeg'),
+      compressImageForOCR(workingBirthUrl, birthCertFileSize, 'image/jpeg'),
+      createBirthCertChildZoneCrop(workingBirthUrl)
+    ]);
+
+    const parts = [
+      { text: buildPairedStudentDocsPrompt(referenceYear) },
+      { text: 'រូបទី ១ (សន្លឹកទី ១ — ជាទូទៅជាពាក្យសុំចូលរៀន):' },
+      { inlineData: { mimeType: enrollCompressed.mimeType || 'image/jpeg', data: enrollCompressed.base64 } },
+      { text: 'រូបទី ២ (សន្លឹកទី ២ — ជាទូទៅជាសំបុត្រកំណើត):' },
+      { inlineData: { mimeType: birthCompressed.mimeType || 'image/jpeg', data: birthCompressed.base64 } }
+    ];
+
+    if (birthFocusCrop) {
+      parts.push({ text: 'រូបទី ៣ (ពង្រីកច្បាស់ផ្នែកព័ត៌មានសំខាន់ៗលើរូបទី ២):' });
+      parts.push({ inlineData: { mimeType: 'image/jpeg', data: birthFocusCrop } });
+    }
+
+    const parsed = await callGeminiJsonWithResilience({
+      parts,
+      apiKey: effectiveKey,
+      thinkingBudget: 1280,
+      thinkingLevel: 'MEDIUM',
+      preferQuality: true,
+      timeoutMs: 32000,
+      hedgeDelayMs: 9500
+    });
+
+    const normalized = normalizeParsedStudentScan(parsed, {
+      referenceYear,
+      monkMaleDefault,
+      scanMode: 'paired'
+    });
+
+    // If user accidentally shot Birth Cert first and Enrollment Form second, auto-swap the two photos!
+    const finalEnrollUrl = normalized.swappedOrder ? workingBirthUrl : workingEnrollUrl;
+    const finalBirthUrl = normalized.swappedOrder ? workingEnrollUrl : workingBirthUrl;
+
+    return {
+      ...normalized,
+      enrollDataUrl: finalEnrollUrl,
+      birthCertDataUrl: finalBirthUrl
     };
   } catch (err) {
     throw new Error(formatKhmerScanError(err));

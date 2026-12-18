@@ -1,9 +1,11 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Smartphone, Monitor, FileText, LayoutGrid, Award, ChevronLeft, ChevronRight, ArrowRight, Hand, Home } from 'lucide-react';
+import { Smartphone, Monitor, FileText, LayoutGrid, Award, ChevronLeft, ChevronRight, ArrowRight, Hand, Home, Sparkles } from 'lucide-react';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import {
   EXTRA_ADMIN_MODULES,
+  sanitizeHomeAppMode,
+  swapModuleIntoHomeSlot,
   loadModuleBarOrder,
   saveModuleBarOrder
 } from '../utils/adminModulesConfig';
@@ -33,6 +35,8 @@ function MonthSelector({
   mobilePreviewA4 = false,
   onToggleMobilePreviewA4,
   appMode = 'main',
+  homeMode = 'main',
+  onSetHomeMode,
   onGoHome,
   onSelectAppMode,
   onToggleAppMode,
@@ -40,18 +44,24 @@ function MonthSelector({
   enableMultiPeriod = false,
   periodMode = 'month'
 }) {
+  const safeHomeMode = sanitizeHomeAppMode(homeMode);
+  const homeModeRef = useRef(safeHomeMode);
+  const prevHomeModeRef = useRef(safeHomeMode);
+
   const isMultiMonthPeriod =
     enableMultiPeriod && (periodMode === 'year' || periodMode === 'semester1' || periodMode === 'semester2');
 
   const multiMonthCount = periodMode === 'year' ? 10 : periodMode === 'semester1' ? 6 : periodMode === 'semester2' ? 4 : 1;
   const fmtNum = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
 
-  // Unified persistent order for ALL 9 buttons (slots 0..6 = PC scrollable strip, slots 7..8 = PC pinned right)
-  const [buttonOrder, setButtonOrder] = useState(() => loadModuleBarOrder());
+  // Unified persistent order for ALL 9 non-home ribbon buttons (10 total modules = 1 Home + 9 ribbons)
+  const [buttonOrder, setButtonOrder] = useState(() => loadModuleBarOrder(safeHomeMode));
   const orderRef = useRef(buttonOrder);
 
   const barCardRef = useRef(null);
   const leftRailRef = useRef(null);
+  const lotusHomeBtnRef = useRef(null);
+  const homeBtnRef = useRef(null);
   const buttonElsRef = useRef({});
   const pcScrollRef = useRef(null);
   const mobileScrollRef = useRef(null);
@@ -94,7 +104,22 @@ function MonthSelector({
   const activeDragCleanupsRef = useRef(new Set());
 
   const [draggingButton, setDraggingButton] = useState(null); // { id, width, height, initialLeft, initialTop }
+  const [isHoveringHomeDrop, setIsHoveringHomeDrop] = useState(false);
   const [reorderToastVisible, setReorderToastVisible] = useState(false);
+  const [reorderToastMsg, setReorderToastMsg] = useState('');
+
+  // Keep 9-ribbon list automatically synced whenever Cloud Realtime updates `homeMode` from another device
+  useEffect(() => {
+    homeModeRef.current = safeHomeMode;
+    const prevHome = prevHomeModeRef.current;
+    if (prevHome !== safeHomeMode) {
+      prevHomeModeRef.current = safeHomeMode;
+      const swapped = swapModuleIntoHomeSlot(orderRef.current, safeHomeMode, prevHome);
+      orderRef.current = swapped;
+      setButtonOrder(swapped);
+      saveModuleBarOrder(swapped, safeHomeMode);
+    }
+  }, [safeHomeMode]);
 
   // Require >= 212px gutter so uniformRailWidth (min 146px) + minPoleForLotus + 22px root gap never overlaps Box 1
   const useLeftRail = !isMobile && pcLayoutMetrics.leftGutter >= 212;
@@ -306,12 +331,36 @@ function MonthSelector({
     };
   }, []);
 
-  const showSavedOrderToast = useCallback(() => {
+  const showSavedOrderToast = useCallback((customMsg = '') => {
+    setReorderToastMsg(customMsg || '✓ បានប្ដូរទីតាំងប៊ូតុង និងរក្សាទុករួចរាល់');
     setReorderToastVisible(true);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => {
       setReorderToastVisible(false);
-    }, 1700);
+    }, customMsg ? 2400 : 1700);
+  }, []);
+
+  const getModuleLabelById = useCallback((id) => {
+    if (id === 'main') return 'ប្រចាំថ្ងៃ';
+    if (id === 'award_ceremony') return 'ចែកបណ្ណសរសើរ';
+    if (id === 'admin_report') return 'របាយការណ៍';
+    const found = EXTRA_ADMIN_MODULES.find((m) => m.id === id);
+    return found?.label || id;
+  }, []);
+
+  const isPointOverHomeDropTarget = useCallback((clientX, clientY) => {
+    const checkEl = (el, pad) => {
+      if (!el || !el.getBoundingClientRect) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return false;
+      return (
+        clientX >= r.left - pad &&
+        clientX <= r.right + pad &&
+        clientY >= r.top - pad &&
+        clientY <= r.bottom + pad
+      );
+    };
+    return checkEl(lotusHomeBtnRef.current, 18) || checkEl(homeBtnRef.current, 10);
   }, []);
 
   // PC immediate click-drag on Box 1:
@@ -573,11 +622,25 @@ function MonthSelector({
     window.addEventListener('pointercancel', handlePointerEnd);
   };
 
-  // Hit-test 2D pointer (clientX, clientY) against ALL 9 buttons:
-  // Supports dragging freely across Left Hanging Rail (vertical) <-> Top Box 1 (horizontal) <-> Pinned Right 2 Slots!
+  // Hit-test 2D pointer (clientX, clientY) against Home Drop Target (🌸 Lotus / 🏠 Home) AND all 9 ribbons:
+  // Dropping onto 🌸 Lotus (PC) or 🏠 Home (Mobile/PC) promotes that module to Cloud-Synced Homepage!
   const evaluateReorderHit = useCallback((clientX, clientY = 0) => {
     const active = reorderActiveRef.current;
     if (!active) return;
+
+    const overHome = Boolean(
+      onSetHomeMode &&
+        active.id !== homeModeRef.current &&
+        isPointOverHomeDropTarget(clientX, clientY)
+    );
+    if (overHome !== Boolean(active.overHomeDrop)) {
+      active.overHomeDrop = overHome;
+      setIsHoveringHomeDrop(overHome);
+      if (overHome && !isMobile) {
+        playLotusReorderTick();
+      }
+    }
+    if (overHome) return;
 
     const currentOrder = orderRef.current;
     const currentIdx = currentOrder.indexOf(active.id);
@@ -648,7 +711,7 @@ function MonthSelector({
         playLotusReorderTick();
       }
     }
-  }, [isMobile, useLeftRail]);
+  }, [isMobile, useLeftRail, onSetHomeMode, isPointOverHomeDropTarget]);
 
   // Continuous smooth auto-scrolling when dragging near left/right edge of the scroll strip
   const startAutoScrollLoop = useCallback(() => {
@@ -799,11 +862,29 @@ function MonthSelector({
 
       const active = reorderActiveRef.current;
       if (active) {
+        setIsHoveringHomeDrop(false);
         if (restoreInitial && active.initialOrder) {
           orderRef.current = active.initialOrder;
           setButtonOrder(active.initialOrder);
+        } else if (active.overHomeDrop && onSetHomeMode && active.id !== homeModeRef.current) {
+          // Dropped into 🌸 Lotus Bloom or 🏠 Home Button -> swap module into Cloud-Synced Homepage!
+          const newHomeId = active.id;
+          const prevHomeId = homeModeRef.current;
+          const swappedOrder = swapModuleIntoHomeSlot(
+            active.initialOrder || orderRef.current,
+            newHomeId,
+            prevHomeId
+          );
+          prevHomeModeRef.current = newHomeId;
+          homeModeRef.current = newHomeId;
+          orderRef.current = swappedOrder;
+          setButtonOrder(swappedOrder);
+          saveModuleBarOrder(swappedOrder, newHomeId);
+          onSetHomeMode(newHomeId);
+          showSavedOrderToast(`✨ បានដាក់ «${getModuleLabelById(newHomeId)}» ជា Homepage (Sync Cloud) ហើយ!`);
+          playLotusDropConfirm();
         } else {
-          saveModuleBarOrder(orderRef.current);
+          saveModuleBarOrder(orderRef.current, homeModeRef.current);
           if (active.moved) {
             showSavedOrderToast();
             if (!isMobile) {
@@ -877,7 +958,8 @@ function MonthSelector({
       if (ghostRef.current) {
         const gx = moveEvent.clientX - active.offsetX;
         const gy = moveEvent.clientY - active.offsetY;
-        ghostRef.current.style.transform = `translate3d(${gx}px, ${gy}px, 0) scale(1.06)`;
+        const gScale = active.overHomeDrop ? 0.92 : 1.06;
+        ghostRef.current.style.transform = `translate3d(${gx}px, ${gy}px, 0) scale(${gScale})`;
       }
 
       evaluateReorderHit(moveEvent.clientX, moveEvent.clientY);
@@ -920,8 +1002,36 @@ function MonthSelector({
     }
   };
 
-  // Build unified Swallowtail Ribbon config for ALL 9 buttons (7 modules + award_ceremony + admin_report)
+  // Build unified Swallowtail Ribbon config for ALL 10 modules (main + 7 extra + award_ceremony + admin_report)
   const getButtonDescriptor = (id) => {
+    if (id === 'main') {
+      const isActive = appMode === 'main';
+      return {
+        id: 'main',
+        label: 'ប្រចាំថ្ងៃ',
+        isActive,
+        isRibbon: true,
+        gradient: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+        border: '#d97706',
+        shadow: '0 2px 6px rgba(217, 119, 6, 0.28)',
+        activeGradient: 'linear-gradient(135deg, #b45309 0%, #92400e 100%)',
+        activeBorder: '#92400e',
+        activeShadow: '0 2px 8px rgba(180, 83, 9, 0.34)',
+        title: isActive
+          ? 'ប្រចាំថ្ងៃ (កំពុងបើក • អូសចូលផ្កាឈូក ដើម្បីដាក់ជា Homepage វិញ)'
+          : 'ចូលផ្ទាំងប្រចាំថ្ងៃ (សុំច្បាប់ • ទិញ ID កាត • ចំណូល-ចំណាយ) • ចុចសង្កត់អូសដូរទីតាំង ឬទម្លាក់ចូលផ្កាឈូកជា Homepage',
+        renderIcon: () =>
+          isActive ? (
+            <LayoutGrid size={isMobile ? 13.5 : 14.5} strokeWidth={2.5} color="#ffffff" style={{ flexShrink: 0 }} />
+          ) : (
+            <Home size={isMobile ? 13.5 : 14.5} strokeWidth={2.5} color="#ffffff" style={{ flexShrink: 0 }} />
+          ),
+        onTrigger: () => {
+          if (onSelectAppMode) onSelectAppMode('main');
+        }
+      };
+    }
+
     if (id === 'award_ceremony') {
       if (!onToggleAwardMode) return null;
       const isActive = appMode === 'award_ceremony';
@@ -1174,15 +1284,20 @@ function MonthSelector({
     );
   };
 
-  // Permanent Home Page Button: [🏠 ប្រចាំថ្ងៃ]
+  // Dynamic Home Page Button: [🏠 {homeLabel}] — supports Drag-to-Drop ANY module here to become Cloud-Synced Homepage!
   // When all 9 buttons are pulled onto the PC left lotus rail, expands smoothly full-width & centered across Box 1!
-  const isHomeActive = appMode === 'main';
+  const homeDesc = getButtonDescriptor(safeHomeMode);
+  const homeLabel = homeDesc?.label || 'ប្រចាំថ្ងៃ';
+  const isHomeActive = appMode === safeHomeMode;
+  const isDragInvitingHome = Boolean(draggingButton && onSetHomeMode && draggingButton.id !== safeHomeMode);
   const renderHomeButton = (expanded = false) => (
     <button
+      ref={homeBtnRef}
       type="button"
       className={`module-home-btn${expanded ? ' module-home-btn-expanded' : ''}`}
       data-home-active={isHomeActive ? 'true' : 'false'}
       data-expanded={expanded ? 'true' : 'false'}
+      data-drop-hover={isHoveringHomeDrop ? 'true' : 'false'}
       onMouseDown={expanded ? handlePcPanStart : undefined}
       onClick={(e) => {
         if (expanded && panStateRef.current.dragged) {
@@ -1193,8 +1308,8 @@ function MonthSelector({
       }}
       title={
         expanded
-          ? 'ទំព័រដើមប្រចាំថ្ងៃ • ឬអូសពីឆ្វេង→ស្ដាំ ដើម្បីទាញប៊ូតុងចូលប្រអប់វិញ'
-          : 'ទំព័រដើមប្រចាំថ្ងៃ (សុំច្បាប់ • ទិញ ID កាត • ចំណូល-ចំណាយ • OCR • ស្ថិតិរួម)'
+          ? `ទំព័រដើម (${homeLabel}) • អូសមុខងារណាមួយទម្លាក់ចូលផ្កាឈូក ឬប៊ូតុងនេះ ដើម្បីប្ដូរ Homepage`
+          : `ទំព័រដើម (${homeLabel}) • អូសមុខងារណាមួយទម្លាក់ទីនេះ ដើម្បីដាក់ជា Homepage`
       }
       style={{
         display: 'inline-flex',
@@ -1202,37 +1317,55 @@ function MonthSelector({
         justifyContent: 'center',
         gap: expanded ? 7 : (isMobile ? 4.5 : 6),
         width: expanded ? '100%' : undefined,
+        maxWidth: !expanded && isMobile ? 132 : undefined,
         flex: expanded ? 1 : undefined,
         height: expanded ? 38 : (isMobile ? 33 : 34),
         padding: expanded ? '0 20px' : (isMobile ? '0 10px' : '0 14px'),
         borderRadius: 999,
-        border: isHomeActive ? '1.5px solid #b45309' : '1.5px solid #f59e0b',
-        background: isHomeActive
-          ? 'linear-gradient(135deg, #d97706 0%, #b45309 100%)'
-          : '#fffbeb',
-        color: isHomeActive ? '#ffffff' : '#b45309',
-        fontSize: expanded ? 13.8 : (isMobile ? 11.8 : 13),
+        border: isHoveringHomeDrop
+          ? '2px solid #f59e0b'
+          : isDragInvitingHome
+            ? '2px dashed #f59e0b'
+            : isHomeActive
+              ? `1.5px solid ${homeDesc?.activeBorder || '#b45309'}`
+              : '1.5px solid #f59e0b',
+        background: isHoveringHomeDrop
+          ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+          : isHomeActive
+            ? (homeDesc?.gradient || 'linear-gradient(135deg, #d97706 0%, #b45309 100%)')
+            : '#fffbeb',
+        color: isHoveringHomeDrop || isHomeActive ? '#ffffff' : '#b45309',
+        fontSize: expanded ? 13.8 : (isMobile ? 11.6 : 13),
         fontWeight: 800,
         fontFamily: 'inherit',
         cursor: expanded && isPanningPc ? 'grabbing' : 'pointer',
         whiteSpace: 'nowrap',
         flexShrink: expanded ? 1 : 0,
-        boxShadow: isHomeActive
-          ? '0 2px 8px rgba(180, 83, 9, 0.32)'
-          : '0 1px 3px rgba(217, 119, 6, 0.14)',
-        transition: 'transform 0.16s ease, background-color 0.16s ease, opacity 0.16s ease'
+        transform: isHoveringHomeDrop ? 'scale(1.06)' : undefined,
+        boxShadow: isHoveringHomeDrop
+          ? '0 0 0 4px rgba(245, 158, 11, 0.35), 0 4px 14px rgba(217, 119, 6, 0.45)'
+          : isHomeActive
+            ? (homeDesc?.shadow || '0 2px 8px rgba(180, 83, 9, 0.32)')
+            : '0 1px 3px rgba(217, 119, 6, 0.14)',
+        transition: 'transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease'
       }}
     >
-      <Home size={expanded ? 16 : (isMobile ? 13.5 : 15)} strokeWidth={2.5} style={{ flexShrink: 0 }} />
-      <span>ប្រចាំថ្ងៃ</span>
+      {isHoveringHomeDrop ? (
+        <Sparkles size={expanded ? 16 : (isMobile ? 13.5 : 15)} strokeWidth={2.5} style={{ flexShrink: 0 }} />
+      ) : (
+        <Home size={expanded ? 16 : (isMobile ? 13.5 : 15)} strokeWidth={2.5} style={{ flexShrink: 0 }} />
+      )}
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        {isHoveringHomeDrop ? 'ទម្លាក់ដាក់ Home' : homeLabel}
+      </span>
     </button>
   );
 
   // When all 9 buttons are hanging on the PC left lotus rail (isAllPulledOut):
-  // - Home mode ('main') shows full-width [🏠 ប្រចាំថ្ងៃ]
-  // - Any active module ('admin_report', 'award_ceremony', etc.) replaces the full center box with that module's pill!
+  // - Home mode (`safeHomeMode`) shows full-width [🏠 {homeLabel}]
+  // - Any other active module replaces the full center box with that module's pill!
   const renderExpandedCenterButton = () => {
-    const activeDesc = appMode !== 'main' ? getButtonDescriptor(appMode) : null;
+    const activeDesc = appMode !== safeHomeMode ? getButtonDescriptor(appMode) : null;
     if (!activeDesc) {
       return renderHomeButton(true);
     }
@@ -1251,7 +1384,7 @@ function MonthSelector({
           }
           if (activeDesc.onTrigger) activeDesc.onTrigger();
         }}
-        title={`${activeDesc.label} (កំពុងបើក • ចុចផ្កាឈូកខាងឆ្វេង ដើម្បីត្រឡប់ទំព័រដើម ប្រចាំថ្ងៃ • ឬអូសស្ដាំដើម្បីទាញប៊ូតុងចូលប្រអប់)`}
+        title={`${activeDesc.label} (កំពុងបើក • ចុចផ្កាឈូកខាងឆ្វេង ដើម្បីត្រឡប់ទំព័រដើម ${homeLabel} • ឬអូសស្ដាំដើម្បីទាញប៊ូតុងចូលប្រអប់)`}
         style={{
           display: 'inline-flex',
           alignItems: 'center',
@@ -1551,19 +1684,21 @@ function MonthSelector({
               </path>
             </svg>
 
-            {/* 4. Real 3D Blooming Sacred Pink-Ivory Lotus & Lush Green Leaf at Top (ផ្កាឈូករីក 3D — បង្កប់ប៊ូតុងទំព័រដើម ប្រចាំថ្ងៃ ចុច ១ ដងត្រឡប់ Home!) */}
+            {/* 4. Real 3D Blooming Sacred Pink-Ivory Lotus & Lush Green Leaf at Top (ផ្កាឈូករីក 3D — ទំព័រដើម & Drop Target ប្ដូរ Homepage!) */}
             <button
+              ref={lotusHomeBtnRef}
               type="button"
               className="lotus-bloom-home-btn"
               data-home-active={isHomeActive ? 'true' : 'false'}
+              data-drop-hover={isHoveringHomeDrop ? 'true' : 'false'}
               onClick={() => {
                 if (onGoHome) onGoHome();
               }}
-              aria-label="ទំព័រដើម (ប្រចាំថ្ងៃ)"
+              aria-label={`ទំព័រដើម (${homeLabel})`}
               title={
                 isHomeActive
-                  ? 'ទំព័រដើម (ប្រចាំថ្ងៃ)'
-                  : 'ចុចផ្កាឈូក ដើម្បីត្រឡប់ទំព័រដើម (ប្រចាំថ្ងៃ) វិញ'
+                  ? `ទំព័រដើម (${homeLabel}) • អូសមុខងារណាមួយទម្លាក់ចូលផ្កាឈូក ដើម្បីប្ដូរ Homepage`
+                  : `ចុចផ្កាឈូក ដើម្បីត្រឡប់ទំព័រដើម (${homeLabel}) • ឬអូសមុខងារណាមួយទម្លាក់ទីនេះជា Homepage`
               }
               style={{
                 position: 'absolute',
@@ -1577,12 +1712,17 @@ function MonthSelector({
                 outline: 'none',
                 cursor: 'pointer',
                 transformOrigin: '43.24% 90%',
-                transform: `translate3d(0, ${(lotusLiveTension.stretchY * 0.14).toFixed(2)}px, 0) rotate(${lotusLiveTension.bloomTiltDeg.toFixed(2)}deg)`,
+                transform: `translate3d(0, ${(lotusLiveTension.stretchY * 0.14).toFixed(2)}px, 0) rotate(${lotusLiveTension.bloomTiltDeg.toFixed(2)}deg) scale(${isHoveringHomeDrop ? 1.24 : isDragInvitingHome ? 1.07 : 1})`,
+                filter: isHoveringHomeDrop
+                  ? 'drop-shadow(0 0 18px rgba(245, 158, 11, 0.95)) drop-shadow(0 0 6px rgba(254, 240, 138, 0.9))'
+                  : isDragInvitingHome
+                    ? 'drop-shadow(0 0 10px rgba(245, 158, 11, 0.55))'
+                    : undefined,
                 transition: isLotusLiveDragging
                   ? 'transform 0.06s linear'
-                  : 'transform 0.48s cubic-bezier(0.22, 1.45, 0.36, 1)',
+                  : 'transform 0.28s cubic-bezier(0.22, 1.45, 0.36, 1), filter 0.2s ease',
                 pointerEvents: 'auto',
-                zIndex: 6,
+                zIndex: isHoveringHomeDrop ? 20 : 6,
                 willChange: 'transform'
               }}
             >
@@ -1612,6 +1752,30 @@ function MonthSelector({
                   }}
                 />
               </div>
+              {isDragInvitingHome && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    left: '50%',
+                    top: 'calc(100% - 4px)',
+                    transform: 'translateX(-50%)',
+                    padding: '3px 9px',
+                    borderRadius: 999,
+                    background: isHoveringHomeDrop ? '#d97706' : 'rgba(15, 23, 42, 0.86)',
+                    color: '#ffffff',
+                    fontSize: 10.6,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.32)',
+                    border: isHoveringHomeDrop ? '1.5px solid #fef08a' : '1px solid rgba(255,255,255,0.2)',
+                    pointerEvents: 'none',
+                    zIndex: 25
+                  }}
+                >
+                  {isHoveringHomeDrop ? '✨ ទម្លាក់ជា Homepage!' : '🌸 ដាក់ជា Homepage'}
+                </span>
+              )}
             </button>
 
             {/* 5. Botanical 3D Green Stem-Node Clasps + Uniform 3D Beveled Silk Ribbons */}
@@ -2374,14 +2538,18 @@ function MonthSelector({
             willChange: 'transform'
           }}
         >
-          <Hand size={13.5} strokeWidth={2.5} color="#ffffff" style={{ flexShrink: 0, opacity: 0.92 }} />
+          {isHoveringHomeDrop ? (
+            <Sparkles size={14} strokeWidth={2.5} color="#fef08a" style={{ flexShrink: 0 }} />
+          ) : (
+            <Hand size={13.5} strokeWidth={2.5} color="#ffffff" style={{ flexShrink: 0, opacity: 0.92 }} />
+          )}
           {draggingDesc.renderIcon()}
           <span>{draggingDesc.label}</span>
         </div>,
         portalHost
       )}
 
-      {/* Subtle Saved Reorder Toast */}
+      {/* Subtle Saved Reorder / Homepage Swap Toast */}
       {reorderToastVisible && portalHost && createPortal(
         <div
           className="no-print"
@@ -2403,7 +2571,7 @@ function MonthSelector({
             whiteSpace: 'nowrap'
           }}
         >
-          ✓ បានប្ដូរទីតាំងប៊ូតុង និងរក្សាទុករួចរាល់
+          {reorderToastMsg || '✓ បានប្ដូរទីតាំងប៊ូតុង និងរក្សាទុករួចរាល់'}
         </div>,
         portalHost
       )}

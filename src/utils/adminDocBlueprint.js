@@ -154,9 +154,10 @@ export function buildTeacherApplicationBlueprint(app, { activeYear = '2026', use
         items: [
           { text: '- ប្រវត្តិរូបសង្ខេប ចំនួន ០២ ច្បាប់' },
           { text: '- កិច្ចសន្យា ចំនួន ០២ ច្បាប់' },
-          { text: '- អត្តសញ្ញាណប័ណ្ណ (ថតចម្លង) ចំនួន ០២ ច្បាប់' },
-          { text: '- រូបថត (៤×៦) ចំនួន ០២ សន្លឹក' },
+          { text: '- អត្តសញ្ញាណប័ណ្ណ (ថតចម្លង) ចំនួន ០២ ច្បាប់', isExternalPaper: true },
+          { text: '- រូបថត (៤×៦) ចំនួន ០២ សន្លឹក', isExternalPaper: true },
           {
+            isExternalPaper: true,
             runs: [
               { text: '- សញ្ញាបត្រពាក់ព័ន្ធ (បើមាន) ចំនួន ', kind: 'normal' },
               { text: '.......', kind: 'dotted' },
@@ -274,7 +275,7 @@ export function buildTeacherCvBlueprint(app, { activeYear = '2026', useKhmerNume
         lines: [
           { text: `- ទីកន្លែងកំណើត៖ ភូមិ${fBirthV} ឃុំ/សង្កាត់${fBirthC} ស្រុក/ក្រុង${fBirthD} ខេត្ត${fBirthP}` },
           { text: `- កម្រិតវប្បធម៌៖ ${fEdu}` },
-          { text: `- លេខអត្តសញ្ញាណប័ណ្ណសញ្ជាតិខ្មែរ ឬលិខិតឆ្លងដែន/ឆាយា៖ ${fIdCard}` },
+          { text: `- លេខអត្តសញ្ញាណប័ណ្ណសញ្ជាតិខ្មែរ ឬឆាយា៖ ${fIdCard}` },
           { text: `- អង្គភាពបំពេញការងារ៖ ${app.workUnit || ''}` },
           {
             runs: [

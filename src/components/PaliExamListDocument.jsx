@@ -21,11 +21,11 @@ const MOUL_FONT = DOC_FONTS.MOUL;
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 12,
-  lineHeight: 1.5,
+  fontSize: 11.4,
+  lineHeight: 1.48,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '5px 2.5px',
+  padding: '4.5px 2px',
   color: '#000000',
   background: 'transparent',
   boxSizing: 'border-box'
@@ -35,17 +35,18 @@ const thSubStyle = {
   ...thStyle,
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 11.4,
-  lineHeight: 1.48,
-  padding: '4.5px 2px'
+  fontSize: 10.8,
+  lineHeight: 1.44,
+  padding: '4px 1.5px',
+  whiteSpace: 'nowrap'
 };
 
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: DOC_TYPOGRAPHY.tableCompact.cellPx,
-  lineHeight: 1.52,
-  padding: '4.5px 3px',
+  fontSize: 11.8,
+  lineHeight: 1.48,
+  padding: '4px 2.5px',
   color: '#000000',
   background: 'transparent',
   verticalAlign: 'middle',
@@ -168,18 +169,18 @@ export default function PaliExamListDocument({
         style={{ width: '100%', tableLayout: 'fixed' }}
       >
         <colgroup>
-          <col style={{ width: '4.5%' }} />
-          <col style={{ width: '15.5%' }} />
-          <col style={{ width: '7.2%' }} />
-          <col style={{ width: '4.3%' }} />
-          <col style={{ width: '7.5%' }} />
+          <col style={{ width: '4.2%' }} />
+          <col style={{ width: '16.2%' }} />
+          <col style={{ width: '7.8%' }} />
+          <col style={{ width: '4.2%' }} />
+          <col style={{ width: '7.4%' }} />
+          <col style={{ width: '7.8%' }} />
+          <col style={{ width: '10.8%' }} />
+          <col style={{ width: '10.8%' }} />
+          <col style={{ width: '9.4%' }} />
+          <col style={{ width: '15.4%' }} />
           <col style={{ width: '6%' }} />
-          <col style={{ width: '10.5%' }} />
-          <col style={{ width: '10.5%' }} />
-          <col style={{ width: '9.5%' }} />
-          <col style={{ width: '16%' }} />
-          <col style={{ width: '8.5%' }} />
-          <InlineActionCol show={canInline} width={30} />
+          <InlineActionCol show={canInline} width={24} />
         </colgroup>
         <thead>
           <tr>
@@ -190,7 +191,7 @@ export default function PaliExamListDocument({
             <th colSpan={3} style={thStyle}>ទីកន្លែងកំណើត</th>
             <th rowSpan={2} style={thStyle}>គ្រឹស្ថានសិក្សា</th>
             <th rowSpan={2} style={thStyle}>ផ្សេងៗ</th>
-            <InlineActionTh show={canInline} rowSpan={2} width={30} />
+            <InlineActionTh show={canInline} rowSpan={2} width={24} />
           </tr>
           <tr>
             <th className="official-subth" style={thSubStyle}>ថ្ងៃ</th>
@@ -233,8 +234,15 @@ export default function PaliExamListDocument({
               };
               const setVal = (field, val) =>
                 setRowDraft((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
-              const renderCell = (field, text, align = 'center', kind = 'text') => (
-                <td style={{ ...tdStyle, textAlign: align, padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+              const renderCell = (field, text, align = 'center', kind = 'text', nowrap = false) => (
+                <td
+                  style={{
+                    ...tdStyle,
+                    textAlign: align,
+                    padding: isEditing ? '2px 2px' : tdStyle.padding,
+                    whiteSpace: !isEditing && nowrap ? 'nowrap' : 'normal'
+                  }}
+                >
                   {isEditing && activeDraft ? (
                     kind === 'gender' ? (
                       <InlineCellSelect
@@ -294,17 +302,17 @@ export default function PaliExamListDocument({
                   title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែបេក្ខជននេះ' : undefined}
                   style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
                 >
-                  <td style={{ ...tdStyle, textAlign: 'center' }}>{p.noText}</td>
-                  {renderCell('name', p.name, 'left')}
-                  {renderCell('gender', p.gender, 'center', 'gender')}
-                  {renderCell('day', p.dayText, 'center')}
-                  {renderCell('month', p.month, 'center', 'month')}
-                  {renderCell('year', p.yearText, 'center')}
-                  {renderCell('commune', p.commune, 'center')}
-                  {renderCell('district', p.district, 'center')}
-                  {renderCell('province', p.province, 'center')}
-                  {renderCell('school', p.school, 'center')}
-                  {renderCell('note', p.note || '', 'center')}
+                  <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{p.noText}</td>
+                  {renderCell('name', p.name, 'left', 'text', false)}
+                  {renderCell('gender', p.gender, 'center', 'gender', true)}
+                  {renderCell('day', p.dayText, 'center', 'text', true)}
+                  {renderCell('month', p.month, 'center', 'month', true)}
+                  {renderCell('year', p.yearText, 'center', 'text', true)}
+                  {renderCell('commune', p.commune, 'center', 'text', false)}
+                  {renderCell('district', p.district, 'center', 'text', false)}
+                  {renderCell('province', p.province, 'center', 'text', true)}
+                  {renderCell('school', p.school, 'center', 'text', true)}
+                  {renderCell('note', p.note || '', 'center', 'text', false)}
                   <InlineActionTd
                     show={canInline}
                     isEditing={isEditing}
