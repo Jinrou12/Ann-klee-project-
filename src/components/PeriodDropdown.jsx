@@ -32,6 +32,7 @@ export default function PeriodDropdown({
   latestMonthKey = '',
   isMonthLocked = null,
   compactTrigger = false,
+  compactMobileInline = false,
   variant = 'default'
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -566,19 +567,19 @@ export default function PeriodDropdown({
           isHeaderVariant
             ? {
                 maxWidth: '100%',
-                height: isMobile ? 32 : 34,
+                height: isMobile ? (compactMobileInline ? 24 : 32) : 34,
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: isMobile ? 5 : 7,
-                padding: isMobile ? '0 9px' : '0 12px',
+                gap: isMobile ? (compactMobileInline ? 3 : 5) : 7,
+                padding: isMobile ? (compactMobileInline ? '0 6px' : '0 9px') : '0 12px',
                 background: isOpen ? accentSoftBg : 'rgba(255, 255, 255, 0.96)',
                 color: isOpen ? accentColor : '#78350f',
                 border: isOpen
                   ? `1.5px solid ${accentColor}`
                   : '1px solid rgba(255, 255, 255, 0.92)',
-                borderRadius: 9,
-                fontSize: isMobile ? 12.5 : 13.5,
+                borderRadius: isMobile && compactMobileInline ? 6 : 9,
+                fontSize: isMobile ? (compactMobileInline ? 11.5 : 12.5) : 13.5,
                 fontWeight: 700,
                 fontFamily: 'inherit',
                 cursor: 'pointer',
@@ -617,18 +618,18 @@ export default function PeriodDropdown({
               }
         }
       >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: isMobile ? 5 : 6, minWidth: 0 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: isMobile ? (compactMobileInline ? 3 : 5) : 6, minWidth: 0 }}>
           {effectivePeriodMode === 'year' || effectivePeriodMode === 'semester1' || effectivePeriodMode === 'semester2' ? (
-            <CalendarRange size={15} color={accentColor} style={{ flexShrink: 0 }} />
+            <CalendarRange size={isMobile && compactMobileInline ? 12 : 15} color={accentColor} style={{ flexShrink: 0 }} />
           ) : (
-            <Calendar size={15} color={accentColor} style={{ flexShrink: 0 }} />
+            <Calendar size={isMobile && compactMobileInline ? 12 : 15} color={accentColor} style={{ flexShrink: 0 }} />
           )}
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {currentTriggerLabel}
           </span>
         </span>
         <ChevronDown
-          size={15}
+          size={isMobile && compactMobileInline ? 12 : 15}
           color={isHeaderVariant ? '#92400e' : '#64748b'}
           style={{
             flexShrink: 0,

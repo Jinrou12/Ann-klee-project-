@@ -4178,6 +4178,11 @@ export default function App() {
   // Stable navigation & modal callbacks so memoized Header / MonthSelector never re-render needlessly
   const handleOpenStudentMaster = useCallback(() => setIsStudentModalOpen(true), []);
   const handleOpenSettingsModal = useCallback(() => setIsApiKeyModalOpen(true), []);
+  const handleOpenMobileNavDrawer = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('open-mobile-nav-drawer'));
+    }
+  }, []);
   const mutateHomeAppMode = useCallback((nextModeId) => {
     const cleanHome = sanitizeHomeAppMode(nextModeId);
     saveHomeAppMode(cleanHome);
@@ -4247,6 +4252,13 @@ export default function App() {
         themeMode={themeMode}
         onToggleThemeMode={handleToggleThemeMode}
         isMobile={isMobile}
+        appMode={visualAppMode}
+        homeMode={homeAppMode}
+        onSetHomeMode={mutateHomeAppMode}
+        onGoHome={handleGoHome}
+        onSelectAppMode={handleSelectAppMode}
+        mobilePreviewA4={mobilePreviewA4}
+        onToggleMobilePreviewA4={handleToggleMobilePreviewA4}
         currentMonth={currentMonthKey}
         presentMonthKey={presentMonthKey}
         availableMonths={availableMonths}
@@ -4288,6 +4300,7 @@ export default function App() {
           isMobile={isMobile}
           mobilePreviewA4={mobilePreviewA4}
           onToggleMobilePreviewA4={handleToggleMobilePreviewA4}
+          onOpenMobileMenu={handleOpenMobileNavDrawer}
           appMode={visualAppMode}
           homeMode={homeAppMode}
           onSetHomeMode={mutateHomeAppMode}

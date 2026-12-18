@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Smartphone, Monitor, FileText, LayoutGrid, Award, ChevronLeft, ChevronRight, ArrowRight, Hand, Home, Sparkles } from 'lucide-react';
+import { Smartphone, Monitor, FileText, LayoutGrid, Award, ChevronLeft, ChevronRight, ArrowRight, Hand, Home, Sparkles, Menu } from 'lucide-react';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import {
   EXTRA_ADMIN_MODULES,
@@ -34,6 +34,7 @@ function MonthSelector({
   isMobile = false,
   mobilePreviewA4 = false,
   onToggleMobilePreviewA4,
+  onOpenMobileMenu,
   appMode = 'main',
   homeMode = 'main',
   onSetHomeMode,
@@ -2108,122 +2109,138 @@ function MonthSelector({
             - PC: Strictly 1 row -> Optional Left Hanging Rail + Clean unclipped Box 1 strip + divider + Pinned 2-button zone on Right
             - Mobile (untouched): Single horizontal-scroll strip for all 9 buttons + pinned [📱⇄🖥️] switch on Right */}
         {isMobile ? (
-          <div
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              minWidth: 0
-            }}
-          >
-            <div
-              ref={mobileScrollRef}
-              className="module-bar-mobile-scroll"
-              style={{
-                flex: 1,
-                minWidth: 0,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                overflowX: 'auto',
-                overflowY: 'hidden',
-                WebkitOverflowScrolling: 'touch',
-                padding: '2px 2px'
-              }}
-            >
-              {buttonOrder.map((id, idx) => renderBarButton(id, 'top', idx > 0 ? buttonOrder[idx - 1] : null))}
-            </div>
+          /* Mobile-Only Active Document Banner Plaque (ផ្ទាំងផ្លា):
+             [☰ Menu] + Full-Width Active Module Colored Plaque (click to open 9-doc Drawer) + [🏠] Quick Home Return */
+          (() => {
+            const activeDesc = appMode !== safeHomeMode ? getButtonDescriptor(appMode) : homeDesc;
+            const plaqueGradient =
+              activeDesc?.gradient || 'linear-gradient(135deg, #d97706 0%, #b45309 100%)';
+            const plaqueBorder =
+              activeDesc?.activeBorder || activeDesc?.border || '#b45309';
+            const plaqueShadow =
+              activeDesc?.activeShadow || activeDesc?.shadow || '0 2px 8px rgba(180, 83, 9, 0.28)';
+            const plaqueLabel = activeDesc?.label || homeLabel;
+            const isCurrentlyHome = appMode === safeHomeMode;
 
-            {/* Mobile-Only Divider + Pinned [🏠 ប្រចាំថ្ងៃ] Home Button + Sliding Toggle Switch on Right */}
-            <span
-              aria-hidden="true"
-              className="pc-module-divider"
-              style={{
-                width: 1,
-                height: 24,
-                background: '#e2e8f0',
-                flexShrink: 0
-              }}
-            />
-            {renderHomeButton()}
-            {onToggleMobilePreviewA4 && (
-              <>
+            return (
+              <div
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  minWidth: 0
+                }}
+              >
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={mobilePreviewA4}
-                  onClick={onToggleMobilePreviewA4}
-                  title={mobilePreviewA4 ? 'ប្ដូរមកទម្រង់កាតទូរសព្ទ (Mobile)' : 'ប្ដូរទៅមើលទម្រង់ក្រដាសកុំព្យូទ័រ (PC A4)'}
+                  onClick={() => {
+                    if (onOpenMobileMenu) onOpenMobileMenu();
+                  }}
+                  aria-label="បើកបញ្ជីឯកសារទាំង ៩ និងឆ្នាំទិន្នន័យ"
+                  title="បើកបញ្ជីឯកសារទាំង ៩"
                   style={{
-                    position: 'relative',
-                    width: 58,
-                    height: 33,
+                    width: 36,
+                    height: 36,
                     borderRadius: 999,
-                    border: mobilePreviewA4 ? '1.5px solid #0284c7' : '1.5px solid #cbd5e1',
-                    background: mobilePreviewA4
-                      ? 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)'
-                      : '#f1f5f9',
-                    padding: 3,
-                    cursor: 'pointer',
+                    border: '1.3px solid #f59e0b',
+                    background: '#fffbeb',
+                    color: '#b45309',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-                    boxShadow: mobilePreviewA4
-                      ? '0 2px 6px rgba(2, 132, 199, 0.28)'
-                      : 'inset 0 1px 3px rgba(15, 23, 42, 0.08)',
-                    flexShrink: 0
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    boxShadow: '0 2px 6px rgba(217, 119, 6, 0.16)',
+                    flexShrink: 0,
+                    padding: 0
                   }}
                 >
-                  <span style={{
-                    width: 23,
-                    height: 23,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: mobilePreviewA4 ? 'rgba(255,255,255,0.65)' : 'transparent',
-                    transition: 'color 0.2s'
-                  }}>
-                    <Smartphone size={13} strokeWidth={2.2} />
-                  </span>
-                  <span style={{
-                    width: 23,
-                    height: 23,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: mobilePreviewA4 ? 'transparent' : '#64748b',
-                    transition: 'color 0.2s'
-                  }}>
-                    <Monitor size={13} strokeWidth={2.2} />
-                  </span>
-                  <span style={{
-                    position: 'absolute',
-                    top: 3,
-                    left: 3,
-                    width: 25,
-                    height: 25,
-                    borderRadius: '50%',
-                    background: '#ffffff',
-                    color: mobilePreviewA4 ? '#0284c7' : '#b45309',
-                    boxShadow: '0 2px 5px rgba(15, 23, 42, 0.22)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    transform: mobilePreviewA4 ? 'translateX(25px)' : 'translateX(0px)',
-                    transition: 'transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s'
-                  }}>
-                    {mobilePreviewA4 ? (
-                      <Monitor size={13.5} strokeWidth={2.5} />
-                    ) : (
-                      <Smartphone size={13.5} strokeWidth={2.5} />
-                    )}
-                  </span>
+                  <Menu size={17} strokeWidth={2.5} />
                 </button>
-              </>
-            )}
-          </div>
+
+                <button
+                  type="button"
+                  className="module-home-btn-expanded module-active-center-pill"
+                  data-module-id={appMode}
+                  data-active="true"
+                  onClick={() => {
+                    if (onOpenMobileMenu) onOpenMobileMenu();
+                  }}
+                  title={`${plaqueLabel} • ចុចដើម្បីប្ដូរឯកសារទាំង ៩`}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    height: 36,
+                    padding: '0 14px',
+                    borderRadius: 999,
+                    border: `1.5px solid ${plaqueBorder}`,
+                    background: plaqueGradient,
+                    color: '#ffffff',
+                    fontSize: 13.5,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 7,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    boxShadow: plaqueShadow,
+                    textShadow: '0 1px 1px rgba(15, 23, 42, 0.18)'
+                  }}
+                >
+                  {isCurrentlyHome ? (
+                    <Home size={15} strokeWidth={2.5} color="#ffffff" style={{ flexShrink: 0 }} />
+                  ) : (
+                    activeDesc?.renderIcon?.()
+                  )}
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {plaqueLabel}
+                  </span>
+                  {isMultiMonthPeriod && (
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        background: 'rgba(255, 255, 255, 0.22)',
+                        padding: '1px 7px',
+                        borderRadius: 999,
+                        flexShrink: 0
+                      }}
+                    >
+                      {fmtNum(multiMonthCount)} ខែ
+                    </span>
+                  )}
+                </button>
+
+                {!isCurrentlyHome && onGoHome && (
+                  <button
+                    type="button"
+                    onClick={onGoHome}
+                    aria-label={`ត្រឡប់ទៅទំព័រដើម (${homeLabel})`}
+                    title={`ត្រឡប់ទៅទំព័រដើម (${homeLabel})`}
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 999,
+                      border: '1.3px solid #f59e0b',
+                      background: '#fffbeb',
+                      color: '#b45309',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      boxShadow: '0 2px 6px rgba(217, 119, 6, 0.16)',
+                      flexShrink: 0,
+                      padding: 0
+                    }}
+                  >
+                    <Home size={16.5} strokeWidth={2.4} />
+                  </button>
+                )}
+              </div>
+            );
+          })()
         ) : isAllPulledOut ? (
           /* PC-ONLY ALL-PULLED-OUT STATE (/pc):
              Zero hint text — Animated swipe-right arrow [→] on left + [🏠 ប្រចាំថ្ងៃ] smoothly expanded centered full-width! */
