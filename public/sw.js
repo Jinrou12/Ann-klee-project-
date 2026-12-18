@@ -1,14 +1,11 @@
-const CACHE_NAME = 'hun-neng-app-v20';
+const CACHE_NAME = 'hun-neng-app-v21';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
   '/favicon.ico',
-  '/logo.png',
+  '/logo-header.png',
   '/icon-pc-v5-192.png',
-  '/icon-pc-v5-512.png',
-  '/pwa-maskable-192x192.png',
-  '/pwa-maskable-512x512.png',
   '/apple-touch-icon.png'
 ];
 
@@ -55,6 +52,31 @@ self.addEventListener('fetch', (event) => {
   // always receive the latest deployed bundle hash without requiring manual cache clearing.
   const isNavigation =
     req.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html';
+
+  // Immutable hashed Vite bundles (/assets/*), static Khmer fonts (/fonts/*), and lightweight header logo:
+  // Serve Cache-First (0ms instant load on PC & Mobile 4G) while index.html stays Network-First for fresh deploys!
+  const isImmutableCacheFirst =
+    !isNavigation &&
+    (url.pathname.startsWith('/assets/') ||
+      url.pathname.startsWith('/fonts/') ||
+      url.pathname === '/logo-header.png');
+
+  if (isImmutableCacheFirst) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.status === 200 && res.type === 'basic') {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => {});
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
   const fetchReq = isNavigation ? new Request(req, { cache: 'no-cache' }) : req;
 
   // Network-first strategy with cache fallback for offline support.

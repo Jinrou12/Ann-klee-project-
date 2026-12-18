@@ -1371,26 +1371,23 @@ export function loadAppState() {
     // Filter out old mock records
     let loadedStudents = rawStudents.filter(s => !legacyMockNames.has(s.name) && !legacyMockIds.has(String(s.id)));
 
-    // Guarantee all 80 official students from DEFAULT_STUDENT_MASTER are present unless user explicitly customized/deleted students
-    if (!mergedMeta.hasCustomizedStudents) {
-      const currentNames = new Set(loadedStudents.map(s => s.name));
-      DEFAULT_STUDENT_MASTER.forEach(def => {
-        if (!currentNames.has(def.name)) {
-          loadedStudents.push(def);
-        }
-      });
-    } else if (loadedStudents.length === 0) {
+    // Only seed DEFAULT_STUDENT_MASTER if the stored roster is completely missing/empty.
+    // NEVER re-inject deleted default students back into a non-empty saved roster!
+    const hadStoredStudents = Array.isArray(parsed.studentMaster) && parsed.studentMaster.length > 0;
+    if (loadedStudents.length === 0) {
       loadedStudents = [...DEFAULT_STUDENT_MASTER];
+    } else if (hadStoredStudents && loadedStudents.length !== DEFAULT_STUDENT_MASTER.length) {
+      mergedMeta.hasCustomizedStudents = true;
     }
 
-    // Synchronize metadata (id, grade, aliases) from DEFAULT_STUDENT_MASTER
+    // Preserve user-edited id & grade first; only enrich missing aliases/grade from DEFAULT_STUDENT_MASTER
     loadedStudents = loadedStudents.map(s => {
       const def = DEFAULT_STUDENT_MASTER.find(d => d.name === s.name);
       if (def) {
         return {
           ...s,
-          id: def.id,
-          grade: def.grade || s.grade,
+          id: s.id || def.id,
+          grade: s.grade || def.grade,
           aliases: Array.from(new Set([...(def.aliases || []), ...(s.aliases || [])]))
         };
       }
@@ -2274,8 +2271,8 @@ function enrichStudentMasterAliases(rawStudents) {
     if (def) {
       return {
         ...s,
-        id: def.id,
-        grade: def.grade || s.grade,
+        id: s.id || def.id,
+        grade: s.grade || def.grade,
         aliases: Array.from(new Set([...(def.aliases || []), ...(s.aliases || [])]))
       };
     }

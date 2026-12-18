@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import {
   EXAM_DEFAULT_HEADER,
   EXAM_DEFAULT_SIGNATURES,
@@ -364,6 +363,7 @@ export function buildExamApplicationModel({
  * Parse an uploaded .xlsx / .xlsm Dhamma-Vinaya Exam workbook into storage payload format.
  */
 export async function importExamWorkbookFile(file, baseState) {
+  const XLSX = await import('xlsx');
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: 'array' });
 

@@ -1,37 +1,39 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef, startTransition, useTransition } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, startTransition, useTransition, lazy, Suspense } from 'react';
 import Header from './components/Header';
 import MonthSelector from './components/MonthSelector';
 import TabNavigation from './components/TabNavigation';
-import LeaveTableView from './components/LeaveTableView';
-import IdCardTableView from './components/IdCardTableView';
-import FinanceTableView from './components/FinanceTableView';
-import UploadSection from './components/UploadSection';
-import SummaryTableView from './components/SummaryTableView';
-import AdminReportView from './components/AdminReportView';
-import AwardCeremonyView from './components/AwardCeremonyView';
-import ExamApplicationView from './components/ExamApplicationView';
-import HourlyTeacherReportView from './components/HourlyTeacherReportView';
-import NoticeInvitationView from './components/NoticeInvitationView';
-import MeetingMinutesView from './components/MeetingMinutesView';
-import TeacherHrLeaveView from './components/TeacherHrLeaveView';
-import StudentHistoryView from './components/StudentHistoryView';
-import SchoolClassroomAdminView from './components/SchoolClassroomAdminView';
 import AdminModulePlaceholderView from './components/AdminModulePlaceholderView';
-import StudentMasterModal from './components/StudentMasterModal';
 import {
   findExtraAdminModule,
   sanitizeHomeAppMode,
   loadHomeAppMode,
   saveHomeAppMode
 } from './utils/adminModulesConfig';
-import ApiKeyModal from './components/ApiKeyModal';
 
-// Mobile-Dedicated Components (Rule: Strict PC vs Mobile Isolation)
-import LeaveMobileView from './components/mobile/LeaveMobileView';
-import IdCardMobileView from './components/mobile/IdCardMobileView';
-import FinanceMobileView from './components/mobile/FinanceMobileView';
-import SummaryMobileView from './components/mobile/SummaryMobileView';
+// Mobile-Dedicated Bottom Nav (lightweight shell)
 import MobileBottomNav from './components/mobile/MobileBottomNav';
+
+// Lazy-Loaded Module Views & Modals (Code-Splitting for fast initial open on PC & Mobile /mp)
+const LeaveTableView = lazy(() => import('./components/LeaveTableView'));
+const IdCardTableView = lazy(() => import('./components/IdCardTableView'));
+const FinanceTableView = lazy(() => import('./components/FinanceTableView'));
+const UploadSection = lazy(() => import('./components/UploadSection'));
+const SummaryTableView = lazy(() => import('./components/SummaryTableView'));
+const AdminReportView = lazy(() => import('./components/AdminReportView'));
+const AwardCeremonyView = lazy(() => import('./components/AwardCeremonyView'));
+const ExamApplicationView = lazy(() => import('./components/ExamApplicationView'));
+const HourlyTeacherReportView = lazy(() => import('./components/HourlyTeacherReportView'));
+const NoticeInvitationView = lazy(() => import('./components/NoticeInvitationView'));
+const MeetingMinutesView = lazy(() => import('./components/MeetingMinutesView'));
+const TeacherHrLeaveView = lazy(() => import('./components/TeacherHrLeaveView'));
+const StudentHistoryView = lazy(() => import('./components/StudentHistoryView'));
+const SchoolClassroomAdminView = lazy(() => import('./components/SchoolClassroomAdminView'));
+const StudentMasterModal = lazy(() => import('./components/StudentMasterModal'));
+const ApiKeyModal = lazy(() => import('./components/ApiKeyModal'));
+const LeaveMobileView = lazy(() => import('./components/mobile/LeaveMobileView'));
+const IdCardMobileView = lazy(() => import('./components/mobile/IdCardMobileView'));
+const FinanceMobileView = lazy(() => import('./components/mobile/FinanceMobileView'));
+const SummaryMobileView = lazy(() => import('./components/mobile/SummaryMobileView'));
 import { useDeviceMode } from './utils/useDeviceMode';
 import { useStandalonePinchZoom } from './utils/useStandalonePinchZoom';
 import {
@@ -116,6 +118,7 @@ import {
 import {
   fetchOnlineStudentEnrollments,
   subscribeToOnlineStudentEnrollments,
+  deleteOnlineStudentEnrollment,
   getStudentProfilesReportKeyForYear,
   publishReturningStudentDirectory
 } from './utils/studentOnlineEnroll';
@@ -145,6 +148,37 @@ const FrozenPanelBody = React.memo(
   }
 );
 
+function ModuleChunkLoader() {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        minHeight: 220,
+        padding: 28,
+        color: '#64748b',
+        fontSize: 14,
+        fontWeight: 600
+      }}
+    >
+      <span
+        style={{
+          width: 18,
+          height: 18,
+          borderRadius: '50%',
+          border: '2.5px solid #cbd5e1',
+          borderTopColor: '#b45309',
+          display: 'inline-block',
+          animation: 'spin 0.75s linear infinite'
+        }}
+      />
+      <span>កំពុងផ្ទុកទំព័រ...</span>
+    </div>
+  );
+}
+
 function KeepAliveModulePanel({ active, deps, render }) {
   return (
     <div
@@ -152,7 +186,9 @@ function KeepAliveModulePanel({ active, deps, render }) {
       style={active ? undefined : { display: 'none' }}
       aria-hidden={!active || undefined}
     >
-      <FrozenPanelBody active={active} deps={deps} render={render} />
+      <Suspense fallback={<ModuleChunkLoader />}>
+        <FrozenPanelBody active={active} deps={deps} render={render} />
+      </Suspense>
     </div>
   );
 }
@@ -325,6 +361,8 @@ export default function App() {
   const isHydratedRef = useRef(false);
   const localEditVersionRef = useRef(0);
   const syncedVersionRef = useRef(0);
+  const urgentCloudSyncRef = useRef(false);
+  const skipNextLocalSaveRef = useRef(false);
   const apiKeyRef = useRef(apiKey);
   useEffect(() => {
     apiKeyRef.current = apiKey;
@@ -333,12 +371,15 @@ export default function App() {
   // 1. Initial Cloud Sync on Mount & Realtime Subscription
   useEffect(() => {
     let isMounted = true;
-    // Auto-load Training Dataset from Supabase cloud on startup (silent background)
-    fetchTrainingFromCloud().then(merged => {
-      if (isMounted && merged) {
-        setTrainingCount(merged.length);
-      }
-    });
+    // Defer secondary Training Dataset cloud fetch so initial open & app_state hydration finish first
+    const trainingFetchTimer = setTimeout(() => {
+      if (!isMounted) return;
+      fetchTrainingFromCloud().then(merged => {
+        if (isMounted && merged) {
+          setTrainingCount(merged.length);
+        }
+      });
+    }, 2400);
 
     fetchCloudAppState().then(cloudData => {
       if (!isMounted) return;
@@ -402,6 +443,10 @@ export default function App() {
           isHydratedRef.current = true;
           setCloudStatus('connected');
           syncAppStateToCloud(latestLocal).catch(e => console.warn('Sync newer local state to cloud error:', e));
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('teacher-online-refresh-request'));
+            window.dispatchEvent(new CustomEvent('student-online-enroll-refresh'));
+          }
           return;
         }
 
@@ -439,6 +484,11 @@ export default function App() {
         setCloudStatus('connected');
         if (needsCloudUpdate) {
           syncAppStateToCloud(mergedState).catch(e => console.warn('Sync updated cloud meta error:', e));
+        }
+        // Trigger online intake sync AFTER authoritative cloud hydration completes (never before!)
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('teacher-online-refresh-request'));
+          window.dispatchEvent(new CustomEvent('student-online-enroll-refresh'));
         }
       } else if (cloudData) {
         const seedPool = DEFAULT_GEMINI_KEYS.length > 0
@@ -553,6 +603,9 @@ export default function App() {
     // Auto-import Online Teacher HR Forms (`/apply/YYYY`, `/cert/YYYY`, `/leave/YYYY`) into `teacher-hr-leave-YYYY`
     // Strictly isolated to Teacher HR module — zero impact on legacy modules
     const mergeOnlineTeacherSubmissions = (rawList) => {
+      // CRITICAL GUARD: never run online auto-import before initial Cloud hydration finishes
+      // (prevents stamping a fresh `updatedAt` onto stale localStorage that could resurrect deleted data!)
+      if (!isHydratedRef.current) return;
       const list = Array.isArray(rawList) ? rawList.filter((x) => x && !x.deleted && x.record) : [];
       if (list.length === 0) return;
 
@@ -597,8 +650,14 @@ export default function App() {
         (['application', 'certificate', 'leave']).forEach((ft) => {
           const arr = Array.isArray(existing?.[FIELD_MAP[ft].listKey]) ? existing[FIELD_MAP[ft].listKey] : [];
           arr.forEach((r) => {
+            const stamp = String(r?.onlineUpdatedAt || r?.updatedAt || r?.submittedAt || '');
             if (r?.onlineSubmissionId) {
-              seenSubIdsByType[ft].set(r.onlineSubmissionId, String(r.onlineUpdatedAt || r.updatedAt || r.submittedAt || ''));
+              seenSubIdsByType[ft].set(r.onlineSubmissionId, stamp);
+            }
+            if (Array.isArray(r?.mergedOnlineSubIds)) {
+              r.mergedOnlineSubIds.forEach((msid) => {
+                if (msid) seenSubIdsByType[ft].set(msid, stamp);
+              });
             }
             if (r?.id) seenRecIdsByType[ft].add(r.id);
           });
@@ -727,6 +786,11 @@ export default function App() {
             const existingSubIndex = new Map();
             currentList.forEach((r, i) => {
               if (r?.onlineSubmissionId) existingSubIndex.set(r.onlineSubmissionId, i);
+              if (Array.isArray(r?.mergedOnlineSubIds)) {
+                r.mergedOnlineSubIds.forEach((msid) => {
+                  if (msid) existingSubIndex.set(msid, i);
+                });
+              }
             });
             const existingRecIds = new Set(currentList.map((r) => r?.id).filter(Boolean));
 
@@ -787,6 +851,13 @@ export default function App() {
               ...incomingRec,
               id: cur.id,
               onlineSubmissionId: subId,
+              mergedOnlineSubIds: Array.from(
+                new Set([
+                  ...(Array.isArray(cur?.mergedOnlineSubIds) ? cur.mergedOnlineSubIds : []),
+                  cur?.onlineSubmissionId,
+                  subId
+                ].filter(Boolean))
+              ),
               submittedVia: 'online',
               onlineUpdatedAt: incomingUpdated,
               ...(cur.docNoLine ? { docNoLine: cur.docNoLine } : {}),
@@ -896,6 +967,9 @@ export default function App() {
 
     // Auto-import Online Student Enrollments (`/enroll/YYYY`) — both សិស្សថ្មី (pending_test, no ID yet) & សិស្សចាស់ (keeps original ID, zero duplicate)
     const mergeOnlineStudentEnrollments = (rawList) => {
+      // CRITICAL GUARD: never run online auto-import before initial Cloud hydration finishes
+      // (prevents stale localStorage from getting a newer `updatedAt` and overwriting deleted students on Cloud!)
+      if (!isHydratedRef.current) return;
       const list = Array.isArray(rawList) ? rawList.filter((x) => x && !x.deleted && x.record?.name) : [];
       if (list.length === 0) return;
 
@@ -921,6 +995,11 @@ export default function App() {
             const stamp = String(r?.onlineUpdatedAt || r?.updatedAt || r?.submittedAt || '');
             if (r?.onlineSubmissionId) seenSubUpdated.set(r.onlineSubmissionId, stamp);
             if (r?.lastReturningSubId) seenSubUpdated.set(r.lastReturningSubId, stamp);
+            if (Array.isArray(r?.mergedOnlineSubIds)) {
+              r.mergedOnlineSubIds.forEach((msid) => {
+                if (msid) seenSubUpdated.set(msid, stamp);
+              });
+            }
           });
         });
 
@@ -985,6 +1064,11 @@ export default function App() {
               const stamp = String(r?.onlineUpdatedAt || r?.updatedAt || r?.submittedAt || '');
               if (r?.onlineSubmissionId) seenSubUpdated.set(r.onlineSubmissionId, stamp);
               if (r?.lastReturningSubId) seenSubUpdated.set(r.lastReturningSubId, stamp);
+              if (Array.isArray(r?.mergedOnlineSubIds)) {
+                r.mergedOnlineSubIds.forEach((msid) => {
+                  if (msid) seenSubUpdated.set(msid, stamp);
+                });
+              }
             });
           });
 
@@ -1035,7 +1119,10 @@ export default function App() {
                 // Applicant edited & re-submitted the SAME submission -> update in-place, NEVER overwrite admin payment flag!
                 for (const bKey of ['k', 'g1', 'g2', 'g3']) {
                   const hitIdx = baseBuckets[bKey].findIndex(
-                    (r) => r?.lastReturningSubId === sid || r?.onlineSubmissionId === sid
+                    (r) =>
+                      r?.lastReturningSubId === sid ||
+                      r?.onlineSubmissionId === sid ||
+                      (Array.isArray(r?.mergedOnlineSubIds) && r.mergedOnlineSubIds.includes(sid))
                   );
                   if (hitIdx >= 0) {
                     const cur = baseBuckets[bKey][hitIdx];
@@ -1086,8 +1173,16 @@ export default function App() {
                       enrollFeePaid: Boolean(cur.enrollFeePaid),
                       enrollFeeAmount: cur.enrollFeeAmount || 0,
                       enrollFeePaidAt: cur.enrollFeePaidAt || '',
+                      mergedOnlineSubIds: Array.from(
+                        new Set([
+                          ...(Array.isArray(cur?.mergedOnlineSubIds) ? cur.mergedOnlineSubIds : []),
+                          cur?.onlineSubmissionId,
+                          cur?.lastReturningSubId,
+                          sid
+                        ].filter(Boolean))
+                      ),
                       onlineUpdatedAt: incomingStamp,
-                      removedFromActive: false
+                      removedFromActive: Boolean(cur.removedFromActive)
                     };
                     if (nextGKey !== bKey) {
                       baseBuckets[bKey].splice(hitIdx, 1);
@@ -1106,7 +1201,10 @@ export default function App() {
               if (rec.thirdPhone || rec.abbotName) {
                 for (const bKey of ['k', 'g1', 'g2', 'g3']) {
                   const hitIdx = baseBuckets[bKey].findIndex(
-                    (r) => r?.lastReturningSubId === sid || r?.onlineSubmissionId === sid
+                    (r) =>
+                      r?.lastReturningSubId === sid ||
+                      r?.onlineSubmissionId === sid ||
+                      (Array.isArray(r?.mergedOnlineSubIds) && r.mergedOnlineSubIds.includes(sid))
                   );
                   if (hitIdx >= 0) {
                     const cur = baseBuckets[bKey][hitIdx];
@@ -1195,8 +1293,16 @@ export default function App() {
                 birthCertPhotoUrl: rec.birthCertPhotoUrl || existingHit.row.birthCertPhotoUrl || '',
                 reEnrolledOnlineYear: yearStr,
                 lastReturningSubId: sid,
+                mergedOnlineSubIds: Array.from(
+                  new Set([
+                    ...(Array.isArray(existingHit.row?.mergedOnlineSubIds) ? existingHit.row.mergedOnlineSubIds : []),
+                    existingHit.row?.onlineSubmissionId,
+                    existingHit.row?.lastReturningSubId,
+                    sid
+                  ].filter(Boolean))
+                ),
                 onlineUpdatedAt: incomingStamp,
-                removedFromActive: false
+                removedFromActive: Boolean(existingHit.row?.removedFromActive)
               };
               baseBuckets[existingHit.bKey][existingHit.idx] = updatedRow;
               yearChanged = true;
@@ -1247,8 +1353,16 @@ export default function App() {
                 enrollFormPhotoUrl: rec.enrollFormPhotoUrl || existingHit.row.enrollFormPhotoUrl || '',
                 birthCertPhotoUrl: rec.birthCertPhotoUrl || existingHit.row.birthCertPhotoUrl || '',
                 onlineSubmissionId: existingHit.row.onlineSubmissionId || sid,
+                mergedOnlineSubIds: Array.from(
+                  new Set([
+                    ...(Array.isArray(existingHit.row?.mergedOnlineSubIds) ? existingHit.row.mergedOnlineSubIds : []),
+                    existingHit.row?.onlineSubmissionId,
+                    existingHit.row?.lastReturningSubId,
+                    sid
+                  ].filter(Boolean))
+                ),
                 onlineUpdatedAt: incomingStamp,
-                removedFromActive: false
+                removedFromActive: Boolean(existingHit.row?.removedFromActive)
               };
               yearChanged = true;
               return;
@@ -1322,6 +1436,7 @@ export default function App() {
                 province: newProfile.province,
                 guardianPhone: newProfile.guardianPhone,
                 photoUrl: newProfile.photoUrl || '',
+                onlineSubmissionId: sid,
                 placementStatus: item.enrollmentType === 'returning' ? undefined : 'pending_test',
                 placementDecision: item.enrollmentType === 'returning' ? 'returning' : 'new'
               });
@@ -1435,6 +1550,7 @@ export default function App() {
 
     return () => {
       isMounted = false;
+      clearTimeout(trainingFetchTimer);
       clearTimeout(initialIntakeTimer);
       clearTimeout(lateIntakeTimer);
       window.removeEventListener('teacher-online-refresh-request', handleTeacherIntakeRefreshReq);
@@ -1449,6 +1565,14 @@ export default function App() {
 
   // 2. Auto-save locally and debounce sync to Cloud (Versioned Anti-Echo & Anti-Cancel Guard)
   useEffect(() => {
+    appStateRef.current = appState;
+
+    // Cross-tab storage adoption: skip redundant local write & cloud echo
+    if (skipNextLocalSaveRef.current) {
+      skipNextLocalSaveRef.current = false;
+      return;
+    }
+
     // 1. Always persist locally
     saveAppState(appState);
 
@@ -1463,7 +1587,10 @@ export default function App() {
       return;
     }
 
-    // 2. Genuine user edit on this device: debounce sync to Cloud
+    // 2. Genuine user edit on this device: sync immediately (120ms) for deletions/roster/report edits, or 1200ms debounce for typing
+    const delayMs = urgentCloudSyncRef.current ? 120 : 1200;
+    urgentCloudSyncRef.current = false;
+
     const timer = setTimeout(() => {
       setCloudStatus('syncing');
       const fullPool = getGeminiKeyPool();
@@ -1482,10 +1609,100 @@ export default function App() {
         }
         setCloudStatus(ok ? 'connected' : 'error');
       });
-    }, 1200);
+    }, delayMs);
 
     return () => clearTimeout(timer);
   }, [appState, apiKey]);
+
+  // 2b. Flush pending edits immediately on tab close/reload/background + live cross-tab sync within the same browser
+  useEffect(() => {
+    const flushPendingCloudSync = () => {
+      if (!isHydratedRef.current) return;
+      const targetVersion = localEditVersionRef.current;
+      if (targetVersion <= syncedVersionRef.current) return;
+      const latest = appStateRef.current;
+      if (!latest) return;
+      saveAppState(latest);
+      const fullPool = getGeminiKeyPool();
+      const latestKey = apiKeyRef.current;
+      const stateToSync = {
+        ...latest,
+        meta: {
+          ...latest.meta,
+          geminiKey: latestKey || fullPool[0] || latest.meta?.geminiKey || '',
+          geminiKeys: fullPool.length > 0 ? fullPool.join(',') : (latest.meta?.geminiKeys || '')
+        }
+      };
+      syncAppStateToCloud(stateToSync).then(ok => {
+        if (ok && syncedVersionRef.current < targetVersion) {
+          syncedVersionRef.current = targetVersion;
+        }
+      }).catch(() => {});
+    };
+
+    const handlePageHide = () => flushPendingCloudSync();
+    const handleVisibilityHidden = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingCloudSync();
+      }
+    };
+
+    const handleCrossTabStorage = (event) => {
+      if (!event || event.key !== 'ann_klee_app_state_v1' || !event.newValue) return;
+      let incoming = null;
+      try {
+        incoming = JSON.parse(event.newValue);
+      } catch {
+        return;
+      }
+      if (!incoming || !incoming.leaves || !incoming.finance) return;
+      const incomingUpdatedMs = incoming.meta?.updatedAt ? new Date(incoming.meta.updatedAt).getTime() : 0;
+      if (!incomingUpdatedMs) return;
+
+      setAppState(prev => {
+        const prevUpdatedMs = prev.meta?.updatedAt ? new Date(prev.meta.updatedAt).getTime() : 0;
+        if (prevUpdatedMs > 0 && incomingUpdatedMs <= prevUpdatedMs) {
+          return prev;
+        }
+        skipNextLocalSaveRef.current = true;
+        const mergedIdCards = { ...INITIAL_ID_CARD_DATA, ...(incoming.idCards || {}) };
+        const mergedAdminReports = sanitizeAdminReportsState({
+          ...INITIAL_ADMIN_REPORTS,
+          ...(incoming.adminReports || {})
+        });
+        const normalizedLeaves = sanitizeLeaveState(incoming.leaves);
+        const syncedFinance = recomputeLinkedFinance(
+          incoming.finance,
+          normalizedLeaves,
+          mergedIdCards,
+          [],
+          mergedAdminReports
+        );
+        return {
+          ...prev,
+          ...incoming,
+          leaves: normalizedLeaves,
+          finance: syncedFinance,
+          idCards: mergedIdCards,
+          adminReports: mergedAdminReports,
+          meta: {
+            ...(prev.meta || {}),
+            ...(incoming.meta || {}),
+            currentMonth: prev.meta?.currentMonth || incoming.meta?.currentMonth || '2026-07'
+          }
+        };
+      });
+    };
+
+    window.addEventListener('pagehide', handlePageHide);
+    document.addEventListener('visibilitychange', handleVisibilityHidden);
+    window.addEventListener('storage', handleCrossTabStorage);
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      document.removeEventListener('visibilitychange', handleVisibilityHidden);
+      window.removeEventListener('storage', handleCrossTabStorage);
+    };
+  }, []);
 
   // Debounce localStorage queue writes so mid-scan stage ticks never freeze mobile browsers with Base64 JSON serialization
   useEffect(() => {
@@ -1496,9 +1713,12 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [queue, isProcessing]);
 
-  // 24/7 Cloud-Shared Gemini Model & API Key Health Monitor (0ms cloud hydration on mount)
+  // 24/7 Cloud-Shared Gemini Model & API Key Health Monitor (deferred slightly so initial paint & hydration stay instant)
   useEffect(() => {
-    ensurePeriodicKeyHealthMonitor(apiKey);
+    const timer = setTimeout(() => {
+      ensurePeriodicKeyHealthMonitor(apiKey);
+    }, 2800);
+    return () => clearTimeout(timer);
   }, [apiKey]);
 
   // Auto-generate current academic month & next academic month starting on the last Saturday of each month
@@ -1997,7 +2217,7 @@ export default function App() {
   const undoToastTimerRef = useRef(null);
 
   // Central commit for genuine user edits: permission guard + hidden undo snapshot + updatedAt stamp
-  const commitUserEdit = useCallback((updater, { permission = 'month' } = {}) => {
+  const commitUserEdit = useCallback((updater, { permission = 'month', immediateSync = false } = {}) => {
     const perm = permRef.current;
     const allowed =
       permission === 'owner'
@@ -2019,6 +2239,9 @@ export default function App() {
     }
     // Hidden undo snapshot (max 20)
     undoStackRef.current = [...undoStackRef.current, appStateRef.current].slice(-20);
+    if (immediateSync) {
+      urgentCloudSyncRef.current = true;
+    }
     localEditVersionRef.current += 1;
     setAppState(prev => {
       const next = updater(prev);
@@ -2215,7 +2438,12 @@ export default function App() {
   }, [currentMonthKey, commitUserEdit]);
 
   const mutateStudents = useCallback((updatedStudents, syncOptions = null) => {
-    return commitUserEdit(prev => {
+    const preEditReports = appStateRef.current?.adminReports || {};
+    const yearDigits = String(activeYear || '2026').replace(/[^0-9]/g, '') || '2026';
+    const profileKey = `student-history-profiles-${yearDigits}`;
+    const schoolAdminKey = `school-classroom-admin-${yearDigits}`;
+
+    const committed = commitUserEdit(prev => {
       // Auto-sync live student roster stats to the active month & any post-September academic month (>= 2026-10 incl. 2026-01/02)
       const prevReports = prev.adminReports || {};
       const nextReports = { ...prevReports };
@@ -2240,10 +2468,6 @@ export default function App() {
       let nextGraduated = Array.isArray(syncOptions?.graduatedStudents)
         ? syncOptions.graduatedStudents.map(g => ({ ...g }))
         : null;
-
-      const yearDigits = String(activeYear || '2026').replace(/[^0-9]/g, '') || '2026';
-      const profileKey = `student-history-profiles-${yearDigits}`;
-      const schoolAdminKey = `school-classroom-admin-${yearDigits}`;
 
       const buildActiveNameSet = (list = []) => {
         const set = new Set();
@@ -2350,6 +2574,7 @@ export default function App() {
           photoUrl: student.photoUrl !== undefined ? student.photoUrl : (baseRow?.photoUrl || ''),
           ...(baseRow?.onlineSubmissionId ? { onlineSubmissionId: baseRow.onlineSubmissionId, submittedVia: baseRow.submittedVia } : {}),
           ...(baseRow?.reEnrolledOnlineYear ? { reEnrolledOnlineYear: baseRow.reEnrolledOnlineYear, lastReturningSubId: baseRow.lastReturningSubId } : {}),
+          ...(Array.isArray(baseRow?.mergedOnlineSubIds) && baseRow.mergedOnlineSubIds.length > 0 ? { mergedOnlineSubIds: baseRow.mergedOnlineSubIds } : {}),
           removedFromActive: false
         });
 
@@ -2366,6 +2591,10 @@ export default function App() {
           removedFromActive: false
         });
 
+        const dismissedEnrollSet = new Set(
+          Array.isArray(existingRec?.dismissedEnrollIds) ? existingRec.dismissedEnrollIds : []
+        );
+
         syncOptions.syncChanges.forEach(change => {
           const stu = change?.student;
           if (!stu || !stu.name) return;
@@ -2378,6 +2607,19 @@ export default function App() {
           if (change.type === 'graduate' || change.type === 'remove') {
             // Rule: NEVER erase student from ប្រវត្តិរូបសមណសិស្ស or រដ្ឋបាលសាលា (សមណសិស្ស ៤ ថ្នាក់) — keep archived & flag for screen-only highlight!
             const profHit = findInBucketsByCandidates(buckets, nameCandidates);
+            if (change.type === 'remove') {
+              // Dismiss every linked online submission ID so cloud online intake NEVER resurrects a removed student
+              [
+                stu.onlineSubmissionId,
+                stu.lastReturningSubId,
+                ...(Array.isArray(stu.mergedOnlineSubIds) ? stu.mergedOnlineSubIds : []),
+                profHit?.row?.onlineSubmissionId,
+                profHit?.row?.lastReturningSubId,
+                ...(Array.isArray(profHit?.row?.mergedOnlineSubIds) ? profHit.row.mergedOnlineSubIds : [])
+              ]
+                .filter(Boolean)
+                .forEach(sid => dismissedEnrollSet.add(sid));
+            }
             if (profHit) {
               buckets[profHit.bucketKey][profHit.idx] = {
                 ...profHit.row,
@@ -2440,6 +2682,7 @@ export default function App() {
           id: `admin-${profileKey}`,
           studentProfilesV1: true,
           seededStudentIds2026: existingRec?.seededStudentIds2026 ?? true,
+          ...(dismissedEnrollSet.size > 0 ? { dismissedEnrollIds: Array.from(dismissedEnrollSet) } : {}),
           ...buckets
         };
         nextReports[schoolAdminKey] = {
@@ -2511,7 +2754,53 @@ export default function App() {
         adminReports: nextReports,
         meta: { ...prev.meta, hasCustomizedStudents: true }
       };
-    }, { permission: 'students' });
+    }, { permission: 'students', immediateSync: true });
+
+    if (committed && Array.isArray(syncOptions?.syncChanges)) {
+      const preProfileRec = preEditReports[profileKey];
+      const onlineIdsToDelete = new Set();
+      syncOptions.syncChanges.forEach(change => {
+        if (change?.type !== 'remove' || !change?.student) return;
+        const stu = change.student;
+        [
+          stu.onlineSubmissionId,
+          stu.lastReturningSubId,
+          ...(Array.isArray(stu.mergedOnlineSubIds) ? stu.mergedOnlineSubIds : [])
+        ]
+          .filter(Boolean)
+          .forEach(sid => onlineIdsToDelete.add(sid));
+
+        if (preProfileRec && preProfileRec.studentProfilesV1) {
+          const keys = [
+            change.previousName,
+            stu.name,
+            ...(Array.isArray(stu.aliases) ? stu.aliases : [])
+          ]
+            .map(c => normalizeStudentNameKey(c))
+            .filter(Boolean);
+          if (keys.length > 0) {
+            ['k', 'g1', 'g2', 'g3'].forEach(bKey => {
+              (preProfileRec[bKey] || []).forEach(row => {
+                if (keys.includes(normalizeStudentNameKey(row?.name))) {
+                  [
+                    row.onlineSubmissionId,
+                    row.lastReturningSubId,
+                    ...(Array.isArray(row.mergedOnlineSubIds) ? row.mergedOnlineSubIds : [])
+                  ]
+                    .filter(Boolean)
+                    .forEach(sid => onlineIdsToDelete.add(sid));
+                }
+              });
+            });
+          }
+        }
+      });
+      onlineIdsToDelete.forEach(sid => {
+        deleteOnlineStudentEnrollment(sid).catch(() => {});
+      });
+    }
+
+    return committed;
   }, [currentMonthKey, activeYear, commitUserEdit]);
 
   const mutateSyncScannedProfilesToMaster = useCallback(({ storageKey, nextGrades, entries = [] }) => {
@@ -2681,7 +2970,7 @@ export default function App() {
         adminReports: nextReports,
         finance: nextFinance
       };
-    }, { permission: 'any' });
+    }, { permission: 'any', immediateSync: true });
   }, [commitUserEdit, isMonthLockedByRule]);
 
   const mutateResetAdminReport = useCallback((reportKey) => {
@@ -2715,7 +3004,7 @@ export default function App() {
         adminReports: nextReports,
         finance: nextFinance
       };
-    }, { permission: 'any' });
+    }, { permission: 'any', immediateSync: true });
   }, [commitUserEdit, isMonthLockedByRule]);
 
   const mutateMonth = useCallback((monthKey) => {
@@ -3900,7 +4189,7 @@ export default function App() {
           ...(prev.meta || {}),
           homeAppMode: cleanHome
         }
-      }), { permission: 'any' });
+      }), { permission: 'any', immediateSync: true });
     } else {
       setAppState(prev => ({
         ...prev,
@@ -4940,36 +5229,40 @@ export default function App() {
 
       {/* Modals (mounted strictly while open so closed modals never re-run hooks/memos on module switches) */}
       {isStudentModalOpen && (
-        <StudentMasterModal
-          isOpen={isStudentModalOpen}
-          onClose={() => setIsStudentModalOpen(false)}
-          students={appState.studentMaster}
-          graduatedStudents={appState.adminReports?.[STUDENT_GRADUATED_REPORT_KEY]?.students || EMPTY_ARRAY}
-          adminReports={appState.adminReports}
-          activeYear={activeYear}
-          isMobile={isMobile}
-          onUpdateStudents={mutateStudents}
-          onOpenBirthCertScan={() => {
-            setIsStudentModalOpen(false);
-            setHistoryTabRequest((prev) => ({ tab: 'scan', seq: (prev?.seq || 0) + 1 }));
-            switchAppMode('history_profile');
-          }}
-          canEdit={canEditStudentMaster}
-          canUploadExcel={canExportOffice}
-          canReset={isOwner}
-        />
+        <Suspense fallback={null}>
+          <StudentMasterModal
+            isOpen={isStudentModalOpen}
+            onClose={() => setIsStudentModalOpen(false)}
+            students={appState.studentMaster}
+            graduatedStudents={appState.adminReports?.[STUDENT_GRADUATED_REPORT_KEY]?.students || EMPTY_ARRAY}
+            adminReports={appState.adminReports}
+            activeYear={activeYear}
+            isMobile={isMobile}
+            onUpdateStudents={mutateStudents}
+            onOpenBirthCertScan={() => {
+              setIsStudentModalOpen(false);
+              setHistoryTabRequest((prev) => ({ tab: 'scan', seq: (prev?.seq || 0) + 1 }));
+              switchAppMode('history_profile');
+            }}
+            canEdit={canEditStudentMaster}
+            canUploadExcel={canExportOffice}
+            canReset={isOwner}
+          />
+        </Suspense>
       )}
 
       {isApiKeyModalOpen && (
-        <ApiKeyModal
-          isOpen={isApiKeyModalOpen}
-          onClose={() => setIsApiKeyModalOpen(false)}
-          onKeySaved={key => {
-            localEditVersionRef.current += 1;
-            setApiKey(key);
-          }}
-          onTelegramConfigSaved={mutateTelegramConfig}
-        />
+        <Suspense fallback={null}>
+          <ApiKeyModal
+            isOpen={isApiKeyModalOpen}
+            onClose={() => setIsApiKeyModalOpen(false)}
+            onKeySaved={key => {
+              localEditVersionRef.current += 1;
+              setApiKey(key);
+            }}
+            onTelegramConfigSaved={mutateTelegramConfig}
+          />
+        </Suspense>
       )}
     </div>
   );

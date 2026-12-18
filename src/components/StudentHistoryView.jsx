@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import * as XLSX from 'xlsx';
 import {
   History,
   Plus,
@@ -1691,7 +1690,15 @@ export default function StudentHistoryView({
       }
       const nextList = (gradesData[gKey] || []).filter((x) => x.id !== row.id);
       const nextGrades = { ...gradesData, [gKey]: nextList };
-      const subIdsToRemove = [row.onlineSubmissionId, row.lastReturningSubId].filter(Boolean);
+      const subIdsToRemove = Array.from(
+        new Set(
+          [
+            row.onlineSubmissionId,
+            row.lastReturningSubId,
+            ...(Array.isArray(row.mergedOnlineSubIds) ? row.mergedOnlineSubIds : [])
+          ].filter(Boolean)
+        )
+      );
       const nextDismissed = Array.from(
         new Set([...(Array.isArray(rawSaved?.dismissedEnrollIds) ? rawSaved.dismissedEnrollIds : []), ...subIdsToRemove])
       );
@@ -2458,6 +2465,7 @@ export default function StudentHistoryView({
     e.target.value = '';
     if (!file) return;
     try {
+      const XLSX = await import('xlsx');
       const buf = await file.arrayBuffer();
       const wb = XLSX.read(buf, { type: 'array' });
       const next = { ...gradesData };

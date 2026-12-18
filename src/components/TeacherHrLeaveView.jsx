@@ -665,12 +665,21 @@ export default function TeacherHrLeaveView({
         : subTab === 'leave'
           ? 'dismissedLeaveOnlineIds'
           : 'dismissedOnlineIds';
-    const nextDismissedPatch = curItem?.onlineSubmissionId
-      ? { [dismissedKey]: Array.from(new Set([...(state[dismissedKey] || []), curItem.onlineSubmissionId])) }
-      : {};
-    if (curItem?.onlineSubmissionId) {
-      deleteOnlineTeacherSubmission(curItem.onlineSubmissionId).catch(() => {});
-    }
+    const subIdsToRemove = Array.from(
+      new Set(
+        [
+          curItem?.onlineSubmissionId,
+          ...(Array.isArray(curItem?.mergedOnlineSubIds) ? curItem.mergedOnlineSubIds : [])
+        ].filter(Boolean)
+      )
+    );
+    const nextDismissedPatch =
+      subIdsToRemove.length > 0
+        ? { [dismissedKey]: Array.from(new Set([...(state[dismissedKey] || []), ...subIdsToRemove])) }
+        : {};
+    subIdsToRemove.forEach((sid) => {
+      deleteOnlineTeacherSubmission(sid).catch(() => {});
+    });
     commit({ ...state, [mapKey]: nextList, ...nextDismissedPatch }, 'បានលុបឯកសាររួចរាល់');
     if (selectedIds[subTab] === curItem.id || !nextList.some((x) => x.id === selectedIds[subTab])) {
       setSelectedIds((p) => ({ ...p, [subTab]: nextList[0].id }));

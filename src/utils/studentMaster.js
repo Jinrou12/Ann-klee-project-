@@ -1,5 +1,4 @@
 // Student Master List & Fuzzy Name Matching Utility
-import * as XLSX from 'xlsx';
 
 // Official default student master list based on actual school records (80 students)
 export const DEFAULT_STUDENT_MASTER = [
@@ -781,8 +780,9 @@ export function getRealReasonSuggestions(rawQuery, { allLeaves = {}, trainingDat
 export function parseStudentFile(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
+        const XLSX = await import('xlsx');
         const data = new Uint8Array(e.target.result);
         const workbook = XLSX.read(data, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];

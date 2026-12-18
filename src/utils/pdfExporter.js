@@ -1,11 +1,23 @@
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 import {
   isFileCaptureActive,
   recordCapturedFile,
   recordFileCaptureError,
   reportFileCaptureProgress
 } from './openXmlZip.js';
+
+let cachedPdfLibsPromise = null;
+function loadPdfLibs() {
+  if (!cachedPdfLibsPromise) {
+    cachedPdfLibsPromise = Promise.all([
+      import('html2canvas'),
+      import('jspdf')
+    ]).then(([h2cMod, jsPdfMod]) => ({
+      html2canvas: h2cMod.default || h2cMod,
+      jsPDF: jsPdfMod.jsPDF || jsPdfMod.default
+    }));
+  }
+  return cachedPdfLibsPromise;
+}
 
 /**
  * Yield one animation frame so the browser paints updated progress UI before heavy canvas work
@@ -188,6 +200,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
 
   emitPdfProgress(0.06, 'រៀបចំឯកសារ PDF');
   await yieldToPaint();
+  const { html2canvas, jsPDF } = await loadPdfLibs();
 
   // Ensure all custom fonts (Moul, Kantumruy Pro, Siemreap) are 100% loaded before rendering
   if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {

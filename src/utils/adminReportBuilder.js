@@ -1,5 +1,4 @@
 // Administrative Report Builder, Smart Semester/Annual Synthesis Engine, and Word/Excel Importer
-import * as XLSX from 'xlsx';
 import { toKhmerDigits, toEnglishDigits } from './khmerNumerals.js';
 import { KHMER_SOLAR_MONTHS, getKhmerZodiac, getKhmerSak, getBuddhistEra } from './khmerCalendar.js';
 import { extractMonthlyAdminDocSyncCounts } from './crossModuleSync.js';
@@ -1820,6 +1819,7 @@ export async function importAdminReportFile(file, fallbackReport = {}) {
   }
 
   if (name.endsWith('.xlsx') || name.endsWith('.xls')) {
+    const XLSX = await import('xlsx');
     const workbook = XLSX.read(arrayBuffer, { type: 'array' });
     const firstSheetName = workbook.SheetNames[0];
     const worksheet = workbook.Sheets[firstSheetName];

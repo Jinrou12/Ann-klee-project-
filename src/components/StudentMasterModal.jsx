@@ -1,5 +1,4 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import * as XLSX from 'xlsx';
 import {
   X,
   Upload,
@@ -763,8 +762,9 @@ export default function StudentMasterModal({
     setTimeout(() => window.print(), 60);
   };
 
-  const handleExportGraduatedExcel = () => {
+  const handleExportGraduatedExcel = async () => {
     try {
+      const XLSX = await import('xlsx');
       const rows = sortedGraduated.map((s, idx) => ({
         'ល.រ': idx + 1,
         'គោត្តនាម-និងនាម': s.name || '',

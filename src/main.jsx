@@ -1,14 +1,44 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './App.css'
-import App from './App.jsx'
-import PublicTeacherApplyPage from './components/PublicTeacherApplyPage.jsx'
-import PublicTeacherCertPage from './components/PublicTeacherCertPage.jsx'
-import PublicTeacherLeavePage from './components/PublicTeacherLeavePage.jsx'
-import PublicStudentEnrollPage from './components/PublicStudentEnrollPage.jsx'
 import { parsePublicTeacherHrRoute } from './utils/teacherOnlineIntake.js'
 import { parsePublicStudentEnrollRoute } from './utils/studentOnlineEnroll.js'
+
+const App = lazy(() => import('./App.jsx'))
+const PublicTeacherApplyPage = lazy(() => import('./components/PublicTeacherApplyPage.jsx'))
+const PublicTeacherCertPage = lazy(() => import('./components/PublicTeacherCertPage.jsx'))
+const PublicTeacherLeavePage = lazy(() => import('./components/PublicTeacherLeavePage.jsx'))
+const PublicStudentEnrollPage = lazy(() => import('./components/PublicStudentEnrollPage.jsx'))
+
+function RootLoadingFallback() {
+  return (
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 12,
+        background: '#f8fafc',
+        color: '#78350f',
+        fontFamily: "'Kantumruy Pro', system-ui, sans-serif",
+        padding: 24,
+        textAlign: 'center'
+      }}
+    >
+      <img
+        src="/logo-header.png"
+        alt=""
+        width={56}
+        height={56}
+        style={{ borderRadius: '50%', boxShadow: '0 4px 14px rgba(120,53,15,0.18)', background: '#fff', padding: 3 }}
+      />
+      <div style={{ fontWeight: 700, fontSize: 15 }}>កំពុងបើកប្រព័ន្ធរដ្ឋបាល...</div>
+    </div>
+  );
+}
 
 const PUBLIC_TEACHER_APPLY_ROUTE = parsePublicTeacherHrRoute() || parsePublicStudentEnrollRoute();
 
@@ -143,28 +173,30 @@ if (!PUBLIC_TEACHER_APPLY_ROUTE && isMobilePwaRuntime()) {
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'student_enroll' ? (
-      <PublicStudentEnrollPage
-        year={PUBLIC_TEACHER_APPLY_ROUTE.year}
-        prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
-      />
-    ) : PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'certificate' ? (
-      <PublicTeacherCertPage
-        year={PUBLIC_TEACHER_APPLY_ROUTE.year}
-        prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
-      />
-    ) : PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'leave' ? (
-      <PublicTeacherLeavePage
-        year={PUBLIC_TEACHER_APPLY_ROUTE.year}
-        prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
-      />
-    ) : PUBLIC_TEACHER_APPLY_ROUTE ? (
-      <PublicTeacherApplyPage
-        year={PUBLIC_TEACHER_APPLY_ROUTE.year}
-        prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
-      />
-    ) : (
-      <App />
-    )}
+    <Suspense fallback={<RootLoadingFallback />}>
+      {PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'student_enroll' ? (
+        <PublicStudentEnrollPage
+          year={PUBLIC_TEACHER_APPLY_ROUTE.year}
+          prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
+        />
+      ) : PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'certificate' ? (
+        <PublicTeacherCertPage
+          year={PUBLIC_TEACHER_APPLY_ROUTE.year}
+          prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
+        />
+      ) : PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'leave' ? (
+        <PublicTeacherLeavePage
+          year={PUBLIC_TEACHER_APPLY_ROUTE.year}
+          prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
+        />
+      ) : PUBLIC_TEACHER_APPLY_ROUTE ? (
+        <PublicTeacherApplyPage
+          year={PUBLIC_TEACHER_APPLY_ROUTE.year}
+          prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
+        />
+      ) : (
+        <App />
+      )}
+    </Suspense>
   </StrictMode>,
 )

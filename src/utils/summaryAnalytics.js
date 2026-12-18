@@ -1,5 +1,4 @@
 // Monthly & Yearly Summary Analytics Engine (Shared across PC & Mobile /mp)
-import * as XLSX from 'xlsx';
 import {
   toKhmerDigits,
   toArabicDigits,
@@ -590,7 +589,7 @@ export function computePeriodSummary({
 /**
  * Export the Student ID Card Purchase Summary (Monthly, Semester, or Yearly) to Excel (.xlsx)
  */
-export function exportIdCardSummaryToExcel({
+export async function exportIdCardSummaryToExcel({
   rows = [],
   periodLabel = '',
   useKhmerNumerals = true
@@ -620,6 +619,7 @@ export function exportIdCardSummaryToExcel({
     'កាលបរិច្ឆេទ': ''
   });
 
+  const XLSX = await import('xlsx');
   const ws = XLSX.utils.json_to_sheet(data);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'បូកសរុបទិញកាត_ID');
@@ -630,7 +630,7 @@ export function exportIdCardSummaryToExcel({
 /**
  * Export the currently viewed Student Leave Summary to Excel (.xlsx)
  */
-export function exportSummaryToExcel({
+export async function exportSummaryToExcel({
   rows = [],
   periodLabel = '',
   showDuration = true,
@@ -654,6 +654,7 @@ export function exportSummaryToExcel({
     return base;
   });
 
+  const XLSX = await import('xlsx');
   const ws = XLSX.utils.json_to_sheet(data);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'បូកសរុបច្បាប់សមណសិស្ស');
@@ -664,7 +665,7 @@ export function exportSummaryToExcel({
 /**
  * Export the Finance Summary (Monthly or Yearly) to Excel (.xlsx)
  */
-export function exportFinanceSummaryToExcel({
+export async function exportFinanceSummaryToExcel({
   financeSummary,
   periodLabel = '',
   useKhmerNumerals = true
@@ -694,6 +695,7 @@ export function exportFinanceSummaryToExcel({
     'តម្លៃសរុប': formatCurrencyTotals(financeSummary?.netTotals, useKhmerNumerals)
   });
 
+  const XLSX = await import('xlsx');
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'បូកសរុបហិរញ្ញវត្ថុ');

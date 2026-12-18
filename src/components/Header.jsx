@@ -209,7 +209,7 @@ function Header({
             }}
           >
             <img
-              src="/logo.png"
+              src="/logo-header.png"
               alt="ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង Logo"
               style={{
                 width: isMobile ? 40 : 48,
@@ -571,7 +571,7 @@ function Header({
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <img
-                    src="/logo.png"
+                    src="/logo-header.png"
                     alt="Logo"
                     onClick={() => {
                       setIsYearDrawerOpen(false);
@@ -843,7 +843,7 @@ function Header({
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <img
-                  src="/logo.png"
+                  src="/logo-header.png"
                   alt="Logo"
                   style={{
                     width: 40,
@@ -1126,7 +1126,7 @@ function Header({
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <img
-                  src="/logo.png"
+                  src="/logo-header.png"
                   alt="App Icon"
                   style={{
                     width: 44,
