@@ -13,8 +13,18 @@ import {
   RefreshCw,
   Trash2,
   X,
-  FileText
+  FileText,
+  Edit3,
+  Briefcase
 } from 'lucide-react';
+import A4SheetScaler from './A4SheetScaler';
+import AdminBlueprintSheet from './AdminBlueprintSheet';
+import {
+  TEACHER_ROLE_OPTIONS,
+  buildTeacherApplicationBlueprint,
+  buildTeacherCvBlueprint,
+  buildTeacherContractBlueprint
+} from '../utils/adminDocBlueprint';
 import {
   fetchTeacherApplyConfig,
   submitOnlineTeacherApplication,
@@ -116,6 +126,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
   const [pinError, setPinError] = useState('');
 
   // Form State
+  const [roleType, setRoleType] = useState('');
   const [nameKh, setNameKh] = useState('');
   const [nameLatin, setNameLatin] = useState('');
   const [gender, setGender] = useState('');
@@ -153,11 +164,13 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
   const uploadInputRef = useRef(null);
   const cameraInputRef = useRef(null);
 
-  // Submission State
+  // Submission & Edit-Again State
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedResult, setSubmittedResult] = useState(null);
+  const [editingMeta, setEditingMeta] = useState(null); // { submissionId, recordId, submittedAt }
+  const [previewPart, setPreviewPart] = useState('request'); // 'request' | 'cv' | 'contract'
 
   const [liveDates] = useState(() => getLiveTodayKhmerDates(new Date(), { useKhmerNumerals: true }));
 
@@ -311,6 +324,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
 
   const validateForm = () => {
     const nextErr = {};
+    if (!roleType.trim()) nextErr.roleType = 'សូមជ្រើសរើស ឬវាយមុខតំណែងស្នើបម្រើការងារ';
     if (!nameKh.trim()) nextErr.nameKh = 'សូមបញ្ចូលគោត្តនាម-នាមជាភាសាខ្មែរ';
     if (!gender) nextErr.gender = 'សូមជ្រើសរើសភេទ';
     if (!computedDobAge.dob) nextErr.dob = 'សូមជ្រើសរើសថ្ងៃ ខែ ឆ្នាំកំណើតឱ្យគ្រប់';
@@ -329,19 +343,23 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
       return;
     }
 
-    // Prevent accidental rapid double-submit of identical name + phone within 30s
+    const isEditingExisting = Boolean(editingMeta?.submissionId);
+
+    // Prevent accidental rapid double-submit of identical name + phone within 30s (only for fresh submissions)
     const sigKey = `${nameKh.trim()}|${phone.trim()}|${year}`;
-    try {
-      const lastRaw = sessionStorage.getItem('ann_klee_last_teacher_submit');
-      if (lastRaw) {
-        const last = JSON.parse(lastRaw);
-        if (last.sig === sigKey && Date.now() - last.at < 30000) {
-          setSubmitError('ព័ត៌មាននេះទើបតែបានបញ្ជូនរួចហើយ! សូមរង់ចាំបន្តិចបើចង់ផ្ញើម្ដងទៀត។');
-          return;
+    if (!isEditingExisting) {
+      try {
+        const lastRaw = sessionStorage.getItem('ann_klee_last_teacher_submit');
+        if (lastRaw) {
+          const last = JSON.parse(lastRaw);
+          if (last.sig === sigKey && Date.now() - last.at < 30000) {
+            setSubmitError('ព័ត៌មាននេះទើបតែបានបញ្ជូនរួចហើយ! សូមរង់ចាំបន្តិចបើចង់ផ្ញើម្ដងទៀត។');
+            return;
+          }
         }
+      } catch {
+        // ignore sessionStorage errors
       }
-    } catch {
-      // ignore sessionStorage errors
     }
 
     setSubmitting(true);
@@ -357,6 +375,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
 
       const result = await submitOnlineTeacherApplication(
         {
+          roleType: roleType.trim(),
           nameKh: nameKh.trim(),
           nameLatin: nameLatin.trim().toUpperCase(),
           gender,
@@ -374,9 +393,14 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
           email: email.trim(),
           staffStatus,
           workUnit: DEFAULT_WORK_UNIT,
-          photoDataUrl
+          photoDataUrl,
+          ...(editingMeta?.submittedAt ? { submittedAt: editingMeta.submittedAt } : {})
         },
-        { year }
+        {
+          year,
+          existingSubmissionId: editingMeta?.submissionId || '',
+          existingRecordId: editingMeta?.recordId || ''
+        }
       );
 
       try {
@@ -385,6 +409,11 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
         // ignore
       }
 
+      setEditingMeta({
+        submissionId: result.submissionId,
+        recordId: result.record?.id || '',
+        submittedAt: result.record?.submittedAt || ''
+      });
       setSubmittedResult(result);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -394,8 +423,24 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
     }
   };
 
+  const handleEditSubmittedAgain = () => {
+    if (!submittedResult) return;
+    setEditingMeta({
+      submissionId: submittedResult.submissionId,
+      recordId: submittedResult.record?.id || '',
+      submittedAt: submittedResult.record?.submittedAt || ''
+    });
+    setSubmittedResult(null);
+    setSubmitError('');
+    setErrors({});
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleResetForAnother = () => {
     setSubmittedResult(null);
+    setEditingMeta(null);
+    setPreviewPart('request');
+    setRoleType('');
     setNameKh('');
     setNameLatin('');
     setGender('');
@@ -422,6 +467,14 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
     setSubmitError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const submittedBlueprint = useMemo(() => {
+    if (!submittedResult?.record) return null;
+    const opts = { activeYear: year, useKhmerNumerals: true };
+    if (previewPart === 'cv') return buildTeacherCvBlueprint(submittedResult.record, opts);
+    if (previewPart === 'contract') return buildTeacherContractBlueprint(submittedResult.record, opts);
+    return buildTeacherApplicationBlueprint(submittedResult.record, opts);
+  }, [submittedResult, previewPart, year]);
 
   return (
     <div
@@ -470,7 +523,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
               fontFamily: "'Khmer OS Muol Light', 'Moul', serif"
             }}
           >
-            ពាក្យសុំបម្រើការងារគ្រូស្ម័គ្រចិត្ត ឆ្នាំ{yearKh}
+            ពាក្យសុំបម្រើការងារ ឆ្នាំ{yearKh}
           </h1>
           <div style={{ fontSize: 13.5, fontWeight: 600, opacity: 0.95 }}>
             សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
@@ -497,7 +550,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
 
       {/* Main Content Container */}
       <style>{`@keyframes agyPublicSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
-      <main style={{ maxWidth: 620, margin: '-14px auto 0', padding: '0 14px' }}>
+      <main style={{ maxWidth: submittedResult ? 860 : 620, margin: '-14px auto 0', padding: '0 14px' }}>
         {loadingConfig ? (
           <div style={{ ...sectionCardStyle, alignItems: 'center', padding: '42px 20px', textAlign: 'center' }}>
             <RefreshCw size={28} color="#be123c" style={{ animation: 'agyPublicSpin 1s linear infinite' }} />
@@ -581,112 +634,127 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
             </button>
           </form>
         ) : submittedResult ? (
-          <div style={{ ...sectionCardStyle, padding: '28px 20px', alignItems: 'center', textAlign: 'center' }}>
-            <div
-              style={{
-                width: 66,
-                height: 66,
-                borderRadius: '50%',
-                background: '#dcfce7',
-                color: '#15803d',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
-              <CheckCircle2 size={38} />
-            </div>
-            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#15803d' }}>
-              បានបញ្ជូនពាក្យសុំដោយជោគជ័យ!
-            </h2>
-            <p style={{ margin: 0, fontSize: 14, color: '#334155', lineHeight: 1.7 }}>
-              ព័ត៌មានរបស់អ្នកត្រូវបានបញ្ជូនចូលប្រព័ន្ធសាលាដោយស្វ័យប្រវត្តិសម្រាប់ក្រដាសទាំង ៣ (<strong>ពាក្យសុំបម្រើការងារ</strong>, <strong>ប្រវត្តិរូបសង្ខេប</strong> និង<strong>កិច្ចសន្យាបម្រើការងារ</strong>) រួចរាល់ហើយ។
-            </p>
-
-            {/* Summary Receipt Card */}
-            <div
-              style={{
-                width: '100%',
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: 14,
-                padding: 14,
-                display: 'flex',
-                gap: 14,
-                alignItems: 'center',
-                textAlign: 'left',
-                boxSizing: 'border-box'
-              }}
-            >
-              {submittedResult.record.photoDataUrl ? (
-                <img
-                  src={submittedResult.record.photoDataUrl}
-                  alt="រូបថត ៤×៦"
-                  style={{
-                    width: 68,
-                    height: 84,
-                    objectFit: 'cover',
-                    borderRadius: 8,
-                    border: '1.5px solid #cbd5e1',
-                    flexShrink: 0
-                  }}
-                />
-              ) : (
-                <div
-                  style={{
-                    width: 68,
-                    height: 84,
-                    borderRadius: 8,
-                    border: '1.5px dashed #cbd5e1',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 11,
-                    color: '#94a3b8',
-                    flexShrink: 0
-                  }}
-                >
-                  គ្មានរូប
-                </div>
-              )}
-              <div style={{ minWidth: 0, fontSize: 13.5, lineHeight: 1.7, color: '#1e293b' }}>
-                <div style={{ fontWeight: 800, fontSize: 15, color: '#0f172a' }}>
-                  {submittedResult.record.nameKh}
-                </div>
-                {submittedResult.record.nameLatin && (
-                  <div style={{ fontSize: 12.5, color: '#64748b', fontWeight: 700 }}>
-                    {submittedResult.record.nameLatin}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ ...sectionCardStyle, padding: '16px 16px', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                  <div style={{ width: 42, height: 42, borderRadius: '50%', background: '#dcfce7', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <CheckCircle2 size={24} />
                   </div>
-                )}
-                <div>ភេទ៖ {submittedResult.record.gender} • ទូរស័ព្ទ៖ {submittedResult.record.phone}</div>
-                <div style={{ fontSize: 12, color: '#64748b' }}>
-                  {submittedResult.record.solarDate}
+                  <div style={{ minWidth: 0 }}>
+                    <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: '#15803d' }}>
+                      {submittedResult.isUpdate ? 'បានកែសម្រួល និងរក្សាទុកពាក្យរួចរាល់!' : 'បានបញ្ជូនពាក្យសុំដោយជោគជ័យ!'}
+                    </h2>
+                    <div style={{ fontSize: 12.6, color: '#475569', marginTop: 2 }}>
+                      សូមពិនិត្យក្រដាសទាំង ៣ ខាងក្រោម — បើឃើញខុស អាចចុច «កែព័ត៌មានម្ដងទៀត» បានភ្លាម។
+                    </div>
+                  </div>
                 </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={handleEditSubmittedAgain}
+                    style={{
+                      height: 40,
+                      padding: '0 15px',
+                      borderRadius: 11,
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
+                      color: '#ffffff',
+                      fontSize: 13.5,
+                      fontWeight: 800,
+                      fontFamily: 'inherit',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      cursor: 'pointer',
+                      boxShadow: '0 4px 12px rgba(180, 83, 9, 0.25)'
+                    }}
+                  >
+                    <Edit3 size={15} />
+                    <span>កែព័ត៌មានម្ដងទៀត</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetForAnother}
+                    style={{
+                      height: 40,
+                      padding: '0 14px',
+                      borderRadius: 11,
+                      border: '1.5px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#1e293b',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    + បំពេញពាក្យថ្មី
+                  </button>
+                </div>
+              </div>
+
+              {/* 3-Paper Switcher */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, flexWrap: 'wrap', paddingTop: 10, borderTop: '1px dashed #e2e8f0' }}>
+                {[
+                  { id: 'request', label: '១. ពាក្យសុំបម្រើការងារ' },
+                  { id: 'cv', label: '២. ប្រវត្តិរូបសង្ខេប (CV)' },
+                  { id: 'contract', label: '៣. កិច្ចសន្យាបម្រើការងារ' }
+                ].map((tab) => {
+                  const active = previewPart === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setPreviewPart(tab.id)}
+                      style={{
+                        padding: '7px 13px',
+                        borderRadius: 10,
+                        border: `1.5px solid ${active ? '#be123c' : '#cbd5e1'}`,
+                        background: active ? 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)' : '#f8fafc',
+                        color: active ? '#ffffff' : '#1e293b',
+                        fontSize: 12.6,
+                        fontWeight: 800,
+                        fontFamily: 'inherit',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleResetForAnother}
-              style={{
-                marginTop: 6,
-                height: 44,
-                padding: '0 22px',
-                borderRadius: 12,
-                border: '1.5px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#1e293b',
-                fontSize: 14,
-                fontWeight: 700,
-                fontFamily: 'inherit',
-                cursor: 'pointer'
-              }}
-            >
-              បំពេញពាក្យថ្មីមួយទៀត
-            </button>
+            {/* Official A4 Sheet Preview (1:1 PC & Mobile Scaled) */}
+            <div style={{ background: '#e2e8f0', borderRadius: 16, padding: '14px 8px', border: '1px solid #cbd5e1' }}>
+              <A4SheetScaler orientation="portrait">
+                <AdminBlueprintSheet id={`public-teacher-apply-a4-${previewPart}`} blueprint={submittedBlueprint} />
+              </A4SheetScaler>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {editingMeta?.submissionId && (
+              <div
+                style={{
+                  background: '#fffbeb',
+                  border: '1.5px solid #f59e0b',
+                  color: '#92400e',
+                  borderRadius: 13,
+                  padding: '11px 14px',
+                  fontSize: 13.2,
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 9
+                }}
+              >
+                <Edit3 size={17} style={{ flexShrink: 0 }} />
+                <span>កំពុងកែសម្រួលពាក្យដែលបានដាក់ — ពេលចុចរក្សាទុក ប្រព័ន្ធនឹង Update លើក្រដាសដដែល (មិនស្ទួនឈ្មោះ)។</span>
+              </div>
+            )}
             {submitError && (
               <div
                 style={{
@@ -874,9 +942,56 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
               </div>
             </div>
 
-            {/* Section 2: Personal Info */}
+            {/* Section 2: Personal Info & Role */}
             <div style={sectionCardStyle}>
-              <SectionTitle icon={User} number="២" title="ព័ត៌មានផ្ទាល់ខ្លួន" />
+              <SectionTitle icon={User} number="២" title="មុខតំណែង និងព័ត៌មានផ្ទាល់ខ្លួន" />
+
+              <div>
+                <label style={fieldLabelStyle}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <Briefcase size={14} color="#be123c" /> សុំបម្រើការងារជា (មុខតំណែង) <span style={{ color: '#dc2626' }}>*</span>
+                  </span>
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginBottom: 8 }}>
+                  {TEACHER_ROLE_OPTIONS.map((opt) => {
+                    const active = roleType === opt.fullLabel;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setRoleType(opt.fullLabel);
+                          if (errors.roleType) setErrors((p) => ({ ...p, roleType: '' }));
+                        }}
+                        style={{
+                          padding: '8px 13px',
+                          borderRadius: 999,
+                          border: `1.5px solid ${active ? '#be123c' : errors.roleType ? '#fca5a5' : '#cbd5e1'}`,
+                          background: active ? 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)' : '#f8fafc',
+                          color: active ? '#ffffff' : '#1e293b',
+                          fontSize: 13.2,
+                          fontWeight: 800,
+                          fontFamily: 'inherit',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {opt.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+                <input
+                  type="text"
+                  placeholder="ជ្រើសជម្រើសខាងលើ ឬវាយមុខតំណែងផ្ទាល់..."
+                  value={roleType}
+                  onChange={(e) => {
+                    setRoleType(e.target.value);
+                    if (errors.roleType) setErrors((p) => ({ ...p, roleType: '' }));
+                  }}
+                  style={fieldInputStyle(Boolean(errors.roleType))}
+                />
+                {errors.roleType && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.roleType}</div>}
+              </div>
 
               <div>
                 <label style={fieldLabelStyle}>
@@ -1122,7 +1237,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
               </div>
 
               <div>
-                <label style={fieldLabelStyle}>ស្ថានភាពគ្រូស្ម័គ្រចិត្ត</label>
+                <label style={fieldLabelStyle}>ស្ថានភាពបុគ្គលិក / គ្រូ</label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   {STAFF_STATUS_OPTIONS.map((st) => {
                     const active = staffStatus === st;
@@ -1143,7 +1258,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                           cursor: 'pointer'
                         }}
                       >
-                        គ្រូ{st}
+                        {st === 'ថ្មី' ? 'បុគ្គលិក/គ្រូថ្មី' : 'បុគ្គលិក/គ្រូចាស់'}
                       </button>
                     );
                   })}
@@ -1296,7 +1411,13 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
               }}
             >
               {submitting ? <RefreshCw size={18} /> : <Send size={18} />}
-              <span>{submitting ? 'កំពុងបញ្ជូនព័ត៌មាន...' : 'បញ្ជូនពាក្យសុំបម្រើការងារ'}</span>
+              <span>
+                {submitting
+                  ? 'កំពុងបញ្ជូនព័ត៌មាន...'
+                  : editingMeta?.submissionId
+                    ? 'រក្សាទុកការកែសម្រួល និងមើលក្រដាស'
+                    : 'បញ្ជូនពាក្យសុំបម្រើការងារ'}
+              </span>
             </button>
           </form>
         )}

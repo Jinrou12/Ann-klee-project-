@@ -562,7 +562,7 @@ export default function App() {
       byYear.forEach((items, yearStr) => {
         const reportKey = getTeacherHrReportKeyForYear(yearStr);
         const existing = snapReports[reportKey] || null;
-        const seenSubIdsByType = { application: new Set(), certificate: new Set(), leave: new Set() };
+        const seenSubIdsByType = { application: new Map(), certificate: new Map(), leave: new Map() };
         const seenRecIdsByType = { application: new Set(), certificate: new Set(), leave: new Set() };
         const dismissedByType = {
           application: new Set(Array.isArray(existing?.dismissedOnlineIds) ? existing.dismissedOnlineIds : []),
@@ -572,7 +572,9 @@ export default function App() {
         (['application', 'certificate', 'leave']).forEach((ft) => {
           const arr = Array.isArray(existing?.[FIELD_MAP[ft].listKey]) ? existing[FIELD_MAP[ft].listKey] : [];
           arr.forEach((r) => {
-            if (r?.onlineSubmissionId) seenSubIdsByType[ft].add(r.onlineSubmissionId);
+            if (r?.onlineSubmissionId) {
+              seenSubIdsByType[ft].set(r.onlineSubmissionId, String(r.onlineUpdatedAt || r.updatedAt || r.submittedAt || ''));
+            }
             if (r?.id) seenRecIdsByType[ft].add(r.id);
           });
         });
@@ -580,9 +582,25 @@ export default function App() {
         items.forEach((item) => {
           const ft = resolveFormType(item);
           const subId = item.submissionId;
-          if (!subId || dismissedByType[ft].has(subId) || seenSubIdsByType[ft].has(subId)) return;
+          if (!subId || dismissedByType[ft].has(subId)) return;
+          const incomingUpdated = String(item.updatedAt || item.record?.updatedAt || item.submittedAt || '');
+          if (seenSubIdsByType[ft].has(subId)) {
+            const prevUpdated = seenSubIdsByType[ft].get(subId) || '';
+            if (!incomingUpdated || incomingUpdated <= prevUpdated) return;
+            seenSubIdsByType[ft].set(subId, incomingUpdated);
+            previewImportedCount += 1;
+            if (!previewLatest) {
+              previewLatest = {
+                formType: ft,
+                year: yearStr,
+                id: item.record?.id,
+                nameKh: item.record?.nameKh || item.record?.teacherName || 'គ្រូថ្មី'
+              };
+            }
+            return;
+          }
           if (item.record?.id && seenRecIdsByType[ft].has(item.record.id)) return;
-          seenSubIdsByType[ft].add(subId);
+          seenSubIdsByType[ft].set(subId, incomingUpdated);
           previewImportedCount += 1;
           if (!previewLatest) {
             previewLatest = {
@@ -679,25 +697,53 @@ export default function App() {
             const dismissed = new Set(Array.isArray(nextBucket[dismissedKey]) ? nextBucket[dismissedKey] : []);
             const currentList =
               Array.isArray(nextBucket[listKey]) && nextBucket[listKey].length > 0
-                ? nextBucket[listKey]
+                ? [...nextBucket[listKey]]
                 : makeDefaultList(ft);
-            const existingSubIds = new Set(currentList.map((r) => r?.onlineSubmissionId).filter(Boolean));
+            const existingSubIndex = new Map();
+            currentList.forEach((r, i) => {
+              if (r?.onlineSubmissionId) existingSubIndex.set(r.onlineSubmissionId, i);
+            });
             const existingRecIds = new Set(currentList.map((r) => r?.id).filter(Boolean));
 
             const freshRecords = [];
+            let listUpdatedInPlace = false;
             groupItems.forEach((item) => {
               const subId = item.submissionId;
-              if (!subId || dismissed.has(subId) || existingSubIds.has(subId)) return;
+              if (!subId || dismissed.has(subId)) return;
+              const incomingUpdated = String(item.updatedAt || item.record?.updatedAt || item.submittedAt || '');
+              if (existingSubIndex.has(subId)) {
+                const hitIdx = existingSubIndex.get(subId);
+                const cur = currentList[hitIdx];
+                const prevUpdated = String(cur?.onlineUpdatedAt || cur?.updatedAt || cur?.submittedAt || '');
+                if (incomingUpdated && incomingUpdated > prevUpdated) {
+                  // Update existing paper in-place while preserving admin-entered official fields
+                  currentList[hitIdx] = {
+                    ...cur,
+                    ...item.record,
+                    id: cur.id,
+                    onlineSubmissionId: subId,
+                    submittedVia: 'online',
+                    onlineUpdatedAt: incomingUpdated,
+                    ...(cur.docNoLine ? { docNoLine: cur.docNoLine } : {}),
+                    ...(cur.approvedDaysText ? { approvedDaysText: cur.approvedDaysText } : {}),
+                    ...(cur.directorLunarDate ? { directorLunarDate: cur.directorLunarDate } : {}),
+                    ...(cur.directorSolarDate ? { directorSolarDate: cur.directorSolarDate } : {})
+                  };
+                  listUpdatedInPlace = true;
+                }
+                return;
+              }
               if (item.record?.id && existingRecIds.has(item.record.id)) return;
-              existingSubIds.add(subId);
+              existingSubIndex.set(subId, -1);
               freshRecords.push({
                 ...item.record,
                 onlineSubmissionId: subId,
-                submittedVia: 'online'
+                submittedVia: 'online',
+                onlineUpdatedAt: incomingUpdated
               });
             });
 
-            if (freshRecords.length > 0) {
+            if (freshRecords.length > 0 || listUpdatedInPlace) {
               bucketChanged = true;
               nextBucket[listKey] = [...freshRecords, ...currentList];
             }
@@ -764,18 +810,24 @@ export default function App() {
         const reportKey = getStudentProfilesReportKeyForYear(yearStr);
         const existing = snapReports[reportKey] || null;
         const dismissed = new Set(Array.isArray(existing?.dismissedEnrollIds) ? existing.dismissedEnrollIds : []);
-        const seenSubIds = new Set();
+        const seenSubUpdated = new Map();
         ['k', 'g1', 'g2', 'g3'].forEach((bKey) => {
           (existing?.[bKey] || []).forEach((r) => {
-            if (r?.onlineSubmissionId) seenSubIds.add(r.onlineSubmissionId);
-            if (r?.lastReturningSubId) seenSubIds.add(r.lastReturningSubId);
+            const stamp = String(r?.onlineUpdatedAt || r?.updatedAt || r?.submittedAt || '');
+            if (r?.onlineSubmissionId) seenSubUpdated.set(r.onlineSubmissionId, stamp);
+            if (r?.lastReturningSubId) seenSubUpdated.set(r.lastReturningSubId, stamp);
           });
         });
 
         items.forEach((item) => {
           const sid = item.submissionId;
-          if (!sid || dismissed.has(sid) || seenSubIds.has(sid)) return;
-          seenSubIds.add(sid);
+          if (!sid || dismissed.has(sid)) return;
+          const incomingStamp = String(item.updatedAt || item.record?.updatedAt || item.submittedAt || '');
+          if (seenSubUpdated.has(sid)) {
+            const prevStamp = seenSubUpdated.get(sid) || '';
+            if (!incomingStamp || incomingStamp <= prevStamp) return;
+          }
+          seenSubUpdated.set(sid, incomingStamp);
           previewCount += 1;
           if (!previewLatest) {
             previewLatest = {
@@ -822,11 +874,12 @@ export default function App() {
                 : { k: [], g1: [], g2: [], g3: [] };
 
           const dismissed = new Set(Array.isArray(existing?.dismissedEnrollIds) ? existing.dismissedEnrollIds : []);
-          const seenSubIds = new Set();
+          const seenSubUpdated = new Map();
           ['k', 'g1', 'g2', 'g3'].forEach((bKey) => {
             (baseBuckets[bKey] || []).forEach((r) => {
-              if (r?.onlineSubmissionId) seenSubIds.add(r.onlineSubmissionId);
-              if (r?.lastReturningSubId) seenSubIds.add(r.lastReturningSubId);
+              const stamp = String(r?.onlineUpdatedAt || r?.updatedAt || r?.submittedAt || '');
+              if (r?.onlineSubmissionId) seenSubUpdated.set(r.onlineSubmissionId, stamp);
+              if (r?.lastReturningSubId) seenSubUpdated.set(r.lastReturningSubId, stamp);
             });
           });
 
@@ -850,7 +903,100 @@ export default function App() {
             const cleanName = String(rec.name || '').trim();
             if (!cleanName) return;
 
-            if (seenSubIds.has(sid)) {
+            const incomingStamp = String(item.updatedAt || rec.updatedAt || item.submittedAt || '');
+            const extractMonasticPatch = (r, prevRow = {}) => ({
+              nameLatin: r.nameLatin || prevRow.nameLatin || '',
+              monkRank: r.monkRank || prevRow.monkRank || '',
+              vassa: r.vassa || prevRow.vassa || '',
+              templeName: r.templeName || prevRow.templeName || '',
+              templeVillage: r.templeVillage || prevRow.templeVillage || '',
+              templeCommune: r.templeCommune || prevRow.templeCommune || '',
+              templeDistrict: r.templeDistrict || prevRow.templeDistrict || '',
+              templeProvince: r.templeProvince || prevRow.templeProvince || '',
+              monkDocType: r.monkDocType || prevRow.monkDocType || '',
+              monkDocNo: r.monkDocNo || prevRow.monkDocNo || '',
+              studentRole: r.studentRole || prevRow.studentRole || '',
+              studyPlace: r.studyPlace || prevRow.studyPlace || '',
+              studyYear: r.studyYear || prevRow.studyYear || '',
+              enrollPlace: r.enrollPlace || prevRow.enrollPlace || '',
+              enrollLunarDate: r.enrollLunarDate || prevRow.enrollLunarDate || '',
+              enrollSolarDate: r.enrollSolarDate || prevRow.enrollSolarDate || '',
+              submittedByDeviceId: r.submittedByDeviceId || prevRow.submittedByDeviceId || ''
+            });
+
+            if (seenSubUpdated.has(sid)) {
+              const prevStamp = seenSubUpdated.get(sid) || '';
+              if (incomingStamp && incomingStamp > prevStamp) {
+                // Applicant edited & re-submitted the SAME submission -> update in-place, NEVER overwrite admin payment flag!
+                for (const bKey of ['k', 'g1', 'g2', 'g3']) {
+                  const hitIdx = baseBuckets[bKey].findIndex(
+                    (r) => r?.lastReturningSubId === sid || r?.onlineSubmissionId === sid
+                  );
+                  if (hitIdx >= 0) {
+                    const cur = baseBuckets[bKey][hitIdx];
+                    const nextGKey = ['k', 'g1', 'g2', 'g3'].includes(item.targetGradeKey) ? item.targetGradeKey : bKey;
+                    const updatedCur = {
+                      ...cur,
+                      ...extractMonasticPatch(rec, cur),
+                      name: cleanName || cur.name,
+                      gender: rec.gender || cur.gender || 'បព្វជិត',
+                      dob: rec.dob || cur.dob || '',
+                      age: rec.age || cur.age || '',
+                      village: rec.village ?? cur.village ?? '',
+                      commune: rec.commune ?? cur.commune ?? '',
+                      district: rec.district ?? cur.district ?? '',
+                      province: rec.province ?? cur.province ?? '',
+                      guardianType: rec.guardianType || cur.guardianType || 'parents',
+                      fatherName: rec.fatherName ?? cur.fatherName ?? '',
+                      motherName: rec.motherName ?? cur.motherName ?? '',
+                      abbotName: rec.abbotName ?? cur.abbotName ?? '',
+                      guardianVillage: rec.guardianVillage ?? cur.guardianVillage ?? '',
+                      guardianCommune: rec.guardianCommune ?? cur.guardianCommune ?? '',
+                      guardianDistrict: rec.guardianDistrict ?? cur.guardianDistrict ?? '',
+                      guardianProvince: rec.guardianProvince ?? cur.guardianProvince ?? '',
+                      guardianPhone: rec.guardianPhone ?? cur.guardianPhone ?? '',
+                      guardianPhoneOwner:
+                        rec.guardianPhoneOwner === 'abbot' || rec.guardianPhoneOwner === 'parents'
+                          ? rec.guardianPhoneOwner
+                          : cur.guardianPhoneOwner || 'parents',
+                      secondaryPhone: rec.secondaryPhone ?? cur.secondaryPhone ?? '',
+                      secondaryPhoneOwner:
+                        rec.secondaryPhoneOwner === 'abbot' || rec.secondaryPhoneOwner === 'parents'
+                          ? rec.secondaryPhoneOwner
+                          : cur.secondaryPhoneOwner || 'abbot',
+                      thirdPhone: rec.thirdPhone ?? cur.thirdPhone ?? '',
+                      thirdPhoneOwner:
+                        rec.thirdPhoneOwner === 'abbot' || rec.thirdPhoneOwner === 'parents'
+                          ? rec.thirdPhoneOwner
+                          : cur.thirdPhoneOwner || 'abbot',
+                      photoUrl: rec.photoUrl || cur.photoUrl || '',
+                      enrollFormPhotoUrl:
+                        typeof rec.enrollFormPhotoUrl === 'string'
+                          ? rec.enrollFormPhotoUrl
+                          : cur.enrollFormPhotoUrl || '',
+                      birthCertPhotoUrl:
+                        typeof rec.birthCertPhotoUrl === 'string'
+                          ? rec.birthCertPhotoUrl
+                          : cur.birthCertPhotoUrl || '',
+                      enrollFeePaid: Boolean(cur.enrollFeePaid),
+                      enrollFeeAmount: cur.enrollFeeAmount || 0,
+                      enrollFeePaidAt: cur.enrollFeePaidAt || '',
+                      onlineUpdatedAt: incomingStamp,
+                      removedFromActive: false
+                    };
+                    if (nextGKey !== bKey) {
+                      baseBuckets[bKey].splice(hitIdx, 1);
+                      baseBuckets[nextGKey].unshift(updatedCur);
+                    } else {
+                      baseBuckets[bKey][hitIdx] = updatedCur;
+                    }
+                    seenSubUpdated.set(sid, incomingStamp);
+                    yearChanged = true;
+                    break;
+                  }
+                }
+                return;
+              }
               // Backfill newly added fields (e.g. thirdPhone / abbotName) if an older app client already imported this sid
               if (rec.thirdPhone || rec.abbotName) {
                 for (const bKey of ['k', 'g1', 'g2', 'g3']) {
@@ -881,7 +1027,7 @@ export default function App() {
               }
               return;
             }
-            seenSubIds.add(sid);
+            seenSubUpdated.set(sid, incomingStamp);
 
             const gKey = ['k', 'g1', 'g2', 'g3'].includes(item.targetGradeKey) ? item.targetGradeKey : 'k';
             const targetMasterGrade = profileKeyToMasterGrade(gKey);
@@ -906,6 +1052,7 @@ export default function App() {
               // Returning student: preserve original studentId & profile, update phone & mark re-enrolled (ZERO duplicate!)
               const updatedRow = {
                 ...existingHit.row,
+                ...extractMonasticPatch(rec, existingHit.row),
                 status: 'ចាស់',
                 gender: rec.gender || existingHit.row.gender || 'បព្វជិត',
                 dob: rec.dob || existingHit.row.dob || '',
@@ -939,8 +1086,11 @@ export default function App() {
                     ? rec.thirdPhoneOwner
                     : existingHit.row.thirdPhoneOwner || 'abbot',
                 photoUrl: rec.photoUrl || existingHit.row.photoUrl || '',
+                enrollFormPhotoUrl: rec.enrollFormPhotoUrl || existingHit.row.enrollFormPhotoUrl || '',
+                birthCertPhotoUrl: rec.birthCertPhotoUrl || existingHit.row.birthCertPhotoUrl || '',
                 reEnrolledOnlineYear: yearStr,
                 lastReturningSubId: sid,
+                onlineUpdatedAt: incomingStamp,
                 removedFromActive: false
               };
               baseBuckets[existingHit.bKey][existingHit.idx] = updatedRow;
@@ -964,6 +1114,7 @@ export default function App() {
               // Avoid duplicate name in same year — update existing row cleanly
               baseBuckets[existingHit.bKey][existingHit.idx] = {
                 ...existingHit.row,
+                ...extractMonasticPatch(rec, existingHit.row),
                 guardianType: rec.guardianType || existingHit.row.guardianType || 'parents',
                 fatherName: rec.fatherName || existingHit.row.fatherName || '',
                 motherName: rec.motherName || existingHit.row.motherName || '',
@@ -988,7 +1139,10 @@ export default function App() {
                     ? rec.thirdPhoneOwner
                     : existingHit.row.thirdPhoneOwner || 'abbot',
                 photoUrl: rec.photoUrl || existingHit.row.photoUrl || '',
+                enrollFormPhotoUrl: rec.enrollFormPhotoUrl || existingHit.row.enrollFormPhotoUrl || '',
+                birthCertPhotoUrl: rec.birthCertPhotoUrl || existingHit.row.birthCertPhotoUrl || '',
                 onlineSubmissionId: existingHit.row.onlineSubmissionId || sid,
+                onlineUpdatedAt: incomingStamp,
                 removedFromActive: false
               };
               yearChanged = true;
@@ -1000,6 +1154,8 @@ export default function App() {
               onlineSubmissionId: sid,
               submittedVia: 'online',
               submittedAt: rec.submittedAt || item.submittedAt || new Date().toISOString(),
+              onlineUpdatedAt: incomingStamp,
+              ...extractMonasticPatch(rec, {}),
               name: cleanName,
               gender: rec.gender || 'បព្វជិត',
               status: item.enrollmentType === 'returning' ? 'ចាស់' : 'ថ្មី',
@@ -1036,6 +1192,8 @@ export default function App() {
               thirdPhoneOwner:
                 rec.thirdPhoneOwner === 'abbot' || rec.thirdPhoneOwner === 'parents' ? rec.thirdPhoneOwner : 'abbot',
               photoUrl: rec.photoUrl || '',
+              enrollFormPhotoUrl: rec.enrollFormPhotoUrl || '',
+              birthCertPhotoUrl: rec.birthCertPhotoUrl || '',
               ...(item.enrollmentType === 'returning' ? { reEnrolledOnlineYear: yearStr, lastReturningSubId: sid } : {}),
               removedFromActive: false
             };

@@ -227,14 +227,123 @@ function buildBirthCertPrompt(referenceYear = 2026) {
   ].join('\n');
 }
 
+function normalizeGradeKeyFromScan(rawGrade = '') {
+  const s = toArabicDigits(cleanText(rawGrade)).toLowerCase();
+  if (!s) return '';
+  if (s.includes('មត្តេយ្យ') || s === 'k' || s === '0') return 'k';
+  if (s.includes('ទី៣') || s.includes('ទី ៣') || s.includes('3') || s === 'g3') return 'g3';
+  if (s.includes('ទី២') || s.includes('ទី ២') || s.includes('2') || s === 'g2') return 'g2';
+  if (s.includes('ទី១') || s.includes('ទី ១') || s.includes('1') || s === 'g1') return 'g1';
+  return '';
+}
+
+function normalizePhoneListFromScan(raw = '') {
+  const clean = toArabicDigits(String(raw || ''));
+  if (!clean.trim()) return [];
+  const pieces = clean.split(/[,;/\n|]+/).map((p) => normalizeGuardianPhone(p)).filter((p) => p.length >= 8);
+  return Array.from(new Set(pieces));
+}
+
+function buildEnrollFormPrompt(referenceYear = 2026) {
+  return [
+    'អ្នកជាអ្នកជំនាញអាន «ពាក្យសុំចុះឈ្មោះចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង» (អក្សរព្រីនផ្គុំជាមួយអក្សរសរសេរដៃខ្មែរ)។',
+    'សូមអានរូបភាពក្រដាសពាក្យសុំចុះឈ្មោះនេះ រួចបញ្ជូនជា JSON សុទ្ធតាមទម្រង់ខាងក្រោម៖',
+    '{',
+    '  "docType": "enroll_form",',
+    '  "docKind": "ពាក្យសុំចុះឈ្មោះ",',
+    '  "gradeText": "ថ្នាក់មត្តេយ្យ ឬ ថ្នាក់ទី១ ឬ ថ្នាក់ទី២ ឬ ថ្នាក់ទី៣ (មើលត្រង់ ថ្នាក់ទី... ឬ ថ្នាក់ឆ្នាំទី...)",',
+    '  "familyName": "នាមត្រកូលសមណសិស្សជាអក្សរខ្មែរពិត",',
+    '  "givenName": "នាមខ្លួនសមណសិស្សជាអក្សរខ្មែរពិត",',
+    '  "fullName": "គោត្តនាម-នាមពេញជាអក្សរខ្មែរ",',
+    '  "nameLatin": "អក្សរឡាតាំង (អក្សរធំ UPPERCASE ឧ. RUOS NARANN ឬទទេបើគ្មាន)",',
+    '  "age": "អាយុ/ព្រះជន្ម ជាលេខអារ៉ាប់ (ឧ. 15)",',
+    '  "monkRank": "ភិក្ខុ" ឬ "សាមណេរ" ឬ "" (មើលប្រអប់ធីក ☑ ភិក្ខុ / សាមណេរ),',
+    '  "rawGender": "បព្វជិត" ឬ "ប្រុស" ឬ "ស្រី",',
+    '  "dob": "DD/MM/YYYY ជាលេខអារ៉ាប់ (ឧ. 02/04/2011)",',
+    '  "village": "ភូមិកំណើត (គ្មានពាក្យ ភូមិ ខាងមុខ)",',
+    '  "commune": "ឃុំ/សង្កាត់កំណើត (គ្មានពាក្យ ឃុំ/សង្កាត់ ខាងមុខ)",',
+    '  "district": "ស្រុក/ខណ្ឌកំណើត (គ្មានពាក្យ ស្រុក/ខណ្ឌ ខាងមុខ)",',
+    '  "province": "រាជធានី/ខេត្តកំណើត (គ្មានពាក្យ ខេត្ត/រាជធានី ខាងមុខ)",',
+    '  "vassa": "ចំនួនវស្សា ជាលេខអារ៉ាប់ (ឧ. 2 ឬទទេបើគ្មាន)",',
+    '  "templeName": "ឈ្មោះវត្តបួស (ឧ. វត្តសិរីមង្គល ឬ វត្តជីរោទិ៍)",',
+    '  "templeVillage": "ភូមិវត្តបួស (គ្មានពាក្យ ភូមិ)",',
+    '  "templeCommune": "ឃុំ/សង្កាត់វត្តបួស",',
+    '  "templeDistrict": "ស្រុក/ក្រុងវត្តបួស",',
+    '  "templeProvince": "រាជធានី/ខេត្តវត្តបួស",',
+    '  "monkDocType": "សង្ឃដីកា" ឬ "ឆាយា" (មើលប្រអប់ធីក ☑),',
+    '  "monkDocNo": "លេខសង្ឃដីកា ឬ ឆាយា ជាលេខអារ៉ាប់គ្រប់ខ្ទង់ (ឧ. 095275)",',
+    '  "studentRole": "សមណៈសិស្ស" ឬ "និស្សិត",',
+    '  "studyPlace": "ឈ្មោះវត្តស្នាក់នៅសិក្សា (ឧ. វត្តខេមវ័ន (បឹងស្នាយ))",',
+    '  "guardianPhone": "លេខទូរស័ព្ទអាណាព្យាបាល ជាលេខអារ៉ាប់ (បើមានច្រើនផ្តាច់ដោយ , ឬទទេបើគ្មាន)",',
+    '  "abbotPhone": "លេខទូរស័ព្ទព្រះចៅអធិការវត្ត ជាលេខអារ៉ាប់គ្រប់ខ្ទង់ (បើមាន ២ លេខ ផ្តាច់ដោយ ,)",',
+    '  "confidence": 0.95',
+    '}',
+    'ក្បួនដាច់ខាត៖',
+    '១. អានតែអក្សរសរសេរដៃពិតលើក្រដាសប៉ុណ្ណោះ — ហាមស្មាន ឬបង្កើតព័ត៌មានដែលគ្មានលើក្រដាស (បើប្រឡោះទទេ ដាក់ "")។',
+    '២. ប្រយ័ត្នបំបែកទីកន្លែងកំណើត (ជួរទី ២-៣ ក្រោយ ថ្ងៃខែឆ្នាំកំណើត) ឱ្យដាច់ពី អាសយដ្ឋានវត្តបួស (ជួរទី ៥-៦ ក្រោយ នៅវត្ត...)។',
+    '៣. លេខទូរស័ព្ទ និងលេខសង្ឃដីកា ត្រូវរក្សាគ្រប់ខ្ទង់ឱ្យត្រឹមត្រូវ ១០០% (បម្លែងលេខខ្មែរ ០-៩ ទៅលេខអារ៉ាប់ 0-9) ហាមកាត់ខ្ទង់ចោល។',
+    '៤. បើមានប្រអប់ធីក ☑ ភិក្ខុ ឬ សាមណេរ សូមដាក់ rawGender = "បព្វជិត"។',
+    `៥. ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear}។`
+  ].join('\n');
+}
+
+function buildAutoStudentDocPrompt(referenceYear = 2026) {
+  return [
+    'អ្នកជាអ្នកជំនាញអានឯកសារសមណសិស្សកម្ពុជា ២ ប្រភេទ៖ (A) «ពាក្យសុំចុះឈ្មោះចូលរៀន» (enroll_form) ឬ (B) «សំបុត្រកំណើត / សំបុត្របញ្ជាក់កំណើត» (birth_cert)។',
+    'ជាដំបូងសូមពិនិត្យចំណងជើងក្រដាស ដើម្បីកំណត់ "docType" ឱ្យត្រឹមត្រូវ ១០០%៖',
+    '- បើក្រដាសមានចំណងជើង «ពាក្យសុំចុះឈ្មោះ» ឬមានប្រឡោះ ភិក្ខុ/សាមណេរ, វស្សា, សង្ឃដីកា/ឆាយា, ទូរស័ព្ទព្រះចៅអធិការ -> ដាក់ "docType": "enroll_form" និង "docKind": "ពាក្យសុំចុះឈ្មោះ"។',
+    '- បើក្រដាសជា «សំបុត្រកំណើត / សំបុត្របញ្ជាក់កំណើត / សេចក្ដីចម្លង» -> ដាក់ "docType": "birth_cert" និង "docKind": "សំបុត្រកំណើត" (ឬប្រភេទពិត)។',
+    'បញ្ជូនជា JSON សុទ្ធតាមទម្រង់ខាងក្រោម (ប្រឡោះណាគ្មានលើក្រដាស ដាក់ "")៖',
+    '{',
+    '  "docType": "enroll_form" ឬ "birth_cert",',
+    '  "docKind": "ពាក្យសុំចុះឈ្មោះ" ឬ "សំបុត្រកំណើត" ឬ "សំបុត្របញ្ជាក់កំណើត",',
+    '  "gradeText": "ថ្នាក់មត្តេយ្យ/ទី១/ទី២/ទី៣ (សម្រាប់ពាក្យសុំចុះឈ្មោះ)",',
+    '  "familyName": "នាមត្រកូលសិស្ស/ទារក (អក្សរខ្មែរពិត)",',
+    '  "givenName": "នាមខ្លួនសិស្ស/ទារក (អក្សរខ្មែរពិត)",',
+    '  "fullName": "គោត្តនាម-នាមពេញរបស់សិស្ស/ទារក",',
+    '  "nameLatin": "អក្សរឡាតាំង UPPERCASE (បើមាន)",',
+    '  "rawGender": "បព្វជិត" ឬ "ប្រុស" ឬ "ស្រី",',
+    '  "monkRank": "ភិក្ខុ" ឬ "សាមណេរ" ឬ "",',
+    '  "dob": "DD/MM/YYYY ជាលេខអារ៉ាប់ (ថ្ងៃខែឆ្នាំកំណើតសិស្ស/ទារក មិនមែនឪពុកម្ដាយ ឬថ្ងៃចុះហត្ថលេខាទេ)",',
+    '  "age": "អាយុជាលេខអារ៉ាប់ (បើមាន)",',
+    '  "village": "ភូមិកំណើត (គ្មានពាក្យ ភូមិ)",',
+    '  "commune": "ឃុំ/សង្កាត់កំណើត (គ្មានពាក្យ ឃុំ/សង្កាត់)",',
+    '  "district": "ស្រុក/ខណ្ឌកំណើត (គ្មានពាក្យ ស្រុក/ខណ្ឌ)",',
+    '  "province": "រាជធានី/ខេត្តកំណើត (គ្មានពាក្យ ខេត្ត/រាជធានី)",',
+    '  "fatherName": "ឈ្មោះឪពុក (ពីសំបុត្រកំណើត បើមាន)",',
+    '  "motherName": "ឈ្មោះម្ដាយ (ពីសំបុត្រកំណើត បើមាន)",',
+    '  "vassa": "ចំនួនវស្សា (បើមាន)",',
+    '  "templeName": "ឈ្មោះវត្តបួស (បើមាន)",',
+    '  "templeVillage": "ភូមិវត្តបួស (បើមាន)",',
+    '  "templeCommune": "ឃុំ/សង្កាត់វត្តបួស (បើមាន)",',
+    '  "templeDistrict": "ស្រុក/ក្រុងវត្តបួស (បើមាន)",',
+    '  "templeProvince": "រាជធានី/ខេត្តវត្តបួស (បើមាន)",',
+    '  "monkDocType": "សង្ឃដីកា" ឬ "ឆាយា" ឬ "",',
+    '  "monkDocNo": "លេខសង្ឃដីកា/ឆាយា គ្រប់ខ្ទង់ (បើមាន)",',
+    '  "studentRole": "សមណៈសិស្ស" ឬ "និស្សិត" ឬ "",',
+    '  "studyPlace": "វត្តស្នាក់នៅសិក្សា (បើមាន)",',
+    '  "guardianPhone": "លេខទូរស័ព្ទអាណាព្យាបាល គ្រប់ខ្ទង់ (បើមាន)",',
+    '  "abbotPhone": "លេខទូរស័ព្ទព្រះចៅអធិការវត្ត គ្រប់ខ្ទង់ (បើមានច្រើនផ្តាច់ដោយ ,)",',
+    '  "confidence": 0.95',
+    '}',
+    'ក្បួនដាច់ខាត៖',
+    '១. សម្រាប់សំបុត្រកំណើត៖ ស្រង់តែព័ត៌មានទារក/សាមីខ្លួនខាងលើសម្រាប់ឈ្មោះ ថ្ងៃកំណើត និងទីកន្លែងកំណើត (កុំច្រឡំឪពុកម្ដាយ ឬថ្ងៃចុះហត្ថលេខា)។',
+    '២. សម្រាប់ពាក្យសុំចុះឈ្មោះ៖ អានអក្សរដៃពិត បំបែកទីកន្លែងកំណើតឱ្យដាច់ពីអាសយដ្ឋានវត្តបួស និងរក្សាលេខទូរស័ព្ទ/លេខសង្ឃដីកាឱ្យគ្រប់ខ្ទង់ ១០០%។',
+    '៣. ហាមបង្កើត ឬស្មានទិន្នន័យដែលគ្មានលើក្រដាស — បើទទេដាក់ ""។',
+    `៤. ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear}។`
+  ].join('\n');
+}
+
 /**
- * Scan a Cambodian Birth Certificate photo (auto-orients sideways photos first, then extracts
- * all Student Profile columns cleanly with honest Khmer error handling).
+ * Scan a Student Document photo — supports Auto-Detect ('auto'), Birth Certificate ('birth_cert'),
+ * OR handwritten Student Enrollment Form ('enroll_form' / Image 3).
+ * Auto-orients sideways photos, sends full image + contrast-enhanced zoom crop, and preserves exact digits.
  */
-export async function scanBirthCertificateImage({
+export async function scanStudentDocumentImage({
   dataUrl,
   originalFileSizeBytes = 0,
   referenceYear = 2026,
+  scanMode = 'auto', // 'auto' | 'birth_cert' | 'enroll_form'
   monkMaleDefault = true,
   skipAutoOrient = false,
   apiKey = '',
@@ -267,20 +376,27 @@ export async function scanBirthCertificateImage({
       }
     }
 
-    // 2. Compress full image + generate contrast-enhanced Child Identity crop
+    // 2. Compress full image + generate contrast-enhanced focus crop
     onStage?.('reading');
     const compressed = await compressImageForOCR(workingDataUrl, originalFileSizeBytes, 'image/jpeg');
-    const childCropBase64 = await createBirthCertChildZoneCrop(workingDataUrl);
+    const focusCropBase64 = await createBirthCertChildZoneCrop(workingDataUrl);
+
+    const promptText =
+      scanMode === 'enroll_form'
+        ? buildEnrollFormPrompt(referenceYear)
+        : scanMode === 'birth_cert'
+          ? buildBirthCertPrompt(referenceYear)
+          : buildAutoStudentDocPrompt(referenceYear);
 
     const parts = [
-      { text: buildBirthCertPrompt(referenceYear) },
-      { text: 'រូបទី ១ (សំបុត្រកំណើតពេញ):' },
+      { text: promptText },
+      { text: 'រូបទី ១ (ឯកសារពេញសន្លឹក):' },
       { inlineData: { mimeType: compressed.mimeType || 'image/jpeg', data: compressed.base64 } }
     ];
 
-    if (childCropBase64) {
-      parts.push({ text: 'រូបទី ២ (ពង្រីកច្បាស់ផ្នែកព័ត៌មានទារក និងទីកន្លែងកំណើត):' });
-      parts.push({ inlineData: { mimeType: 'image/jpeg', data: childCropBase64 } });
+    if (focusCropBase64) {
+      parts.push({ text: 'រូបទី ២ (ពង្រីកច្បាស់ផ្នែកព័ត៌មានសំខាន់ៗ):' });
+      parts.push({ inlineData: { mimeType: 'image/jpeg', data: focusCropBase64 } });
     }
 
     const parsed = await callGeminiJsonWithResilience({
@@ -289,31 +405,74 @@ export async function scanBirthCertificateImage({
       thinkingBudget: 1024,
       thinkingLevel: 'MEDIUM',
       preferQuality: true,
-      timeoutMs: 24000,
-      hedgeDelayMs: 8000
+      timeoutMs: 26000,
+      hedgeDelayMs: 8500
     });
 
     const obj = Array.isArray(parsed) ? (parsed[0] || {}) : (parsed || {});
+    const rawDocType = cleanText(obj.docType || '').toLowerCase();
+    const rawDocKind = cleanText(obj.docKind || '');
+    const resolvedDocType =
+      scanMode === 'enroll_form'
+        ? 'enroll_form'
+        : scanMode === 'birth_cert'
+          ? 'birth_cert'
+          : rawDocType === 'enroll_form' || rawDocKind.includes('ចុះឈ្មោះ')
+            ? 'enroll_form'
+            : 'birth_cert';
+
     const name = buildStudentFullName(obj.familyName, obj.givenName, obj.fullName);
     const dob = normalizeBirthCertDob(obj.dob || obj.dateOfBirth || '');
-    const age = calculateAgeFromDob(dob, referenceYear);
+    const calcAge = calculateAgeFromDob(dob, referenceYear);
+    const explicitAge = toArabicDigits(cleanText(obj.age || '')).replace(/[^0-9]/g, '');
+    const age = calcAge || (Number(explicitAge) >= 5 && Number(explicitAge) <= 60 ? explicitAge : '');
     const rawGender = cleanText(obj.rawGender || obj.gender || '');
     const gender = normalizeBirthCertGender(rawGender, { monkMaleDefault });
+    const detectedGradeKey = normalizeGradeKeyFromScan(obj.gradeText || obj.grade || '');
 
     const fatherName = cleanText(obj.fatherName || '');
     const motherName = cleanText(obj.motherName || '');
+    const parentPhones = normalizePhoneListFromScan(obj.guardianPhone || obj.phone || '');
+    const abbotPhones = normalizePhoneListFromScan(obj.abbotPhone || '');
+
+    // Assign phone slots cleanly with accurate owner tags ((ឪ/ម) vs (វត្ត))
+    const phoneSlots = [];
+    parentPhones.forEach((p) => phoneSlots.push({ phone: p, owner: 'parents' }));
+    abbotPhones.forEach((p) => phoneSlots.push({ phone: p, owner: 'abbot' }));
+    const slot0 = phoneSlots[0] || { phone: '', owner: 'parents' };
+    const slot1 = phoneSlots[1] || { phone: '', owner: slot0.owner === 'abbot' ? 'parents' : 'abbot' };
+    const slot2 = phoneSlots[2] || { phone: '', owner: 'abbot' };
+
+    const monkRank = cleanText(obj.monkRank || '');
+    const monkDocType = cleanText(obj.monkDocType || '');
+    const studentRole = cleanText(obj.studentRole || '');
 
     return {
       rotatedDataUrl: workingDataUrl,
       rotatedDegrees,
-      docKind: cleanText(obj.docKind || 'សំបុត្រកំណើត'),
+      docType: resolvedDocType,
+      docKind:
+        rawDocKind || (resolvedDocType === 'enroll_form' ? 'ពាក្យសុំចុះឈ្មោះ' : 'សំបុត្រកំណើត'),
+      detectedGradeKey,
       rawGender,
       fatherName,
       motherName,
       confidence: Number.isFinite(Number(obj.confidence)) ? Number(obj.confidence) : 0.9,
       profile: {
         name,
-        gender,
+        nameLatin: cleanText(obj.nameLatin || '').toUpperCase(),
+        gender: monkRank === 'ភិក្ខុ' || monkRank === 'សាមណេរ' ? 'បព្វជិត' : gender,
+        monkRank: monkRank === 'ភិក្ខុ' || monkRank === 'សាមណេរ' ? monkRank : '',
+        vassa: toArabicDigits(cleanText(obj.vassa || '')).replace(/[^0-9]/g, ''),
+        templeName: cleanText(obj.templeName || ''),
+        templeVillage: stripAdminPrefix(obj.templeVillage || '', 'village'),
+        templeCommune: stripAdminPrefix(obj.templeCommune || '', 'commune'),
+        templeDistrict: stripAdminPrefix(obj.templeDistrict || '', 'district'),
+        templeProvince: stripAdminPrefix(obj.templeProvince || '', 'province'),
+        monkDocType: monkDocType === 'ឆាយា' ? 'ឆាយា' : monkDocType === 'សង្ឃដីកា' ? 'សង្ឃដីកា' : '',
+        monkDocNo: toArabicDigits(cleanText(obj.monkDocNo || '')).replace(/[^0-9A-Za-z/-]/g, ''),
+        studentRole: studentRole === 'និស្សិត' ? 'និស្សិត' : studentRole === 'សមណៈសិស្ស' ? 'សមណៈសិស្ស' : '',
+        studyPlace: cleanText(obj.studyPlace || ''),
         status: 'ថ្មី',
         dob,
         age,
@@ -323,7 +482,12 @@ export async function scanBirthCertificateImage({
         province: stripAdminPrefix(obj.province || '', 'province'),
         fatherName,
         motherName,
-        guardianPhone: normalizeGuardianPhone(obj.guardianPhone || obj.phone || '')
+        guardianPhone: slot0.phone,
+        guardianPhoneOwner: slot0.owner,
+        secondaryPhone: slot1.phone,
+        secondaryPhoneOwner: slot1.owner,
+        thirdPhone: slot2.phone,
+        thirdPhoneOwner: slot2.owner
       }
     };
   } catch (err) {
@@ -331,4 +495,11 @@ export async function scanBirthCertificateImage({
   } finally {
     setScanInProgress(false);
   }
+}
+
+/**
+ * Backwards-compatible wrapper for scanning Birth Certificates directly.
+ */
+export async function scanBirthCertificateImage(opts = {}) {
+  return scanStudentDocumentImage({ ...opts, scanMode: opts.scanMode || 'birth_cert' });
 }

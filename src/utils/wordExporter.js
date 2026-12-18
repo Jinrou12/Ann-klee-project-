@@ -4916,16 +4916,28 @@ export function buildAdminBlueprintWordXml(blueprint, { hasEmbeddedPhoto = false
       const lines = blk.lines || [];
       lines.forEach((ln, idx) => {
         const sizePt = ln.role === 'titleMain' ? 12 : ln.role === 'titleSchool' ? 10.8 : 11.2;
-        parts.push(
-          wParagraph(ln.text || '', {
-            font: FONT_MOUL,
-            sizePt,
-            align: 'center',
-            color: '000000',
-            spaceBefore: idx === 0 ? Math.max(40, (blk.marginTop || 0) * 10) : (ln.marginTop || 0) * 10,
-            spaceAfter: idx === lines.length - 1 ? Math.max(60, (blk.marginBottom ?? 10) * 8) : 20
-          })
-        );
+        const spaceBefore = idx === 0 ? Math.max(40, (blk.marginTop || 0) * 10) : (ln.marginTop || 0) * 10;
+        const spaceAfter = idx === lines.length - 1 ? Math.max(60, (blk.marginBottom ?? 10) * 8) : 20;
+        if (Array.isArray(ln.runs)) {
+          parts.push(
+            wMultiRunParagraph(mapTypedRuns(ln.runs, sizePt), {
+              align: 'center',
+              spaceBefore,
+              spaceAfter
+            })
+          );
+        } else {
+          parts.push(
+            wParagraph(ln.text || '', {
+              font: FONT_MOUL,
+              sizePt,
+              align: 'center',
+              color: '000000',
+              spaceBefore,
+              spaceAfter
+            })
+          );
+        }
       });
       return;
     }
@@ -5271,6 +5283,180 @@ export async function exportAdminBlueprintToWord(
   const hasEmbeddedPhoto = Boolean(photoPngBytes && photoPngBytes.length > 0);
   const { bodyXml, pageSize, pageMargins } = buildAdminBlueprintWordXml(blueprint, { hasEmbeddedPhoto });
   downloadDocxDocument(bodyXml, fileName, hasEmbeddedPhoto ? photoPngBytes : null, {
+    ...(mobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
+    pageSize,
+    pageMargins
+  });
+}
+
+/**
+ * Export Official Student Enrollment Form (ពាក្យសុំចុះឈ្មោះចូលរៀន — Image 3 1:1) to Word (.docx).
+ * Strictly isolated additive function — zero impact on legacy exporters.
+ */
+export async function exportStudentEnrollFormToWord(
+  student,
+  { gradeKey = '', activeYear = '2026', useKhmerNumerals = true, fileName = 'ពាក្យសុំចុះឈ្មោះចូលរៀន.docx', mobileWysiwyg = false } = {}
+) {
+  const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v ?? ''));
+  const yNum = parseInt(String(activeYear || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
+  const yKh = fmt(yNum);
+  const yNextKh = fmt(yNum + 1);
+  const rec = student || {};
+  const isBlank = !String(rec.name || '').trim();
+  const fill = (v, dots) => (String(v || '').trim() ? String(v).trim() : dots);
+
+  const rawDob = String(rec.dob || '').trim();
+  let dobDay = '';
+  let dobMonth = '';
+  let dobYear = '';
+  const mDmy = rawDob.replace(/[០-៩]/g, (c) => String('០១២៣៤៥៦៧៨៩'.indexOf(c))).match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (mDmy) {
+    const khMonths = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ'];
+    dobDay = fmt(String(parseInt(mDmy[1], 10)).padStart(2, '0'));
+    dobMonth = khMonths[parseInt(mDmy[2], 10) - 1] || fmt(mDmy[2]);
+    dobYear = fmt(mDmy[3]);
+  }
+
+  const gRaw = String(gradeKey || rec.targetGradeKey || '').trim();
+  const gradeText =
+    gRaw === 'k' ? 'មត្តេយ្យ' : gRaw === 'g1' ? fmt('1') : gRaw === 'g2' ? fmt('2') : gRaw === 'g3' ? fmt('3') : '';
+
+  const rawRank = String(rec.monkRank || rec.monkStatus || '').trim();
+  const isBhikkhu = rawRank === 'ភិក្ខុ';
+  const isSamanera = rawRank === 'សាមណេរ' || (!rawRank && !isBlank && rec.gender === 'បព្វជិត');
+  const chk = (b) => (b ? '☑' : '☐');
+  const rawDocType = String(rec.monkDocType || '').trim();
+  const isSanghaDika = rawDocType === 'សង្ឃដីកា' || (!rawDocType && Boolean(rec.monkDocNo));
+  const isChhaya = rawDocType === 'ឆាយា';
+  const rawRole = String(rec.studentRole || '').trim();
+  const isMonkStd = rawRole === 'សមណៈសិស្ស' || (!rawRole && !isBlank);
+  const isLayStd = rawRole === 'និស្សិត';
+
+  const parentPhones = [];
+  const abbotPhones = [];
+  const collectP = (n, o) => {
+    const c = String(n || '').trim();
+    if (!c) return;
+    if (o === 'abbot') abbotPhones.push(c);
+    else parentPhones.push(c);
+  };
+  const pO1 = rec.guardianPhoneOwner === 'abbot' ? 'abbot' : rec.guardianType === 'abbot' && !rec.guardianPhoneOwner ? 'abbot' : 'parents';
+  const pO2 = rec.secondaryPhoneOwner === 'abbot' || rec.secondaryPhoneOwner === 'parents' ? rec.secondaryPhoneOwner : pO1 === 'abbot' ? 'parents' : 'abbot';
+  const pO3 = rec.thirdPhoneOwner === 'parents' ? 'parents' : 'abbot';
+  collectP(rec.guardianPhone, pO1);
+  collectP(rec.secondaryPhone, pO2);
+  collectP(rec.thirdPhone, pO3);
+
+  const [tacteingOdttf, embeddedFonts, photoPngBytes] = await Promise.all([
+    mobileWysiwyg ? Promise.resolve(null) : loadTacteingOdttfBytes(),
+    mobileWysiwyg ? loadMobileEmbeddedFonts(['tacteing', 'moul', 'siemreap']) : Promise.resolve(null),
+    rec.photoUrl ? convertPhotoDataUrlToPngBytes(rec.photoUrl) : Promise.resolve(null)
+  ]);
+  const hasPhoto = Boolean(photoPngBytes && photoPngBytes.length > 0);
+
+  const pageSize = { w: 11906, h: 16838 };
+  const pageMargins = { top: 560, right: 640, bottom: 520, left: 640, header: 360, footer: 360 };
+  const contentW = pageSize.w - pageMargins.left - pageMargins.right;
+  const ZERO_M = { top: 0, bottom: 0, left: 0, right: 0 };
+  const bodyPt = 10.8;
+
+  const sideW = 1650;
+  const centerW = contentW - sideW * 2;
+  const photoBorder = 'w:val="single" w:sz="6" w:space="0" w:color="475569"';
+  const photoCellContent = hasPhoto
+    ? wLogoParagraph(840000, { align: 'center', heightEmu: 1020000 })
+    : wParagraph('រូបថត ៤×៦', { font: FONT_SIEMREAP, sizePt: 9.5, align: 'center', color: '64748B' });
+  const photoCellXml = `<w:tc>
+    <w:tcPr>
+      <w:tcW w:w="${sideW}" w:type="dxa"/>
+      <w:tcBorders><w:top ${photoBorder}/><w:left ${photoBorder}/><w:bottom ${photoBorder}/><w:right ${photoBorder}/></w:tcBorders>
+      <w:tcMar><w:top w:w="25" w:type="dxa"/><w:bottom w:w="25" w:type="dxa"/><w:left w:w="25" w:type="dxa"/><w:right w:w="25" w:type="dxa"/></w:tcMar>
+      <w:vAlign w:val="center"/>
+    </w:tcPr>
+    ${photoCellContent}
+  </w:tc>`;
+
+  const hdrCenter = [
+    wParagraph('ព្រះរាជាណាចក្រកម្ពុជា', { font: FONT_MOUL, sizePt: 11.8, align: 'center', color: '000000' }),
+    wParagraph('ជាតិ  សាសនា  ព្រះមហាក្សត្រ', { font: FONT_MOUL, sizePt: 10.8, align: 'center', color: '000000' }),
+    wTacteingDividerParagraph({ sizePt: 26, color: '000000' })
+  ].join('');
+
+  const parts = [];
+  parts.push(
+    wTable(
+      [sideW, centerW, sideW],
+      [`<w:tr>${wCell(wParagraph('', { sizePt: 6 }), { widthDxa: sideW, marginsDxa: ZERO_M })}${wCell(hdrCenter, { widthDxa: centerW, vAlign: 'top', marginsDxa: ZERO_M })}${photoCellXml}</w:tr>`],
+      { bordered: false }
+    )
+  );
+
+  parts.push(wParagraph('ពាក្យសុំចុះឈ្មោះ', { font: FONT_MOUL, sizePt: 12, align: 'center', color: '000000', spaceBefore: 40, spaceAfter: 15 }));
+  parts.push(
+    wParagraph(
+      `ចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ${gradeText === 'មត្តេយ្យ' ? `ថ្នាក់ ${gradeText}` : `ថ្នាក់ទី ${fill(gradeText, '........')}`}`,
+      { font: FONT_MOUL, sizePt: 10.8, align: 'center', color: '000000', spaceAfter: 80 }
+    )
+  );
+
+  const lineP = (txt, indent = 0) =>
+    wParagraph(txt, { font: FONT_SIEMREAP, sizePt: bodyPt, align: 'left', color: '000000', firstLine: indent, spaceAfter: 30, lineSpacing: 276 });
+
+  parts.push(lineP(`ខ្ញុំព្រះករុណាគោត្តនាម-នាម ${fill(rec.name, '..............................')} អក្សរឡាតាំង ${fill(rec.nameLatin, '........................')} ព្រះជន្ម ${fill(rec.age ? fmt(rec.age) : '', '........')}`, 420));
+  parts.push(lineP(`ភិក្ខុ ${chk(isBhikkhu)}  សាមណេរ ${chk(isSamanera)}  កើតថ្ងៃទី ${fill(dobDay, '..........')} ខែ ${fill(dobMonth, '..............')} ឆ្នាំ ${fill(dobYear, '..........')} ភូមិ ${fill(rec.village, '........................')}`));
+  parts.push(lineP(`ឃុំ/សង្កាត់ ${fill(rec.commune, '........................')} ស្រុក/ខណ្ឌ ${fill(rec.district, '........................')} រាជធានី/ខេត្ត ${fill(rec.province, '........................')}`));
+  parts.push(lineP(`បួសជា៖ ភិក្ខុ ${chk(isBhikkhu)}  សាមណេរ ${chk(isSamanera)}  បាន ${fill(rec.vassa ? fmt(rec.vassa) : '', '........')} វស្សា នៅវត្ត ${fill(rec.templeName, '....................................')}`));
+  parts.push(lineP(`ភូមិ ${fill(rec.templeVillage, '........................')} ឃុំ/សង្កាត់ ${fill(rec.templeCommune, '........................')} ស្រុក/ក្រុង ${fill(rec.templeDistrict, '........................')}`));
+  parts.push(lineP(`រាជធានី/ខេត្ត ${fill(rec.templeProvince, '........................')} កាន់លេខសង្ឃដីកា ${chk(isSanghaDika)}  ឆាយា ${chk(isChhaya)}  ${fill(rec.monkDocNo ? fmt(rec.monkDocNo) : '', '..........................')}`));
+  parts.push(lineP(`ជាសមណៈសិស្ស ${chk(isMonkStd)}  និស្សិត ${chk(isLayStd)}  នៅ ${fill(rec.studyPlace || (!isBlank ? 'វត្តខេមវ័ន (បឹងស្នាយ)' : ''), '........................................')} ថ្នាក់ឆ្នាំទី ${fill(rec.studyYear || (!isBlank ? gradeText : ''), '........')}`));
+  parts.push(lineP(`ទូរស័ព្ទអាណាព្យាបាលលេខ៖ ${fill(parentPhones.join(' , '), '............................................................................')}`));
+  parts.push(lineP(`ទូរស័ព្ទព្រះចៅអធិការវត្តលេខ៖ ${fill(abbotPhones.join(' , '), '........................................................................')}`));
+
+  parts.push(wParagraph('ក្រាបថ្វាយបង្គំ', { font: FONT_MOUL, sizePt: 11, align: 'center', color: '000000', spaceBefore: 80, spaceAfter: 15 }));
+  parts.push(wParagraph('ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { font: FONT_MOUL, sizePt: 11, align: 'center', color: '000000', spaceAfter: 25 }));
+  parts.push(wParagraph('ជាទីគោរពសក្ការ!', { font: FONT_MOUL, sizePt: 10.5, align: 'right', color: '000000', spaceAfter: 60 }));
+
+  parts.push(
+    wParagraph(
+      `សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ ${isBlank ? '២០២...... ២០២......' : `${yKh}-${yNextKh}`}។`,
+      { font: FONT_SIEMREAP, sizePt: bodyPt, align: 'both', firstLine: 500, color: '000000', spaceAfter: 35, lineSpacing: 276 }
+    )
+  );
+  parts.push(
+    wParagraph(
+      'អាស្រ័យដូចបានប្រគេនខាងលើ សូម ព្រះគ្រូចៅអធិការ និមន្តពិនិត្យ និងសម្រេចដោយសេចក្តីអនុគ្រោះ។',
+      { font: FONT_SIEMREAP, sizePt: bodyPt, align: 'both', firstLine: 500, color: '000000', spaceAfter: 35, lineSpacing: 276 }
+    )
+  );
+  parts.push(
+    wParagraph(
+      'សូមព្រះចៅអធិការទទួលយកនូវសេចក្តីគោរពដ៏ខ្ពង់ខ្ពស់ពីខ្ញុំព្រះករុណា។',
+      { font: FONT_SIEMREAP, sizePt: bodyPt, align: 'both', firstLine: 500, color: '000000', spaceAfter: 60, lineSpacing: 276 }
+    )
+  );
+
+  parts.push(wParagraph('សូមភ្ជាប់មកជាមួយនូវ៖', { font: FONT_MOUL, sizePt: 10.5, align: 'left', color: '000000', spaceAfter: 25 }));
+  parts.push(lineP('១.សំបុត្របញ្ជាក់កំណើត............................................................................... ១ច្បាប់។'));
+
+  const lunarText = String(rec.enrollLunarDate || '').trim() || `ថ្ងៃ..................... ខែ.............. ឆ្នាំ... ព.ស.${fmt(yNum + 544)}`;
+  const solarText = String(rec.enrollSolarDate || '').trim() || `ខេមវ័ន, ថ្ងៃទី........... ខែ.............. ឆ្នាំ${yKh}`;
+  const leftW = Math.round(contentW * 0.42);
+  const rightW = contentW - leftW;
+  const rightXml = [
+    wParagraph(lunarText, { font: FONT_SIEMREAP, sizePt: 10.2, align: 'center', color: '000000', spaceAfter: 15 }),
+    wParagraph(solarText, { font: FONT_SIEMREAP, sizePt: 10.2, align: 'center', color: '000000', spaceAfter: 30 }),
+    wParagraph('ហត្ថលេខា និងឈ្មោះសាមីខ្លួន', { font: FONT_MOUL, sizePt: 10.8, align: 'center', color: '000000', spaceAfter: isBlank ? 0 : 420 }),
+    ...(!isBlank ? [wParagraph(rec.name, { font: FONT_SIEMREAP, sizePt: 11, bold: true, align: 'center', color: '000000' })] : [])
+  ].join('');
+  parts.push(
+    wTable(
+      [leftW, rightW],
+      [`<w:tr>${wCell(wParagraph('', { sizePt: 6 }), { widthDxa: leftW, marginsDxa: ZERO_M })}${wCell(rightXml, { widthDxa: rightW, vAlign: 'top', marginsDxa: ZERO_M })}</w:tr>`],
+      { bordered: false }
+    )
+  );
+
+  downloadDocxDocument(parts.join(''), fileName, hasPhoto ? photoPngBytes : null, {
     ...(mobileWysiwyg ? { embeddedFonts } : { tacteingOdttf }),
     pageSize,
     pageMargins

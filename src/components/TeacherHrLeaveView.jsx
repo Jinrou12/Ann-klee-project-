@@ -37,6 +37,7 @@ import {
   getBookmarkItemLabel
 } from '../utils/fillableFieldHelpers';
 import {
+  TEACHER_ROLE_OPTIONS,
   buildTeacherApplicationBlueprint,
   buildTeacherCvBlueprint,
   buildTeacherContractBlueprint,
@@ -90,6 +91,7 @@ function sanitizeTeacherRecordForEdit(type, rec) {
   if (type === 'application') {
     return {
       ...rec,
+      roleType: cleanFillableInput(rec.roleType || rec.position),
       nameKh: cleanFillableInput(rec.nameKh),
       nameLatin: cleanFillableInput(rec.nameLatin),
       gender: cleanFillableInput(rec.gender),
@@ -154,6 +156,7 @@ function buildDefaultTeacherHrState(year = '2026') {
       {
         id: 'app-1',
         yearText: yKh,
+        roleType: '',
         nameKh: '',
         nameLatin: '',
         gender: '',
@@ -169,7 +172,7 @@ function buildDefaultTeacherHrState(year = '2026') {
         idCardNo: '',
         phone: '',
         email: '',
-        staffStatus: 'ថ្មី',
+        staffStatus: '',
         workUnit: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង នៃមន្ទីរធម្មការនិងសាសនា ខេត្តកំពង់ចាម',
         lunarDate: '',
         solarDate: '',
@@ -304,7 +307,7 @@ export default function TeacherHrLeaveView({
       title: 'Link ដាក់ពាក្យសុំបម្រើការងារ Online',
       subtitle: 'ផ្ញើឱ្យគ្រូបំពេញលើទូរសព្ទ → រត់ចូលទាំង ៣ ក្រដាសស្វ័យប្រវត្តិ',
       openHint: 'គ្រូអាចបើក Link បំពេញ និង Upload រូប ៤×៦ បានភ្លាម',
-      tgPrefix: `សូមគោរព និងជម្រាបសួរ! សូមចុច Link ខាងក្រោមដើម្បីបំពេញពាក្យសុំបម្រើការងារគ្រូស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${yKh} (សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង)៖`
+      tgPrefix: `សូមគោរព និងជម្រាបសួរ! សូមចុច Link ខាងក្រោមដើម្បីបំពេញពាក្យសុំបម្រើការងារ ប្រចាំឆ្នាំ${yKh} (សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង)៖`
     };
   }, [subTab, activeYear]);
 
@@ -1030,6 +1033,46 @@ export default function TeacherHrLeaveView({
                     />
                   </div>
                 </div>
+                <div>
+                  <label style={labelStyle}>មុខតំណែងស្នើបម្រើការងារ (ទុកទទេ = ចេញចំណុច....)</label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
+                    {TEACHER_ROLE_OPTIONS.map((opt) => {
+                      const active = (editor.form.roleType || '') === opt.fullLabel;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setEditor((p) => ({
+                              ...p,
+                              form: { ...p.form, roleType: active ? '' : opt.fullLabel }
+                            }))
+                          }
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: 999,
+                            border: `1.5px solid ${active ? '#be123c' : '#cbd5e1'}`,
+                            background: active ? '#fff1f2' : '#f8fafc',
+                            color: active ? '#be123c' : '#334155',
+                            fontSize: 11.6,
+                            fontWeight: 700,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {opt.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="ជ្រើសខាងលើ ឬវាយផ្ទាល់ (ទុកទទេ = ចេញចំណុច....)"
+                    value={editor.form.roleType || ''}
+                    onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, roleType: e.target.value } }))}
+                    style={inputStyle}
+                  />
+                </div>
                 <div><label style={labelStyle}>គោត្តនាម-នាម (ខ្មែរ)</label><input type="text" placeholder="វាយឈ្មោះគ្រូ (ទុកទទេ = ចេញចំណុច....)" value={editor.form.nameKh || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameKh: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>អក្សរពុម្ពឡាតាំង</label><input type="text" placeholder="ឧ. SOK DARA" value={editor.form.nameLatin || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, nameLatin: e.target.value } }))} style={inputStyle} /></div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
@@ -1094,7 +1137,44 @@ export default function TeacherHrLeaveView({
             )}
             {editor?.type === 'certificate' && activeEditSection === 'work' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>មុខតំណែង</label><input type="text" placeholder="ឧ. គ្រូជាប់កិច្ចសន្យា (ទុកទទេ = ចេញចំណុច....)" value={editor.form.position || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, position: e.target.value } }))} style={inputStyle} /></div>
+                <div>
+                  <label style={labelStyle}>មុខតំណែង</label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
+                    {TEACHER_ROLE_OPTIONS.map((opt) => {
+                      const active = (editor.form.position || '') === opt.fullLabel;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setEditor((p) => ({
+                              ...p,
+                              form: {
+                                ...p.form,
+                                position: opt.fullLabel,
+                                confirmParagraph: `ពិតជា${opt.fullLabel}របស់មន្ទីរធម្មការនិងសាសនា ខេត្តកំពង់ចាម ពិតប្រាកដមែន។`
+                              }
+                            }))
+                          }
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: 999,
+                            border: `1.5px solid ${active ? '#be123c' : '#cbd5e1'}`,
+                            background: active ? '#fff1f2' : '#f8fafc',
+                            color: active ? '#be123c' : '#334155',
+                            fontSize: 11.6,
+                            fontWeight: 700,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {opt.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input type="text" placeholder="ឧ. គ្រូបង្រៀនកិច្ចសន្យា (ទុកទទេ = ចេញចំណុច....)" value={editor.form.position || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, position: e.target.value } }))} style={inputStyle} />
+                </div>
                 <div><label style={labelStyle}>អង្គភាព (បន្ទាត់ទី ១)</label><input type="text" value={editor.form.workUnitLine1 || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, workUnitLine1: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>អង្គភាព (បន្ទាត់ទី ២)</label><input type="text" value={editor.form.workUnitLine2 || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, workUnitLine2: e.target.value } }))} style={inputStyle} /></div>
               </div>
@@ -1130,7 +1210,35 @@ export default function TeacherHrLeaveView({
                   <div><label style={labelStyle}>ឈ្មោះគ្រូសុំច្បាប់</label><input type="text" placeholder="វាយឈ្មោះគ្រូ" value={editor.form.teacherName || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, teacherName: e.target.value } }))} style={inputStyle} /></div>
                   <div><label style={labelStyle}>ភេទ</label><input type="text" placeholder="បព្វជិត / ប្រុស / ស្រី" value={editor.form.gender || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle} /></div>
                 </div>
-                <div><label style={labelStyle}>មុខតំណែង</label><input type="text" placeholder="ឧ. គ្រូបង្រៀន" value={editor.form.position || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, position: e.target.value } }))} style={inputStyle} /></div>
+                <div>
+                  <label style={labelStyle}>មុខតំណែង</label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
+                    {TEACHER_ROLE_OPTIONS.map((opt) => {
+                      const active = (editor.form.position || '') === opt.fullLabel;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setEditor((p) => ({ ...p, form: { ...p.form, position: opt.fullLabel } }))}
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: 999,
+                            border: `1.5px solid ${active ? '#be123c' : '#cbd5e1'}`,
+                            background: active ? '#fff1f2' : '#f8fafc',
+                            color: active ? '#be123c' : '#334155',
+                            fontSize: 11.6,
+                            fontWeight: 700,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {opt.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input type="text" placeholder="ឧ. គ្រូបង្រៀនក្របខណ្ឌ" value={editor.form.position || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, position: e.target.value } }))} style={inputStyle} />
+                </div>
                 <div><label style={labelStyle}>មុខវិជ្ជា / ថ្នាក់បង្រៀន</label><input type="text" placeholder="ឧ. បង្រៀនថ្នាក់ទី១" value={editor.form.subjectOrClass || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, subjectOrClass: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>លេខទូរស័ព្ទ</label><input type="text" placeholder="ឧ. 012 345 678" value={editor.form.phone || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, phone: e.target.value } }))} style={inputStyle} /></div>
               </div>
@@ -1182,7 +1290,13 @@ export default function TeacherHrLeaveView({
             {subTab === 'application' && (
               <>
                 <div style={{ fontFamily: MOUL_FONT, fontSize: 14, color: '#be123c', textAlign: 'center' }}>
-                  {appPart === 'request' ? 'ពាក្យសុំបម្រើការងារគ្រូស្ម័គ្រចិត្ត' : appPart === 'cv' ? 'ប្រវត្តិរូបសង្ខេប (CV)' : 'កិច្ចសន្យាបម្រើការងារ'}
+                  {appPart === 'request'
+                    ? liveApp.roleType
+                      ? `ពាក្យសុំបម្រើការងារ (${liveApp.roleType})`
+                      : 'ពាក្យសុំបម្រើការងារ'
+                    : appPart === 'cv'
+                      ? 'ប្រវត្តិរូបសង្ខេប (CV)'
+                      : 'កិច្ចសន្យាបម្រើការងារ'}
                 </div>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="personal" label="ព័ត៌មានផ្ទាល់ខ្លួន" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
@@ -1202,6 +1316,7 @@ export default function TeacherHrLeaveView({
                           </span>
                         )}
                       </div>
+                      <div><strong>មុខតំណែង៖</strong> {displayFillable(liveApp.roleType, '— មិនទាន់ជ្រើស —')}</div>
                       <div><strong>ភេទ៖</strong> {displayFillable(liveApp.gender, '—')} • <strong>ថ្ងៃកំណើត៖</strong> {displayFillable(liveApp.dob, '—')}</div>
                     </div>
                   </div>

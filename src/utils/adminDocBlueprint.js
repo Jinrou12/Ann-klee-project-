@@ -24,6 +24,14 @@ import {
 
 export const DEFAULT_PROTECTED_KHMER_WORDS = ['ខ្ញុំបាទ/នាងខ្ញុំ', 'នាងខ្ញុំ', 'ខ្ញុំព្រះករុណា'];
 
+export const TEACHER_ROLE_OPTIONS = [
+  { id: 'civil_servant', shortLabel: 'ក្របខណ្ឌ', fullLabel: 'គ្រូបង្រៀនក្របខណ្ឌ' },
+  { id: 'contract', shortLabel: 'កិច្ចសន្យា', fullLabel: 'គ្រូបង្រៀនកិច្ចសន្យា' },
+  { id: 'volunteer', shortLabel: 'ស្ម័គ្រចិត្ត', fullLabel: 'គ្រូបង្រៀនស្ម័គ្រចិត្ត' },
+  { id: 'librarian', shortLabel: 'បណ្ណារក្ស', fullLabel: 'បណ្ណារក្ស' },
+  { id: 'assistant', shortLabel: 'ជំនួយការ', fullLabel: 'ជំនួយការ' }
+];
+
 export function getHrYearParts(activeYear = '2026', useKhmerNumerals = true) {
   const yNum = parseInt(String(activeYear || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
   const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v));
@@ -65,6 +73,9 @@ export function makeFillableRun(rawValue, fallbackDots, filledType = 'normal') {
 export function buildTeacherApplicationBlueprint(app, { activeYear = '2026', useKhmerNumerals = true } = {}) {
   if (!app) return null;
   const { yKh, blankLunar, blankSolarMake, blankSolarPlace } = getHrYearParts(activeYear, useKhmerNumerals);
+  const rawRole = cleanFillableInput(app.roleType || app.position || '');
+  const fRoleDotted = '....................................';
+  const fRoleDisplay = rawRole || fRoleDotted;
   const fNameKhInline = formatFillableInline(app.nameKh, '........................................', '**');
   const fGender = displayFillable(app.gender, '............');
   const fNat = displayFillable(app.nationality, 'ខ្មែរ');
@@ -77,6 +88,17 @@ export function buildTeacherApplicationBlueprint(app, { activeYear = '2026', use
   const fSolar = displayFillable(app.solarDate, blankSolarMake);
   const fDirLunar = displayFillable(app.directorLunarDate, blankLunar);
   const fDirSolar = displayFillable(app.directorSolarDate, blankSolarPlace);
+
+  const subTitleLine = rawRole
+    ? { text: `ជា${rawRole} ប្រចាំឆ្នាំ${yKh}`, role: 'titleSub' }
+    : {
+        role: 'titleSub',
+        runs: [
+          { text: 'ជា', kind: 'moul' },
+          { text: fRoleDotted, kind: 'dotted' },
+          { text: ` ប្រចាំឆ្នាំ${yKh}`, kind: 'moul' }
+        ]
+      };
 
   return {
     orientation: 'portrait',
@@ -94,7 +116,7 @@ export function buildTeacherApplicationBlueprint(app, { activeYear = '2026', use
         marginBottom: 12,
         lines: [
           { text: 'ពាក្យសុំបម្រើការងារ', role: 'titleMain' },
-          { text: `ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${yKh}`, role: 'titleSub' }
+          subTitleLine
         ]
       },
       {
@@ -116,7 +138,8 @@ export function buildTeacherApplicationBlueprint(app, { activeYear = '2026', use
       },
       {
         type: 'justified',
-        text: `==កម្មវត្ថុ៖== សំណើសុំចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្តប្រចាំឆ្នាំ${yKh} ក្នុងក្រុមគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម។`,
+        zone: { id: 'personal', label: 'ព័ត៌មានផ្ទាល់ខ្លួន' },
+        text: `==កម្មវត្ថុ៖== សំណើសុំចូលបម្រើការងារជា${fRoleDisplay} ប្រចាំឆ្នាំ${yKh} នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម។`,
         firstLineIndent: 0,
         marginBottom: 10
       },
@@ -253,7 +276,15 @@ export function buildTeacherCvBlueprint(app, { activeYear = '2026', useKhmerNume
           { text: `- កម្រិតវប្បធម៌៖ ${fEdu}` },
           { text: `- លេខអត្តសញ្ញាណប័ណ្ណសញ្ជាតិខ្មែរ ឬលិខិតឆ្លងដែន/ឆាយា៖ ${fIdCard}` },
           { text: `- អង្គភាពបំពេញការងារ៖ ${app.workUnit || ''}` },
-          { text: `- ស្ថានភាពគ្រូស្ម័គ្រចិត្ត៖ ${app.staffStatus || ''} \u00A0\u00A0 ឆ្នាំ ${yKh}` }
+          {
+            runs: [
+              { text: '- មុខតំណែងស្នើបម្រើការងារ៖ ', kind: 'normal' },
+              makeFillableRun(app.roleType || app.position, '....................................', 'normal'),
+              { text: ' \u00A0 ស្ថានភាព៖ ', kind: 'normal' },
+              makeFillableRun(app.staffStatus, '............', 'normal'),
+              { text: ` \u00A0 ឆ្នាំ ${yKh}`, kind: 'normal' }
+            ]
+          }
         ]
       },
       {
@@ -304,6 +335,9 @@ export function buildTeacherCvBlueprint(app, { activeYear = '2026', useKhmerNume
 export function buildTeacherContractBlueprint(app, { activeYear = '2026', useKhmerNumerals = true } = {}) {
   if (!app) return null;
   const { yKh, blankLunar, blankSolarMake } = getHrYearParts(activeYear, useKhmerNumerals);
+  const rawRole = cleanFillableInput(app.roleType || app.position || '');
+  const fRoleDotted = '....................................';
+  const fRoleDisplay = rawRole || fRoleDotted;
   const fNameKhInline = formatFillableInline(app.nameKh, '........................................', '**');
   const fGender = displayFillable(app.gender, '............');
   const fAge = displayFillable(app.age, '........');
@@ -317,6 +351,17 @@ export function buildTeacherContractBlueprint(app, { activeYear = '2026', useKhm
   const isLunarDotted = isBlankOrDotPlaceholder(app.lunarDate);
   const isSolarDotted = isBlankOrDotPlaceholder(app.solarDate);
 
+  const contractSubTitleLine = rawRole
+    ? { text: `ជា${rawRole} ប្រចាំឆ្នាំ${yKh}`, role: 'titleSub' }
+    : {
+        role: 'titleSub',
+        runs: [
+          { text: 'ជា', kind: 'moul' },
+          { text: fRoleDotted, kind: 'dotted' },
+          { text: ` ប្រចាំឆ្នាំ${yKh}`, kind: 'moul' }
+        ]
+      };
+
   return {
     orientation: 'portrait',
     bodySizePt: DOC_TYPOGRAPHY.body.wordPt,
@@ -329,10 +374,11 @@ export function buildTeacherContractBlueprint(app, { activeYear = '2026', useKhm
     blocks: [
       {
         type: 'titleBlock',
+        zone: { id: 'personal', label: 'ព័ត៌មានផ្ទាល់ខ្លួន' },
         marginBottom: 12,
         lines: [
           { text: 'កិច្ចសន្យាបម្រើការងារ', role: 'titleMain' },
-          { text: `ជាគ្រូបង្រៀនស្ម័គ្រចិត្ត ប្រចាំឆ្នាំ${yKh}`, role: 'titleSub' }
+          contractSubTitleLine
         ]
       },
       {
@@ -356,13 +402,13 @@ export function buildTeacherContractBlueprint(app, { activeYear = '2026', useKhm
       },
       {
         type: 'justified',
-        text: `**ប្រការ ១៖** ភាគី «ក» បានយល់ព្រមឱ្យភាគី «ខ» ចូលបម្រើការងារជាគ្រូបង្រៀនស្ម័គ្រចិត្ត សម្រាប់ឆ្នាំសិក្សា ${yKh} ។`,
+        text: `**ប្រការ ១៖** ភាគី «ក» បានយល់ព្រមឱ្យភាគី «ខ» ចូលបម្រើការងារជា${fRoleDisplay} សម្រាប់ឆ្នាំសិក្សា ${yKh} ។`,
         firstLineIndent: 30,
         marginBottom: 8
       },
       {
         type: 'justified',
-        text: '**ប្រការ ២៖** ភាគី «ខ» ត្រូវអនុវត្តភារកិច្ចរបស់ខ្លួន ក្នុងមុខងារជាគ្រូបង្រៀននៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដោយគោរពតាមបទបញ្ជាផ្ទៃក្នុង វិន័យ និងកាលវិភាគបង្រៀនរបស់សាលាឱ្យបានខ្ជាប់ខ្ជួន។',
+        text: `**ប្រការ ២៖** ភាគី «ខ» ត្រូវអនុវត្តភារកិច្ចរបស់ខ្លួន ក្នុងមុខងារជា${fRoleDisplay} នៃសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដោយគោរពតាមបទបញ្ជាផ្ទៃក្នុង វិន័យ និងកាលវិភាគការងាររបស់សាលាឱ្យបានខ្ជាប់ខ្ជួន។`,
         firstLineIndent: 30,
         marginBottom: 8
       },

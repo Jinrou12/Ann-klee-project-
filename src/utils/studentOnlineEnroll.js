@@ -3,7 +3,59 @@
 // NEVER queries or writes `id='current'` directly from the public link!
 import { supabase } from './supabaseClient';
 import { toKhmerDigits, toArabicDigits } from './khmerNumerals';
+import { getLiveTodayKhmerDates } from './khmerCalendar';
 import { DEFAULT_TELEGRAM_CONFIG, DEFAULT_SUBSCRIBERS, cleanBotToken } from './telegramService';
+
+export const DEFAULT_ENROLL_FEE_KHR = 40000;
+
+/**
+ * Single Source of Truth 3-Checkbox Evaluator for every Student Enrollment Record:
+ *   Box 1 (`personalDone`):  ប្រវត្តិរូបផ្ទាល់ខ្លួន (name + dob + at least one birthplace field)
+ *   Box 2 (`guardianDone`):  ព័ត៌មានអាណាព្យាបាល (father/mother/abbot name + at least 1 phone)
+ *   Box 3 (`paidDone`):      បង់លុយ (ticked by school Admin -> synced live to Cloud & `/enroll` link)
+ */
+export function evaluateStudentEnrollChecklist(row = {}) {
+  const hasName = Boolean(String(row?.name || '').trim());
+  const hasDob = Boolean(String(row?.dob || '').trim());
+  const hasBirthplace = Boolean(
+    String(row?.village || '').trim() ||
+      String(row?.commune || '').trim() ||
+      String(row?.district || '').trim() ||
+      String(row?.province || '').trim()
+  );
+  const personalMissing = [];
+  if (!hasName) personalMissing.push('ឈ្មោះ');
+  if (!hasDob) personalMissing.push('ថ្ងៃកំណើត');
+  if (!hasBirthplace) personalMissing.push('ទីកន្លែងកំណើត');
+  const personalDone = personalMissing.length === 0;
+
+  const hasGuardianName = Boolean(
+    String(row?.fatherName || '').trim() ||
+      String(row?.motherName || '').trim() ||
+      String(row?.abbotName || '').trim()
+  );
+  const hasGuardianPhone = Boolean(
+    String(row?.guardianPhone || '').trim() ||
+      String(row?.secondaryPhone || '').trim() ||
+      String(row?.thirdPhone || '').trim()
+  );
+  const guardianMissing = [];
+  if (!hasGuardianName) guardianMissing.push('ឈ្មោះឪពុកម្ដាយ/ព្រះចៅអធិការ');
+  if (!hasGuardianPhone) guardianMissing.push('លេខទូរស័ព្ទ');
+  const guardianDone = guardianMissing.length === 0;
+
+  const paidDone = Boolean(row?.enrollFeePaid);
+  const allDone = personalDone && guardianDone && paidDone;
+
+  return {
+    personalDone,
+    guardianDone,
+    paidDone,
+    allDone,
+    personalMissing,
+    guardianMissing
+  };
+}
 
 export const STUDENT_ENROLL_CONFIG_PREFIX = 'student_enroll_config_';
 export const STUDENT_ENROLL_DIRECTORY_PREFIX = 'student_enroll_directory_';
@@ -12,7 +64,103 @@ export const STUDENT_ENROLL_SUB_PREFIX = 'student_enroll_sub_';
 const LOCAL_ENROLL_CFG_PREFIX = 'ann_klee_student_enroll_cfg_v1_';
 const LOCAL_ENROLL_DIR_PREFIX = 'ann_klee_student_enroll_dir_v1_';
 const LOCAL_ENROLL_SUBS_KEY = 'ann_klee_student_enroll_subs_v1';
+const LOCAL_ENROLL_DEVICE_ID_KEY = 'ann_klee_enroll_device_id_v1';
+const LOCAL_ENROLL_OWNED_PREFIX = 'ann_klee_my_enrolled_students_v1_';
 const ENROLL_BROADCAST_CHANNEL = 'ann_klee_student_enroll_v1';
+
+/**
+ * Persistent anonymous device ID so one device can enroll multiple students (e.g., abbot/parent)
+ * and edit ONLY the students registered from THIS device — never other devices' records!
+ */
+export function getOrCreateEnrollDeviceId() {
+  if (typeof window === 'undefined') return 'server';
+  try {
+    let id = String(localStorage.getItem(LOCAL_ENROLL_DEVICE_ID_KEY) || '').trim();
+    if (!id) {
+      const rand = `${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 6)}`;
+      id = `dev_${Date.now().toString(36)}_${rand}`;
+      localStorage.setItem(LOCAL_ENROLL_DEVICE_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'dev_ephemeral';
+  }
+}
+
+function normalizeOwnerNameKey(name) {
+  return String(name || '')
+    .trim()
+    .replace(/\s+/g, '')
+    .toLowerCase();
+}
+
+export function getDeviceOwnedEnrollments(year) {
+  const y = normalizeEnrollYear(year);
+  const empty = { submissionIds: [], profileIds: [], studentIds: [], nameKeys: [] };
+  if (typeof window === 'undefined') return empty;
+  try {
+    const raw = localStorage.getItem(`${LOCAL_ENROLL_OWNED_PREFIX}${y}`);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw);
+    return {
+      submissionIds: Array.isArray(parsed?.submissionIds) ? parsed.submissionIds : [],
+      profileIds: Array.isArray(parsed?.profileIds) ? parsed.profileIds : [],
+      studentIds: Array.isArray(parsed?.studentIds) ? parsed.studentIds : [],
+      nameKeys: Array.isArray(parsed?.nameKeys) ? parsed.nameKeys : []
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function recordDeviceOwnedEnrollment(year, { submissionId = '', profileId = '', studentId = '', name = '' } = {}) {
+  const y = normalizeEnrollYear(year);
+  if (typeof window === 'undefined') return getDeviceOwnedEnrollments(y);
+  const cur = getDeviceOwnedEnrollments(y);
+  const addUnique = (arr, val) => {
+    const v = String(val || '').trim();
+    if (!v || arr.includes(v)) return arr;
+    return [v, ...arr].slice(0, 200);
+  };
+  const next = {
+    submissionIds: addUnique(cur.submissionIds, submissionId),
+    profileIds: addUnique(cur.profileIds, profileId),
+    studentIds: addUnique(cur.studentIds, studentId),
+    nameKeys: addUnique(cur.nameKeys, normalizeOwnerNameKey(name))
+  };
+  try {
+    localStorage.setItem(`${LOCAL_ENROLL_OWNED_PREFIX}${y}`, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+  return next;
+}
+
+export function isStudentOwnedByDevice(student, myDeviceId, ownedRegistry) {
+  if (!student) return false;
+  const devId = String(myDeviceId || '').trim();
+  const stuDev = String(student.submittedByDeviceId || '').trim();
+  if (stuDev) {
+    return Boolean(devId && stuDev === devId);
+  }
+  if (!ownedRegistry) return false;
+  const subId = String(student.onlineSubmissionId || '').trim();
+  if (subId && ownedRegistry.submissionIds.includes(subId)) return true;
+  const profId = String(student.profileId || student.id || '').trim();
+  if (profId && ownedRegistry.profileIds.includes(profId)) return true;
+  const sid = String(student.studentId || '').trim();
+  if (sid && ownedRegistry.studentIds.includes(sid)) return true;
+  const nk = normalizeOwnerNameKey(student.name);
+  if (nk && ownedRegistry.nameKeys.includes(nk)) return true;
+  return false;
+}
+
+export function isStudentClaimedByOtherDevice(student, myDeviceId) {
+  if (!student) return false;
+  const devId = String(myDeviceId || '').trim();
+  const stuDev = String(student.submittedByDeviceId || '').trim();
+  return Boolean(stuDev && devId && stuDev !== devId);
+}
 
 export const ENROLL_GRADE_OPTIONS = [
   { id: 'k', label: 'ថ្នាក់មត្តេយ្យ', masterGrade: 'មត្តេយ្យ' },
@@ -185,9 +333,33 @@ export async function publishReturningStudentDirectory(year, gradesData = {}) {
       if (!r || !r.name) return;
       entries.push({
         profileId: r.id || '',
+        onlineSubmissionId: r.onlineSubmissionId || '',
+        submittedVia: r.submittedVia || '',
+        submittedByDeviceId: r.submittedByDeviceId || '',
+        reEnrolledOnlineYear: r.reEnrolledOnlineYear || '',
+        status: r.status || 'ចាស់',
         studentId: String(r.studentId || '').trim(),
         name: String(r.name || '').trim(),
+        nameLatin: String(r.nameLatin || '').trim(),
         gender: r.gender || 'បព្វជិត',
+        monkRank: r.monkRank || '',
+        vassa: r.vassa || '',
+        templeName: r.templeName || '',
+        templeVillage: r.templeVillage || '',
+        templeCommune: r.templeCommune || '',
+        templeDistrict: r.templeDistrict || '',
+        templeProvince: r.templeProvince || '',
+        monkDocType: r.monkDocType || '',
+        monkDocNo: r.monkDocNo || '',
+        studentRole: r.studentRole || '',
+        studyPlace: r.studyPlace || '',
+        studyYear: r.studyYear || '',
+        enrollLunarDate: r.enrollLunarDate || '',
+        enrollSolarDate: r.enrollSolarDate || '',
+        enrollPlace: r.enrollPlace || '',
+        enrollFeePaid: Boolean(r.enrollFeePaid),
+        enrollFeeAmount: Number(r.enrollFeeAmount) || 0,
+        enrollFeePaidAt: r.enrollFeePaidAt || '',
         currentGradeKey: gKey,
         currentGradeLabel: gradeLabelMap[gKey] || '',
         suggestedNextGradeKey: nextGradeMap[gKey] || gKey,
@@ -222,7 +394,9 @@ export async function publishReturningStudentDirectory(year, gradesData = {}) {
         thirdPhone: r.thirdPhone || '',
         thirdPhoneOwner:
           r.thirdPhoneOwner === 'abbot' || r.thirdPhoneOwner === 'parents' ? r.thirdPhoneOwner : 'abbot',
-        photoUrl: r.photoUrl || ''
+        photoUrl: r.photoUrl || '',
+        enrollFormPhotoUrl: r.enrollFormPhotoUrl || '',
+        birthCertPhotoUrl: r.birthCertPhotoUrl || ''
       });
     });
   });
@@ -368,6 +542,8 @@ async function notifyAdminsStudentEnrollTelegram(payload) {
         ? [`📞 ទូរស័ព្ទទី ៣៖ <code>${escapeHtml(`${rec.thirdPhoneOwner === 'abbot' ? '(វត្ត) ' : '(ឪ/ម) '}${rec.thirdPhone}`)}</code>`]
         : []),
       `🖼 រូបថត ៤×៦៖ ${rec.photoUrl ? '✅ បានភ្ជាប់រួច' : '— មិនបានភ្ជាប់'}`,
+      `📋 រូបពាក្យចុះឈ្មោះ៖ ${rec.enrollFormPhotoUrl ? '✅ បានថតភ្ជាប់រួច' : '— មិនបានថត'}`,
+      `🪪 រូបសំបុត្រកំណើត៖ ${rec.birthCertPhotoUrl ? '✅ បានថតភ្ជាប់រួច' : '— មិនបានថត'}`,
       `📄 ស្ថានភាព៖ <b>${isReturning ? 'រក្សា ID ដើម • គ្មានស្ទួន' : 'រត់ចូលប្រវត្តិរូបសិស្សថ្មី + រងចាំ Test ស្វ័យប្រវត្តិ'}</b>`,
       `🕒 ម៉ោងដាក់ពាក្យ៖ ${escapeHtml(nowTime)}`
     ].join('\n');
@@ -393,13 +569,20 @@ async function notifyAdminsStudentEnrollTelegram(payload) {
 /**
  * Submit an Online Student Enrollment (either `enrollmentType: 'new'` or `'returning'`).
  */
-export async function submitOnlineStudentEnrollment(input, { year } = {}) {
+export async function submitOnlineStudentEnrollment(
+  input,
+  { year, existingSubmissionId = '', existingRecordId = '', deviceId = '' } = {}
+) {
   const y = normalizeEnrollYear(year);
   const now = new Date();
+  const nowIso = now.toISOString();
+  const liveDates = getLiveTodayKhmerDates(now, { useKhmerNumerals: true });
   const rand = Math.random().toString(36).slice(2, 7);
   const enrollmentType = input.enrollmentType === 'returning' ? 'returning' : 'new';
   const targetGradeKey = ['k', 'g1', 'g2', 'g3'].includes(input.targetGradeKey) ? input.targetGradeKey : 'k';
-  const submissionId = `${STUDENT_ENROLL_SUB_PREFIX}${y}_${enrollmentType}_${now.getTime()}_${rand}`;
+  const isUpdate = Boolean(existingSubmissionId);
+  const submissionId = existingSubmissionId || `${STUDENT_ENROLL_SUB_PREFIX}${y}_${enrollmentType}_${now.getTime()}_${rand}`;
+  const resolvedDeviceId = String(deviceId || input.submittedByDeviceId || getOrCreateEnrollDeviceId()).trim();
 
   const cleanStr = (v) => String(v ?? '').trim();
   const cleanPhone = toArabicDigits(cleanStr(input.guardianPhone)).replace(/[^0-9+]/g, '');
@@ -421,17 +604,39 @@ export async function submitOnlineStudentEnrollment(input, { year } = {}) {
   const resolvedThirdOwner =
     input.thirdPhoneOwner === 'abbot' || input.thirdPhoneOwner === 'parents' ? input.thirdPhoneOwner : 'abbot';
 
+  const placeName = cleanStr(input.enrollPlace) || 'ខេមវ័ន';
+  const defaultSolar = liveDates.solarDatePlace.replace(/^កំពង់ចាម\s*/, `${placeName}, `);
+
   const record = {
     id:
-      enrollmentType === 'returning' && input.existingProfileId
+      existingRecordId ||
+      (enrollmentType === 'returning' && input.existingProfileId
         ? input.existingProfileId
-        : `prof-${targetGradeKey}-online-${now.getTime()}-${rand}`,
+        : `prof-${targetGradeKey}-online-${now.getTime()}-${rand}`),
     onlineSubmissionId: submissionId,
     submittedVia: 'online',
-    submittedAt: now.toISOString(),
+    submittedByDeviceId: resolvedDeviceId,
+    submittedAt: input.submittedAt || nowIso,
+    updatedAt: nowIso,
     enrollmentType,
     name: cleanStr(input.name),
+    nameLatin: cleanStr(input.nameLatin).toUpperCase(),
     gender: cleanStr(input.gender) || 'បព្វជិត',
+    monkRank: cleanStr(input.monkRank),
+    vassa: cleanStr(input.vassa),
+    templeName: cleanStr(input.templeName),
+    templeVillage: cleanStr(input.templeVillage),
+    templeCommune: cleanStr(input.templeCommune),
+    templeDistrict: cleanStr(input.templeDistrict),
+    templeProvince: cleanStr(input.templeProvince),
+    monkDocType: cleanStr(input.monkDocType),
+    monkDocNo: cleanStr(input.monkDocNo),
+    studentRole: cleanStr(input.studentRole) || 'សមណៈសិស្ស',
+    studyPlace: cleanStr(input.studyPlace) || 'វត្តខេមវ័ន (បឹងស្នាយ)',
+    studyYear: cleanStr(input.studyYear),
+    enrollPlace: placeName,
+    enrollLunarDate: cleanStr(input.enrollLunarDate) || liveDates.lunarDateText,
+    enrollSolarDate: cleanStr(input.enrollSolarDate) || defaultSolar,
     status: enrollmentType === 'returning' ? 'ចាស់' : 'ថ្មី',
     dob: toArabicDigits(cleanStr(input.dob)),
     age: toArabicDigits(cleanStr(input.age)),
@@ -462,6 +667,20 @@ export async function submitOnlineStudentEnrollment(input, { year } = {}) {
         input.photoUrl.startsWith('data:image/'))
         ? input.photoUrl
         : '',
+    enrollFormPhotoUrl:
+      typeof input.enrollFormPhotoUrl === 'string' &&
+      (input.enrollFormPhotoUrl.startsWith('https://') ||
+        input.enrollFormPhotoUrl.startsWith('http://') ||
+        input.enrollFormPhotoUrl.startsWith('data:image/'))
+        ? input.enrollFormPhotoUrl
+        : '',
+    birthCertPhotoUrl:
+      typeof input.birthCertPhotoUrl === 'string' &&
+      (input.birthCertPhotoUrl.startsWith('https://') ||
+        input.birthCertPhotoUrl.startsWith('http://') ||
+        input.birthCertPhotoUrl.startsWith('data:image/'))
+        ? input.birthCertPhotoUrl
+        : '',
     reEnrolledOnlineYear: enrollmentType === 'returning' ? y : ''
   };
 
@@ -470,7 +689,10 @@ export async function submitOnlineStudentEnrollment(input, { year } = {}) {
     year: y,
     enrollmentType,
     targetGradeKey,
+    submittedByDeviceId: resolvedDeviceId,
     submittedAt: record.submittedAt,
+    updatedAt: record.updatedAt,
+    isUpdate,
     deleted: false,
     record
   };
@@ -481,7 +703,7 @@ export async function submitOnlineStudentEnrollment(input, { year } = {}) {
       {
         id: submissionId,
         data: payload,
-        updated_at: record.submittedAt
+        updated_at: record.updatedAt
       },
       { onConflict: 'id' }
     );
@@ -492,10 +714,16 @@ export async function submitOnlineStudentEnrollment(input, { year } = {}) {
   }
 
   saveLocalEnrollSub(payload);
+  recordDeviceOwnedEnrollment(y, {
+    submissionId,
+    profileId: record.id,
+    studentId: record.studentId,
+    name: record.name
+  });
   broadcastStudentEnroll({ type: 'new_student_enroll', payload });
   notifyAdminsStudentEnrollTelegram(payload).catch(() => {});
 
-  return { submissionId, enrollmentType, targetGradeKey, record, savedToCloud };
+  return { submissionId, enrollmentType, targetGradeKey, record, savedToCloud, isUpdate };
 }
 
 export async function fetchOnlineStudentEnrollments(year = null) {
@@ -531,7 +759,8 @@ export async function fetchOnlineStudentEnrollments(year = null) {
         ...p,
         submissionId: subId,
         year: normalizeEnrollYear(p.year || subId.slice(STUDENT_ENROLL_SUB_PREFIX.length, STUDENT_ENROLL_SUB_PREFIX.length + 4)),
-        submittedAt: p.submittedAt || row.updated_at || null
+        submittedAt: p.submittedAt || row.updated_at || null,
+        updatedAt: p.updatedAt || row.updated_at || p.submittedAt || null
       });
     });
 
@@ -596,7 +825,8 @@ export function subscribeToOnlineStudentEnrollments(onEnroll) {
               year: normalizeEnrollYear(
                 p.year || subId.slice(STUDENT_ENROLL_SUB_PREFIX.length, STUDENT_ENROLL_SUB_PREFIX.length + 4)
               ),
-              submittedAt: p.submittedAt || row.updated_at || new Date().toISOString()
+              submittedAt: p.submittedAt || row.updated_at || new Date().toISOString(),
+              updatedAt: p.updatedAt || row.updated_at || p.submittedAt || new Date().toISOString()
             });
           }
         )

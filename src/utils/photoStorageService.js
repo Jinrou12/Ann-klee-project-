@@ -452,6 +452,182 @@ export async function captureAndUploadPortrait4x6(videoEl, opts = {}) {
 }
 
 /**
+ * Resize & compress a full-page document photo (e.g. Enrollment Form / Birth Certificate)
+ * while strictly preserving its original document aspect ratio (NO 4x6 portrait crop!).
+ */
+async function processDocumentPhotoDataUrl(fileOrBlobOrDataUrl, { maxSide = 1400, quality = 0.84 } = {}) {
+  if (typeof fileOrBlobOrDataUrl === 'string' && fileOrBlobOrDataUrl.startsWith('data:image/')) {
+    return fileOrBlobOrDataUrl;
+  }
+  if (!fileOrBlobOrDataUrl) {
+    throw new Error('⚠️ មិនមានឯកសាររូបភាពសម្រាប់ផ្ទុកទេ!');
+  }
+
+  let bitmap = null;
+  let imgEl = null;
+  let objUrl = '';
+  try {
+    let srcW = 0;
+    let srcH = 0;
+    if (typeof createImageBitmap === 'function' && fileOrBlobOrDataUrl instanceof Blob) {
+      bitmap = await createImageBitmap(fileOrBlobOrDataUrl);
+      srcW = bitmap.width;
+      srcH = bitmap.height;
+    } else {
+      objUrl = URL.createObjectURL(fileOrBlobOrDataUrl);
+      imgEl = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('⚠️ មិនអាចអានឯកសាររូបភាពបានទេ!'));
+        img.src = objUrl;
+      });
+      srcW = imgEl.naturalWidth || imgEl.width;
+      srcH = imgEl.naturalHeight || imgEl.height;
+    }
+    if (!srcW || !srcH) {
+      throw new Error('⚠️ ទំហំរូបភាពមិនត្រឹមត្រូវទេ!');
+    }
+
+    const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
+    const dstW = Math.max(1, Math.round(srcW * scale));
+    const dstH = Math.max(1, Math.round(srcH * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = dstW;
+    canvas.height = dstH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('⚠️ Browser មិនគាំទ្រការបង្ហាប់រូបភាពទេ!');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, dstW, dstH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (bitmap) ctx.drawImage(bitmap, 0, 0, dstW, dstH);
+    else ctx.drawImage(imgEl, 0, 0, dstW, dstH);
+
+    let dataUrl = canvas.toDataURL('image/jpeg', quality);
+    if (dataUrl.length > 1_200_000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+    }
+    return dataUrl;
+  } finally {
+    if (bitmap && typeof bitmap.close === 'function') {
+      try {
+        bitmap.close();
+      } catch {
+        // ignore
+      }
+    }
+    if (objUrl) URL.revokeObjectURL(objUrl);
+  }
+}
+
+/**
+ * Capture full-page document frame from live webcam video WITHOUT mirroring (so Khmer text stays readable!).
+ */
+function captureDocumentFrameFromVideo(videoEl, { maxSide = 1400, quality = 0.86 } = {}) {
+  const vw = videoEl?.videoWidth || 0;
+  const vh = videoEl?.videoHeight || 0;
+  if (!vw || !vh) {
+    throw new Error('⚠️ កាមេរ៉ាមិនទាន់រួចរាល់ទេ សូមរង់ចាំ ១ វិនាទី!');
+  }
+  const scale = Math.min(1, maxSide / Math.max(vw, vh));
+  const dstW = Math.max(1, Math.round(vw * scale));
+  const dstH = Math.max(1, Math.round(vh * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = dstW;
+  canvas.height = dstH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('⚠️ Browser មិនគាំទ្រការថតរូបភាពទេ!');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, dstW, dstH);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(videoEl, 0, 0, dstW, dstH);
+  let dataUrl = canvas.toDataURL('image/jpeg', quality);
+  if (dataUrl.length > 1_200_000) {
+    dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+  }
+  return dataUrl;
+}
+
+/**
+ * Upload a full-page document photo (Enrollment Form / Birth Certificate) preserving full document aspect ratio.
+ */
+export async function uploadDocumentPhotoToStorage(
+  fileOrBlobOrDataUrl,
+  { category = 'students', entityHint = 'doc' } = {}
+) {
+  if (!supabase) {
+    throw new Error('⚠️ មិនទាន់បានភ្ជាប់ប្រព័ន្ធ Supabase Storage ទេ — មិនអាចផ្ទុករូបបានឡើយ!');
+  }
+
+  const dataUrl = await processDocumentPhotoDataUrl(fileOrBlobOrDataUrl, {
+    maxSide: 1400,
+    quality: 0.84
+  });
+
+  const jpegBlob = dataUrlToBlob(dataUrl);
+  const safeFolder = category === 'teachers' ? 'teachers' : 'students';
+  const safeHint =
+    String(entityHint || 'doc')
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 28) || 'doc';
+  const rand = Math.random().toString(36).slice(2, 7);
+  const objectPath = `${safeFolder}/${safeHint}_${Date.now()}_${rand}.jpg`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(PHOTO_STORAGE_BUCKET)
+    .upload(objectPath, jpegBlob, {
+      contentType: 'image/jpeg',
+      cacheControl: '31536000',
+      upsert: false
+    });
+
+  if (uploadError) {
+    const classified = classifyStorageError(uploadError);
+    if (classified.code !== 'NETWORK_ERROR') {
+      persistPhotoStorageHealth({
+        status: 'error',
+        code: classified.code,
+        title: classified.adminTitle,
+        message: classified.userMessage,
+        rawError: classified.raw
+      }).catch(() => {});
+
+      sendTelegramStorageAlert({
+        code: classified.code,
+        title: classified.adminTitle,
+        detail: `${classified.userMessage} (${classified.raw || 'No raw detail'})`
+      }).catch(() => {});
+    }
+    const err = new Error(classified.userMessage);
+    err.storageCode = classified.code;
+    throw err;
+  }
+
+  const { data: pubData } = supabase.storage.from(PHOTO_STORAGE_BUCKET).getPublicUrl(objectPath);
+  const publicUrl = pubData?.publicUrl || '';
+  if (!publicUrl) {
+    throw new Error('⚠️ ផ្ទុករូបឯកសាររួច តែមិនទទួលបាន Link រូបពី Supabase ទេ!');
+  }
+
+  checkPhotoStorageQuota({ force: false }).catch(() => {});
+
+  return {
+    publicUrl,
+    objectPath,
+    sizeBytes: jpegBlob.size
+  };
+}
+
+/**
+ * Capture full-page document directly from webcam video (unmirrored) and upload to Supabase Storage.
+ */
+export async function captureAndUploadDocumentPhoto(videoEl, opts = {}) {
+  const dataUrl = captureDocumentFrameFromVideo(videoEl);
+  return uploadDocumentPhotoToStorage(dataUrl, opts);
+}
+
+/**
  * Best-effort delete of an old photo from Supabase Storage when replaced or deleted by admin.
  */
 export async function deletePhotoFromStorageByUrl(photoUrl) {

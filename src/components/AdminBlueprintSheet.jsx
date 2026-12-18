@@ -214,7 +214,7 @@ function renderBlueprintBlock(block, key, defaultLineHeight) {
               marginTop: ln.marginTop || 0
             }}
           >
-            {ln.text}
+            {Array.isArray(ln.runs) ? renderBlueprintRuns(ln.runs) : ln.text}
           </div>
         ))}
       </div>

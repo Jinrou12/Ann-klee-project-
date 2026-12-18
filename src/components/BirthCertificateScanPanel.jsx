@@ -13,9 +13,10 @@ import {
 } from 'lucide-react';
 import { fileToBase64, rotateImageDataUrl } from '../utils/ocrCore';
 import {
-  scanBirthCertificateImage,
+  scanStudentDocumentImage,
   calculateAgeFromDob
 } from '../utils/birthCertOcrEngine';
+import { uploadDocumentPhotoToStorage } from '../utils/photoStorageService';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
 
 const GRADE_OPTIONS = [
@@ -67,6 +68,8 @@ export default function BirthCertificateScanPanel({
 }) {
   const [isDragging, setIsDragging] = useState(false);
   const [zoomItemId, setZoomItemId] = useState(null);
+  const [scanDocMode, setScanDocMode] = useState('auto'); // 'auto' | 'enroll_form' | 'birth_cert'
+  const [committingIds, setCommittingIds] = useState(() => new Set());
 
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
@@ -102,7 +105,7 @@ export default function BirthCertificateScanPanel({
   }, [gradesData]);
 
   const runScanForItem = useCallback(
-    async (itemId, dataUrl, fileSize, { skipAutoOrient = false, monkDefault = true } = {}) => {
+    async (itemId, dataUrl, fileSize, { skipAutoOrient = false, monkDefault = true, scanMode = 'auto' } = {}) => {
       if (processingIdsRef.current.has(itemId)) return;
       processingIdsRef.current.add(itemId);
 
@@ -116,10 +119,11 @@ export default function BirthCertificateScanPanel({
       patchItem({ status: 'scanning', stage: skipAutoOrient ? 'reading' : 'orienting', error: '' });
 
       try {
-        const res = await scanBirthCertificateImage({
+        const res = await scanStudentDocumentImage({
           dataUrl,
           originalFileSizeBytes: fileSize || 0,
           referenceYear: yNum,
+          scanMode,
           monkMaleDefault: monkDefault,
           skipAutoOrient,
           onStage: (stage) => patchItem({ stage })
@@ -132,7 +136,9 @@ export default function BirthCertificateScanPanel({
           error: '',
           previewUrl: res.rotatedDataUrl || prev.previewUrl,
           rotatedDegrees: res.rotatedDegrees || 0,
-          docKind: res.docKind || 'សំបុត្រកំណើត',
+          docType: res.docType || 'birth_cert',
+          docKind: res.docKind || (res.docType === 'enroll_form' ? 'ពាក្យសុំចុះឈ្មោះ' : 'សំបុត្រកំណើត'),
+          gradeKey: res.detectedGradeKey || prev.gradeKey,
           rawGender: res.rawGender || '',
           fatherName: res.fatherName || '',
           motherName: res.motherName || '',
@@ -147,7 +153,7 @@ export default function BirthCertificateScanPanel({
         patchItem({
           status: 'error',
           stage: 'error',
-          error: err?.message || 'មិនអាចអានសំបុត្រកំណើតបានទេ — សូមសាកម្ដងទៀត'
+          error: err?.message || 'មិនអាចអានឯកសារបានទេ — សូមសាកម្ដងទៀត'
         });
       } finally {
         processingIdsRef.current.delete(itemId);
@@ -162,6 +168,7 @@ export default function BirthCertificateScanPanel({
       const files = Array.from(rawFiles || []).filter((f) => f && /^image\//i.test(f.type || 'image/jpeg'));
       if (files.length === 0) return;
 
+      const modeForBatch = scanDocMode;
       const created = [];
       for (const file of files) {
         try {
@@ -169,14 +176,15 @@ export default function BirthCertificateScanPanel({
           const id = `bc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
           created.push({
             id,
-            fileName: file.name || 'birth-certificate.jpg',
+            fileName: file.name || 'student-doc.jpg',
             fileSize: file.size || 0,
             previewUrl: dataUrl,
             rotatedDegrees: 0,
             status: 'scanning',
             stage: 'orienting',
             error: '',
-            docKind: 'សំបុត្រកំណើត',
+            docType: modeForBatch === 'enroll_form' ? 'enroll_form' : 'birth_cert',
+            docKind: modeForBatch === 'enroll_form' ? 'ពាក្យសុំចុះឈ្មោះ' : 'សំបុត្រកំណើត',
             rawGender: '',
             fatherName: '',
             motherName: '',
@@ -184,7 +192,19 @@ export default function BirthCertificateScanPanel({
             defaultStatus: 'ថ្មី',
             profile: {
               name: '',
+              nameLatin: '',
               gender: 'បព្វជិត',
+              monkRank: '',
+              vassa: '',
+              templeName: '',
+              templeVillage: '',
+              templeCommune: '',
+              templeDistrict: '',
+              templeProvince: '',
+              monkDocType: '',
+              monkDocNo: '',
+              studentRole: '',
+              studyPlace: '',
               status: 'ថ្មី',
               dob: '',
               age: '',
@@ -194,7 +214,12 @@ export default function BirthCertificateScanPanel({
               province: '',
               fatherName: '',
               motherName: '',
-              guardianPhone: ''
+              guardianPhone: '',
+              guardianPhoneOwner: 'parents',
+              secondaryPhone: '',
+              secondaryPhoneOwner: 'abbot',
+              thirdPhone: '',
+              thirdPhoneOwner: 'abbot'
             }
           });
         } catch {
@@ -205,7 +230,7 @@ export default function BirthCertificateScanPanel({
       if (created.length === 0 || !mountedRef.current) return;
       setQueue((prev) => [...created, ...prev]);
 
-      // Process up to 2 birth certificates concurrently for crisp speed without rate-limit spikes
+      // Process up to 2 documents concurrently for crisp speed without rate-limit spikes
       const concurrency = 2;
       let cursor = 0;
       const worker = async () => {
@@ -213,13 +238,14 @@ export default function BirthCertificateScanPanel({
           const next = created[cursor++];
           await runScanForItem(next.id, next.previewUrl, next.fileSize, {
             skipAutoOrient: false,
-            monkDefault: true
+            monkDefault: true,
+            scanMode: modeForBatch
           });
         }
       };
       await Promise.all(Array.from({ length: Math.min(concurrency, created.length) }, worker));
     },
-    [canEdit, defaultGradeKey, runScanForItem, setQueue]
+    [canEdit, defaultGradeKey, runScanForItem, scanDocMode, setQueue]
   );
 
   // PC Clipboard Ctrl+V image paste support
@@ -260,6 +286,20 @@ export default function BirthCertificateScanPanel({
     setQueue((prev) => prev.map((it) => (it.id === itemId ? { ...it, gradeKey: nextGradeKey } : it)));
   };
 
+  const handleUpdateDocType = (itemId, nextDocType) => {
+    setQueue((prev) =>
+      prev.map((it) =>
+        it.id === itemId
+          ? {
+              ...it,
+              docType: nextDocType,
+              docKind: nextDocType === 'enroll_form' ? 'ពាក្យសុំចុះឈ្មោះ' : 'សំបុត្រកំណើត'
+            }
+          : it
+      )
+    );
+  };
+
   const handleRotateAndRescan = async (item, rescanAfter = true) => {
     if (!item?.previewUrl || processingIdsRef.current.has(item.id)) return;
     const rot = await rotateImageDataUrl(item.previewUrl, 90, 1600);
@@ -272,7 +312,8 @@ export default function BirthCertificateScanPanel({
     if (rescanAfter) {
       await runScanForItem(item.id, nextUrl, item.fileSize, {
         skipAutoOrient: true,
-        monkDefault: true
+        monkDefault: true,
+        scanMode: item.docType === 'enroll_form' ? 'enroll_form' : scanDocMode
       });
     }
   };
@@ -282,28 +323,62 @@ export default function BirthCertificateScanPanel({
     if (zoomItemId === itemId) setZoomItemId(null);
   };
 
-  const handleCommitSingle = (item) => {
-    if (!canEdit || !onCommitProfiles) return;
+  const prepareCommitEntryWithPhoto = async (item) => {
+    const trimmedName = String(item?.profile?.name || '').trim();
+    const isEnrollDoc = item?.docType === 'enroll_form';
+    let uploadedDocUrl = '';
+    if (item?.previewUrl) {
+      try {
+        const res = await uploadDocumentPhotoToStorage(item.previewUrl, {
+          category: 'students',
+          entityHint: `scan_${isEnrollDoc ? 'enroll' : 'birthcert'}`
+        });
+        uploadedDocUrl = res?.publicUrl || '';
+      } catch {
+        // Non-blocking: still commit the extracted profile text even if Storage is unreachable
+      }
+    }
+    return {
+      gradeKey: item.gradeKey || defaultGradeKey,
+      docType: isEnrollDoc ? 'enroll_form' : 'birth_cert',
+      profile: {
+        ...item.profile,
+        name: trimmedName,
+        dob: toArabicDigits(String(item.profile.dob || '')).trim(),
+        age: toArabicDigits(String(item.profile.age || '')).trim(),
+        fatherName: String(item.profile.fatherName || item.fatherName || '').trim(),
+        motherName: String(item.profile.motherName || item.motherName || '').trim(),
+        guardianPhone: toArabicDigits(String(item.profile.guardianPhone || '')).trim(),
+        secondaryPhone: toArabicDigits(String(item.profile.secondaryPhone || '')).trim(),
+        thirdPhone: toArabicDigits(String(item.profile.thirdPhone || '')).trim(),
+        ...(uploadedDocUrl
+          ? isEnrollDoc
+            ? { enrollFormPhotoUrl: uploadedDocUrl }
+            : { birthCertPhotoUrl: uploadedDocUrl }
+          : {})
+      }
+    };
+  };
+
+  const handleCommitSingle = async (item) => {
+    if (!canEdit || !onCommitProfiles || committingIds.has(item.id)) return;
     const trimmedName = String(item?.profile?.name || '').trim();
     if (!trimmedName) {
       alert('សូមបញ្ចូលគោត្តនាម-នាមសមណសិស្សជាមុនសិន!');
       return;
     }
-    onCommitProfiles([
-      {
-        gradeKey: item.gradeKey || defaultGradeKey,
-        profile: {
-          ...item.profile,
-          name: trimmedName,
-          dob: toArabicDigits(String(item.profile.dob || '')).trim(),
-          age: toArabicDigits(String(item.profile.age || '')).trim(),
-          fatherName: String(item.profile.fatherName || item.fatherName || '').trim(),
-          motherName: String(item.profile.motherName || item.motherName || '').trim(),
-          guardianPhone: toArabicDigits(String(item.profile.guardianPhone || '')).trim()
-        }
-      }
-    ]);
-    setQueue((prev) => prev.map((it) => (it.id === item.id ? { ...it, saved: true } : it)));
+    setCommittingIds((prev) => new Set([...prev, item.id]));
+    try {
+      const entry = await prepareCommitEntryWithPhoto(item);
+      onCommitProfiles([entry]);
+      setQueue((prev) => prev.map((it) => (it.id === item.id ? { ...it, saved: true } : it)));
+    } finally {
+      setCommittingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    }
   };
 
   const readyUnsavedItems = useMemo(
@@ -311,24 +386,25 @@ export default function BirthCertificateScanPanel({
     [queue]
   );
 
-  const handleCommitAll = () => {
+  const handleCommitAll = async () => {
     if (!canEdit || !onCommitProfiles || readyUnsavedItems.length === 0) return;
-    onCommitProfiles(
-      readyUnsavedItems.map((it) => ({
-        gradeKey: it.gradeKey || defaultGradeKey,
-        profile: {
-          ...it.profile,
-          name: String(it.profile.name || '').trim(),
-          dob: toArabicDigits(String(it.profile.dob || '')).trim(),
-          age: toArabicDigits(String(it.profile.age || '')).trim(),
-          fatherName: String(it.profile.fatherName || it.fatherName || '').trim(),
-          motherName: String(it.profile.motherName || it.motherName || '').trim(),
-          guardianPhone: toArabicDigits(String(it.profile.guardianPhone || '')).trim()
-        }
-      }))
-    );
-    const savedIds = new Set(readyUnsavedItems.map((it) => it.id));
-    setQueue((prev) => prev.map((it) => (savedIds.has(it.id) ? { ...it, saved: true } : it)));
+    const targetIds = readyUnsavedItems.map((it) => it.id);
+    setCommittingIds((prev) => new Set([...prev, ...targetIds]));
+    try {
+      const prepared = [];
+      for (const it of readyUnsavedItems) {
+        prepared.push(await prepareCommitEntryWithPhoto(it));
+      }
+      onCommitProfiles(prepared);
+      const savedIds = new Set(targetIds);
+      setQueue((prev) => prev.map((it) => (savedIds.has(it.id) ? { ...it, saved: true } : it)));
+    } finally {
+      setCommittingIds((prev) => {
+        const next = new Set(prev);
+        targetIds.forEach((id) => next.delete(id));
+        return next;
+      });
+    }
   };
 
   const zoomItem = zoomItemId ? queue.find((it) => it.id === zoomItemId) : null;
@@ -402,15 +478,46 @@ export default function BirthCertificateScanPanel({
             <Lock size={16} /> ទិន្នន័យកំពុងចាក់សោ — សូមបើកសិទ្ធិកែជាមុនសិន
           </div>
         ) : (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: isMobile ? 10 : 20,
-              maxWidth: 680,
-              margin: '0 auto'
-            }}
-          >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14, maxWidth: 680, margin: '0 auto' }}>
+            {/* Document Type Selector (Auto / Enrollment Form / Birth Cert) */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+              {[
+                { id: 'auto', label: isMobile ? 'ស្គាល់ទាំង ២' : 'ស្គាល់ស្វ័យប្រវត្តិ (ទាំង ២)' },
+                { id: 'enroll_form', label: 'ពាក្យសុំចុះឈ្មោះ' },
+                { id: 'birth_cert', label: 'សំបុត្រកំណើត' }
+              ].map((opt) => {
+                const active = scanDocMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setScanDocMode(opt.id)}
+                    style={{
+                      height: 34,
+                      padding: '0 8px',
+                      borderRadius: 10,
+                      border: `1.5px solid ${active ? '#0f766e' : '#cbd5e1'}`,
+                      background: active ? '#0f766e' : '#f8fafc',
+                      color: active ? '#ffffff' : '#334155',
+                      fontSize: isMobile ? 11.4 : 12.4,
+                      fontWeight: 800,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: isMobile ? 10 : 20
+              }}
+            >
             {/* Tile 1: Camera Capture (Emerald Viewfinder Tile) */}
             <button
               type="button"
@@ -468,6 +575,7 @@ export default function BirthCertificateScanPanel({
                 Upload រូបភាព
               </span>
             </button>
+            </div>
           </div>
         )}
       </div>
@@ -617,21 +725,43 @@ export default function BirthCertificateScanPanel({
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 4,
-                      fontSize: 11.5,
+                      fontSize: 11.2,
                       fontWeight: 700,
                       padding: '2px 8px',
                       borderRadius: 999,
-                      background: '#fef3c7',
-                      color: '#92400e',
-                      border: '1px solid #fcd34d'
+                      background: '#f0fdfa',
+                      color: '#0f766e',
+                      border: '1px solid #5eead4'
                     }}
                   >
-                    <AlertTriangle size={12} /> មានឈ្មោះស្រដៀងក្នុង {dupInfo.gradeLabel}
+                    🔄 មានឈ្មោះក្នុង {dupInfo.gradeLabel} — រក្សាទុកនឹងផ្គុំភ្ជាប់រូប Auto (មិនស្ទួន)
                   </span>
                 )}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                {!isSaved && (
+                  <select
+                    value={item.docType === 'enroll_form' ? 'enroll_form' : 'birth_cert'}
+                    onChange={(e) => handleUpdateDocType(item.id, e.target.value)}
+                    disabled={isScanning}
+                    title="ប្រភេទឯកសារភ្ជាប់"
+                    style={{
+                      height: 30,
+                      padding: '0 8px',
+                      borderRadius: 8,
+                      border: '1px solid #5eead4',
+                      background: '#f0fdfa',
+                      color: '#0f766e',
+                      fontSize: 11.8,
+                      fontWeight: 800,
+                      fontFamily: 'inherit'
+                    }}
+                  >
+                    <option value="enroll_form">📋 ពាក្យចុះឈ្មោះ</option>
+                    <option value="birth_cert">🪪 សំបុត្រកំណើត</option>
+                  </select>
+                )}
                 {!isSaved && (
                   <select
                     value={item.gradeKey || defaultGradeKey}
@@ -686,7 +816,8 @@ export default function BirthCertificateScanPanel({
                       onClick={() =>
                         runScanForItem(item.id, item.previewUrl, item.fileSize, {
                           skipAutoOrient: true,
-                          monkDefault: true
+                          monkDefault: true,
+                          scanMode: item.docType === 'enroll_form' ? 'enroll_form' : scanDocMode
                         })
                       }
                       title="ស្កេនម្ដងទៀត"
@@ -989,8 +1120,67 @@ export default function BirthCertificateScanPanel({
                       </div>
                     </div>
 
+                    {item.docType === 'enroll_form' && (
+                      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1.3fr 0.8fr 0.6fr 1.2fr 1fr', gap: 8, padding: 9, borderRadius: 10, background: '#f0f9ff', border: '1px solid #bae6fd' }}>
+                        <div>
+                          <label style={labelStyle}>អក្សរឡាតាំង</label>
+                          <input
+                            type="text"
+                            value={item.profile.nameLatin || ''}
+                            disabled={isSaved}
+                            onChange={(e) => handleUpdateField(item.id, 'nameLatin', e.target.value.toUpperCase())}
+                            placeholder="RUOS NARANN"
+                            style={fieldStyle}
+                          />
+                        </div>
+                        <div>
+                          <label style={labelStyle}>បួសជា</label>
+                          <select
+                            value={item.profile.monkRank || ''}
+                            disabled={isSaved}
+                            onChange={(e) => handleUpdateField(item.id, 'monkRank', e.target.value)}
+                            style={fieldStyle}
+                          >
+                            <option value="">—</option>
+                            <option value="សាមណេរ">សាមណេរ</option>
+                            <option value="ភិក្ខុ">ភិក្ខុ</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label style={labelStyle}>វស្សា</label>
+                          <input
+                            type="text"
+                            value={item.profile.vassa || ''}
+                            disabled={isSaved}
+                            onChange={(e) => handleUpdateField(item.id, 'vassa', e.target.value)}
+                            style={fieldStyle}
+                          />
+                        </div>
+                        <div>
+                          <label style={labelStyle}>នៅវត្ត</label>
+                          <input
+                            type="text"
+                            value={item.profile.templeName || ''}
+                            disabled={isSaved}
+                            onChange={(e) => handleUpdateField(item.id, 'templeName', e.target.value)}
+                            style={fieldStyle}
+                          />
+                        </div>
+                        <div style={{ gridColumn: isMobile ? 'span 2' : 'auto' }}>
+                          <label style={labelStyle}>លេខសង្ឃដីកា/ឆាយា</label>
+                          <input
+                            type="text"
+                            value={item.profile.monkDocNo || ''}
+                            disabled={isSaved}
+                            onChange={(e) => handleUpdateField(item.id, 'monkDocNo', e.target.value)}
+                            style={fieldStyle}
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     <div style={{ fontSize: 11.5, color: '#0369a1', fontWeight: 600 }}>
-                      💡 ពេលចុចបញ្ចូល នឹងរក្សាទុកចូលទាំង «ប្រវត្តិរូប ៤ ថ្នាក់» និង «បញ្ជីសិស្សមេ (⏳ រង់ចាំ Test)» ស្វ័យប្រវត្តិ
+                      💡 ពេលចុចរក្សាទុក ប្រព័ន្ធនឹងភ្ជាប់រូបឯកសារនេះចូល Cloud ស្វ័យប្រវត្តិ (បើសិស្សមានឈ្មោះរួច នឹងផ្គុំបំពេញគ្នាមិនស្ទួន)
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
@@ -1019,7 +1209,7 @@ export default function BirthCertificateScanPanel({
                         <button
                           type="button"
                           onClick={() => handleCommitSingle(item)}
-                          disabled={!String(item.profile?.name || '').trim()}
+                          disabled={!String(item.profile?.name || '').trim() || committingIds.has(item.id)}
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -1027,15 +1217,26 @@ export default function BirthCertificateScanPanel({
                             padding: '8px 16px',
                             borderRadius: 9,
                             border: 'none',
-                            background: String(item.profile?.name || '').trim() ? '#0f766e' : '#94a3b8',
+                            background:
+                              String(item.profile?.name || '').trim() && !committingIds.has(item.id)
+                                ? '#0f766e'
+                                : '#94a3b8',
                             color: '#ffffff',
                             fontSize: 12.8,
                             fontWeight: 800,
                             fontFamily: 'inherit',
-                            cursor: String(item.profile?.name || '').trim() ? 'pointer' : 'not-allowed'
+                            cursor:
+                              String(item.profile?.name || '').trim() && !committingIds.has(item.id)
+                                ? 'pointer'
+                                : 'not-allowed'
                           }}
                         >
-                          <CheckCircle2 size={15} /> បញ្ចូលទៅ {targetGradeObj.label}
+                          <CheckCircle2 size={15} />{' '}
+                          {committingIds.has(item.id)
+                            ? 'កំពុងភ្ជាប់រូប & រក្សាទុក...'
+                            : dupInfo
+                              ? `ផ្គុំបញ្ចូលទៅ ${dupInfo.gradeLabel}`
+                              : `បញ្ចូលទៅ ${targetGradeObj.label}`}
                         </button>
                       )}
                     </div>

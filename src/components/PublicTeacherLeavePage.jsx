@@ -8,8 +8,12 @@ import {
   Calendar,
   Send,
   RefreshCw,
-  Phone
+  Phone,
+  Edit3
 } from 'lucide-react';
+import A4SheetScaler from './A4SheetScaler';
+import AdminBlueprintSheet from './AdminBlueprintSheet';
+import { TEACHER_ROLE_OPTIONS, buildTeacherLeaveBlueprint } from '../utils/adminDocBlueprint';
 import {
   fetchTeacherHrConfig,
   submitOnlineTeacherLeave,
@@ -20,7 +24,7 @@ import { getLiveTodayKhmerDates, getLocalIsoDateKey } from '../utils/khmerCalend
 import { toKhmerDigits } from '../utils/khmerNumerals';
 
 const GENDER_OPTIONS = ['បព្វជិត', 'ប្រុស', 'ស្រី'];
-const POSITION_CHIPS = ['គ្រូបង្រៀន', 'គ្រូស្ម័គ្រចិត្ត', 'គ្រូជាប់កិច្ចសន្យា'];
+const POSITION_CHIPS = TEACHER_ROLE_OPTIONS.map((o) => o.fullLabel);
 const CLASS_CHIPS = [
   'បង្រៀនថ្នាក់មត្តេយ្យ',
   'បង្រៀនថ្នាក់ទី១',
@@ -105,7 +109,7 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
 
   const [teacherName, setTeacherName] = useState('');
   const [gender, setGender] = useState('');
-  const [position, setPosition] = useState('គ្រូបង្រៀន');
+  const [position, setPosition] = useState('គ្រូបង្រៀនក្របខណ្ឌ');
   const [subjectOrClass, setSubjectOrClass] = useState('');
   const [phone, setPhone] = useState('');
 
@@ -118,6 +122,7 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedResult, setSubmittedResult] = useState(null);
+  const [editingMeta, setEditingMeta] = useState(null);
 
   useEffect(() => {
     document.title = `ពាក្យសុំច្បាប់ឈប់សម្រាកគ្រូ ${yearKh} — ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង`;
@@ -176,18 +181,21 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
       return;
     }
 
+    const isEditingExisting = Boolean(editingMeta?.submissionId);
     const sigKey = `leave|${teacherName.trim()}|${fromIso}|${toIso}|${year}`;
-    try {
-      const lastRaw = sessionStorage.getItem('ann_klee_last_leave_submit');
-      if (lastRaw) {
-        const last = JSON.parse(lastRaw);
-        if (last.sig === sigKey && Date.now() - last.at < 30000) {
-          setSubmitError('ពាក្យសុំច្បាប់នេះទើបតែបានបញ្ជូនរួចហើយ! សូមរង់ចាំបន្តិចបើចង់ផ្ញើម្ដងទៀត។');
-          return;
+    if (!isEditingExisting) {
+      try {
+        const lastRaw = sessionStorage.getItem('ann_klee_last_leave_submit');
+        if (lastRaw) {
+          const last = JSON.parse(lastRaw);
+          if (last.sig === sigKey && Date.now() - last.at < 30000) {
+            setSubmitError('ពាក្យសុំច្បាប់នេះទើបតែបានបញ្ជូនរួចហើយ! សូមរង់ចាំបន្តិចបើចង់ផ្ញើម្ដងទៀត។');
+            return;
+          }
         }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
     }
 
     setSubmitting(true);
@@ -204,15 +212,20 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
         {
           teacherName: teacherName.trim(),
           gender,
-          position: position.trim() || 'គ្រូបង្រៀន',
+          position: position.trim() || 'គ្រូបង្រៀនក្របខណ្ឌ',
           subjectOrClass: subjectOrClass.trim(),
           phone: phone.trim(),
           daysCount: effectiveDays,
           fromDate: fromDateKh,
           toDate: toDateKh,
-          reason: reason.trim()
+          reason: reason.trim(),
+          ...(editingMeta?.submittedAt ? { submittedAt: editingMeta.submittedAt } : {})
         },
-        { year }
+        {
+          year,
+          existingSubmissionId: editingMeta?.submissionId || '',
+          existingRecordId: editingMeta?.recordId || ''
+        }
       );
 
       try {
@@ -221,6 +234,11 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
         // ignore
       }
 
+      setEditingMeta({
+        submissionId: result.submissionId,
+        recordId: result.record?.id || '',
+        submittedAt: result.record?.submittedAt || ''
+      });
       setSubmittedResult(result);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -230,11 +248,25 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
     }
   };
 
+  const handleEditSubmittedAgain = () => {
+    if (!submittedResult) return;
+    setEditingMeta({
+      submissionId: submittedResult.submissionId,
+      recordId: submittedResult.record?.id || '',
+      submittedAt: submittedResult.record?.submittedAt || ''
+    });
+    setSubmittedResult(null);
+    setSubmitError('');
+    setErrors({});
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleReset = () => {
     setSubmittedResult(null);
+    setEditingMeta(null);
     setTeacherName('');
     setGender('');
-    setPosition('គ្រូបង្រៀន');
+    setPosition('គ្រូបង្រៀនក្របខណ្ឌ');
     setSubjectOrClass('');
     setPhone('');
     setFromIso(todayIso);
@@ -245,6 +277,11 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
     setSubmitError('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const submittedBlueprint = useMemo(() => {
+    if (!submittedResult?.record) return null;
+    return buildTeacherLeaveBlueprint(submittedResult.record, { activeYear: year, useKhmerNumerals: true });
+  }, [submittedResult, year]);
 
   return (
     <div
@@ -319,7 +356,7 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
         </div>
       </header>
 
-      <main style={{ maxWidth: 620, margin: '-14px auto 0', padding: '0 14px' }}>
+      <main style={{ maxWidth: submittedResult ? 860 : 620, margin: '-14px auto 0', padding: '0 14px' }}>
         {loadingConfig ? (
           <div style={{ ...sectionCardStyle, alignItems: 'center', padding: '42px 20px', textAlign: 'center' }}>
             <RefreshCw size={28} color="#be123c" style={{ animation: 'agyPublicSpin 1s linear infinite' }} />
@@ -363,32 +400,71 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
             </button>
           </form>
         ) : submittedResult ? (
-          <div style={{ ...sectionCardStyle, padding: '28px 20px', alignItems: 'center', textAlign: 'center' }}>
-            <div style={{ width: 66, height: 66, borderRadius: '50%', background: '#dcfce7', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <CheckCircle2 size={38} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ ...sectionCardStyle, padding: '16px 16px', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                  <div style={{ width: 42, height: 42, borderRadius: '50%', background: '#dcfce7', color: '#15803d', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <CheckCircle2 size={24} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 800, color: '#15803d' }}>
+                      {submittedResult.isUpdate ? 'បានកែសម្រួលពាក្យសុំច្បាប់រួចរាល់!' : 'បានបញ្ជូនពាក្យសុំច្បាប់រួចរាល់!'}
+                    </h2>
+                    <div style={{ fontSize: 12.6, color: '#475569', marginTop: 2 }}>
+                      សូមពិនិត្យក្រដាសពាក្យសុំច្បាប់ខាងក្រោម — បើឃើញខុស អាចចុច «កែព័ត៌មានម្ដងទៀត» បានភ្លាម។
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={handleEditSubmittedAgain}
+                    style={{
+                      height: 40,
+                      padding: '0 15px',
+                      borderRadius: 11,
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
+                      color: '#ffffff',
+                      fontSize: 13.5,
+                      fontWeight: 800,
+                      fontFamily: 'inherit',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      cursor: 'pointer',
+                      boxShadow: '0 4px 12px rgba(180, 83, 9, 0.25)'
+                    }}
+                  >
+                    <Edit3 size={15} />
+                    <span>កែព័ត៌មានម្ដងទៀត</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    style={{ height: 40, padding: '0 14px', borderRadius: 11, border: '1.5px solid #cbd5e1', background: '#ffffff', color: '#1e293b', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                  >
+                    + សុំច្បាប់ថ្មី
+                  </button>
+                </div>
+              </div>
             </div>
-            <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#15803d' }}>
-              បានបញ្ជូនពាក្យសុំច្បាប់រួចរាល់!
-            </h2>
-            <p style={{ margin: 0, fontSize: 14, color: '#334155', lineHeight: 1.7 }}>
-              ពាក្យសុំច្បាប់ឈប់សម្រាករបស់អ្នកត្រូវបានបញ្ជូនចូលប្រព័ន្ធសាលា និងជូនដំណឹងទៅរដ្ឋបាលសាលាដោយស្វ័យប្រវត្តិរួចរាល់ហើយ។
-            </p>
-            <div style={{ width: '100%', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, textAlign: 'left', fontSize: 13.5, lineHeight: 1.75, boxSizing: 'border-box' }}>
-              <div><strong>ឈ្មោះគ្រូ៖</strong> {submittedResult.record.teacherName} ({submittedResult.record.gender})</div>
-              <div><strong>ថ្នាក់/មុខវិជ្ជា៖</strong> {submittedResult.record.subjectOrClass}</div>
-              <div><strong>រយៈពេល៖</strong> {submittedResult.record.daysCount} ថ្ងៃ ({submittedResult.record.fromDate} → {submittedResult.record.toDate})</div>
-              <div><strong>មូលហេតុ៖</strong> {submittedResult.record.reason}</div>
+
+            <div style={{ background: '#e2e8f0', borderRadius: 16, padding: '14px 8px', border: '1px solid #cbd5e1' }}>
+              <A4SheetScaler orientation="portrait">
+                <AdminBlueprintSheet id="public-teacher-leave-a4" blueprint={submittedBlueprint} />
+              </A4SheetScaler>
             </div>
-            <button
-              type="button"
-              onClick={handleReset}
-              style={{ marginTop: 6, height: 44, padding: '0 22px', borderRadius: 12, border: '1.5px solid #cbd5e1', background: '#ffffff', color: '#1e293b', fontSize: 14, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-            >
-              បំពេញពាក្យសុំច្បាប់ថ្មីមួយទៀត
-            </button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {editingMeta?.submissionId && (
+              <div style={{ background: '#fffbeb', border: '1.5px solid #f59e0b', color: '#92400e', borderRadius: 13, padding: '11px 14px', fontSize: 13.2, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 9 }}>
+                <Edit3 size={17} style={{ flexShrink: 0 }} />
+                <span>កំពុងកែសម្រួលពាក្យសុំច្បាប់ដែលបានដាក់ — ពេលរក្សាទុក ប្រព័ន្ធនឹង Update លើក្រដាសដដែល (មិនស្ទួន)។</span>
+              </div>
+            )}
             {submitError && (
               <div style={{ background: '#fef2f2', border: '1.5px solid #fca5a5', color: '#b91c1c', borderRadius: 13, padding: '12px 14px', fontSize: 13.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 9 }}>
                 <AlertCircle size={18} style={{ flexShrink: 0 }} />
@@ -678,7 +754,13 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
               }}
             >
               {submitting ? <RefreshCw size={18} /> : <Send size={18} />}
-              <span>{submitting ? 'កំពុងបញ្ជូនពាក្យសុំច្បាប់...' : 'បញ្ជូនពាក្យសុំច្បាប់គ្រូ'}</span>
+              <span>
+                {submitting
+                  ? 'កំពុងបញ្ជូនពាក្យសុំច្បាប់...'
+                  : editingMeta?.submissionId
+                    ? 'រក្សាទុកការកែសម្រួល និងមើលក្រដាស'
+                    : 'បញ្ជូនពាក្យសុំច្បាប់គ្រូ'}
+              </span>
             </button>
           </form>
         )}

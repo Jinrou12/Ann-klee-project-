@@ -490,7 +490,7 @@ function escapeHtml(str) {
 /**
  * Non-blocking Telegram alert to school admins whenever a teacher submits any online HR form.
  */
-async function notifyAdminsOnTelegram(record, year, formType = 'application') {
+async function notifyAdminsOnTelegram(record, year, formType = 'application', { isUpdate = false } = {}) {
   try {
     const token = cleanBotToken(DEFAULT_TELEGRAM_CONFIG.botToken);
     if (!token) return;
@@ -529,9 +529,12 @@ async function notifyAdminsOnTelegram(record, year, formType = 'application') {
       ];
     } else {
       lines = [
-        '📥 <b>មានពាក្យសុំបម្រើការងារគ្រូថ្មី (Online)</b>',
+        isUpdate
+          ? '✏️ <b>បានកែសម្រួលពាក្យសុំបម្រើការងារ Online</b>'
+          : '📥 <b>មានពាក្យសុំបម្រើការងារថ្មី (Online)</b>',
         '🏫 <b>ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង</b>',
         `👤 ឈ្មោះ៖ <b>${escapeHtml(record.nameKh || '—')}</b>${record.nameLatin ? ` (${escapeHtml(record.nameLatin)})` : ''}`,
+        ...(record.roleType ? [`💼 មុខតំណែង៖ <b>${escapeHtml(record.roleType)}</b>`] : []),
         `⚧ ភេទ៖ ${escapeHtml(record.gender || '—')} • អាយុ៖ ${escapeHtml(record.age || '—')}`,
         `🎓 កម្រិតវប្បធម៌៖ ${escapeHtml(record.education || '—')}`,
         `📞 ទូរស័ព្ទ៖ <code>${escapeHtml(record.phone || '—')}</code>`,
@@ -561,12 +564,15 @@ async function notifyAdminsOnTelegram(record, year, formType = 'application') {
   }
 }
 
-async function persistOnlineHrSubmission({ submissionId, formType, year, record }) {
+async function persistOnlineHrSubmission({ submissionId, formType, year, record, isUpdate = false }) {
+  const nowIso = new Date().toISOString();
   const payload = {
     submissionId,
     formType: normalizeIntakeFormType(formType),
     year: normalizeIntakeYear(year),
-    submittedAt: record.submittedAt,
+    submittedAt: record.submittedAt || nowIso,
+    updatedAt: record.updatedAt || nowIso,
+    isUpdate: Boolean(isUpdate),
     deleted: false,
     record
   };
@@ -577,7 +583,7 @@ async function persistOnlineHrSubmission({ submissionId, formType, year, record 
       {
         id: submissionId,
         data: payload,
-        updated_at: record.submittedAt
+        updated_at: payload.updatedAt
       },
       { onConflict: 'id' }
     );
@@ -590,29 +596,36 @@ async function persistOnlineHrSubmission({ submissionId, formType, year, record 
   saveLocalSubmissionFallback(payload);
   broadcastIntakeEvent({ type: 'new_submission', payload });
 
-  notifyAdminsOnTelegram(record, payload.year, payload.formType).catch(() => {});
+  notifyAdminsOnTelegram(record, payload.year, payload.formType, { isUpdate }).catch(() => {});
 
-  return { submissionId, formType: payload.formType, record, savedToCloud };
+  return { submissionId, formType: payload.formType, record, savedToCloud, isUpdate: Boolean(isUpdate) };
 }
 
 /**
  * 1. Submit Online Teacher Employment Application (shared across Request + CV + Contract)
  */
-export async function submitOnlineTeacherApplication(formInput, { year } = {}) {
+export async function submitOnlineTeacherApplication(
+  formInput,
+  { year, existingSubmissionId = '', existingRecordId = '' } = {}
+) {
   const y = normalizeIntakeYear(year);
   const yKh = toKhmerDigits(y);
   const now = new Date();
+  const nowIso = now.toISOString();
   const liveDates = getLiveTodayKhmerDates(now, { useKhmerNumerals: true });
   const rand = Math.random().toString(36).slice(2, 7);
-  const submissionId = `${TEACHER_APPLY_SUB_PREFIX}${y}_${now.getTime()}_${rand}`;
+  const isUpdate = Boolean(existingSubmissionId);
+  const submissionId = existingSubmissionId || `${TEACHER_APPLY_SUB_PREFIX}${y}_${now.getTime()}_${rand}`;
 
   const cleanStr = (v) => String(v ?? '').trim();
   const record = {
-    id: `app-online-${now.getTime()}-${rand}`,
+    id: existingRecordId || `app-online-${now.getTime()}-${rand}`,
     onlineSubmissionId: submissionId,
     submittedVia: 'online',
-    submittedAt: now.toISOString(),
+    submittedAt: formInput.submittedAt || nowIso,
+    updatedAt: nowIso,
     yearText: yKh,
+    roleType: cleanStr(formInput.roleType || formInput.position),
     nameKh: cleanStr(formInput.nameKh),
     nameLatin: cleanStr(formInput.nameLatin).toUpperCase(),
     gender: cleanStr(formInput.gender),
@@ -643,26 +656,32 @@ export async function submitOnlineTeacherApplication(formInput, { year } = {}) {
         : ''
   };
 
-  return persistOnlineHrSubmission({ submissionId, formType: 'application', year: y, record });
+  return persistOnlineHrSubmission({ submissionId, formType: 'application', year: y, record, isUpdate });
 }
 
 /**
  * 2. Submit Online Teacher Administrative Certificate Request (វិញ្ញាបនបត្ររដ្ឋបាលគ្រូ)
  */
-export async function submitOnlineTeacherCertificate(formInput, { year } = {}) {
+export async function submitOnlineTeacherCertificate(
+  formInput,
+  { year, existingSubmissionId = '', existingRecordId = '' } = {}
+) {
   const y = normalizeIntakeYear(year);
   const now = new Date();
+  const nowIso = now.toISOString();
   const liveDates = getLiveTodayKhmerDates(now, { useKhmerNumerals: true });
   const rand = Math.random().toString(36).slice(2, 7);
-  const submissionId = `${TEACHER_APPLY_SUB_PREFIX}${y}_cert_${now.getTime()}_${rand}`;
+  const isUpdate = Boolean(existingSubmissionId);
+  const submissionId = existingSubmissionId || `${TEACHER_APPLY_SUB_PREFIX}${y}_cert_${now.getTime()}_${rand}`;
 
   const cleanStr = (v) => String(v ?? '').trim();
-  const pos = cleanStr(formInput.position) || 'គ្រូជាប់កិច្ចសន្យា';
+  const pos = cleanStr(formInput.position) || 'គ្រូបង្រៀនកិច្ចសន្យា';
   const record = {
-    id: `cert-online-${now.getTime()}-${rand}`,
+    id: existingRecordId || `cert-online-${now.getTime()}-${rand}`,
     onlineSubmissionId: submissionId,
     submittedVia: 'online',
-    submittedAt: now.toISOString(),
+    submittedAt: formInput.submittedAt || nowIso,
+    updatedAt: nowIso,
     ministryLine: 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម',
     schoolLine: 'ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
     districtLine: 'ក្រុងកំពង់ចាម',
@@ -685,31 +704,37 @@ export async function submitOnlineTeacherCertificate(formInput, { year } = {}) {
     signerTitle: 'នាយកសាលា'
   };
 
-  return persistOnlineHrSubmission({ submissionId, formType: 'certificate', year: y, record });
+  return persistOnlineHrSubmission({ submissionId, formType: 'certificate', year: y, record, isUpdate });
 }
 
 /**
  * 3. Submit Online Teacher Leave Request (ពាក្យសុំច្បាប់ឈប់សម្រាកគ្រូ)
  */
-export async function submitOnlineTeacherLeave(formInput, { year } = {}) {
+export async function submitOnlineTeacherLeave(
+  formInput,
+  { year, existingSubmissionId = '', existingRecordId = '' } = {}
+) {
   const y = normalizeIntakeYear(year);
   const now = new Date();
+  const nowIso = now.toISOString();
   const liveDates = getLiveTodayKhmerDates(now, { useKhmerNumerals: true });
   const rand = Math.random().toString(36).slice(2, 7);
-  const submissionId = `${TEACHER_APPLY_SUB_PREFIX}${y}_leave_${now.getTime()}_${rand}`;
+  const isUpdate = Boolean(existingSubmissionId);
+  const submissionId = existingSubmissionId || `${TEACHER_APPLY_SUB_PREFIX}${y}_leave_${now.getTime()}_${rand}`;
 
   const cleanStr = (v) => String(v ?? '').trim();
   const record = {
-    id: `tleave-online-${now.getTime()}-${rand}`,
+    id: existingRecordId || `tleave-online-${now.getTime()}-${rand}`,
     onlineSubmissionId: submissionId,
     submittedVia: 'online',
-    submittedAt: now.toISOString(),
+    submittedAt: formInput.submittedAt || nowIso,
+    updatedAt: nowIso,
     ministryLine: 'មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម',
     schoolLine: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
     districtLine: 'ក្រុងកំពង់ចាម',
     teacherName: cleanStr(formInput.teacherName),
     gender: cleanStr(formInput.gender),
-    position: cleanStr(formInput.position) || 'គ្រូបង្រៀន',
+    position: cleanStr(formInput.position) || 'គ្រូបង្រៀនក្របខណ្ឌ',
     subjectOrClass: cleanStr(formInput.subjectOrClass),
     phone: cleanStr(formInput.phone),
     daysCount: cleanStr(formInput.daysCount),
@@ -721,7 +746,7 @@ export async function submitOnlineTeacherLeave(formInput, { year } = {}) {
     solarDate: liveDates.solarDatePlace
   };
 
-  return persistOnlineHrSubmission({ submissionId, formType: 'leave', year: y, record });
+  return persistOnlineHrSubmission({ submissionId, formType: 'leave', year: y, record, isUpdate });
 }
 
 /**
@@ -770,7 +795,8 @@ export async function fetchOnlineTeacherSubmissions(year = null) {
         formType: inferredType,
         submissionId: subId,
         year: normalizeIntakeYear(p.year || subId.slice(TEACHER_APPLY_SUB_PREFIX.length, TEACHER_APPLY_SUB_PREFIX.length + 4)),
-        submittedAt: p.submittedAt || row.updated_at || null
+        submittedAt: p.submittedAt || row.updated_at || null,
+        updatedAt: p.updatedAt || row.updated_at || p.submittedAt || null
       });
     });
 
@@ -851,7 +877,8 @@ export function subscribeToOnlineTeacherSubmissions(onSubmission) {
               year: normalizeIntakeYear(
                 p.year || subId.slice(TEACHER_APPLY_SUB_PREFIX.length, TEACHER_APPLY_SUB_PREFIX.length + 4)
               ),
-              submittedAt: p.submittedAt || row.updated_at || new Date().toISOString()
+              submittedAt: p.submittedAt || row.updated_at || new Date().toISOString(),
+              updatedAt: p.updatedAt || row.updated_at || p.submittedAt || new Date().toISOString()
             });
           }
         )
