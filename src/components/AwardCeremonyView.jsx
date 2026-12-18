@@ -9,6 +9,7 @@ import {
   Sparkles,
   Printer
 } from 'lucide-react';
+import { useRegisterMobileSubTabs } from '../utils/mobileSubTabBus';
 import OfficialWelcomeSpeechDocument, {
   ThreeDArrowBullet,
   WingdingsCheckBullet,
@@ -1226,6 +1227,58 @@ export default function AwardCeremonyView({
     }
   ];
 
+  useRegisterMobileSubTabs('award_ceremony', isMobile, {
+    activeId: activeDocTab,
+    tabs: [
+      {
+        id: 'welcome',
+        label: 'កិច្ចស្វាគមន៍',
+        icon: BookOpen,
+        iconColor: '#b45309',
+        iconBg: '#fef3c7',
+        activeGrad: 'linear-gradient(135deg, #d97706 0%, #92400e 100%)',
+        activeBg: '#fffbeb',
+        activeBorder: '#fcd34d',
+        glow: 'rgba(180, 83, 9, 0.3)',
+        badge: null
+      },
+      {
+        id: 'report',
+        label: 'របាយការណ៍',
+        icon: FileText,
+        iconColor: '#0284c7',
+        iconBg: '#e0f2fe',
+        activeGrad: 'linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%)',
+        activeBg: '#f0f9ff',
+        activeBorder: '#7dd3fc',
+        glow: 'rgba(2, 132, 199, 0.3)',
+        badge: null
+      },
+      {
+        id: 'finance',
+        label: 'ចំណូល-ចំណាយ',
+        icon: DollarSign,
+        iconColor: '#16a34a',
+        iconBg: '#dcfce7',
+        activeGrad: 'linear-gradient(135deg, #22c55e 0%, #15803d 100%)',
+        activeBg: '#f0fdf4',
+        activeBorder: '#86efac',
+        glow: 'rgba(22, 163, 74, 0.3)',
+        badge: null
+      }
+    ],
+    onSelect: (tabId) => {
+      if (tabId === activeDocTab) return;
+      if (isEditing && hasUnsavedChanges) {
+        if (!window.confirm('បងមានការកែប្រែដែលមិនទាន់បានរក្សាទុក។ តើបងពិតជាចង់ប្ដូរផ្ទាំង និងបោះបង់ការកែប្រែនេះមែនទេ?')) {
+          return;
+        }
+      }
+      setActiveDocTab(tabId);
+      handleCloseEditMode(true);
+    }
+  });
+
   return (
     <div className="award-ceremony-workspace" style={{ paddingBottom: isMobile ? 90 : 32 }}>
       {/* ================================================================== */}
@@ -1284,7 +1337,8 @@ export default function AwardCeremonyView({
           </div>
         )}
 
-        {/* Row 1: 3 Full-Width Segmented Paper Tabs */}
+        {/* Row 1: 3 Full-Width Segmented Paper Tabs (PC only; Mobile uses fixed Bottom Navigation Bar) */}
+        {!isMobile && (
         <div
           role="tablist"
           aria-label="ឯកសារចែកបណ្ណសរសើរ"
@@ -1378,6 +1432,7 @@ export default function AwardCeremonyView({
             );
           })}
         </div>
+        )}
 
         {/* Row 2: Action Buttons for ALL 3 Ceremony Papers (PC & Mobile /mp) */}
         {isMobile ? (
@@ -1387,11 +1442,11 @@ export default function AwardCeremonyView({
                   display: 'grid',
                   gridTemplateColumns:
                     canEdit && canDownloadPdf
-                      ? 'repeat(2, 1fr)'
+                      ? '0.92fr 0.88fr 1.28fr 0.92fr'
                       : canDownloadPdf
-                        ? 'repeat(3, 1fr)'
+                        ? '0.95fr 1.25fr 0.95fr'
                         : '1fr',
-                  gap: 6
+                  gap: 5
                 }}
               >
                 {canEdit && (
@@ -1402,21 +1457,21 @@ export default function AwardCeremonyView({
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: 5,
+                      gap: 3,
                       background: isEditing ? '#b45309' : '#f1f5f9',
                       border: isEditing ? '1px solid #92400e' : '1px solid #cbd5e1',
                       color: isEditing ? '#ffffff' : '#1e293b',
-                      padding: '9px 6px',
+                      padding: '8px 4px',
                       borderRadius: 8,
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: 700,
                       cursor: 'pointer',
                       width: '100%',
                       whiteSpace: 'nowrap'
                     }}
                   >
-                    <Edit3 size={14} />
-                    <span>{isEditing ? 'បិទ Edit Mode' : 'កែប្រែទិន្នន័យ'}</span>
+                    <Edit3 size={13.5} />
+                    <span>{isEditing ? 'បិទ Edit' : 'កែប្រែ'}</span>
                   </button>
                 )}
 
@@ -1430,13 +1485,13 @@ export default function AwardCeremonyView({
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: 5,
+                        gap: 3,
                         background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
                         border: 'none',
                         color: '#ffffff',
-                        padding: '9px 6px',
+                        padding: '8px 4px',
                         borderRadius: 8,
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontWeight: 700,
                         cursor: isExportingPdf ? 'wait' : 'pointer',
                         boxShadow: '0 2px 6px rgba(185, 28, 28, 0.28)',
@@ -1444,8 +1499,8 @@ export default function AwardCeremonyView({
                         whiteSpace: 'nowrap'
                       }}
                     >
-                      <FileText size={14} />
-                      <span>{isExportingPdf ? 'កំពុងផលិត...' : 'Download PDF'}</span>
+                      <FileText size={13.5} />
+                      <span>{isExportingPdf ? '...' : 'PDF'}</span>
                     </button>
 
                     <TelegramSendMenu
@@ -1455,7 +1510,7 @@ export default function AwardCeremonyView({
                       onExportWord={handleDownloadWord}
                       onExportExcel={handleDownloadExcel}
                       reportTitle={activeTelegramTitle}
-                      buttonStyle={{ padding: '9px 6px', fontSize: 12 }}
+                      buttonStyle={{ padding: '8px 4px', fontSize: 11.5, gap: 3 }}
                     />
 
                     <button
@@ -1465,13 +1520,13 @@ export default function AwardCeremonyView({
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: 5,
+                        gap: 3,
                         background: '#0f172a',
                         border: 'none',
                         color: '#ffffff',
-                        padding: '9px 6px',
+                        padding: '8px 4px',
                         borderRadius: 8,
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontWeight: 700,
                         cursor: 'pointer',
                         width: '100%',
@@ -1479,35 +1534,10 @@ export default function AwardCeremonyView({
                         boxShadow: '0 2px 6px rgba(15, 23, 42, 0.22)'
                       }}
                     >
-                      <Printer size={14} />
+                      <Printer size={13.5} />
                       <span>Print</span>
                     </button>
                   </>
-                )}
-                {canEdit && activeHasCustomOverride && typeof onResetSynthesizedReport === 'function' && (
-                  <button
-                    type="button"
-                    onClick={handleResetActiveDocToAuto}
-                    style={{
-                      gridColumn: '1 / -1',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 5,
-                      background: '#fffbeb',
-                      border: '1px solid #fcd34d',
-                      color: '#b45309',
-                      padding: '7px 10px',
-                      borderRadius: 8,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      width: '100%'
-                    }}
-                  >
-                    <RotateCcw size={13} />
-                    <span>ស្ដារទិន្នន័យដើមវិញ</span>
-                  </button>
                 )}
               </div>
             )

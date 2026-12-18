@@ -424,6 +424,120 @@ export default function ReportSectionDrawer({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onCancel]);
 
+  // Mobile-only: reset expanded state when drawer closes so next open always starts in 50vh live-preview split
+  useEffect(() => {
+    if (!isOpen && mobileExpanded) {
+      setMobileExpanded(false);
+    }
+  }, [isOpen, mobileExpanded]);
+
+  // Mobile-only: add temporary scroll slack below the document while the 50vh bottom sheet is open
+  // so even the bottom-most section (e.g. signatures) can scroll cleanly into the visible upper half above the drawer.
+  useEffect(() => {
+    if (!isMobile || !isOpen || !activeSectionId || typeof document === 'undefined') return undefined;
+    const prevPaddingBottom = document.body.style.paddingBottom;
+    document.body.style.paddingBottom = '58vh';
+    return () => {
+      document.body.style.paddingBottom = prevPaddingBottom;
+    };
+  }, [isMobile, isOpen, activeSectionId]);
+
+  // Mobile-only: automatically scroll the active A4 paper section into the visible upper half above the 50vh edit drawer
+  // whenever Edit Mode opens or the user navigates sections (< មុន / បន្ទាប់ > or taps a zone).
+  useEffect(() => {
+    if (!isMobile || !isOpen || !activeSectionId || mobileExpanded || typeof window === 'undefined' || typeof document === 'undefined') {
+      return undefined;
+    }
+
+    const isVisibleInActivePanel = (el) => {
+      if (!el || !el.isConnected) return false;
+      if (el.closest('.agy-keepalive-hidden, .offscreen-print-container, .admin-a4-measure-probe')) return false;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return false;
+      const cs = window.getComputedStyle(el);
+      return cs.display !== 'none' && cs.visibility !== 'hidden';
+    };
+
+    const escapeAttrVal = (val) => {
+      const str = String(val);
+      if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+        return CSS.escape(str);
+      }
+      return str.replace(/["\\]/g, '\\$&');
+    };
+
+    const scrollTargetIntoUpperPreview = () => {
+      const escapedId = escapeAttrVal(activeSectionId);
+      const sectionMatches = Array.from(document.querySelectorAll(`[data-edit-section="${escapedId}"]`));
+      let targetEl = sectionMatches.find(isVisibleInActivePanel) || null;
+
+      if (!targetEl) {
+        const activeZones = Array.from(document.querySelectorAll('.report-edit-zone[data-active="true"]'));
+        targetEl = activeZones.find(isVisibleInActivePanel) || null;
+      }
+
+      if (!targetEl) {
+        const papers = Array.from(document.querySelectorAll('.printable-document, .admin-a4-page-sheet'));
+        targetEl = papers.find(isVisibleInActivePanel) || null;
+      }
+
+      if (!targetEl) return;
+
+      const headerEl = document.querySelector('.monastic-app > header, header');
+      const headerRect = headerEl && isVisibleInActivePanel(headerEl) ? headerEl.getBoundingClientRect() : null;
+      const headerBottom = headerRect ? Math.max(0, headerRect.bottom) : Math.max(0, Math.round(headerHeight));
+
+      const vh = window.innerHeight || document.documentElement?.clientHeight || 800;
+      const drawerHeight = Math.min(vh * 0.5, Math.max(220, vh - headerBottom - 8));
+      const visibleTop = headerBottom + 8;
+      const visibleBottom = Math.max(visibleTop + 90, vh - drawerHeight - 8);
+      const visibleHeight = visibleBottom - visibleTop;
+
+      const rect = targetEl.getBoundingClientRect();
+      const elTopDoc = window.scrollY + rect.top;
+      const elHeight = rect.height;
+
+      let targetScrollY;
+      if (elHeight <= visibleHeight) {
+        // Center the active section cleanly in the upper preview half above the drawer
+        const desiredViewportTop = visibleTop + (visibleHeight - elHeight) / 2;
+        targetScrollY = elTopDoc - desiredViewportTop;
+
+        // If the section lives inside an A4 paper near the top, clamp up to the paper's top edge
+        // so the upper preview shows the A4 paper cleanly instead of toolbar/chrome above it.
+        const paperEl = targetEl.closest('.printable-document, .admin-a4-page-sheet');
+        if (paperEl && isVisibleInActivePanel(paperEl)) {
+          const paperTopDoc = window.scrollY + paperEl.getBoundingClientRect().top;
+          const minPaperScrollY = paperTopDoc - (headerBottom + 6);
+          const maxKeepSectionVisible = elTopDoc - visibleTop;
+          if (targetScrollY < minPaperScrollY && minPaperScrollY <= maxKeepSectionVisible) {
+            targetScrollY = minPaperScrollY;
+          }
+        }
+      } else {
+        // Tall section: align its top cleanly right below the sticky header
+        targetScrollY = elTopDoc - (visibleTop + 4);
+      }
+
+      window.scrollTo({
+        top: Math.max(0, Math.round(targetScrollY)),
+        behavior: 'smooth'
+      });
+    };
+
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(scrollTargetIntoUpperPreview);
+    });
+    const fallbackTimer = window.setTimeout(scrollTargetIntoUpperPreview, 140);
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      window.clearTimeout(fallbackTimer);
+    };
+  }, [isMobile, isOpen, activeSectionId, mobileExpanded, headerHeight]);
+
   if (!isOpen || !activeSectionId) return null;
 
   const currentIdx = sections.findIndex(s => s.id === activeSectionId);

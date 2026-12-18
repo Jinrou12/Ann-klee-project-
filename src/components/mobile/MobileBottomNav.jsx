@@ -1,15 +1,25 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { FileText, DollarSign, Camera, BarChart3, CreditCard } from 'lucide-react';
 import { toKhmerDigits } from '../../utils/khmerNumerals';
+import { getMobileSubTabs, subscribeMobileSubTabs } from '../../utils/mobileSubTabBus';
 
 export default function MobileBottomNav({
+  appMode = 'main',
   activeTab,
   onSelectTab,
   queueCount = 0,
   useKhmerNumerals = true,
   canUploadOcr = true
 }) {
-  const allTabs = [
+  const [, setBusTick] = useState(0);
+
+  useEffect(() => {
+    return subscribeMobileSubTabs(() => {
+      setBusTick((v) => v + 1);
+    });
+  }, []);
+
+  const allDailyTabs = [
     {
       id: 'leave',
       label: 'សុំច្បាប់',
@@ -71,7 +81,16 @@ export default function MobileBottomNav({
       badge: null
     }
   ];
-  const tabs = canUploadOcr ? allTabs : allTabs.filter(t => t.id !== 'upload');
+  const dailyTabs = canUploadOcr ? allDailyTabs : allDailyTabs.filter(t => t.id !== 'upload');
+  const isDailyMode = !appMode || appMode === 'main';
+  const moduleSubConfig = isDailyMode ? null : getMobileSubTabs(appMode);
+  const tabs = isDailyMode ? dailyTabs : (moduleSubConfig?.tabs || []);
+  const currentActiveId = isDailyMode ? activeTab : (moduleSubConfig?.activeId ?? '');
+  const handleTabSelect = isDailyMode ? onSelectTab : moduleSubConfig?.onSelect;
+
+  if (!tabs || tabs.length === 0) {
+    return null;
+  }
 
   return (
     <nav
@@ -99,14 +118,15 @@ export default function MobileBottomNav({
     >
       {tabs.map(tab => {
         const Icon = tab.icon;
-        const isActive = activeTab === tab.id;
+        const isActive = currentActiveId === tab.id;
         return (
           <button
             key={tab.id}
             type="button"
-            onClick={() => onSelectTab(tab.id)}
+            onClick={() => handleTabSelect && handleTabSelect(tab.id)}
             style={{
               flex: 1,
+              minWidth: 0,
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
@@ -173,10 +193,13 @@ export default function MobileBottomNav({
               )}
             </div>
             <span style={{
-              fontSize: 10.5,
+              fontSize: tabs.length >= 5 ? 9.8 : 10.5,
               fontWeight: isActive ? 800 : 600,
               letterSpacing: -0.2,
               whiteSpace: 'nowrap',
+              maxWidth: '100%',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
               transition: 'color 0.2s ease'
             }}>
               {tab.label}

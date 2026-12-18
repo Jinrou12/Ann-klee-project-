@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Users,
   Sparkles,
@@ -23,7 +23,9 @@ import {
   Home,
   Award,
   FileText,
-  LayoutGrid
+  LayoutGrid,
+  ChevronRight,
+  ChevronLeft
 } from 'lucide-react';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { isAcademicMonthKey } from '../utils/summaryAnalytics';
@@ -80,6 +82,27 @@ function Header({
 }) {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isYearDrawerOpen, setIsYearDrawerOpen] = useState(false);
+  const [isMobileDrawerMounted, setIsMobileDrawerMounted] = useState(false);
+  const [isMobileDrawerShown, setIsMobileDrawerShown] = useState(false);
+  const [mobileDrawerDragX, setMobileDrawerDragX] = useState(null); // null = resting; [-drawerWidth..0] during live swipe
+  const [isMobileDrawerDragging, setIsMobileDrawerDragging] = useState(false);
+  const mobileDrawerSheetRef = useRef(null);
+  const mobileDrawerOpenRef = useRef(false);
+  const mobileDrawerCloseTimerRef = useRef(null);
+  const mobileDrawerSwipeRef = useRef({
+    active: false,
+    mode: null, // 'open' | 'close'
+    axis: null, // 'h' | 'v'
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastTime: 0,
+    velocityX: 0,
+    drawerWidth: 316,
+    fromPeekTab: false,
+    moved: false
+  });
+  const suppressPeekClickRef = useRef(false);
   const [newYearInput, setNewYearInput] = useState('');
   const [showAddYearForm, setShowAddYearForm] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -150,6 +173,275 @@ function Header({
       renderIcon: () => renderModuleIcon(mod.iconName, 15, '#ffffff')
     };
   };
+
+  useEffect(() => {
+    mobileDrawerOpenRef.current = isYearDrawerOpen;
+  }, [isYearDrawerOpen]);
+
+  const getMobileDrawerWidth = useCallback(() => {
+    const measured = mobileDrawerSheetRef.current?.getBoundingClientRect().width;
+    if (measured && measured > 120) return measured;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
+    return Math.min(316, Math.round(vw * 0.84));
+  }, []);
+
+  // Mobile-only smooth slide mount/unmount transitions (PC stays instant & untouched)
+  useEffect(() => {
+    if (!isMobile) {
+      setIsMobileDrawerMounted(false);
+      setIsMobileDrawerShown(false);
+      setMobileDrawerDragX(null);
+      setIsMobileDrawerDragging(false);
+      return undefined;
+    }
+
+    if (mobileDrawerCloseTimerRef.current) {
+      window.clearTimeout(mobileDrawerCloseTimerRef.current);
+      mobileDrawerCloseTimerRef.current = null;
+    }
+
+    if (isYearDrawerOpen) {
+      setIsMobileDrawerMounted(true);
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          setIsMobileDrawerShown(true);
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        if (raf2) window.cancelAnimationFrame(raf2);
+      };
+    }
+
+    setIsMobileDrawerShown(false);
+    if (isMobileDrawerMounted && !isMobileDrawerDragging) {
+      mobileDrawerCloseTimerRef.current = window.setTimeout(() => {
+        setIsMobileDrawerMounted(false);
+        mobileDrawerCloseTimerRef.current = null;
+      }, 270);
+    }
+
+    return () => {
+      if (mobileDrawerCloseTimerRef.current) {
+        window.clearTimeout(mobileDrawerCloseTimerRef.current);
+        mobileDrawerCloseTimerRef.current = null;
+      }
+    };
+  }, [isMobile, isYearDrawerOpen, isMobileDrawerMounted, isMobileDrawerDragging]);
+
+  // Mobile-only global swipe gestures:
+  // - Swipe RIGHT from left screen edge (or from the mini left-edge peek tab) to smoothly pull open the drawer
+  // - Swipe LEFT anywhere on the open drawer (or its right-edge tab) to smoothly push closed
+  useEffect(() => {
+    if (!isMobile || typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+
+    const EDGE_ZONE_PX = 28;
+    const AXIS_SLOP_PX = 10;
+
+    const hasBlockingOverlay = () =>
+      Boolean(
+        document.querySelector(
+          '[data-report-section-drawer="true"], [role="dialog"][aria-modal="true"], .agy-select-popover'
+        )
+      );
+
+    const isHorizontalScrollableTarget = (target) => {
+      if (!(target instanceof Element)) return false;
+      const scroller = target.closest('.module-bar-mobile-scroll, [data-horizontal-scroll="true"]');
+      if (!scroller) return false;
+      return scroller.scrollWidth > scroller.clientWidth + 4;
+    };
+
+    const startSwipe = (clientX, clientY, target, isFromPeekTab = false) => {
+      const s = mobileDrawerSwipeRef.current;
+      const isOpen = mobileDrawerOpenRef.current;
+
+      if (!isOpen) {
+        if (!isFromPeekTab && clientX > EDGE_ZONE_PX) return false;
+        if (hasBlockingOverlay()) return false;
+        if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]')) {
+          return false;
+        }
+        s.mode = 'open';
+      } else {
+        if (isHorizontalScrollableTarget(target)) return false;
+        s.mode = 'close';
+      }
+
+      s.active = true;
+      s.axis = null;
+      s.startX = clientX;
+      s.startY = clientY;
+      s.lastX = clientX;
+      s.lastTime = performance.now();
+      s.velocityX = 0;
+      s.drawerWidth = getMobileDrawerWidth();
+      s.fromPeekTab = isFromPeekTab;
+      s.moved = false;
+      return true;
+    };
+
+    const moveSwipe = (clientX, clientY, eventForPreventDefault) => {
+      const s = mobileDrawerSwipeRef.current;
+      if (!s.active) return;
+
+      const dx = clientX - s.startX;
+      const dy = clientY - s.startY;
+      const absX = Math.abs(dx);
+      const absY = Math.abs(dy);
+
+      if (!s.axis) {
+        if (absX < AXIS_SLOP_PX && absY < AXIS_SLOP_PX) return;
+        if (absX > absY * 1.15) {
+          if ((s.mode === 'open' && dx > 0) || (s.mode === 'close' && dx < 0)) {
+            s.axis = 'h';
+            s.moved = true;
+            if (mobileDrawerCloseTimerRef.current) {
+              window.clearTimeout(mobileDrawerCloseTimerRef.current);
+              mobileDrawerCloseTimerRef.current = null;
+            }
+            setIsMobileDrawerMounted(true);
+            setIsMobileDrawerDragging(true);
+          } else {
+            s.axis = 'v';
+            s.active = false;
+            return;
+          }
+        } else {
+          s.axis = 'v';
+          s.active = false;
+          return;
+        }
+      }
+
+      if (s.axis !== 'h') return;
+      if (eventForPreventDefault && eventForPreventDefault.cancelable) {
+        eventForPreventDefault.preventDefault();
+      }
+
+      const now = performance.now();
+      const dt = Math.max(1, now - s.lastTime);
+      s.velocityX = (clientX - s.lastX) / dt;
+      s.lastX = clientX;
+      s.lastTime = now;
+
+      const width = s.drawerWidth || 316;
+      const offset =
+        s.mode === 'open'
+          ? Math.max(-width, Math.min(0, -width + dx))
+          : Math.max(-width, Math.min(0, dx));
+      setMobileDrawerDragX(offset);
+    };
+
+    const endSwipe = () => {
+      const s = mobileDrawerSwipeRef.current;
+      if (!s.active) return;
+      const wasHorizontal = s.axis === 'h';
+      const mode = s.mode;
+      const width = s.drawerWidth || 316;
+      const dx = s.lastX - s.startX;
+      const vx = s.velocityX;
+      const fromPeek = s.fromPeekTab;
+
+      s.active = false;
+      s.axis = null;
+      s.mode = null;
+
+      if (!wasHorizontal) return;
+
+      suppressPeekClickRef.current = true;
+      window.setTimeout(() => {
+        suppressPeekClickRef.current = false;
+      }, 240);
+
+      setIsMobileDrawerDragging(false);
+      setMobileDrawerDragX(null);
+
+      if (mode === 'open') {
+        const shouldOpen = dx > width * 0.25 || (vx > 0.32 && dx > 24);
+        if (shouldOpen) {
+          setIsYearDrawerOpen(true);
+          setIsMobileDrawerShown(true);
+        } else {
+          setIsYearDrawerOpen(false);
+          setIsMobileDrawerShown(false);
+          mobileDrawerCloseTimerRef.current = window.setTimeout(() => {
+            setIsMobileDrawerMounted(false);
+            mobileDrawerCloseTimerRef.current = null;
+          }, 270);
+        }
+      } else {
+        const shouldClose = dx < -width * 0.24 || (vx < -0.32 && dx < -24);
+        if (shouldClose) {
+          setIsYearDrawerOpen(false);
+          setIsMobileDrawerShown(false);
+        } else {
+          setIsYearDrawerOpen(true);
+          setIsMobileDrawerShown(true);
+        }
+      }
+    };
+
+    const onTouchStart = (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const fromPeek =
+        e.target instanceof Element && Boolean(e.target.closest('.agy-mobile-drawer-edge-peek'));
+      startSwipe(t.clientX, t.clientY, e.target, fromPeek);
+    };
+
+    const onTouchMove = (e) => {
+      if (!mobileDrawerSwipeRef.current.active || !e.touches || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      moveSwipe(t.clientX, t.clientY, e);
+    };
+
+    const onTouchEnd = () => endSwipe();
+
+    // Pointer fallback for mouse/stylus dragging directly on edge tabs or open drawer
+    const onPointerDown = (e) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      if (!(e.target instanceof Element)) return;
+      const fromPeek = Boolean(e.target.closest('.agy-mobile-drawer-edge-peek'));
+      const fromCloseTabOrSheet = Boolean(
+        e.target.closest('.agy-mobile-drawer-close-tab, .agy-mobile-drawer-sheet-mobile')
+      );
+      if (!mobileDrawerOpenRef.current && !fromPeek) return;
+      if (mobileDrawerOpenRef.current && !fromCloseTabOrSheet) return;
+      startSwipe(e.clientX, e.clientY, e.target, fromPeek);
+    };
+
+    const onPointerMove = (e) => {
+      if (e.pointerType === 'touch' || !mobileDrawerSwipeRef.current.active) return;
+      moveSwipe(e.clientX, e.clientY, e);
+    };
+
+    const onPointerUp = (e) => {
+      if (e.pointerType === 'touch') return;
+      endSwipe();
+    };
+
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
+    window.addEventListener('pointercancel', onPointerUp, { passive: true });
+
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [isMobile, getMobileDrawerWidth]);
 
   useEffect(() => {
     const handleOpenDrawerEvent = () => setIsYearDrawerOpen(true);
@@ -1001,38 +1293,119 @@ function Header({
       </header>
 
       {/* ================================================================== */}
+      {/* MOBILE LEFT-EDGE MINI PEEK TAB (Signals & pulls open 9-doc drawer) */}
+      {/* Kept mounted while isMobile so W3C Touch Events stay attached when */}
+      {/* swiping directly on this tab (never detached mid-touchmove!).      */}
+      {/* ================================================================== */}
+      {isMobile && (() => {
+        const isPeekHidden = Boolean(isMobileDrawerMounted || showLoginModal || showInstallGuideModal);
+        return (
+          <button
+            type="button"
+            className={`no-print agy-mobile-drawer-edge-peek${isPeekHidden ? ' is-hidden' : ''}`}
+            tabIndex={isPeekHidden ? -1 : 0}
+            aria-hidden={isPeekHidden || undefined}
+            onClick={() => {
+              if (suppressPeekClickRef.current || isPeekHidden) return;
+              setIsYearDrawerOpen(true);
+            }}
+            aria-label="អូស ឬចុចដើម្បីបើកបញ្ជីឯកសារទាំង ៩"
+            title="អូសទៅស្ដាំ ឬចុចដើម្បីបើកបញ្ជីឯកសារទាំង ៩"
+          >
+            <span className="agy-mobile-drawer-edge-chevron" aria-hidden="true">
+              <ChevronRight size={9.5} strokeWidth={2.8} />
+            </span>
+          </button>
+        );
+      })()}
+
+      {/* ================================================================== */}
       {/* LEFT SIDEBAR DRAWER FOR SELECTING YEAR (2025, 2026, 2027...)       */}
       {/* ================================================================== */}
-      {isYearDrawerOpen && (
+      {((isMobile && isMobileDrawerMounted) || (!isMobile && isYearDrawerOpen)) && (() => {
+        const mobileWidthEst = getMobileDrawerWidth();
+        const mobileProgress = isMobile
+          ? (isMobileDrawerDragging && mobileDrawerDragX !== null
+              ? Math.max(0, Math.min(1, 1 + mobileDrawerDragX / Math.max(1, mobileWidthEst)))
+              : isMobileDrawerShown
+                ? 1
+                : 0)
+          : 1;
+        const mobileTranslate = isMobile
+          ? (isMobileDrawerDragging && mobileDrawerDragX !== null
+              ? `translate3d(${mobileDrawerDragX}px, 0, 0)`
+              : isMobileDrawerShown
+                ? 'translate3d(0, 0, 0)'
+                : 'translate3d(-100%, 0, 0)')
+          : undefined;
+
+        return (
         <div
           className="no-print"
-          onClick={() => setIsYearDrawerOpen(false)}
+          onClick={() => {
+            if (suppressPeekClickRef.current) return;
+            setIsYearDrawerOpen(false);
+          }}
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(15, 23, 42, 0.55)',
-            backdropFilter: 'blur(2px)',
+            background: isMobile
+              ? `rgba(15, 23, 42, ${(0.55 * mobileProgress).toFixed(3)})`
+              : 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: isMobile ? `blur(${(2.4 * mobileProgress).toFixed(2)}px)` : 'blur(2px)',
+            WebkitBackdropFilter: isMobile ? `blur(${(2.4 * mobileProgress).toFixed(2)}px)` : 'blur(2px)',
+            transition: isMobile && !isMobileDrawerDragging ? 'background 0.24s ease, backdrop-filter 0.24s ease' : 'none',
             zIndex: 999,
             display: 'flex',
             justifyContent: 'flex-start'
           }}
         >
           <div
+            ref={isMobile ? mobileDrawerSheetRef : undefined}
+            className={isMobile ? 'agy-mobile-drawer-sheet-mobile' : undefined}
             onClick={e => e.stopPropagation()}
-            style={{
-              width: 320,
-              maxWidth: '86vw',
-              height: '100%',
-              background: '#ffffff',
-              boxShadow: '8px 0 28px rgba(0,0,0,0.22)',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              overflowY: 'auto'
-            }}
+            style={
+              isMobile
+                ? {
+                    transform: mobileTranslate,
+                    transition: isMobileDrawerDragging
+                      ? 'none'
+                      : 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)'
+                  }
+                : {
+                    width: 320,
+                    maxWidth: '86vw',
+                    height: '100%',
+                    background: '#ffffff',
+                    boxShadow: '8px 0 28px rgba(0,0,0,0.22)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    overflowY: 'auto'
+                  }
+            }
           >
+            {isMobile && (
+              <button
+                type="button"
+                className="no-print agy-mobile-drawer-close-tab"
+                onClick={() => {
+                  if (suppressPeekClickRef.current) return;
+                  setIsYearDrawerOpen(false);
+                }}
+                aria-label="អូសទៅឆ្វេង ឬចុចដើម្បីបិទបញ្ជីឯកសារ"
+                title="អូសទៅឆ្វេង ឬចុចដើម្បីបិទ"
+              >
+                <ChevronLeft size={9.5} strokeWidth={2.8} />
+              </button>
+            )}
+
+            <div
+              className={isMobile ? 'agy-mobile-drawer-panel-mobile' : undefined}
+              style={isMobile ? undefined : { display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '100%' }}
+            >
             {/* Top Drawer Header */}
-            <div>
+            <div style={isMobile ? { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } : undefined}>
               <div style={{
                 background: 'linear-gradient(135deg, #78350f 0%, #b45309 100%)',
                 color: '#ffffff',
@@ -1040,7 +1413,8 @@ function Header({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 10
+                gap: 10,
+                flexShrink: 0
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <img
@@ -1094,7 +1468,7 @@ function Header({
 
               {/* Year List (+ Mobile 9-Document Vertical List) */}
               {isMobile ? (
-                <div style={{ padding: '12px 12px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ padding: '12px 12px 18px', display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
                   {/* 1-Row Horizontal Years Strip (Mobile) */}
                   <div>
                     <div style={{
@@ -1464,7 +1838,8 @@ function Header({
               <div style={{
                 padding: 14,
                 borderTop: '1px solid #e2e8f0',
-                background: '#f8fafc'
+                background: '#f8fafc',
+                flexShrink: 0
               }}>
                 {!showAddYearForm ? (
                   <button
@@ -1547,9 +1922,11 @@ function Header({
                 )}
               </div>
             )}
+            </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ================================================================== */}
       {/* STEALTH LOGIN MODAL (Triggered by Click 2 on Logo in Year Drawer)  */}

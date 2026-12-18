@@ -2422,7 +2422,6 @@ export default function UploadSection({
                                 ថ្នាក់៖
                               </label>
                               <MobileCustomSelect
-                                mobileOnly
                                 value={leaveItem.grade || '៣'}
                                 onChange={e => updateLeaveField('grade', e.target.value)}
                                 style={{

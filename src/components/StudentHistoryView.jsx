@@ -30,6 +30,8 @@ import {
   RotateCcw
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
+import MobileCustomSelect from './mobile/MobileCustomSelect';
+import { useRegisterMobileSubTabs } from '../utils/mobileSubTabBus';
 import OfficialSchoolHistoryDocument from './OfficialSchoolHistoryDocument';
 import OfficialStudentEnrollFormDocument, {
   DEFAULT_ENROLL_FORM_TEMPLATE,
@@ -3267,6 +3269,79 @@ export default function StudentHistoryView({
 
   const showMobileCards = isMobile && !mobilePreviewA4;
 
+  useRegisterMobileSubTabs('history_profile', isMobile, {
+    activeId: mainTab,
+    tabs: [
+      {
+        id: 'profiles',
+        label: 'ប្រវត្តិសិស្ស',
+        icon: Users,
+        iconColor: '#334155',
+        iconBg: '#e2e8f0',
+        activeGrad: 'linear-gradient(135deg, #475569 0%, #1e293b 100%)',
+        activeBg: '#f1f5f9',
+        activeBorder: '#94a3b8',
+        glow: 'rgba(30, 41, 59, 0.3)',
+        badge: fmtNum(totalAllGrades)
+      },
+      {
+        id: 'enroll',
+        label: 'ចុះឈ្មោះ',
+        icon: FileText,
+        iconColor: '#0284c7',
+        iconBg: '#e0f2fe',
+        activeGrad: 'linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)',
+        activeBg: '#f0f9ff',
+        activeBorder: '#7dd3fc',
+        glow: 'rgba(2, 132, 199, 0.3)',
+        badge: null
+      },
+      {
+        id: 'scan',
+        label: 'Scan',
+        icon: Camera,
+        iconColor: '#4f46e5',
+        iconBg: '#e0e7ff',
+        activeGrad: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+        activeBg: '#eef2ff',
+        activeBorder: '#a5b4fc',
+        glow: 'rgba(79, 70, 229, 0.3)',
+        badge: pendingScanCount > 0 ? fmtNum(pendingScanCount) : null
+      },
+      {
+        id: 'stats',
+        label: 'ស្ថិតិរួម',
+        icon: BarChart3,
+        iconColor: '#0d9488',
+        iconBg: '#ccfbf1',
+        activeGrad: 'linear-gradient(135deg, #14b8a6 0%, #0f766e 100%)',
+        activeBg: '#f0fdfa',
+        activeBorder: '#5eead4',
+        glow: 'rgba(15, 118, 110, 0.3)',
+        badge:
+          overallStats.hasPrevYearComparison && overallStats.totals.notYetEnrolledCount > 0
+            ? fmtNum(overallStats.totals.notYetEnrolledCount)
+            : null
+      },
+      {
+        id: 'school_history',
+        label: 'ប្រវត្តិសាលា',
+        icon: BookOpen,
+        iconColor: '#b45309',
+        iconBg: '#fef3c7',
+        activeGrad: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
+        activeBg: '#fffbeb',
+        activeBorder: '#fcd34d',
+        glow: 'rgba(180, 83, 9, 0.3)',
+        badge: null
+      }
+    ],
+    onSelect: (tabId) => {
+      if (tabId !== 'school_history' && isEditingHistory) handleCloseHistoryEditor(true);
+      setMainTab(tabId);
+    }
+  });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
       <PhotoStorageAlertBanner canEdit={canEdit} isMobile={isMobile} />
@@ -3285,32 +3360,105 @@ export default function StudentHistoryView({
         }}
       >
         {isMobile && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid #e2e8f0' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-              <div style={{ width: 38, height: 38, borderRadius: 11, background: 'linear-gradient(135deg, #475569 0%, #334155 100%)', color: '#ffffff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <History size={19} />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'nowrap', gap: 8, paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, flex: 1 }}>
+              <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg, #475569 0%, #334155 100%)', color: '#ffffff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <History size={18} />
               </div>
               <div style={{ minWidth: 0 }}>
-                <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
+                <h2 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   ប្រវត្តិរូបសិស្ស/សាលា
                 </h2>
-                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                <div style={{ fontSize: 11, color: '#64748b', marginTop: 1.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   ឆ្នាំសិក្សា {academicYearRange} • សរុប {fmtNum(totalAllGrades)} អង្គ/នាក់
                 </div>
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              {onBackToMain && (
-                <button type="button" onClick={onBackToMain} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                  <ArrowLeft size={14} /> <span>ត្រឡប់</span>
+            {canEdit && (isProfilesTab || isEnrollTab) && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={handleOpenEnrollLinkModal}
+                  title="Link ដាក់ពាក្យសិស្ស Online"
+                  aria-label="Link ដាក់ពាក្យសិស្ស Online"
+                  style={{
+                    position: 'relative',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 32,
+                    height: 32,
+                    padding: 0,
+                    borderRadius: 9,
+                    border: 'none',
+                    background: enrollCfg.isOpen ? 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)' : '#64748b',
+                    color: '#ffffff',
+                    cursor: 'pointer',
+                    boxShadow: enrollCfg.isOpen ? '0 2px 6px rgba(15, 118, 110, 0.25)' : 'none',
+                    flexShrink: 0
+                  }}
+                >
+                  <Link2 size={15} />
+                  {onlineEnrolledCount > 0 && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: -5,
+                        right: -5,
+                        background: '#dc2626',
+                        color: '#ffffff',
+                        padding: '0 4px',
+                        minWidth: 15,
+                        height: 15,
+                        lineHeight: '15px',
+                        textAlign: 'center',
+                        borderRadius: 999,
+                        fontSize: 9.5,
+                        fontWeight: 800,
+                        border: '1.5px solid #ffffff'
+                      }}
+                    >
+                      {fmtNum(onlineEnrolledCount)}
+                    </span>
+                  )}
                 </button>
-              )}
-            </div>
+                {isProfilesTab && (
+                  <button
+                    type="button"
+                    onClick={() => setPhotoGalleryOpen(true)}
+                    title="មើល និងថត/Upload រូបថត ៤×៦ លោកបង"
+                    aria-label="រូបសិស្ស"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 4,
+                      height: 32,
+                      padding: '0 8px',
+                      borderRadius: 9,
+                      border: '1px solid #c4b5fd',
+                      background: '#f5f3ff',
+                      color: '#6d28d9',
+                      fontSize: 11.4,
+                      fontWeight: 800,
+                      fontFamily: 'inherit',
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                  >
+                    <ImageIcon size={13.5} style={{ flexShrink: 0 }} />
+                    <span>រូបសិស្ស</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Row 1: 5 Full-Width Segmented Mode Tabs (ប្រវត្តិរូបសិស្ស | ពាក្យសុំចុះឈ្មោះ | Scan | ស្ថិតិរួម | ប្រវត្តិសាលា) */}
+        {/* Row 1: 5 Full-Width Segmented Mode Tabs (PC only; Mobile uses fixed Bottom Navigation Bar) */}
+        {!isMobile && (
         <div
           role="tablist"
           aria-label="ផ្នែកប្រវត្តិរូបសិស្ស ស្ថិតិរួម និងប្រវត្តិសាលា"
@@ -3435,35 +3583,50 @@ export default function StudentHistoryView({
             );
           })}
         </div>
+        )}
 
         {/* Row 2 (Centered): Actions + Joined Export Pill Strip */}
         {!isScanTab && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: 11 }}>
-            {canEdit && (isProfilesTab || isEnrollTab || isSchoolHistoryTab) && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                {isEnrollTab && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 6 : 0, marginTop: isMobile ? 0 : 11 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexWrap: isMobile ? 'nowrap' : 'wrap',
+              gap: isMobile ? 4 : 12,
+              width: isMobile ? '100%' : undefined
+            }}
+          >
+            {canEdit && (isProfilesTab || (!isMobile && isEnrollTab) || isSchoolHistoryTab) && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 6, flexWrap: isMobile ? 'nowrap' : 'wrap', flexShrink: 0 }}>
+                {!isMobile && isEnrollTab && (
                   <button
                     type="button"
                     onClick={handleOpenEnrollLinkModal}
+                    title="Link ដាក់ពាក្យសិស្ស Online"
+                    aria-label="Link ដាក់ពាក្យសិស្ស Online"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
+                      justifyContent: 'center',
                       gap: 6,
                       background: enrollCfg.isOpen ? 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)' : '#64748b',
                       border: 'none',
                       color: '#ffffff',
-                      padding: isMobile ? '7px 11px' : '8px 13px',
+                      padding: '8px 13px',
                       borderRadius: 8,
                       fontSize: 12.5,
                       fontWeight: 700,
                       fontFamily: 'inherit',
                       cursor: 'pointer',
-                      boxShadow: enrollCfg.isOpen ? '0 2px 8px rgba(15, 118, 110, 0.25)' : 'none'
+                      boxShadow: enrollCfg.isOpen ? '0 2px 8px rgba(15, 118, 110, 0.25)' : 'none',
+                      flexShrink: 0
                     }}
                   >
                     <span style={{ width: 7, height: 7, borderRadius: '50%', background: enrollCfg.isOpen ? '#99f6e4' : '#cbd5e1', flexShrink: 0 }} />
                     <Link2 size={14} />
-                    <span>{isMobile ? 'Link ដាក់ពាក្យ' : 'Link ដាក់ពាក្យសិស្ស Online'}</span>
+                    <span>Link ដាក់ពាក្យសិស្ស Online</span>
                     {onlineEnrolledCount > 0 && (
                       <span style={{ background: 'rgba(255,255,255,0.24)', padding: '1px 6px', borderRadius: 999, fontSize: 11, fontWeight: 800 }}>
                         {fmtNum(onlineEnrolledCount)}
@@ -3510,64 +3673,94 @@ export default function StudentHistoryView({
                           }
                         });
                       }}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#334155', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                    >
-                      <Plus size={14} /> បន្ថែមប្រវត្តិសិស្ស
-                    </button>
-                    <button type="button" onClick={() => fileInputRef.current?.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', padding: isMobile ? '7px 10px' : '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                      <Upload size={14} /> Import Excel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleOpenEnrollLinkModal}
+                      title="បន្ថែមប្រវត្តិសិស្ស"
+                      aria-label="បន្ថែមប្រវត្តិសិស្ស"
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: 6,
-                        background: enrollCfg.isOpen ? 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)' : '#64748b',
+                        justifyContent: 'center',
+                        gap: isMobile ? 3.5 : 5,
+                        background: '#334155',
                         border: 'none',
                         color: '#ffffff',
-                        padding: isMobile ? '7px 11px' : '8px 13px',
+                        height: isMobile ? 34 : undefined,
+                        padding: isMobile ? '0 9px' : '8px 13px',
                         borderRadius: 8,
-                        fontSize: 12.5,
+                        fontSize: isMobile ? 11.4 : 12.5,
                         fontWeight: 700,
                         fontFamily: 'inherit',
+                        whiteSpace: 'nowrap',
                         cursor: 'pointer',
-                        boxShadow: enrollCfg.isOpen ? '0 2px 8px rgba(15, 118, 110, 0.25)' : 'none'
+                        flexShrink: 0
                       }}
                     >
-                      <span style={{ width: 7, height: 7, borderRadius: '50%', background: enrollCfg.isOpen ? '#99f6e4' : '#cbd5e1', flexShrink: 0 }} />
-                      <Link2 size={14} />
-                      <span>{isMobile ? 'Link ដាក់ពាក្យ' : 'Link ដាក់ពាក្យសិស្ស Online'}</span>
-                      {onlineEnrolledCount > 0 && (
-                        <span style={{ background: 'rgba(255,255,255,0.24)', padding: '1px 6px', borderRadius: 999, fontSize: 11, fontWeight: 800 }}>
-                          {fmtNum(onlineEnrolledCount)}
-                        </span>
-                      )}
+                      <Plus size={14} />
+                      <span>{isMobile ? 'បន្ថែម' : 'បន្ថែមប្រវត្តិសិស្ស'}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setPhotoGalleryOpen(true)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        background: '#f5f3ff',
-                        border: '1px solid #c4b5fd',
-                        color: '#6d28d9',
-                        padding: isMobile ? '7px 10px' : '8px 12px',
-                        borderRadius: 8,
-                        fontSize: 12.2,
-                        fontWeight: 800,
-                        fontFamily: 'inherit',
-                        cursor: 'pointer'
-                      }}
-                      title="មើល និងថត/Upload រូបថត ៤×៦ លោកបង"
-                    >
-                      <ImageIcon size={14} />
-                      <span>{isMobile ? 'រូបសិស្ស' : `រូបសិស្ស (${fmtNum(activeRows.filter((r) => isValidPhotoSrc(r.photoUrl)).length)}/${fmtNum(activeRows.length)})`}</span>
-                    </button>
-                    {autoIdPlan.length > 0 && (
+                    {!isMobile && (
+                      <>
+                        <button type="button" onClick={() => fileInputRef.current?.click()} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', padding: '8px 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+                          <Upload size={14} /> Import Excel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleOpenEnrollLinkModal}
+                          title="Link ដាក់ពាក្យសិស្ស Online"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 6,
+                            background: enrollCfg.isOpen ? 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)' : '#64748b',
+                            border: 'none',
+                            color: '#ffffff',
+                            padding: '8px 13px',
+                            borderRadius: 8,
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer',
+                            boxShadow: enrollCfg.isOpen ? '0 2px 8px rgba(15, 118, 110, 0.25)' : 'none',
+                            flexShrink: 0
+                          }}
+                        >
+                          <span style={{ width: 7, height: 7, borderRadius: '50%', background: enrollCfg.isOpen ? '#99f6e4' : '#cbd5e1', flexShrink: 0 }} />
+                          <Link2 size={14} />
+                          <span>Link ដាក់ពាក្យសិស្ស Online</span>
+                          {onlineEnrolledCount > 0 && (
+                            <span style={{ background: 'rgba(255,255,255,0.24)', padding: '1px 6px', borderRadius: 999, fontSize: 11, fontWeight: 800 }}>
+                              {fmtNum(onlineEnrolledCount)}
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPhotoGalleryOpen(true)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 5,
+                            background: '#f5f3ff',
+                            border: '1px solid #c4b5fd',
+                            color: '#6d28d9',
+                            padding: '8px 12px',
+                            borderRadius: 8,
+                            fontSize: 12.2,
+                            fontWeight: 800,
+                            fontFamily: 'inherit',
+                            whiteSpace: 'nowrap',
+                            cursor: 'pointer',
+                            flexShrink: 0
+                          }}
+                          title="មើល និងថត/Upload រូបថត ៤×៦ លោកបង"
+                        >
+                          <ImageIcon size={14} style={{ flexShrink: 0 }} />
+                          <span>{`រូបសិស្ស (${fmtNum(activeRows.filter((r) => isValidPhotoSrc(r.photoUrl)).length)}/${fmtNum(activeRows.length)})`}</span>
+                        </button>
+                      </>
+                    )}
+                    {!isMobile && autoIdPlan.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setAutoIdModalOpen(true)}
@@ -3578,7 +3771,7 @@ export default function StudentHistoryView({
                           background: '#eff6ff',
                           border: '1px solid #93c5fd',
                           color: '#1d4ed8',
-                          padding: isMobile ? '7px 10px' : '8px 12px',
+                          padding: '8px 12px',
                           borderRadius: 8,
                           fontSize: 12.2,
                           fontWeight: 800,
@@ -3588,7 +3781,7 @@ export default function StudentHistoryView({
                         title="ចេញលេខ ID សម្គាល់បន្តស្វ័យប្រវត្តិជូនសិស្សសកម្មដែលមិនទាន់មាន ID"
                       >
                         <Tag size={13.5} />
-                        <span>{isMobile ? `ចេញ ID (${fmtNum(autoIdPlan.length)})` : `ចេញ ID បន្ត (${fmtNum(autoIdPlan.length)})`}</span>
+                        <span>ចេញ ID បន្ត ({fmtNum(autoIdPlan.length)})</span>
                       </button>
                     )}
                   </>
@@ -3600,20 +3793,24 @@ export default function StudentHistoryView({
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 5,
+                      justifyContent: 'center',
+                      gap: isMobile ? 4 : 5,
                       background: isEditingHistory ? '#0284c7' : '#f8fafc',
                       border: `1px solid ${isEditingHistory ? '#0369a1' : '#cbd5e1'}`,
                       color: isEditingHistory ? '#ffffff' : '#1e293b',
-                      padding: isMobile ? '7px 11px' : '8px 13px',
+                      height: isMobile ? 34 : undefined,
+                      padding: isMobile ? '0 9px' : '8px 13px',
                       borderRadius: 8,
-                      fontSize: 12.5,
+                      fontSize: isMobile ? 11.4 : 12.5,
                       fontWeight: 700,
                       fontFamily: 'inherit',
-                      cursor: 'pointer'
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer',
+                      flexShrink: 0
                     }}
                   >
-                    <Edit3 size={14} />
-                    <span>{isEditingHistory ? 'បិទ Edit Mode' : 'របៀបកែប្រែ'}</span>
+                    <Edit3 size={isMobile ? 13.5 : 14} />
+                    <span>{isMobile ? (isEditingHistory ? 'បិទ Edit' : 'កែប្រែ') : (isEditingHistory ? 'បិទ Edit Mode' : 'របៀបកែប្រែ')}</span>
                   </button>
                 )}
               </div>
@@ -3621,6 +3818,7 @@ export default function StudentHistoryView({
 
             <JoinedExportBar
               isMobile={isMobile}
+              compactMobileRow={isMobile}
               canExportOffice={canExportOffice}
               canDownloadPdf={canDownloadPdf}
               onDownloadExcel={isEnrollTab ? null : handleDownloadExcel}
@@ -3642,10 +3840,38 @@ export default function StudentHistoryView({
               }
             />
           </div>
+
+          {isMobile && canEdit && isProfilesTab && autoIdPlan.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setAutoIdModalOpen(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                background: '#eff6ff',
+                border: '1px solid #93c5fd',
+                color: '#1d4ed8',
+                padding: '5px 10px',
+                borderRadius: 8,
+                fontSize: 11.5,
+                fontWeight: 800,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+                width: '100%'
+              }}
+              title="ចេញលេខ ID សម្គាល់បន្តស្វ័យប្រវត្តិជូនសិស្សសកម្មដែលមិនទាន់មាន ID"
+            >
+              <Tag size={13} />
+              <span>ចេញ ID បន្ត ({fmtNum(autoIdPlan.length)})</span>
+            </button>
+          )}
+          </div>
         )}
 
-        {/* Row 3 (Centered): 4 Grade Sub-Tabs */}
-        {isProfilesTab && (
+        {/* Row 3 (Centered): 4 Grade Sub-Tabs (PC only; Mobile combines Grade selector with Search row) */}
+        {!isMobile && isProfilesTab && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, flexWrap: 'wrap', marginTop: 11, paddingTop: 11, borderTop: '1px dashed #e2e8f0' }}>
             {GRADE_TABS.map((tab) => {
               const active = gradeTab === tab.id;
@@ -3659,18 +3885,18 @@ export default function StudentHistoryView({
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 6,
-                    padding: isMobile ? '6px 10px' : '7px 14px',
+                    padding: '7px 14px',
                     borderRadius: 10,
                     border: `1.5px solid ${active ? '#334155' : '#cbd5e1'}`,
                     background: active ? 'linear-gradient(135deg, #475569 0%, #1e293b 100%)' : '#f8fafc',
                     color: active ? '#ffffff' : '#1e293b',
-                    fontSize: isMobile ? 12 : 12.8,
+                    fontSize: 12.8,
                     fontWeight: 700,
                     fontFamily: 'inherit',
                     cursor: 'pointer'
                   }}
                 >
-                  <span>{isMobile ? tab.short : tab.label}</span>
+                  <span>{tab.label}</span>
                   <span style={{ fontSize: 11, padding: '1px 7px', borderRadius: 999, background: active ? 'rgba(255,255,255,0.22)' : '#e2e8f0' }}>
                     {fmtNum(count)}
                   </span>
@@ -3680,8 +3906,93 @@ export default function StudentHistoryView({
           </div>
         )}
 
-        {/* Row 4: Search, New/Old Filter & Live Summary (Standard Student/Guardian Sheets) */}
+        {/* Row 4: Search, Grade (Mobile), New/Old Filter & Live Summary (Standard Student/Guardian Sheets) */}
         {isProfilesTab && (
+          isMobile ? (
+            <div style={{ marginTop: 9, paddingTop: 9, borderTop: '1px dashed #e2e8f0', display: 'flex', flexDirection: 'column', gap: 7 }}>
+              {/* Mobile Row 2: Search Box + Grade Selector in 1 single row */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', width: '100%' }}>
+                <div style={{ position: 'relative', flex: '1 1 0', minWidth: 0 }}>
+                  <Search size={14} color="#64748b" style={{ position: 'absolute', left: 9, top: 10, pointerEvents: 'none' }} />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={isGuardianSheet ? 'ស្វែងរកឈ្មោះ ឪពុកម្ដាយ ទូរស័ព្ទ...' : 'ស្វែងរកឈ្មោះ ID ភូមិ ទូរស័ព្ទ...'}
+                    style={{ ...inputStyle, height: 34, paddingLeft: 28, paddingRight: 8, fontSize: 12.2, width: '100%' }}
+                  />
+                </div>
+                <MobileCustomSelect
+                  aria-label="ជ្រើសរើសថ្នាក់"
+                  value={gradeTab}
+                  onChange={(e) => {
+                    setGradeTab(e.target.value);
+                    setSearchQuery('');
+                    setStatusFilter('all');
+                  }}
+                  style={{
+                    height: 34,
+                    padding: '0 10px',
+                    borderRadius: 9,
+                    border: '1.5px solid #334155',
+                    background: 'linear-gradient(135deg, #475569 0%, #1e293b 100%)',
+                    color: '#ffffff',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                    minWidth: 112,
+                    maxWidth: 132
+                  }}
+                >
+                  {GRADE_TABS.map((tab) => {
+                    const count = (gradesData[tab.id] || []).length;
+                    return (
+                      <option key={tab.id} value={tab.id}>
+                        {tab.short} ({fmtNum(count)})
+                      </option>
+                    );
+                  })}
+                </MobileCustomSelect>
+              </div>
+
+              {/* Mobile Row 3: ទាំងអស់ | សិស្សថ្មី | សិស្សចាស់ in 1 single row */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, width: '100%' }}>
+                {[{ id: 'all', label: 'ទាំងអស់' }, { id: 'ថ្មី', label: 'សិស្សថ្មី' }, { id: 'ចាស់', label: 'សិស្សចាស់' }].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setStatusFilter(opt.id)}
+                    style={{
+                      height: 31,
+                      padding: '0 6px',
+                      borderRadius: 999,
+                      border: `1px solid ${statusFilter === opt.id ? '#334155' : '#cbd5e1'}`,
+                      background: statusFilter === opt.id ? '#334155' : '#f8fafc',
+                      color: statusFilter === opt.id ? '#ffffff' : '#334155',
+                      fontSize: 11.8,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer',
+                      width: '100%'
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Compact live summary */}
+              <div style={{ fontSize: 11.6, fontWeight: 700, color: '#475569' }}>
+                {activeGradeLabel}៖ សរុប {fmtNum(activeRows.length)} អង្គ/នាក់
+                {removedInActiveGradeCount > 0
+                  ? ` (សកម្ម ${fmtNum(activeRows.length - removedInActiveGradeCount)} អង្គ)`
+                  : ''}
+              </div>
+            </div>
+          ) : (
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: '1 1 320px' }}>
               <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 320 }}>
@@ -3746,6 +4057,7 @@ export default function StudentHistoryView({
               </div>
             </div>
           </div>
+          )
         )}
       </div>
 
@@ -5482,18 +5794,18 @@ export default function StudentHistoryView({
                     </div>
                     <div>
                       <label style={labelStyle}>ភេទ</label>
-                      <select value={form.gender || 'បព្វជិត'} onChange={(e) => handleSmartGenderChange(e.target.value)} style={inputStyle}>
+                      <MobileCustomSelect value={form.gender || 'បព្វជិត'} onChange={(e) => handleSmartGenderChange(e.target.value)} style={inputStyle}>
                         <option value="បព្វជិត">បព្វជិត</option>
                         <option value="ប្រុស">ប្រុស</option>
                         <option value="ស្រី">ស្រី</option>
-                      </select>
+                      </MobileCustomSelect>
                     </div>
                     <div>
                       <label style={labelStyle}>សិស្ស</label>
-                      <select value={form.status || 'ថ្មី'} onChange={(e) => patchForm({ status: e.target.value })} style={inputStyle}>
+                      <MobileCustomSelect value={form.status || 'ថ្មី'} onChange={(e) => patchForm({ status: e.target.value })} style={inputStyle}>
                         <option value="ថ្មី">ថ្មី</option>
                         <option value="ចាស់">ចាស់</option>
-                      </select>
+                      </MobileCustomSelect>
                     </div>
                   </div>
 
@@ -5785,14 +6097,14 @@ export default function StudentHistoryView({
                       <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.4fr', gap: 8 }}>
                         <div>
                           <label style={labelStyle}>ឋានៈសិក្សា</label>
-                          <select
+                          <MobileCustomSelect
                             value={form.studentRole === 'និស្សិត' ? 'សិស្ស' : form.studentRole || 'សិស្ស'}
                             onChange={(e) => patchForm({ studentRole: e.target.value })}
                             style={inputStyle}
                           >
                             <option value="សិស្ស">សិស្ស</option>
                             <option value="សមណៈសិស្ស">សមណៈសិស្ស</option>
-                          </select>
+                          </MobileCustomSelect>
                         </div>
                         <div>
                           <label style={labelStyle}>ទីកន្លែងស្នាក់នៅ / សិក្សា</label>
@@ -5825,11 +6137,11 @@ export default function StudentHistoryView({
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 0.65fr 1fr 1.1fr', gap: 7 }}>
                         <div>
                           <label style={labelStyle}>បួសជា</label>
-                          <select value={form.monkRank || ''} onChange={(e) => handleSmartMonkRank(e.target.value)} style={inputStyle}>
+                          <MobileCustomSelect value={form.monkRank || ''} onChange={(e) => handleSmartMonkRank(e.target.value)} style={inputStyle}>
                             <option value="">—</option>
                             <option value="សាមណេរ">សាមណេរ</option>
                             <option value="ភិក្ខុ">ភិក្ខុ</option>
-                          </select>
+                          </MobileCustomSelect>
                         </div>
                         <div>
                           <label style={labelStyle}>វស្សា</label>
@@ -5837,10 +6149,10 @@ export default function StudentHistoryView({
                         </div>
                         <div>
                           <label style={labelStyle}>ប្រភេទ</label>
-                          <select value={form.monkDocType || 'សង្ឃដីកា'} onChange={(e) => handleSmartMonkDocType(e.target.value)} style={inputStyle}>
+                          <MobileCustomSelect value={form.monkDocType || 'សង្ឃដីកា'} onChange={(e) => handleSmartMonkDocType(e.target.value)} style={inputStyle}>
                             <option value="សង្ឃដីកា">សង្ឃដីកា</option>
                             <option value="ឆាយា">ឆាយា</option>
-                          </select>
+                          </MobileCustomSelect>
                         </div>
                         <div>
                           <label style={labelStyle}>លេខ</label>

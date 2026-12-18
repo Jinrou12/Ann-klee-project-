@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
+import MobileCustomSelect from './mobile/MobileCustomSelect';
+import { useRegisterMobileSubTabs } from '../utils/mobileSubTabBus';
 import JoinedExportBar from './JoinedExportBar';
 import RightPaperBookmarkRail from './RightPaperBookmarkRail';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
@@ -2164,6 +2166,40 @@ export default function NoticeInvitationView({
   const fmtNum = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
   const currentShowStamp = subTab === 'notice' ? Boolean(liveNotice?.showStampAndSignature) : Boolean(liveInv?.showStampAndSignature);
 
+  useRegisterMobileSubTabs('notice_invitation', isMobile, {
+    activeId: subTab,
+    tabs: [
+      {
+        id: 'notice',
+        label: 'សេចក្ដីប្រគេន-ជូនដំណឹង',
+        icon: Bell,
+        iconColor: '#7c3aed',
+        iconBg: '#ede9fe',
+        activeGrad: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
+        activeBg: '#f5f3ff',
+        activeBorder: '#c4b5fd',
+        glow: 'rgba(124, 58, 237, 0.3)',
+        badge: fmtNum(notices.length)
+      },
+      {
+        id: 'invitation',
+        label: 'លិខិតនិមន្ត / អញ្ជើញ',
+        icon: Mail,
+        iconColor: '#4f46e5',
+        iconBg: '#e0e7ff',
+        activeGrad: 'linear-gradient(135deg, #6366f1 0%, #4338ca 100%)',
+        activeBg: '#eef2ff',
+        activeBorder: '#a5b4fc',
+        glow: 'rgba(79, 70, 229, 0.3)',
+        badge: fmtNum(invitations.length)
+      }
+    ],
+    onSelect: (tabId) => {
+      setSubTab(tabId);
+      closeEditMode(true);
+    }
+  });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
       {/* Top Toolbar */}
@@ -2216,22 +2252,11 @@ export default function NoticeInvitationView({
                 </div>
               </div>
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-              {onBackToMain && (
-                <button
-                  type="button"
-                  onClick={onBackToMain}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                >
-                  <ArrowLeft size={14} /> <span>ត្រឡប់</span>
-                </button>
-              )}
-            </div>
           </div>
         )}
 
-        {/* Row 1: 2 Full-Width Segmented Mode Tabs */}
+        {/* Row 1: 2 Full-Width Segmented Mode Tabs (PC only; Mobile uses fixed Bottom Navigation Bar) */}
+        {!isMobile && (
         <div
           role="tablist"
           aria-label="ប្រភេទលិខិត"
@@ -2287,6 +2312,7 @@ export default function NoticeInvitationView({
             );
           })}
         </div>
+        )}
 
         {/* Row 2 (Centered): Clean Stamp Toggle + Actions + Joined Export Pill Strip (Archive list moved to Right Bookmark Ribbon) */}
         <div
@@ -2294,46 +2320,74 @@ export default function NoticeInvitationView({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            flexWrap: 'wrap',
-            gap: isMobile ? 8 : 12,
-            marginTop: 11
+            flexWrap: isMobile ? 'nowrap' : 'wrap',
+            gap: isMobile ? 4 : 12,
+            marginTop: isMobile ? 0 : 11,
+            width: isMobile ? '100%' : undefined
           }}
         >
           {canEdit && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 6, flexWrap: isMobile ? 'nowrap' : 'wrap', justifyContent: 'center', flexShrink: 0 }}>
               <button
                 type="button"
                 onClick={handleQuickToggleStamp}
-                title="បង្ហាញ ឬលាក់ត្រាក្រហម និងហត្ថលេខាផ្លូវការ"
+                title={currentShowStamp ? 'ត្រា៖ បើក (ចុចដើម្បីបិទ)' : 'ត្រា៖ បិទ (ចុចដើម្បីបើក)'}
+                aria-label={currentShowStamp ? 'ត្រា៖ បើក' : 'ត្រា៖ បិទ'}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
+                  justifyContent: 'center',
                   gap: 5,
                   background: currentShowStamp ? '#dc2626' : '#fef2f2',
                   border: `1px solid ${currentShowStamp ? '#b91c1c' : '#fecaca'}`,
                   color: currentShowStamp ? '#ffffff' : '#b91c1c',
-                  padding: isMobile ? '7px 10px' : '7px 11px',
+                  width: isMobile ? 34 : undefined,
+                  height: isMobile ? 34 : undefined,
+                  padding: isMobile ? 0 : '7px 11px',
                   borderRadius: 8,
                   fontSize: 12.2,
                   fontWeight: 700,
                   fontFamily: 'inherit',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
+                  flexShrink: 0
                 }}
               >
-                <Stamp size={14} /> {currentShowStamp ? 'ត្រា៖ បើក' : 'ត្រា៖ បិទ'}
+                <Stamp size={isMobile ? 15 : 14} />
+                {!isMobile && <span>{currentShowStamp ? 'ត្រា៖ បើក' : 'ត្រា៖ បិទ'}</span>}
               </button>
               <button
                 type="button"
                 onClick={() => (isEditing ? closeEditMode(false) : openEditor(false))}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: isEditing ? '#0f172a' : '#7c3aed', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                title={isEditing ? 'បិទ Edit Mode' : 'កែខ្លឹមសារ'}
+                aria-label={isEditing ? 'បិទ Edit Mode' : 'កែខ្លឹមសារ'}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  background: isEditing ? '#0f172a' : '#7c3aed',
+                  border: 'none',
+                  color: '#ffffff',
+                  width: isMobile ? 34 : undefined,
+                  height: isMobile ? 34 : undefined,
+                  padding: isMobile ? 0 : '8px 13px',
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
               >
-                <Edit3 size={14} /> {isEditing ? 'បិទ Edit Mode' : 'កែខ្លឹមសារ'}
+                <Edit3 size={isMobile ? 15 : 14} />
+                {!isMobile && <span>{isEditing ? 'បិទ Edit Mode' : 'កែខ្លឹមសារ'}</span>}
               </button>
             </div>
           )}
 
           <JoinedExportBar
             isMobile={isMobile}
+            compactMobileRow={isMobile}
             canExportOffice={canExportOffice}
             canDownloadPdf={canDownloadPdf}
             onDownloadWord={handleDownloadWord}
@@ -2388,7 +2442,7 @@ export default function NoticeInvitationView({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
                   <label style={labelStyle}>ទម្រង់លិខិត</label>
-                  <select
+                  <MobileCustomSelect
                     value={editorDraft.form.variant || 'standard'}
                     onChange={(e) => {
                       const nextVar = e.target.value;
@@ -2406,7 +2460,7 @@ export default function NoticeInvitationView({
                   >
                     <option value="standard">ទម្រង់ផ្លូវការសាលា (មាន Logo ក្រហម & Watermark ២ ស្រទាប់)</option>
                     <option value="constitution">ទម្រង់លិខិតជូនដំណឹងធម្មតា (មានឈ្មោះមន្ទីរ គ្មាន Logo/BG)</option>
-                  </select>
+                  </MobileCustomSelect>
                 </div>
                 {editorDraft.form.variant === 'constitution' && (
                   <div>
@@ -2572,7 +2626,7 @@ export default function NoticeInvitationView({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div>
                   <label style={labelStyle}>ទម្រង់លិខិតនិមន្ត</label>
-                  <select
+                  <MobileCustomSelect
                     value={editorDraft.form.variant || 'school'}
                     onChange={(e) => {
                       const nextVar = e.target.value;
@@ -2589,7 +2643,7 @@ export default function NoticeInvitationView({
                   >
                     <option value="school">ទម្រង់លិខិតនិមន្ត និងអញ្ជើញ (សាលា — Logo ក្រហម)</option>
                     <option value="anukon">ទម្រង់លិខិតនិមន្តព្រះអនុគណ (វត្តខេមវ័ន — Logo វត្ត)</option>
-                  </select>
+                  </MobileCustomSelect>
                 </div>
                 <div>
                   <label style={labelStyle}>មន្ទីរ / សាលាអនុគណ (បន្ទាត់ទី ១)</label>

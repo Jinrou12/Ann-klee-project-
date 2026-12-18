@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
+import MobileCustomSelect from './mobile/MobileCustomSelect';
+import { useRegisterMobileSubTabs } from '../utils/mobileSubTabBus';
 import JoinedExportBar from './JoinedExportBar';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
 import ReportEditableZone, { renderBlocksWithEditZones } from './ReportEditableZone';
@@ -1578,6 +1580,42 @@ export default function MeetingMinutesView({
 
   const showMobileCards = isMobile && !mobilePreviewA4;
 
+  useRegisterMobileSubTabs('meeting_minutes', isMobile, {
+    activeId: subTab,
+    tabs: [
+      {
+        id: 'minutes',
+        label: 'កំណត់ហេតុប្រជុំ',
+        icon: ClipboardList,
+        iconColor: '#0891b2',
+        iconBg: '#cffafe',
+        activeGrad: 'linear-gradient(135deg, #06b6d4 0%, #0e7490 100%)',
+        activeBg: '#ecfeff',
+        activeBorder: '#67e8f9',
+        glow: 'rgba(8, 145, 178, 0.3)',
+        badge: null
+      },
+      {
+        id: 'attendance',
+        label: 'បញ្ជីវត្តមានប្រជុំ',
+        icon: Users,
+        iconColor: '#0d9488',
+        iconBg: '#ccfbf1',
+        activeGrad: 'linear-gradient(135deg, #14b8a6 0%, #0f766e 100%)',
+        activeBg: '#f0fdfa',
+        activeBorder: '#5eead4',
+        glow: 'rgba(13, 148, 136, 0.3)',
+        badge: filledCount > 0 ? `${fmtNum(presentCount)}/${fmtNum(filledCount)}` : null
+      }
+    ],
+    onSelect: (tabId) => {
+      setSubTab(tabId);
+      setAttModal(null);
+      setAttHeaderModal(null);
+      if (tabId !== 'minutes') closeMinutesEditMode(true);
+    }
+  });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
       {/* Top Toolbar (Unified ExamApplicationView Gold-Standard Layout) */}
@@ -1609,18 +1647,11 @@ export default function MeetingMinutesView({
                 </div>
               </div>
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-              {onBackToMain && (
-                <button type="button" onClick={onBackToMain} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                  <ArrowLeft size={14} /> <span>ត្រឡប់</span>
-                </button>
-              )}
-            </div>
           </div>
         )}
 
-        {/* Row 1: 2 Full-Width Segmented Mode Tabs */}
+        {/* Row 1: 2 Full-Width Segmented Mode Tabs (PC only; Mobile uses fixed Bottom Navigation Bar) */}
+        {!isMobile && (
         <div
           role="tablist"
           aria-label="ផ្នែកប្រជុំ"
@@ -1682,31 +1713,48 @@ export default function MeetingMinutesView({
             );
           })}
         </div>
+        )}
 
         {/* Row 2 (Centered): Actions + Joined Export Pill Strip */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: 11 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexWrap: isMobile ? 'nowrap' : 'wrap',
+            gap: isMobile ? 4 : 12,
+            marginTop: isMobile ? 0 : 11,
+            width: isMobile ? '100%' : undefined
+          }}
+        >
           {canEdit && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 6, flexWrap: isMobile ? 'nowrap' : 'wrap', flexShrink: 0 }}>
               {subTab === 'minutes' && (
                 <button
                   type="button"
                   onClick={() => (isEditingMinutes ? closeMinutesEditMode(false) : openMinutesEditor())}
+                  title={isEditingMinutes ? 'បិទ Edit Mode' : 'កែកំណត់ហេតុប្រជុំ'}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 5,
+                    justifyContent: 'center',
+                    gap: isMobile ? 4 : 5,
                     background: isEditingMinutes ? '#0f172a' : '#0891b2',
                     border: 'none',
                     color: '#ffffff',
-                    padding: isMobile ? '7px 11px' : '8px 13px',
+                    height: isMobile ? 34 : undefined,
+                    padding: isMobile ? '0 9px' : '8px 13px',
                     borderRadius: 8,
-                    fontSize: 12.5,
+                    fontSize: isMobile ? 11.4 : 12.5,
                     fontWeight: 700,
                     fontFamily: 'inherit',
-                    cursor: 'pointer'
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                    flexShrink: 0
                   }}
                 >
-                  <Edit3 size={14} /> {isEditingMinutes ? 'បិទ Edit Mode' : 'កែកំណត់ហេតុប្រជុំ'}
+                  <Edit3 size={isMobile ? 13.5 : 14} />
+                  <span>{isMobile ? (isEditingMinutes ? 'បិទ Edit' : 'កែប្រែ') : (isEditingMinutes ? 'បិទ Edit Mode' : 'កែកំណត់ហេតុប្រជុំ')}</span>
                 </button>
               )}
               {subTab === 'attendance' && (
@@ -1714,26 +1762,84 @@ export default function MeetingMinutesView({
                   <button
                     type="button"
                     onClick={openAttendanceHeaderEditor}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#0f766e', border: 'none', color: '#ffffff', padding: isMobile ? '7px 10px' : '8px 12px', borderRadius: 8, fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                    title="កែប្រធានបទ/ក្បាល"
+                    aria-label="កែប្រធានបទ/ក្បាល"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 5,
+                      background: '#0f766e',
+                      border: 'none',
+                      color: '#ffffff',
+                      width: isMobile ? 30 : undefined,
+                      height: isMobile ? 34 : undefined,
+                      padding: isMobile ? 0 : '8px 12px',
+                      borderRadius: 8,
+                      fontSize: 12.2,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
                   >
-                    <Edit3 size={13} /> កែប្រធានបទ/ក្បាល
+                    <Edit3 size={isMobile ? 14 : 13} />
+                    {!isMobile && <span>កែប្រធានបទ/ក្បាល</span>}
                   </button>
                   <button
                     type="button"
                     onClick={handleLoadSchoolStaffToAttendance}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#f0f9ff', border: '1px solid #7dd3fc', color: '#0369a1', padding: isMobile ? '6px 10px' : '7px 12px', borderRadius: 8, fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                    title="ទាញឈ្មោះគ្រូ/គណៈគ្រប់គ្រងពីរដ្ឋបាលសាលា"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 5,
+                      background: '#f0f9ff',
+                      border: '1px solid #7dd3fc',
+                      color: '#0369a1',
+                      width: isMobile ? 30 : undefined,
+                      height: isMobile ? 34 : undefined,
+                      padding: isMobile ? 0 : '7px 12px',
+                      borderRadius: 8,
+                      fontSize: 12.2,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                    title={`ទាញឈ្មោះគ្រូ/គណៈគ្រប់គ្រងពីរដ្ឋបាលសាលា (${fmtNum(schoolStaffList.length)})`}
+                    aria-label="ទាញឈ្មោះគ្រូ"
                   >
-                    <UserPlus size={13} /> ទាញឈ្មោះគ្រូ ({fmtNum(schoolStaffList.length)})
+                    <UserPlus size={isMobile ? 14 : 13} />
+                    {!isMobile && <span>ទាញឈ្មោះគ្រូ ({fmtNum(schoolStaffList.length)})</span>}
                   </button>
                   {filledCount > 0 && (
                     <button
                       type="button"
                       onClick={handleResetBlankAttendance}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#f8fafc', border: '1px solid #cbd5e1', color: '#334155', padding: isMobile ? '6px 10px' : '7px 11px', borderRadius: 8, fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 5,
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        color: '#334155',
+                        width: isMobile ? 30 : undefined,
+                        height: isMobile ? 34 : undefined,
+                        padding: isMobile ? 0 : '7px 11px',
+                        borderRadius: 8,
+                        fontSize: 12.2,
+                        fontWeight: 700,
+                        fontFamily: 'inherit',
+                        cursor: 'pointer',
+                        flexShrink: 0
+                      }}
                       title="សម្អាតត្រឡប់ជាក្រដាសទទេ ១:១ (១៨ ជួរ + ចុចៗ ២ ជួរ)"
+                      aria-label="ក្រដាសទទេ"
                     >
-                      <RotateCcw size={13} /> ក្រដាសទទេ
+                      <RotateCcw size={isMobile ? 14 : 13} />
+                      {!isMobile && <span>ក្រដាសទទេ</span>}
                     </button>
                   )}
                   <button
@@ -1745,9 +1851,29 @@ export default function MeetingMinutesView({
                         form: { id: `att-${Date.now()}`, name: '', gender: 'បព្វជិត', role: 'គ្រូបង្រៀន', status: 'វត្តមាន', phone: '', note: '' }
                       });
                     }}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#0891b2', border: 'none', color: '#ffffff', padding: isMobile ? '7px 10px' : '8px 12px', borderRadius: 8, fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                    title="បន្ថែមសមាសភាព"
+                    aria-label="បន្ថែមសមាសភាព"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 5,
+                      background: '#0891b2',
+                      border: 'none',
+                      color: '#ffffff',
+                      width: isMobile ? 30 : undefined,
+                      height: isMobile ? 34 : undefined,
+                      padding: isMobile ? 0 : '8px 12px',
+                      borderRadius: 8,
+                      fontSize: 12.2,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
                   >
-                    <Plus size={14} /> បន្ថែមសមាសភាព
+                    <Plus size={isMobile ? 15 : 14} />
+                    {!isMobile && <span>បន្ថែមសមាសភាព</span>}
                   </button>
                 </>
               )}
@@ -1756,6 +1882,7 @@ export default function MeetingMinutesView({
 
           <JoinedExportBar
             isMobile={isMobile}
+            compactMobileRow={isMobile}
             canExportOffice={canExportOffice}
             canDownloadPdf={canDownloadPdf}
             onDownloadExcel={subTab === 'attendance' ? handleDownloadExcel : null}
@@ -2154,7 +2281,7 @@ export default function MeetingMinutesView({
             {sharedTeacherRoster.length > 0 && (
               <div>
                 <label style={labelStyle}>ជ្រើសពីបញ្ជីគ្រូរួម (Auto-Sync)</label>
-                <select
+                <MobileCustomSelect
                   value=""
                   onChange={(e) => {
                     const picked = sharedTeacherRoster.find((t) => t.name === e.target.value);
@@ -2178,7 +2305,7 @@ export default function MeetingMinutesView({
                       {t.name}{t.role ? ` (${t.role})` : ''}
                     </option>
                   ))}
-                </select>
+                </MobileCustomSelect>
               </div>
             )}
             <div>
@@ -2188,19 +2315,19 @@ export default function MeetingMinutesView({
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               <div>
                 <label style={labelStyle}>ភេទ</label>
-                <select value={attModal.form.gender} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle}>
+                <MobileCustomSelect value={attModal.form.gender} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle}>
                   <option value="បព្វជិត">បព្វជិត</option>
                   <option value="ប្រុស">ប្រុស</option>
                   <option value="ស្រី">ស្រី</option>
-                </select>
+                </MobileCustomSelect>
               </div>
               <div>
                 <label style={labelStyle}>ស្ថានភាព</label>
-                <select value={attModal.form.status} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, status: e.target.value } }))} style={inputStyle}>
+                <MobileCustomSelect value={attModal.form.status} onChange={(e) => setAttModal((p) => ({ ...p, form: { ...p.form, status: e.target.value } }))} style={inputStyle}>
                   <option value="វត្តមាន">វត្តមាន</option>
                   <option value="សុំច្បាប់">សុំច្បាប់</option>
                   <option value="អវត្តមាន">អវត្តមាន</option>
-                </select>
+                </MobileCustomSelect>
               </div>
             </div>
             <div>

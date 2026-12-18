@@ -7,10 +7,14 @@ import {
   ArrowLeft,
   Settings,
   Lock,
-  RotateCcw
+  RotateCcw,
+  Calendar,
+  CalendarRange,
+  BarChart3
 } from 'lucide-react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
+import { useRegisterMobileSubTabs } from '../utils/mobileSubTabBus';
 import JoinedExportBar from './JoinedExportBar';
 import PeriodDropdown from './PeriodDropdown';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
@@ -811,6 +815,65 @@ export default function HourlyTeacherReportView({
 
   const showMobileCards = isMobile && !mobilePreviewA4;
 
+  useRegisterMobileSubTabs('hourly_teacher_report', isMobile, {
+    activeId: periodMode,
+    tabs: [
+      {
+        id: 'month',
+        label: 'ប្រចាំខែ',
+        icon: Clock,
+        iconColor: '#0d9488',
+        iconBg: '#ccfbf1',
+        activeGrad: 'linear-gradient(135deg, #14b8a6 0%, #0f766e 100%)',
+        activeBg: '#f0fdfa',
+        activeBorder: '#5eead4',
+        glow: 'rgba(13, 148, 136, 0.3)',
+        badge: null
+      },
+      {
+        id: 'semester1',
+        label: 'ឆមាសទី ១',
+        icon: Calendar,
+        iconColor: '#0284c7',
+        iconBg: '#e0f2fe',
+        activeGrad: 'linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%)',
+        activeBg: '#f0f9ff',
+        activeBorder: '#7dd3fc',
+        glow: 'rgba(2, 132, 199, 0.3)',
+        badge: null
+      },
+      {
+        id: 'semester2',
+        label: 'ឆមាសទី ២',
+        icon: CalendarRange,
+        iconColor: '#4f46e5',
+        iconBg: '#e0e7ff',
+        activeGrad: 'linear-gradient(135deg, #6366f1 0%, #3730a3 100%)',
+        activeBg: '#eef2ff',
+        activeBorder: '#a5b4fc',
+        glow: 'rgba(79, 70, 229, 0.3)',
+        badge: null
+      },
+      {
+        id: 'year',
+        label: 'ពេញ ១ ឆ្នាំ',
+        icon: BarChart3,
+        iconColor: '#d97706',
+        iconBg: '#fef3c7',
+        activeGrad: 'linear-gradient(135deg, #f59e0b 0%, #b45309 100%)',
+        activeBg: '#fffbeb',
+        activeBorder: '#fcd34d',
+        glow: 'rgba(217, 119, 6, 0.3)',
+        badge: null
+      }
+    ],
+    onSelect: (modeId) => {
+      if (typeof onSelectPeriodMode === 'function') {
+        onSelectPeriodMode(modeId);
+      }
+    }
+  });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
       {/* Top Toolbar Card (Unified ExamApplicationView Gold-Standard Layout) */}
@@ -866,18 +929,6 @@ export default function HourlyTeacherReportView({
                 </div>
               </div>
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-              {onBackToMain && (
-                <button
-                  type="button"
-                  onClick={onBackToMain}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-                >
-                  <ArrowLeft size={14} /> <span>ត្រឡប់</span>
-                </button>
-              )}
-            </div>
           </div>
         )}
 
@@ -887,25 +938,54 @@ export default function HourlyTeacherReportView({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            flexWrap: 'wrap',
-            gap: isMobile ? 8 : 12
+            flexWrap: isMobile ? 'nowrap' : 'wrap',
+            gap: isMobile ? 4 : 12,
+            width: isMobile ? '100%' : undefined
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 4 : 6, flexWrap: isMobile ? 'nowrap' : 'wrap', flexShrink: 0 }}>
             {effectiveCanEdit && (
               <>
                 {canEditRows && (
                   <button
                     type="button"
                     onClick={openAddRow}
+                    title="បន្ថែមគ្រូ"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: isMobile ? 3 : 5,
+                      background: '#0d9488',
+                      border: 'none',
+                      color: '#ffffff',
+                      height: isMobile ? 34 : undefined,
+                      padding: isMobile ? '0 8px' : '8px 13px',
+                      borderRadius: 8,
+                      fontSize: isMobile ? 11.4 : 12.5,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                  >
+                    <Plus size={isMobile ? 14 : 15} />
+                    <span>{isMobile ? 'បន្ថែម' : 'បន្ថែមគ្រូ'}</span>
+                  </button>
+                )}
+                {!isMobile && (
+                  <button
+                    type="button"
+                    onClick={() => (isEditingMeta ? closeMetaEditMode(false) : openMetaModal(null))}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: 5,
-                      background: '#0d9488',
-                      border: 'none',
-                      color: '#ffffff',
-                      padding: isMobile ? '7px 11px' : '8px 13px',
+                      background: isEditingMeta ? '#0f172a' : '#f8fafc',
+                      border: isEditingMeta ? 'none' : '1px solid #cbd5e1',
+                      color: isEditingMeta ? '#ffffff' : '#334155',
+                      padding: '8px 12px',
                       borderRadius: 8,
                       fontSize: 12.5,
                       fontWeight: 700,
@@ -913,53 +993,37 @@ export default function HourlyTeacherReportView({
                       cursor: 'pointer'
                     }}
                   >
-                    <Plus size={15} />
-                    <span>បន្ថែមគ្រូ</span>
+                    <Settings size={14} />
+                    <span>{isEditingMeta ? 'បិទ Edit Mode' : isAggregated ? 'កែក្បាល/ហត្ថលេខា' : 'អត្រាម៉ោង/ក្បាល'}</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => (isEditingMeta ? closeMetaEditMode(false) : openMetaModal(null))}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    background: isEditingMeta ? '#0f172a' : '#f8fafc',
-                    border: isEditingMeta ? 'none' : '1px solid #cbd5e1',
-                    color: isEditingMeta ? '#ffffff' : '#334155',
-                    padding: isMobile ? '7px 10px' : '8px 12px',
-                    borderRadius: 8,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Settings size={14} />
-                  <span>{isEditingMeta ? 'បិទ Edit Mode' : isAggregated ? 'កែក្បាល/ហត្ថលេខា' : 'អត្រាម៉ោង/ក្បាល'}</span>
-                </button>
                 {canEditRows && model.totalHours > 0 && (
                   <button
                     type="button"
                     onClick={handleClearMonthHours}
                     title="សម្អាតម៉ោងបង្រៀនខែនេះទៅ ០ ម៉ោង (រក្សាឈ្មោះគ្រូទុកដដែល)"
+                    aria-label="សម្អាតម៉ោងបង្រៀនទៅ ០"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
+                      justifyContent: 'center',
                       gap: 5,
                       background: '#fff1f2',
                       border: '1px solid #fecdd3',
                       color: '#be123c',
-                      padding: isMobile ? '7px 10px' : '8px 11px',
+                      width: isMobile ? 32 : undefined,
+                      height: isMobile ? 34 : undefined,
+                      padding: isMobile ? 0 : '8px 11px',
                       borderRadius: 8,
                       fontSize: 12.2,
                       fontWeight: 700,
                       fontFamily: 'inherit',
-                      cursor: 'pointer'
+                      cursor: 'pointer',
+                      flexShrink: 0
                     }}
                   >
-                    <RotateCcw size={13.5} />
-                    <span>សម្អាត → ០ ម៉ោង</span>
+                    <RotateCcw size={isMobile ? 14 : 13.5} />
+                    {!isMobile && <span>សម្អាត → ០ ម៉ោង</span>}
                   </button>
                 )}
               </>
@@ -968,6 +1032,7 @@ export default function HourlyTeacherReportView({
 
           <JoinedExportBar
             isMobile={isMobile}
+            compactMobileRow={isMobile}
             canExportOffice={canExportOffice}
             canDownloadPdf={canDownloadPdf}
             onDownloadExcel={handleDownloadExcel}

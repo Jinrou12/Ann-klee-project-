@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
+import MobileCustomSelect from './mobile/MobileCustomSelect';
+import { useRegisterMobileSubTabs } from '../utils/mobileSubTabBus';
 import JoinedExportBar from './JoinedExportBar';
 import ReportSectionDrawer from './ReportSectionDrawer';
 import InternalRulesDocument from './InternalRulesDocument';
@@ -2395,6 +2397,78 @@ export default function SchoolClassroomAdminView({
 
   const showMobileCards = isMobile && !mobilePreviewA4;
 
+  useRegisterMobileSubTabs('school_classroom_admin', isMobile, {
+    activeId: mainTab,
+    tabs: [
+      {
+        id: 'school_inv',
+        label: 'សារពើសាលា',
+        icon: Building2,
+        iconColor: '#16a34a',
+        iconBg: '#dcfce7',
+        activeGrad: 'linear-gradient(135deg, #22c55e 0%, #15803d 100%)',
+        activeBg: '#f0fdf4',
+        activeBorder: '#86efac',
+        glow: 'rgba(22, 163, 74, 0.3)',
+        badge: null
+      },
+      {
+        id: 'class_inv',
+        label: 'សារពើថ្នាក់',
+        icon: Package,
+        iconColor: '#059669',
+        iconBg: '#d1fae5',
+        activeGrad: 'linear-gradient(135deg, #10b981 0%, #047857 100%)',
+        activeBg: '#ecfdf5',
+        activeBorder: '#6ee7b7',
+        glow: 'rgba(5, 150, 105, 0.3)',
+        badge: null
+      },
+      {
+        id: 'stats',
+        label: 'ស្ថិតិបឋម',
+        icon: BarChart3,
+        iconColor: '#0d9488',
+        iconBg: '#ccfbf1',
+        activeGrad: 'linear-gradient(135deg, #14b8a6 0%, #0f766e 100%)',
+        activeBg: '#f0fdfa',
+        activeBorder: '#5eead4',
+        glow: 'rgba(13, 148, 136, 0.3)',
+        badge: null
+      },
+      {
+        id: 'internal_rules',
+        label: 'បទបញ្ជា',
+        icon: BookOpen,
+        iconColor: '#d97706',
+        iconBg: '#fef3c7',
+        activeGrad: 'linear-gradient(135deg, #f59e0b 0%, #b45309 100%)',
+        activeBg: '#fffbeb',
+        activeBorder: '#fcd34d',
+        glow: 'rgba(217, 119, 6, 0.3)',
+        badge: null
+      },
+      {
+        id: 'action_plan',
+        label: 'ផែនការ',
+        icon: CalendarCheck2,
+        iconColor: '#2563eb',
+        iconBg: '#dbeafe',
+        activeGrad: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+        activeBg: '#eff6ff',
+        activeBorder: '#93c5fd',
+        glow: 'rgba(37, 99, 235, 0.3)',
+        badge: null
+      }
+    ],
+    onSelect: (tabId) => {
+      setMainTab(tabId);
+      setSearchQuery('');
+      setRoomFilter('all');
+      setOwnerFilter('all');
+    }
+  });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
       {/* Top Toolbar (Unified ExamApplicationView Gold-Standard Layout) */}
@@ -2424,18 +2498,11 @@ export default function SchoolClassroomAdminView({
                 </div>
               </div>
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              {onBackToMain && (
-                <button type="button" onClick={onBackToMain} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                  <ArrowLeft size={14} /> <span>ត្រឡប់</span>
-                </button>
-              )}
-            </div>
           </div>
         )}
 
-        {/* Row 1: 5 Responsive Segmented Mode Tabs (PC 5-col grid, Mobile clean wrapping flex) */}
+        {/* Row 1: 5 Responsive Segmented Mode Tabs (PC only; Mobile uses fixed Bottom Navigation Bar) */}
+        {!isMobile && (
         <div
           role="tablist"
           aria-label="ផ្នែករដ្ឋបាលសាលា"
@@ -2500,9 +2567,10 @@ export default function SchoolClassroomAdminView({
             );
           })}
         </div>
+        )}
 
         {/* Row 2 (Centered): Actions + Joined Export Pill Strip */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: 11 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 8 : 12, marginTop: isMobile ? 0 : 11 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
             {canEdit && !(mainTab === 'stats' && statsSheet === 'summary') && (
               <button type="button" onClick={openAddItem} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#16a34a', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 13px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
@@ -2727,12 +2795,12 @@ export default function SchoolClassroomAdminView({
               <Search size={14} color="#64748b" style={{ position: 'absolute', left: 10, top: 10, pointerEvents: 'none' }} />
               <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="ស្វែងរកសម្ភារៈ កូដ ឬបន្ទប់..." style={{ ...inputStyle, height: 34, paddingLeft: 30, fontSize: 12.5 }} />
             </div>
-            <select value={roomFilter} onChange={(e) => setRoomFilter(e.target.value)} style={{ ...inputStyle, width: 'auto', height: 34, fontSize: 12.5 }}>
+            <MobileCustomSelect value={roomFilter} onChange={(e) => setRoomFilter(e.target.value)} style={{ ...inputStyle, width: 'auto', height: 34, fontSize: 12.5 }}>
               <option value="all">គ្រប់បន្ទប់ទាំងអស់ ({fmtNum(data.schoolInventory.length)})</option>
               {uniqueRooms.map((rm) => (
                 <option key={rm} value={rm}>{rm}</option>
               ))}
-            </select>
+            </MobileCustomSelect>
             <div style={{ marginLeft: 'auto', fontSize: 12.5, fontWeight: 700, color: '#166534' }}>
               តម្លៃសរុប៖ ${totalSchoolUsd.toLocaleString('en-US')}
             </div>
@@ -2746,12 +2814,12 @@ export default function SchoolClassroomAdminView({
               <Search size={14} color="#64748b" style={{ position: 'absolute', left: 10, top: 10, pointerEvents: 'none' }} />
               <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="ស្វែងរកសកម្មភាព ឬអ្នកទទួលខុសត្រូវ..." style={{ ...inputStyle, height: 34, paddingLeft: 30, fontSize: 12.5 }} />
             </div>
-            <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)} style={{ ...inputStyle, width: isMobile ? '100%' : 'auto', maxWidth: '100%', height: 34, fontSize: 12.5 }}>
+            <MobileCustomSelect value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)} style={{ ...inputStyle, width: isMobile ? '100%' : 'auto', maxWidth: '100%', height: 34, fontSize: 12.5 }}>
               <option value="all">គ្រប់ផ្នែកទទួលខុសត្រូវ ({fmtNum(data.actionPlan?.activities?.length || 0)})</option>
               {uniquePlanOwners.map((ow) => (
                 <option key={ow} value={ow}>{ow}</option>
               ))}
-            </select>
+            </MobileCustomSelect>
             <div style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 700, color: '#166534' }}>
               បង្ហាញ {fmtNum(filteredActionPlanActivities.length)} / {fmtNum(data.actionPlan?.activities?.length || 0)} សកម្មភាព {canEdit && !isMobile ? '• ចុចលើប្រអប់ខែ ១-១២ ដើម្បីធីក x' : ''}
             </div>
@@ -3143,7 +3211,7 @@ export default function SchoolClassroomAdminView({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8 }}>
                   <div><label style={labelStyle}>គោត្តនាម-នាម *</label><input type="text" value={modal.form.name} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, name: e.target.value } }))} style={inputStyle} /></div>
-                  <div><label style={labelStyle}>ភេទ</label><select value={modal.form.gender} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle}><option value="បព្វជិត">បព្វជិត</option><option value="ប្រុស">ប្រុស</option><option value="ស្រី">ស្រី</option></select></div>
+                  <div><label style={labelStyle}>ភេទ</label><MobileCustomSelect value={modal.form.gender} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, gender: e.target.value } }))} style={inputStyle}><option value="បព្វជិត">បព្វជិត</option><option value="ប្រុស">ប្រុស</option><option value="ស្រី">ស្រី</option></MobileCustomSelect></div>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div><label style={labelStyle}>ថ្ងៃខែឆ្នាំកំណើត</label><input type="text" value={modal.form.dob} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, dob: e.target.value } }))} style={inputStyle} /></div>
@@ -3160,12 +3228,12 @@ export default function SchoolClassroomAdminView({
                 {modal.type === 'mgmt' && (
                   <div>
                     <label style={labelStyle}>ប្រភេទមន្ត្រី</label>
-                    <select value={modal.form.staffType} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, staffType: e.target.value } }))} style={inputStyle}>
+                    <MobileCustomSelect value={modal.form.staffType} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, staffType: e.target.value } }))} style={inputStyle}>
                       <option value="ក្របខណ្ឌ">ក្របខណ្ឌ</option>
                       <option value="និច្ចភត្ត">និច្ចភត្ត</option>
                       <option value="កិច្ចសន្យា">កិច្ចសន្យា</option>
                       <option value="ស្ម័គ្រចិត្ត">ស្ម័គ្រចិត្ត</option>
-                    </select>
+                    </MobileCustomSelect>
                   </div>
                 )}
                 {modal.type === 'teachers' && (
@@ -3173,11 +3241,11 @@ export default function SchoolClassroomAdminView({
                     <div><label style={labelStyle}>កម្រិតវប្បធម៌</label><input type="text" value={modal.form.education} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, education: e.target.value } }))} style={inputStyle} /></div>
                     <div>
                       <label style={labelStyle}>ប្រភេទគ្រូ</label>
-                      <select value={modal.form.teacherType} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, teacherType: e.target.value } }))} style={inputStyle}>
+                      <MobileCustomSelect value={modal.form.teacherType} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, teacherType: e.target.value } }))} style={inputStyle}>
                         <option value="ក្របខណ្ឌ">ក្របខណ្ឌ</option>
                         <option value="កិច្ចសន្យា">កិច្ចសន្យា</option>
                         <option value="ស្ម័គ្រចិត្ត">ស្ម័គ្រចិត្ត</option>
-                      </select>
+                      </MobileCustomSelect>
                     </div>
                   </div>
                 )}
@@ -3196,7 +3264,7 @@ export default function SchoolClassroomAdminView({
                 <div style={{ display: 'grid', gridTemplateColumns: modal.form.kind === 'article' ? '1fr 1fr' : '1fr', gap: 8 }}>
                   <div>
                     <label style={labelStyle}>ប្រភេទបន្ទាត់</label>
-                    <select value={modal.form.kind} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, kind: e.target.value } }))} style={inputStyle}>
+                    <MobileCustomSelect value={modal.form.kind} onChange={(e) => setModal((p) => ({ ...p, form: { ...p.form, kind: e.target.value } }))} style={inputStyle}>
                       <option value="chapter">ជំពូក (កណ្ដាល អក្សរមូល)</option>
                       <option value="chapter_title">ចំណងជើងជំពូក</option>
                       <option value="part">ផ្នែកទី...</option>
@@ -3204,7 +3272,7 @@ export default function SchoolClassroomAdminView({
                       <option value="subhead">ចំណងជើងរង</option>
                       <option value="bullet">ចំណុចរាយ (-)</option>
                       <option value="letter_item">ចំណុចអក្សរ (ក- ខ- គ-)</option>
-                    </select>
+                    </MobileCustomSelect>
                   </div>
                   {modal.form.kind === 'article' && (
                     <div>

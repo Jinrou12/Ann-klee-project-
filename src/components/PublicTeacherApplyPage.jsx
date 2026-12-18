@@ -20,6 +20,7 @@ import {
 import A4SheetScaler from './A4SheetScaler';
 import AdminBlueprintSheet from './AdminBlueprintSheet';
 import PublicFormValidationPopup, { scrollAndFocusPublicField } from './PublicFormValidationPopup';
+import MobileCustomSelect from './mobile/MobileCustomSelect';
 import {
   TEACHER_ROLE_OPTIONS,
   buildTeacherApplicationBlueprint,
@@ -1031,7 +1032,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                   ថ្ងៃ ខែ ឆ្នាំកំណើត <span style={{ color: '#dc2626' }}>*</span>
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.35fr 1.15fr', gap: 8 }}>
-                  <select
+                  <MobileCustomSelect
                     value={dobDay}
                     onChange={(e) => {
                       setDobDay(e.target.value);
@@ -1045,8 +1046,8 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                         {toKhmerDigits(String(d).padStart(2, '0'))}
                       </option>
                     ))}
-                  </select>
-                  <select
+                  </MobileCustomSelect>
+                  <MobileCustomSelect
                     value={dobMonth}
                     onChange={(e) => {
                       setDobMonth(e.target.value);
@@ -1060,8 +1061,8 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                         {mName}
                       </option>
                     ))}
-                  </select>
-                  <select
+                  </MobileCustomSelect>
+                  <MobileCustomSelect
                     value={dobYear}
                     onChange={(e) => {
                       setDobYear(e.target.value);
@@ -1075,7 +1076,7 @@ export default function PublicTeacherApplyPage({ year = '2026', prefillCode = ''
                         {toKhmerDigits(y)}
                       </option>
                     ))}
-                  </select>
+                  </MobileCustomSelect>
                 </div>
                 {errors.dob && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.dob}</div>}
               </div>

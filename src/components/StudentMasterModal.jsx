@@ -1463,7 +1463,6 @@ export default function StudentMasterModal({
                       style={{ flex: '1 1 170px', fontSize: 13 }}
                     />
                     <MobileCustomSelect
-                      mobileOnly
                       value={newGrade}
                       onChange={(e) => setNewGrade(e.target.value)}
                       style={{ width: 124, fontSize: 12.8 }}
@@ -1526,7 +1525,7 @@ export default function StudentMasterModal({
                           alignItems: 'center'
                         }}
                       >
-                        <select
+                        <MobileCustomSelect
                           value={newOfficialGender}
                           onChange={(e) => setNewOfficialGender(e.target.value)}
                           style={{ fontSize: 12.2, height: 34, borderRadius: 6, border: '1px solid #cbd5e1', padding: '0 6px' }}
@@ -1534,7 +1533,7 @@ export default function StudentMasterModal({
                           <option value="បព្វជិត">បព្វជិត</option>
                           <option value="ប្រុស">ប្រុស</option>
                           <option value="ស្រី">ស្រី</option>
-                        </select>
+                        </MobileCustomSelect>
                         <input
                           type="text"
                           placeholder="ថ្ងៃខែឆ្នាំកំណើត (08/09/2014)"
@@ -1826,7 +1825,7 @@ export default function StudentMasterModal({
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px', gap: 6 }}>
                               <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="គោត្តនាម-នាម" style={{ padding: '5px 8px', fontSize: 13, fontWeight: 600, border: '1.5px solid #15803d', borderRadius: 6 }} autoFocus />
-                              <MobileCustomSelect mobileOnly value={editGrade} onChange={(e) => setEditGrade(e.target.value)} style={{ padding: '5px 6px', fontSize: 12, fontWeight: 700, border: '1.5px solid #15803d', borderRadius: 6 }}>
+                              <MobileCustomSelect value={editGrade} onChange={(e) => setEditGrade(e.target.value)} style={{ padding: '5px 6px', fontSize: 12, fontWeight: 700, border: '1.5px solid #15803d', borderRadius: 6 }}>
                                 <option value="មត្តេយ្យ">ថ្នាក់មត្តេយ្យ</option>
                                 <option value="១">ថ្នាក់ទី ១</option>
                                 <option value="២">ថ្នាក់ទី ២</option>
@@ -1834,11 +1833,11 @@ export default function StudentMasterModal({
                               </MobileCustomSelect>
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr 68px', gap: 5 }}>
-                              <select value={editOfficialGender} onChange={(e) => setEditOfficialGender(e.target.value)} style={{ fontSize: 12, borderRadius: 5, border: '1px solid #cbd5e1', padding: '4px' }}>
+                              <MobileCustomSelect value={editOfficialGender} onChange={(e) => setEditOfficialGender(e.target.value)} style={{ fontSize: 12, borderRadius: 5, border: '1px solid #cbd5e1', padding: '4px 6px' }}>
                                 <option value="បព្វជិត">បព្វជិត</option>
                                 <option value="ប្រុស">ប្រុស</option>
                                 <option value="ស្រី">ស្រី</option>
-                              </select>
+                              </MobileCustomSelect>
                               <input type="text" value={editDob} onChange={(e) => setEditDob(e.target.value)} placeholder="ថ្ងៃខែឆ្នាំកំណើត" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 5 }} />
                               <input type="text" value={editAge} onChange={(e) => setEditAge(e.target.value)} placeholder="អាយុ" style={{ padding: '4px 6px', fontSize: 12, borderRadius: 5 }} />
                             </div>

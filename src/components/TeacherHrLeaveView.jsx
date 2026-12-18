@@ -19,6 +19,7 @@ import {
   Unlock
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
+import { useRegisterMobileSubTabs } from '../utils/mobileSubTabBus';
 import JoinedExportBar from './JoinedExportBar';
 import RightPaperBookmarkRail from './RightPaperBookmarkRail';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
@@ -733,6 +734,54 @@ export default function TeacherHrLeaveView({
   const fmtNum = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
   const currentArchiveList =
     subTab === 'application' ? state.applications : subTab === 'certificate' ? state.certificates : state.teacherLeaves;
+  const onlineSubCount = currentArchiveList.filter((a) => a?.submittedVia === 'online').length;
+  const hasExportBar = Boolean(canDownloadPdf || canExportOffice);
+
+  useRegisterMobileSubTabs('teacher_hr_leave', isMobile, {
+    activeId: subTab,
+    tabs: [
+      {
+        id: 'application',
+        label: 'សុំបម្រើការងារ',
+        icon: Briefcase,
+        iconColor: '#e11d48',
+        iconBg: '#ffe4e6',
+        activeGrad: 'linear-gradient(135deg, #f43f5e 0%, #be123c 100%)',
+        activeBg: '#fff1f2',
+        activeBorder: '#fda4af',
+        glow: 'rgba(225, 29, 72, 0.3)',
+        badge: null
+      },
+      {
+        id: 'certificate',
+        label: 'លិខិតបញ្ជាក់គ្រូ',
+        icon: Award,
+        iconColor: '#d97706',
+        iconBg: '#fef3c7',
+        activeGrad: 'linear-gradient(135deg, #f59e0b 0%, #b45309 100%)',
+        activeBg: '#fffbeb',
+        activeBorder: '#fcd34d',
+        glow: 'rgba(217, 119, 6, 0.3)',
+        badge: null
+      },
+      {
+        id: 'leave',
+        label: 'សុំច្បាប់គ្រូ',
+        icon: CalendarOff,
+        iconColor: '#0284c7',
+        iconBg: '#e0f2fe',
+        activeGrad: 'linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%)',
+        activeBg: '#f0f9ff',
+        activeBorder: '#7dd3fc',
+        glow: 'rgba(2, 132, 199, 0.3)',
+        badge: null
+      }
+    ],
+    onSelect: (tabId) => {
+      setSubTab(tabId);
+      closeEditMode(true);
+    }
+  });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
@@ -750,32 +799,114 @@ export default function TeacherHrLeaveView({
         }}
       >
         {isMobile && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid #e2e8f0' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-              <div style={{ width: 38, height: 38, borderRadius: 11, background: 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)', color: '#ffffff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <Briefcase size={19} />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'nowrap',
+              gap: 8,
+              paddingBottom: hasExportBar ? 10 : 0,
+              marginBottom: hasExportBar ? 10 : 0,
+              borderBottom: hasExportBar ? '1px solid #e2e8f0' : 'none'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, flex: 1 }}>
+              <div style={{ width: 36, height: 36, borderRadius: 10, background: 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)', color: '#ffffff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <Briefcase size={18} />
               </div>
-              <div style={{ minWidth: 0 }}>
-                <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.3 }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <h2 style={{ margin: 0, fontSize: 14.5, fontWeight: 800, color: '#0f172a', lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   សុំបម្រើការងារ/ច្បាប់គ្រូ
                 </h2>
-                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                <div style={{ fontSize: 10.8, color: '#64748b', marginTop: 1.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   បម្រើការ ({fmtNum(state.applications.length)}) • បញ្ជាក់ ({fmtNum(state.certificates.length)}) • ច្បាប់ ({fmtNum(state.teacherLeaves.length)})
                 </div>
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              {onBackToMain && (
-                <button type="button" onClick={onBackToMain} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 32, padding: '0 12px', borderRadius: 999, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontSize: 12.2, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
-                  <ArrowLeft size={14} /> <span>ត្រឡប់</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => (isEditing ? closeEditMode(false) : openEditor(false))}
+                  title={isEditing ? 'បិទ Edit Mode' : 'បំពេញ/កែព័ត៌មាន'}
+                  aria-label={isEditing ? 'បិទ Edit Mode' : 'បំពេញ/កែព័ត៌មាន'}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: isEditing ? '#0f172a' : '#e11d48',
+                    border: 'none',
+                    color: '#ffffff',
+                    width: 34,
+                    height: 34,
+                    padding: 0,
+                    borderRadius: 9,
+                    cursor: 'pointer',
+                    boxShadow: isEditing ? '0 2px 6px rgba(15, 23, 42, 0.22)' : '0 2px 6px rgba(225, 29, 72, 0.25)',
+                    flexShrink: 0
+                  }}
+                >
+                  <Edit3 size={15} />
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setLinkModalOpen(true);
+                  window.dispatchEvent(new Event('teacher-online-refresh-request'));
+                }}
+                title={activeLinkMeta.btnPc}
+                aria-label={activeLinkMeta.btnPc}
+                style={{
+                  position: 'relative',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: linkCfg.isOpen ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' : '#64748b',
+                  border: 'none',
+                  color: '#ffffff',
+                  width: 34,
+                  height: 34,
+                  padding: 0,
+                  borderRadius: 9,
+                  cursor: 'pointer',
+                  boxShadow: linkCfg.isOpen ? '0 2px 8px rgba(5, 150, 105, 0.25)' : 'none',
+                  flexShrink: 0
+                }}
+              >
+                <Link2 size={15} />
+                {onlineSubCount > 0 && (
+                  <span
+                    style={{
+                      position: 'absolute',
+                      top: -4,
+                      right: -4,
+                      background: '#dc2626',
+                      color: '#ffffff',
+                      padding: '0 4px',
+                      minWidth: 15,
+                      height: 15,
+                      lineHeight: '15px',
+                      textAlign: 'center',
+                      borderRadius: 999,
+                      fontSize: 9.5,
+                      fontWeight: 800,
+                      border: '1.5px solid #ffffff'
+                    }}
+                  >
+                    {fmtNum(onlineSubCount)}
+                  </span>
+                )}
+              </button>
             </div>
           </div>
         )}
 
-        {/* Row 1: 3 Full-Width Segmented Mode Tabs */}
+        {/* Row 1: 3 Full-Width Segmented Mode Tabs (PC only; Mobile uses fixed Bottom Navigation Bar) */}
+        {!isMobile && (
         <div
           role="tablist"
           aria-label="ផ្នែកឯកសារគ្រូ"
@@ -829,86 +960,147 @@ export default function TeacherHrLeaveView({
             );
           })}
         </div>
+        )}
 
-        {/* Row 2 (Centered): Clean Actions + Online Apply Link + Joined Export Pill Strip */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: isMobile ? 7 : 10, marginTop: 11 }}>
-          {canEdit && (
-            <button
-              type="button"
-              onClick={() => (isEditing ? closeEditMode(false) : openEditor(false))}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: isEditing ? '#0f172a' : '#e11d48', border: 'none', color: '#ffffff', padding: isMobile ? '7px 11px' : '8px 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
-            >
-              <Edit3 size={14} /> {isEditing ? 'បិទ Edit Mode' : 'បំពេញ/កែព័ត៌មាន'}
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setLinkModalOpen(true);
-              window.dispatchEvent(new Event('teacher-online-refresh-request'));
-            }}
+        {/* Row 2 (Centered): Clean Actions + Online Apply Link (PC) + Joined Export Pill Strip */}
+        {(!isMobile || hasExportBar) && (
+          <div
             style={{
-              display: 'inline-flex',
+              display: 'flex',
               alignItems: 'center',
-              gap: 6,
-              background: linkCfg.isOpen ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' : '#64748b',
-              border: 'none',
-              color: '#ffffff',
-              padding: isMobile ? '7px 11px' : '8px 14px',
-              borderRadius: 8,
-              fontSize: 12.5,
-              fontWeight: 700,
-              fontFamily: 'inherit',
-              cursor: 'pointer',
-              boxShadow: linkCfg.isOpen ? '0 2px 8px rgba(5, 150, 105, 0.25)' : 'none'
+              justifyContent: 'center',
+              flexWrap: isMobile ? 'nowrap' : 'wrap',
+              gap: isMobile ? 5 : 10,
+              marginTop: isMobile ? 0 : 11,
+              width: isMobile ? '100%' : undefined
             }}
           >
-            <span
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: '50%',
-                background: linkCfg.isOpen ? '#86efac' : '#cbd5e1',
-                flexShrink: 0
-              }}
-            />
-            <Link2 size={14} />
-            <span>{isMobile ? activeLinkMeta.btnMobile : activeLinkMeta.btnPc}</span>
-            {currentArchiveList.filter((a) => a?.submittedVia === 'online').length > 0 && (
-              <span
+            {!isMobile && canEdit && (
+              <button
+                type="button"
+                onClick={() => (isEditing ? closeEditMode(false) : openEditor(false))}
+                title={isEditing ? 'បិទ Edit Mode' : 'បំពេញ/កែព័ត៌មាន'}
+                aria-label={isEditing ? 'បិទ Edit Mode' : 'បំពេញ/កែព័ត៌មាន'}
                 style={{
-                  background: 'rgba(255,255,255,0.24)',
-                  padding: '1px 6px',
-                  borderRadius: 999,
-                  fontSize: 11,
-                  fontWeight: 800
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  background: isEditing ? '#0f172a' : '#e11d48',
+                  border: 'none',
+                  color: '#ffffff',
+                  padding: '8px 14px',
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                  flexShrink: 0
                 }}
               >
-                {fmtNum(currentArchiveList.filter((a) => a?.submittedVia === 'online').length)}
-              </span>
+                <Edit3 size={14} />
+                <span>{isEditing ? 'បិទ Edit Mode' : 'បំពេញ/កែព័ត៌មាន'}</span>
+              </button>
             )}
-          </button>
 
-          <JoinedExportBar
-            isMobile={isMobile}
-            canExportOffice={canExportOffice}
-            canDownloadPdf={canDownloadPdf}
-            onDownloadWord={handleDownloadWord}
-            onDownloadPdf={handleDownloadPdf}
-            onPrint={onPrint}
-            isExportingPdf={isExportingPdf}
-            reportTitle={fileBase}
-          />
-        </div>
+            {!isMobile && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLinkModalOpen(true);
+                  window.dispatchEvent(new Event('teacher-online-refresh-request'));
+                }}
+                title={activeLinkMeta.btnPc}
+                aria-label={activeLinkMeta.btnPc}
+                style={{
+                  position: 'relative',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  background: linkCfg.isOpen ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' : '#64748b',
+                  border: 'none',
+                  color: '#ffffff',
+                  padding: '8px 14px',
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                  boxShadow: linkCfg.isOpen ? '0 2px 8px rgba(5, 150, 105, 0.25)' : 'none',
+                  flexShrink: 0
+                }}
+              >
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: linkCfg.isOpen ? '#86efac' : '#cbd5e1',
+                    flexShrink: 0
+                  }}
+                />
+                <Link2 size={14} />
+                <span>{activeLinkMeta.btnPc}</span>
+                {onlineSubCount > 0 && (
+                  <span
+                    style={{
+                      background: 'rgba(255,255,255,0.24)',
+                      padding: '1px 6px',
+                      borderRadius: 999,
+                      fontSize: 11,
+                      fontWeight: 800
+                    }}
+                  >
+                    {fmtNum(onlineSubCount)}
+                  </span>
+                )}
+              </button>
+            )}
+
+            <JoinedExportBar
+              isMobile={isMobile}
+              compactMobileRow={isMobile}
+              canExportOffice={canExportOffice}
+              canDownloadPdf={canDownloadPdf}
+              onDownloadWord={handleDownloadWord}
+              onDownloadPdf={handleDownloadPdf}
+              onPrint={onPrint}
+              isExportingPdf={isExportingPdf}
+              reportTitle={fileBase}
+            />
+          </div>
+        )}
 
         {/* Row 3 (Centered): Sub-Form Pills for the 3 forms inside Application */}
         {subTab === 'application' && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, flexWrap: 'wrap', marginTop: 11, paddingTop: 11, borderTop: '1px dashed #e2e8f0' }}>
+          <div
+            style={
+              isMobile
+                ? {
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, 1fr)',
+                    gap: 5,
+                    marginTop: 9,
+                    paddingTop: 9,
+                    borderTop: '1px dashed #e2e8f0'
+                  }
+                : {
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 7,
+                    flexWrap: 'wrap',
+                    marginTop: 11,
+                    paddingTop: 11,
+                    borderTop: '1px dashed #e2e8f0'
+                  }
+            }
+          >
             {[
-              { id: 'request', label: '១. ពាក្យសុំបម្រើការងារ' },
-              { id: 'cv', label: '២. ប្រវត្តិរូបសង្ខេប (CV)' },
-              { id: 'contract', label: '៣. កិច្ចសន្យាបម្រើការងារ' }
+              { id: 'request', label: '១. ពាក្យសុំបម្រើការងារ', mobileLabel: '១. ពាក្យសុំ' },
+              { id: 'cv', label: '២. ប្រវត្តិរូបសង្ខេប (CV)', mobileLabel: '២. ប្រវត្តិរូប (CV)' },
+              { id: 'contract', label: '៣. កិច្ចសន្យាបម្រើការងារ', mobileLabel: '៣. កិច្ចសន្យា' }
             ].map((p) => {
               const active = appPart === p.id;
               return (
@@ -917,18 +1109,21 @@ export default function TeacherHrLeaveView({
                   type="button"
                   onClick={() => setAppPart(p.id)}
                   style={{
-                    padding: isMobile ? '6px 10px' : '7px 14px',
-                    borderRadius: 10,
+                    padding: isMobile ? '6px 3px' : '7px 14px',
+                    borderRadius: isMobile ? 9 : 10,
                     border: `1.5px solid ${active ? '#be123c' : '#cbd5e1'}`,
                     background: active ? 'linear-gradient(135deg, #e11d48 0%, #be123c 100%)' : '#f8fafc',
                     color: active ? '#ffffff' : '#1e293b',
-                    fontSize: 12.4,
+                    fontSize: isMobile ? 11.2 : 12.4,
                     fontWeight: 700,
                     fontFamily: 'inherit',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
                     cursor: 'pointer'
                   }}
                 >
-                  {p.label}
+                  {isMobile ? p.mobileLabel : p.label}
                 </button>
               );
             })}

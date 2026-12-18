@@ -24,7 +24,8 @@ export default function JoinedExportBar({
   reportTitle = 'ឯកសារ',
   showTelegram = true,
   showPrint = true,
-  telegramProps = null
+  telegramProps = null,
+  compactMobileRow = false
 }) {
   const slots = [];
   if (canExportOffice && typeof onDownloadExcel === 'function') slots.push('excel');
@@ -52,16 +53,19 @@ export default function JoinedExportBar({
     };
   };
 
+  const isCompactRow = Boolean(isMobile && compactMobileRow);
+
   const baseBtnStyle = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: isCompactRow ? 3 : 5,
     border: 'none',
     color: '#ffffff',
-    padding: isMobile ? '7px 10px' : '8px 13px',
+    padding: isCompactRow ? '0 4px' : (isMobile ? '7px 10px' : '8px 13px'),
+    height: isCompactRow ? 34 : undefined,
     whiteSpace: 'nowrap',
-    fontSize: 12.5,
+    fontSize: isCompactRow ? 11.2 : 12.5,
     fontWeight: 700,
     fontFamily: 'inherit',
     cursor: 'pointer'
@@ -71,10 +75,12 @@ export default function JoinedExportBar({
     <div
       style={{
         display: 'flex',
-        alignItems: 'stretch',
+        alignItems: isCompactRow ? 'center' : 'stretch',
         justifyContent: 'center',
-        gap: isMobile ? 5 : 0,
-        flexWrap: isMobile ? 'wrap' : 'nowrap',
+        flex: isCompactRow ? '1 1 0' : undefined,
+        minWidth: isCompactRow ? 0 : undefined,
+        gap: isCompactRow ? 4 : (isMobile ? 5 : 0),
+        flexWrap: isCompactRow ? 'nowrap' : (isMobile ? 'wrap' : 'nowrap'),
         borderRadius: isMobile ? 0 : 10,
         boxShadow: isMobile ? 'none' : '0 2px 6px rgba(15, 23, 42, 0.18)'
       }}
@@ -116,25 +122,40 @@ export default function JoinedExportBar({
           disabled={isExportingPdf}
           style={{
             ...baseBtnStyle,
+            flex: isCompactRow ? '0.88 1 0' : undefined,
+            minWidth: isCompactRow ? 0 : undefined,
             background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
             cursor: isExportingPdf ? 'wait' : 'pointer',
             ...getSlotEdgeStyle('pdf')
           }}
         >
-          <FileText size={15} />
-          <span>{isExportingPdf ? 'កំពុងផលិត...' : pdfLabel}</span>
+          <FileText size={isCompactRow ? 13 : 15} style={{ flexShrink: 0 }} />
+          <span>{isExportingPdf ? (isCompactRow ? '...' : 'កំពុងផលិត...') : pdfLabel}</span>
         </button>
       )}
 
       {slots.includes('telegram') && (
         <TelegramSendMenu
+          compact={isCompactRow}
           onExportPdf={typeof onDownloadPdf === 'function' ? onDownloadPdf : undefined}
           onExportWord={canExportOffice && typeof onDownloadWord === 'function' ? onDownloadWord : undefined}
           onExportExcel={canExportOffice && typeof onDownloadExcel === 'function' ? onDownloadExcel : undefined}
           reportTitle={reportTitle}
           {...(telegramProps || {})}
           buttonStyle={{
-            padding: isMobile ? '7px 10px' : '8px 12px',
+            ...(isCompactRow
+              ? {
+                  flex: '1.36 1 0',
+                  minWidth: 0,
+                  height: 34,
+                  padding: '0 4px',
+                  fontSize: 11.2,
+                  gap: 3,
+                  boxShadow: 'none'
+                }
+              : {
+                  padding: isMobile ? '7px 10px' : '8px 12px'
+                }),
             whiteSpace: 'nowrap',
             ...getSlotEdgeStyle('telegram')
           }}
@@ -147,11 +168,13 @@ export default function JoinedExportBar({
           onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
           style={{
             ...baseBtnStyle,
+            flex: isCompactRow ? '0.92 1 0' : undefined,
+            minWidth: isCompactRow ? 0 : undefined,
             background: '#0f172a',
             ...getSlotEdgeStyle('print')
           }}
         >
-          <Printer size={15} />
+          <Printer size={isCompactRow ? 13 : 15} style={{ flexShrink: 0 }} />
           <span>{printLabel}</span>
         </button>
       )}

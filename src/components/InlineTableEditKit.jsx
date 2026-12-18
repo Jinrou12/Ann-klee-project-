@@ -1,5 +1,6 @@
 import React from 'react';
 import { Trash2 } from 'lucide-react';
+import MobileCustomSelect from './mobile/MobileCustomSelect';
 
 /**
  * Shared Inline A4 Table Row Editing Primitives (Screen === Print === PDF Guard)
@@ -185,29 +186,18 @@ export function InlineCellSelect({
   style = undefined
 }) {
   return (
-    <select
+    <MobileCustomSelect
       className="inline-a4-cell-input"
       value={value ?? ''}
       onChange={(e) => onChange?.(e.target.value)}
       onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          onEnter?.();
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          onEscape?.();
-        }
-      }}
-      autoFocus={autoFocus}
       style={{
         width: '100%',
         minWidth: 0,
         boxSizing: 'border-box',
         border: '1px solid #b45309',
-        borderRadius: 3,
-        padding: compact ? '1px 1px' : '2px 2px',
+        borderRadius: 4,
+        padding: compact ? '2px 4px' : '2px 6px',
         fontSize: compact ? 11 : 12.5,
         fontFamily: 'inherit',
         color: '#0f172a',
@@ -228,6 +218,6 @@ export function InlineCellSelect({
           </option>
         );
       })}
-    </select>
+    </MobileCustomSelect>
   );
 }

@@ -15,6 +15,7 @@ import {
   ArrowLeftRight
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
+import MobileCustomSelect from './mobile/MobileCustomSelect';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import {
   DOC_FONTS,
@@ -1706,7 +1707,7 @@ export default function StudentOverallStatsPanel({
         {activePaper === 'comparison' && comparisonYears.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 11.4, fontWeight: 800, color: '#475569' }}>ប្រៀបធៀប៖</span>
-            <select
+            <MobileCustomSelect
               value={String(compareYearA || '')}
               onChange={(e) => onChangeCompareYearA && onChangeCompareYearA(Number(e.target.value))}
               style={{
@@ -1727,9 +1728,9 @@ export default function StudentOverallStatsPanel({
                   {fmt(yr)}-{fmt(yr + 1)}
                 </option>
               ))}
-            </select>
+            </MobileCustomSelect>
             <span style={{ fontSize: 12, fontWeight: 900, color: '#1d4ed8' }}>↔</span>
-            <select
+            <MobileCustomSelect
               value={String(compareYearB || '')}
               onChange={(e) => onChangeCompareYearB && onChangeCompareYearB(Number(e.target.value))}
               style={{
@@ -1750,7 +1751,7 @@ export default function StudentOverallStatsPanel({
                   {fmt(yr)}-{fmt(yr + 1)}
                 </option>
               ))}
-            </select>
+            </MobileCustomSelect>
           </div>
         )}
 

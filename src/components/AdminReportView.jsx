@@ -9,8 +9,11 @@ import {
   Compass,
   Landmark,
   Printer,
-  RotateCcw
+  RotateCcw,
+  Calendar,
+  BarChart3
 } from 'lucide-react';
+import { useRegisterMobileSubTabs } from '../utils/mobileSubTabBus';
 import OfficialAdminReportDocument from './OfficialAdminReportDocument';
 import OfficialMinistryReportDocument from './OfficialMinistryReportDocument';
 import OfficialMinistrySummaryDocument from './OfficialMinistrySummaryDocument';
@@ -1660,6 +1663,64 @@ export default function AdminReportView({
     { id: 'year', label: 'ប្រចាំឆ្នាំ', sub: `ឆ្នាំ ${fmtNum(activeYear)}` }
   ];
 
+  useRegisterMobileSubTabs('admin_report', isMobile, {
+    activeId: periodType,
+    tabs: [
+      {
+        id: 'month',
+        label: 'ប្រចាំខែ',
+        icon: Calendar,
+        iconColor: '#0284c7',
+        iconBg: '#e0f2fe',
+        activeGrad: 'linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%)',
+        activeBg: '#f0f9ff',
+        activeBorder: '#7dd3fc',
+        glow: 'rgba(2, 132, 199, 0.3)',
+        badge: null
+      },
+      {
+        id: 'sem1',
+        label: 'ឆមាសទី ១',
+        icon: FileText,
+        iconColor: '#0d9488',
+        iconBg: '#ccfbf1',
+        activeGrad: 'linear-gradient(135deg, #14b8a6 0%, #0f766e 100%)',
+        activeBg: '#f0fdfa',
+        activeBorder: '#5eead4',
+        glow: 'rgba(13, 148, 136, 0.3)',
+        badge: null
+      },
+      {
+        id: 'sem2',
+        label: 'ឆមាសទី ២',
+        icon: BookOpen,
+        iconColor: '#4f46e5',
+        iconBg: '#e0e7ff',
+        activeGrad: 'linear-gradient(135deg, #6366f1 0%, #3730a3 100%)',
+        activeBg: '#eef2ff',
+        activeBorder: '#a5b4fc',
+        glow: 'rgba(79, 70, 229, 0.3)',
+        badge: null
+      },
+      {
+        id: 'year',
+        label: 'ប្រចាំឆ្នាំ',
+        icon: BarChart3,
+        iconColor: '#d97706',
+        iconBg: '#fef3c7',
+        activeGrad: 'linear-gradient(135deg, #f59e0b 0%, #b45309 100%)',
+        activeBg: '#fffbeb',
+        activeBorder: '#fcd34d',
+        glow: 'rgba(217, 119, 6, 0.3)',
+        badge: null
+      }
+    ],
+    onSelect: (tabId) => {
+      setPeriodType(tabId);
+      handleCloseEditMode(true);
+    }
+  });
+
   return (
     <div className="admin-report-workspace" style={{ paddingBottom: isMobile ? 90 : 32 }}>
       {/* Hidden File Input for Word (.docx) & Excel (.xlsx) Import */}
@@ -1687,7 +1748,8 @@ export default function AdminReportView({
           ...(pcDockedLayout.isDocked ? pcDockedLayout.boxStyle : {})
         }}
       >
-        {/* Row 1: Period Scope Selector Pills (Single 4-Column Row on both Mobile & PC) */}
+        {/* Row 1: Period Scope Selector Pills (PC only; Mobile uses fixed Bottom Navigation Bar) */}
+        {!isMobile && (
         <div
           role="tablist"
           aria-label="រយៈពេលរបាយការណ៍"
@@ -1754,6 +1816,7 @@ export default function AdminReportView({
             );
           })}
         </div>
+        )}
 
         {/* Semester 1 Template Selector (ធម្មតា | ឆមាសទី១ + ប្រវត្តិ) — Standalone School History now lives exclusively in «ប្រវត្តិរូបសិស្ស/សាលា» */}
         {periodType === 'sem1' && (
@@ -1843,11 +1906,11 @@ export default function AdminReportView({
                 display: 'grid',
                 gridTemplateColumns:
                   canEdit && canDownloadPdf
-                    ? 'repeat(2, 1fr)'
+                    ? '0.92fr 0.88fr 1.28fr 0.92fr'
                     : canDownloadPdf
-                      ? 'repeat(3, 1fr)'
+                      ? '0.95fr 1.25fr 0.95fr'
                       : '1fr',
-                gap: 6
+                gap: 5
               }}
             >
               {canEdit && (
@@ -1858,21 +1921,21 @@ export default function AdminReportView({
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: 5,
+                    gap: 3,
                     background: isEditing ? '#b45309' : '#f1f5f9',
                     border: isEditing ? '1px solid #92400e' : '1px solid #cbd5e1',
                     color: isEditing ? '#ffffff' : '#1e293b',
-                    padding: '9px 6px',
+                    padding: '8px 4px',
                     borderRadius: 8,
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: 700,
                     cursor: 'pointer',
                     width: '100%',
                     whiteSpace: 'nowrap'
                   }}
                 >
-                  <Edit3 size={14} />
-                  <span>{isEditing ? 'បិទ Edit Mode' : 'កែប្រែអត្ថបទ'}</span>
+                  <Edit3 size={13.5} />
+                  <span>{isEditing ? 'បិទ Edit' : 'កែប្រែ'}</span>
                 </button>
               )}
 
@@ -1886,13 +1949,13 @@ export default function AdminReportView({
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: 5,
+                      gap: 3,
                       background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
                       border: 'none',
                       color: '#ffffff',
-                      padding: '9px 6px',
+                      padding: '8px 4px',
                       borderRadius: 8,
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: 700,
                       cursor: isExportingPdf ? 'wait' : 'pointer',
                       boxShadow: '0 2px 6px rgba(185, 28, 28, 0.28)',
@@ -1900,8 +1963,8 @@ export default function AdminReportView({
                       whiteSpace: 'nowrap'
                     }}
                   >
-                    <FileText size={14} />
-                    <span>{isExportingPdf ? 'កំពុងផលិត...' : 'Download PDF'}</span>
+                    <FileText size={13.5} />
+                    <span>{isExportingPdf ? '...' : 'PDF'}</span>
                   </button>
 
                   <TelegramSendMenu
@@ -1919,7 +1982,7 @@ export default function AdminReportView({
                             ? `របាយការណ៍ឆមាសទី១ និងប្រវត្តិសាលា (${displayModel.periodTitlePhrase})`
                             : `របាយការណ៍រដ្ឋបាល (${displayModel.periodTitlePhrase})`
                     }
-                    buttonStyle={{ padding: '9px 6px', fontSize: 12 }}
+                    buttonStyle={{ padding: '8px 4px', fontSize: 11.5, gap: 3 }}
                   />
 
                   <button
@@ -1929,13 +1992,13 @@ export default function AdminReportView({
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: 5,
+                      gap: 3,
                       background: '#0f172a',
                       border: 'none',
                       color: '#ffffff',
-                      padding: '9px 6px',
+                      padding: '8px 4px',
                       borderRadius: 8,
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: 700,
                       cursor: 'pointer',
                       width: '100%',
@@ -1943,35 +2006,10 @@ export default function AdminReportView({
                       boxShadow: '0 2px 6px rgba(15, 23, 42, 0.22)'
                     }}
                   >
-                    <Printer size={14} />
+                    <Printer size={13.5} />
                     <span>Print</span>
                   </button>
                 </>
-              )}
-              {canEdit && hasCustomMultiMonthOverride && (
-                <button
-                  type="button"
-                  onClick={handleResetToAutoSynthesis}
-                  style={{
-                    gridColumn: '1 / -1',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 5,
-                    background: '#fffbeb',
-                    border: '1px solid #fcd34d',
-                    color: '#b45309',
-                    padding: '7px 10px',
-                    borderRadius: 8,
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    width: '100%'
-                  }}
-                >
-                  <RotateCcw size={13} />
-                  <span>{isHistoryOnly ? 'ស្ដារប្រវត្តិសាលាដើមវិញ' : 'បូកសរុបស្វ័យប្រវត្តិឡើងវិញ'}</span>
-                </button>
               )}
             </div>
           )

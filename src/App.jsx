@@ -324,7 +324,7 @@ export default function App() {
   const [summaryPeriodMode, setSummaryPeriodMode] = useState('month'); // 'month' | 'semester1' | 'semester2' | 'year'
   const [hourlyPeriodMode, setHourlyPeriodMode] = useState('month'); // 'month' | 'semester1' | 'semester2' | 'year'
   const [summarySectionMode, setSummarySectionMode] = useState('students'); // 'students' | 'idcards' | 'finance'
-  const [mobilePreviewA4, setMobilePreviewA4] = useState(false); // false = Mobile Card (📱), true = Official A4 Preview (🖥️)
+  const [mobilePreviewA4, setMobilePreviewA4] = useState(true); // false = Mobile Card (📱), true = Official A4 Preview (🖥️)
   const [isProcessing, setIsProcessing] = useState(false);
   const [cloudStatus, setCloudStatus] = useState('idle'); // 'idle' | 'connected' | 'syncing' | 'error'
   const [themeMode, setThemeMode] = useState(() => {
@@ -5010,6 +5010,7 @@ export default function App() {
       {/* Mobile Fixed Bottom Navigation Bar */}
       {isMobile && (
         <MobileBottomNav
+          appMode={visualAppMode}
           activeTab={effectiveVisualActiveTab}
           onSelectTab={handleMobileNavSelectTab}
           leaveCount={currentLeaves.length}

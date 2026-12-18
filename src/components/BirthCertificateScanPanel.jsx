@@ -24,6 +24,7 @@ import {
 } from '../utils/birthCertOcrEngine';
 import { uploadDocumentPhotoToStorage } from '../utils/photoStorageService';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
+import MobileCustomSelect from './mobile/MobileCustomSelect';
 
 const GRADE_OPTIONS = [
   { id: 'k', label: 'ថ្នាក់មត្តេយ្យ', short: 'មត្តេយ្យ' },
@@ -1605,7 +1606,7 @@ export default function BirthCertificateScanPanel({
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 {!isSaved && (
-                  <select
+                  <MobileCustomSelect
                     value={item.gradeKey || defaultGradeKey}
                     onChange={(e) => handleUpdateGrade(item.id, e.target.value)}
                     disabled={isScanning}
@@ -1626,7 +1627,7 @@ export default function BirthCertificateScanPanel({
                         {g.label}
                       </option>
                     ))}
-                  </select>
+                  </MobileCustomSelect>
                 )}
 
                 {!isScanning && !isSaved && (
@@ -1907,7 +1908,7 @@ export default function BirthCertificateScanPanel({
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, gridColumn: isMobile ? 'auto' : 'span 2' }}>
                         <div>
                           <label style={labelStyle}>ភេទ</label>
-                          <select
+                          <MobileCustomSelect
                             value={item.profile.gender || 'បព្វជិត'}
                             disabled={isSaved}
                             onChange={(e) => handleUpdateField(item.id, 'gender', e.target.value)}
@@ -1916,11 +1917,11 @@ export default function BirthCertificateScanPanel({
                             <option value="បព្វជិត">បព្វជិត</option>
                             <option value="ប្រុស">ប្រុស</option>
                             <option value="ស្រី">ស្រី</option>
-                          </select>
+                          </MobileCustomSelect>
                         </div>
                         <div>
                           <label style={labelStyle}>សិស្ស</label>
-                          <select
+                          <MobileCustomSelect
                             value={item.profile.status || 'ថ្មី'}
                             disabled={isSaved}
                             onChange={(e) => handleUpdateField(item.id, 'status', e.target.value)}
@@ -1928,7 +1929,7 @@ export default function BirthCertificateScanPanel({
                           >
                             <option value="ថ្មី">ថ្មី</option>
                             <option value="ចាស់">ចាស់</option>
-                          </select>
+                          </MobileCustomSelect>
                         </div>
                       </div>
                     </div>
@@ -2066,7 +2067,7 @@ export default function BirthCertificateScanPanel({
                         </div>
                         <div>
                           <label style={labelStyle}>បួសជា</label>
-                          <select
+                          <MobileCustomSelect
                             value={item.profile.monkRank || ''}
                             disabled={isSaved}
                             onChange={(e) => handleUpdateField(item.id, 'monkRank', e.target.value)}
@@ -2075,7 +2076,7 @@ export default function BirthCertificateScanPanel({
                             <option value="">—</option>
                             <option value="សាមណេរ">សាមណេរ</option>
                             <option value="ភិក្ខុ">ភិក្ខុ</option>
-                          </select>
+                          </MobileCustomSelect>
                         </div>
                         <div>
                           <label style={labelStyle}>វស្សា</label>

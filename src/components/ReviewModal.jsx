@@ -2104,7 +2104,6 @@ function ReviewModalInner({
                               ថ្នាក់៖
                             </label>
                             <MobileCustomSelect
-                              mobileOnly
                               value={leaveItem.grade}
                               onChange={e => applyLeavePatch({ grade: e.target.value })}
                               style={{ flex: 1, minWidth: 0, width: '100%', fontSize: 14, fontWeight: 600, padding: '8px 10px' }}

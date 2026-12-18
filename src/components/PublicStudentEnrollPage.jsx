@@ -55,6 +55,7 @@ import {
 import { INITIAL_STUDENT_PROFILES_2026 } from '../utils/studentHistoryData';
 import { KHMER_SOLAR_MONTHS } from '../utils/khmerCalendar';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
+import MobileCustomSelect from './mobile/MobileCustomSelect';
 
 const LAY_GENDER_OPTIONS = ['ប្រុស', 'ស្រី'];
 const MONK_RANK_OPTIONS = ['សាមណេរ', 'ភិក្ខុ'];
@@ -2421,7 +2422,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                     <div>
                       <label style={fieldLabelStyle}>ថ្នាក់ស្នើចូលរៀន</label>
-                      <select
+                      <MobileCustomSelect
                         value={targetGrade}
                         onChange={(e) => setTargetGrade(e.target.value)}
                         style={fieldInputStyle(false)}
@@ -2431,18 +2432,18 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                             {g.label}
                           </option>
                         ))}
-                      </select>
+                      </MobileCustomSelect>
                     </div>
                     <div>
                       <label style={fieldLabelStyle}>ភេទ</label>
-                      <select
+                      <MobileCustomSelect
                         value={isMonk ? 'បព្វជិត' : 'គ្រហស្ថ'}
                         onChange={(e) => handleGenderCategoryChange(e.target.value)}
                         style={fieldInputStyle(false)}
                       >
                         <option value="បព្វជិត">បព្វជិត</option>
                         <option value="គ្រហស្ថ">គ្រហស្ថ</option>
-                      </select>
+                      </MobileCustomSelect>
                     </div>
                   </div>
 
@@ -2483,7 +2484,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                       ថ្ងៃ ខែ ឆ្នាំកំណើត {!matchedReturning && <span style={{ color: '#dc2626' }}>*</span>}
                     </label>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.35fr 1.15fr', gap: 8 }}>
-                      <select
+                      <MobileCustomSelect
                         value={dobDay}
                         onChange={(e) => {
                           setDobDay(e.target.value);
@@ -2497,8 +2498,8 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                             {toKhmerDigits(String(d).padStart(2, '0'))}
                           </option>
                         ))}
-                      </select>
-                      <select
+                      </MobileCustomSelect>
+                      <MobileCustomSelect
                         value={dobMonth}
                         onChange={(e) => {
                           setDobMonth(e.target.value);
@@ -2512,8 +2513,8 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                             {mName}
                           </option>
                         ))}
-                      </select>
-                      <select
+                      </MobileCustomSelect>
+                      <MobileCustomSelect
                         value={dobYear}
                         onChange={(e) => {
                           setDobYear(e.target.value);
@@ -2527,7 +2528,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
                             {toKhmerDigits(y)}
                           </option>
                         ))}
-                      </select>
+                      </MobileCustomSelect>
                     </div>
                     {computedDobAge.age && (
                       <div style={{ fontSize: 12.2, color: '#0f766e', fontWeight: 700, marginTop: 4 }}>

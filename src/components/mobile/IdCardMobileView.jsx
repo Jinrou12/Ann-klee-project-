@@ -237,43 +237,46 @@ export default function IdCardMobileView({
 
   return (
     <div className="mobile-idcard-container" style={{ paddingBottom: 85 }}>
-      {/* 1. Mobile Top Quick Actions (+ បន្ថែមទិញកាត ID, Download PDF, Telegram & Print) */}
+      {/* 1. Mobile Top Quick Actions (+ បន្ថែម, PDF, Telegram & Print in 1 single row) */}
       {(canEdit || canDownloadPdf) && (
         <div style={{
           display: 'grid',
           gridTemplateColumns:
             canEdit && canDownloadPdf
-              ? 'repeat(2, 1fr)'
+              ? '1.05fr 0.82fr 1.28fr 0.85fr'
               : canDownloadPdf
-                ? 'repeat(3, 1fr)'
+                ? '0.95fr 1.28fr 0.95fr'
                 : '1fr',
-          gap: 6,
-          marginBottom: 12
+          gap: 5,
+          marginBottom: 10
         }}>
           {canEdit && (
             <button
               type="button"
               onClick={() => setShowQuickAddForm(prev => !prev)}
+              title="បន្ថែមទិញកាត ID"
               style={{
                 width: '100%',
+                minWidth: 0,
+                height: 36,
                 background: showQuickAddForm ? '#0369a1' : '#0284c7',
                 color: '#ffffff',
                 border: 'none',
-                borderRadius: 10,
-                padding: '10px 6px',
-                fontSize: 12,
+                borderRadius: 9,
+                padding: '0 4px',
+                fontSize: 11.4,
                 fontWeight: 700,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 4,
+                gap: 3,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
                 boxShadow: '0 2px 4px rgba(2, 132, 199, 0.22)'
               }}
             >
-              {showQuickAddForm ? <X size={15} /> : <Plus size={15} />}
-              <span>{showQuickAddForm ? 'បិទប្រអប់' : 'បន្ថែមទិញកាត'}</span>
+              {showQuickAddForm ? <X size={14} style={{ flexShrink: 0 }} /> : <Plus size={14} style={{ flexShrink: 0 }} />}
+              <span>{showQuickAddForm ? 'បិទ' : 'បន្ថែម'}</span>
             </button>
           )}
 
@@ -283,27 +286,30 @@ export default function IdCardMobileView({
                 type="button"
                 onClick={handleDownloadPdf}
                 disabled={isExportingPdf}
+                title="Download PDF"
                 style={{
                   width: '100%',
+                  minWidth: 0,
+                  height: 36,
                   background: '#b91c1c',
                   color: '#ffffff',
                   border: 'none',
-                  borderRadius: 10,
-                  padding: '10px 6px',
-                  fontSize: 12,
+                  borderRadius: 9,
+                  padding: '0 4px',
+                  fontSize: 11.4,
                   fontWeight: 700,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 4,
+                  gap: 3,
                   cursor: isExportingPdf ? 'wait' : 'pointer',
                   opacity: isExportingPdf ? 0.7 : 1,
                   whiteSpace: 'nowrap',
                   boxShadow: '0 2px 4px rgba(185, 28, 28, 0.2)'
                 }}
               >
-                {isExportingPdf ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                <span>{isExportingPdf ? 'កំពុងទាញយក...' : 'Download PDF'}</span>
+                {isExportingPdf ? <Loader2 size={13} className="animate-spin" style={{ flexShrink: 0 }} /> : <Download size={13} style={{ flexShrink: 0 }} />}
+                <span>{isExportingPdf ? '...' : 'PDF'}</span>
               </button>
 
               <TelegramSendMenu
@@ -313,31 +319,34 @@ export default function IdCardMobileView({
                 onExportWord={handleExportWord}
                 onExportExcel={handleExportExcel}
                 reportTitle={`របាយការណ៍ទិញកាត ID ខែ${monthName} ឆ្នាំ${yearDisplay}`}
-                buttonStyle={{ borderRadius: 10, padding: '10px 6px', fontSize: 12 }}
+                buttonStyle={{ borderRadius: 9, height: 36, padding: '0 4px', fontSize: 11.4, gap: 3, minWidth: 0 }}
               />
 
               <button
                 type="button"
                 onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
+                title="Print"
                 style={{
                   width: '100%',
+                  minWidth: 0,
+                  height: 36,
                   background: '#0f172a',
                   color: '#ffffff',
                   border: 'none',
-                  borderRadius: 10,
-                  padding: '10px 6px',
-                  fontSize: 12,
+                  borderRadius: 9,
+                  padding: '0 4px',
+                  fontSize: 11.4,
                   fontWeight: 700,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 5,
+                  gap: 3,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
                   boxShadow: '0 2px 4px rgba(15, 23, 42, 0.2)'
                 }}
               >
-                <Printer size={14} />
+                <Printer size={13} style={{ flexShrink: 0 }} />
                 <span>Print</span>
               </button>
             </>

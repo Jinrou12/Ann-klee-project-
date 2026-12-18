@@ -15,6 +15,7 @@ import { fileToBase64, rotateImageDataUrl } from '../utils/ocrCore';
 import { scanDhammaExamApplicationImage } from '../utils/dhammaExamOcrEngine';
 import { EXAM_CLASS_META, EXAM_GENDERS, EXAM_MONTH_OPTIONS } from '../utils/examApplicationBuilder';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
+import MobileCustomSelect from './mobile/MobileCustomSelect';
 
 const labelStyle = {
   display: 'block',
@@ -598,7 +599,7 @@ export default function DhammaExamScanPanel({
                 >
                   #{fmtNum(queue.length - idx)}
                 </span>
-                <select
+                <MobileCustomSelect
                   value={item.classKey || selectedBatchClass}
                   disabled={isSaved || isScanning}
                   onChange={(e) => handleUpdateClass(item.id, e.target.value)}
@@ -619,7 +620,7 @@ export default function DhammaExamScanPanel({
                       {c.label}
                     </option>
                   ))}
-                </select>
+                </MobileCustomSelect>
                 {item.detectedClass && (
                   <span style={{ fontSize: 11, fontWeight: 700, color: '#047857', background: '#ecfdf5', padding: '2px 7px', borderRadius: 999 }}>
                     AI ស្គាល់៖ {targetClassObj.label}
@@ -829,7 +830,7 @@ export default function DhammaExamScanPanel({
                       </div>
                       <div>
                         <label style={labelStyle}>ភេទ</label>
-                        <select
+                        <MobileCustomSelect
                           value={item.candidate.gender || 'បព្វជិត'}
                           disabled={isSaved}
                           onChange={(e) => handleUpdateField(item.id, 'gender', e.target.value)}
@@ -840,7 +841,7 @@ export default function DhammaExamScanPanel({
                               {g}
                             </option>
                           ))}
-                        </select>
+                        </MobileCustomSelect>
                       </div>
                     </div>
 
@@ -858,7 +859,7 @@ export default function DhammaExamScanPanel({
                       </div>
                       <div>
                         <label style={labelStyle}>ខែកំណើត</label>
-                        <select
+                        <MobileCustomSelect
                           value={item.candidate.birthMonth || ''}
                           disabled={isSaved}
                           onChange={(e) => handleUpdateField(item.id, 'birthMonth', e.target.value)}
@@ -870,7 +871,7 @@ export default function DhammaExamScanPanel({
                               {m}
                             </option>
                           ))}
-                        </select>
+                        </MobileCustomSelect>
                       </div>
                       <div>
                         <label style={labelStyle}>ឆ្នាំកំណើត</label>

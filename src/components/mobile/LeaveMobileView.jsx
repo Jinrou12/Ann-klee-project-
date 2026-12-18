@@ -158,42 +158,45 @@ export default function LeaveMobileView({
 
   return (
     <div className="mobile-leave-container" style={{ paddingBottom: 80 }}>
-      {/* 1. Mobile Top Quick Actions (+ បន្ថែមច្បាប់, Download PDF, Telegram & Print) */}
+      {/* 1. Mobile Top Quick Actions (+ បន្ថែម, PDF, Telegram & Print in 1 single row) */}
       {(canEdit || canDownloadPdf) && (
         <div style={{
           display: 'grid',
           gridTemplateColumns:
             canEdit && canDownloadPdf
-              ? 'repeat(2, 1fr)'
+              ? '1.05fr 0.82fr 1.28fr 0.85fr'
               : canDownloadPdf
-                ? 'repeat(3, 1fr)'
+                ? '0.95fr 1.28fr 0.95fr'
                 : '1fr',
-          gap: 6,
-          marginBottom: 12
+          gap: 5,
+          marginBottom: 10
         }}>
           {canEdit && (
             <button
               onClick={handleOpenAddModal}
+              title="បន្ថែមច្បាប់"
               style={{
                 background: '#b45309',
                 color: '#ffffff',
                 border: 'none',
-                borderRadius: 10,
-                padding: '10px 6px',
-                fontSize: 12,
+                borderRadius: 9,
+                height: 36,
+                padding: '0 4px',
+                fontSize: 11.4,
                 fontWeight: 700,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 4,
+                gap: 3,
                 cursor: 'pointer',
                 width: '100%',
+                minWidth: 0,
                 whiteSpace: 'nowrap',
                 boxShadow: '0 2px 4px rgba(180, 83, 9, 0.2)'
               }}
             >
-              <Plus size={15} />
-              <span>បន្ថែមច្បាប់</span>
+              <Plus size={14} style={{ flexShrink: 0 }} />
+              <span>បន្ថែម</span>
             </button>
           )}
 
@@ -203,27 +206,30 @@ export default function LeaveMobileView({
                 type="button"
                 onClick={handleDownloadPdf}
                 disabled={isExportingPdf}
+                title="Download PDF"
                 style={{
                   width: '100%',
+                  minWidth: 0,
+                  height: 36,
                   background: '#b91c1c',
                   color: '#ffffff',
                   border: 'none',
-                  borderRadius: 10,
-                  padding: '10px 6px',
-                  fontSize: 12,
+                  borderRadius: 9,
+                  padding: '0 4px',
+                  fontSize: 11.4,
                   fontWeight: 700,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 4,
+                  gap: 3,
                   cursor: isExportingPdf ? 'wait' : 'pointer',
                   opacity: isExportingPdf ? 0.75 : 1,
                   whiteSpace: 'nowrap',
                   boxShadow: '0 2px 4px rgba(185, 28, 28, 0.2)'
                 }}
               >
-                {isExportingPdf ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                <span>{isExportingPdf ? 'កំពុងទាញយក...' : 'Download PDF'}</span>
+                {isExportingPdf ? <Loader2 size={13} className="animate-spin" style={{ flexShrink: 0 }} /> : <Download size={13} style={{ flexShrink: 0 }} />}
+                <span>{isExportingPdf ? '...' : 'PDF'}</span>
               </button>
 
               <TelegramSendMenu
@@ -233,31 +239,34 @@ export default function LeaveMobileView({
                 onExportWord={handleExportWord}
                 onExportExcel={handleExportExcel}
                 reportTitle={`របាយការណ៍សុំច្បាប់ ខែ${monthName} ឆ្នាំ${yearDisplay}`}
-                buttonStyle={{ borderRadius: 10, padding: '10px 6px', fontSize: 12 }}
+                buttonStyle={{ borderRadius: 9, height: 36, padding: '0 4px', fontSize: 11.4, gap: 3, minWidth: 0 }}
               />
 
               <button
                 type="button"
                 onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
+                title="Print"
                 style={{
                   width: '100%',
+                  minWidth: 0,
+                  height: 36,
                   background: '#0f172a',
                   color: '#ffffff',
                   border: 'none',
-                  borderRadius: 10,
-                  padding: '10px 6px',
-                  fontSize: 12,
+                  borderRadius: 9,
+                  padding: '0 4px',
+                  fontSize: 11.4,
                   fontWeight: 700,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 5,
+                  gap: 3,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
                   boxShadow: '0 2px 4px rgba(15, 23, 42, 0.2)'
                 }}
               >
-                <Printer size={14} />
+                <Printer size={13} style={{ flexShrink: 0 }} />
                 <span>Print</span>
               </button>
             </>
@@ -265,24 +274,33 @@ export default function LeaveMobileView({
         </div>
       )}
 
-      {/* 2. Grade Filter Bar */}
+      {/* 2. Combined Single-Row Grade Filter + Summary Count & Total Leave Fee Strip */}
       <div style={{
+        background: 'linear-gradient(135deg, #ffffff 0%, #fffbeb 100%)',
+        border: '1.5px solid #fde68a',
+        borderRadius: 10,
+        padding: '6px 9px',
+        marginBottom: 10,
         display: 'flex',
-        justifyContent: 'flex-end',
-        marginBottom: 10
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 6,
+        boxShadow: '0 1px 4px rgba(180, 83, 9, 0.06)'
       }}>
         <MobileCustomSelect
           value={filterGrade}
           onChange={(e) => setFilterGrade(e.target.value)}
           style={{
-            width: '100%',
-            padding: '8px 10px',
-            border: '1px solid #cbd5e1',
+            flex: '1 1 0',
+            minWidth: 96,
+            maxWidth: 150,
+            padding: '5px 8px',
+            border: '1px solid #fcd34d',
             borderRadius: 8,
-            fontSize: 13,
+            fontSize: 12.2,
             background: '#ffffff',
             color: '#334155',
-            fontWeight: 500
+            fontWeight: 600
           }}
         >
           <option value="all">គ្រប់ថ្នាក់</option>
@@ -291,33 +309,22 @@ export default function LeaveMobileView({
           <option value="៣">ថ្នាក់ទី ៣</option>
           <option value="មត្តេយ្យ">មត្តេយ្យ</option>
         </MobileCustomSelect>
-      </div>
 
-      {/* 2.5. Summary Count & Total Leave Fee Strip below Search Bar */}
-      <div style={{
-        background: 'linear-gradient(135deg, #ffffff 0%, #fffbeb 100%)',
-        border: '1.5px solid #fde68a',
-        borderRadius: 10,
-        padding: '8px 12px',
-        marginBottom: 12,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        boxShadow: '0 1px 4px rgba(180, 83, 9, 0.06)'
-      }}>
         <span style={{
           background: '#b45309',
           color: '#ffffff',
-          padding: '4px 12px',
+          padding: '4px 10px',
           borderRadius: 16,
-          fontSize: 12.5,
+          fontSize: 11.8,
           fontWeight: 700,
           whiteSpace: 'nowrap',
+          flexShrink: 0,
           boxShadow: '0 1px 3px rgba(180, 83, 9, 0.2)'
         }}>
           សរុប {useKhmerNumerals ? toKhmerDigits(filteredRecords.length) : filteredRecords.length} អង្គ
         </span>
-        <span style={{ fontSize: 14.5, fontWeight: 800, color: '#15803d', whiteSpace: 'nowrap' }}>
+
+        <span style={{ fontSize: 13.8, fontWeight: 800, color: '#15803d', whiteSpace: 'nowrap', flexShrink: 0 }}>
           {formatKhmerCurrency(filteredRecords.length * 2000, useKhmerNumerals)}
         </span>
       </div>
