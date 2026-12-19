@@ -40,6 +40,10 @@ import { renderModuleIcon } from './AdminModulePlaceholderView';
 import PeriodDropdown from './PeriodDropdown';
 import MobileCountrysideDrawer from './MobileCountrysideDrawer';
 import { unlockCountrysideAudio } from '../utils/countrysideDrawerEngine';
+import {
+  getHeaderSkyTheme,
+  paintMobileCountrysideHeader
+} from '../utils/countrysideHeaderEngine';
 
 function Header({
   metadata,
@@ -120,6 +124,112 @@ function Header({
     );
   });
   const [showInstallGuideModal, setShowInstallGuideModal] = useState(false);
+
+  // Mobile-only Living Countryside Header Canvas refs & state (100% isolated from PC!)
+  const mobileHeaderRef = useRef(null);
+  const mobileHeaderCanvasRef = useRef(null);
+  const isNightMode = themeMode === 'dark';
+  const mobileSkyTheme = getHeaderSkyTheme(appMode);
+  const mobileHeaderStateRef = useRef({
+    appMode,
+    isNight: isNightMode,
+    showInstallBtn: !isStandalone
+  });
+
+  useEffect(() => {
+    mobileHeaderStateRef.current = {
+      appMode,
+      isNight: isNightMode,
+      showInstallBtn: !isStandalone
+    };
+  }, [appMode, isNightMode, isStandalone]);
+
+  // Sync mobile status bar theme-color seamlessly with active Day/Night countryside sky (/mobile ONLY)
+  useEffect(() => {
+    if (!isMobile || typeof document === 'undefined') return undefined;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return undefined;
+    const nextColor = isNightMode ? mobileSkyTheme.nightTop : mobileSkyTheme.dayTop;
+    meta.setAttribute('content', nextColor);
+    return () => {
+      meta.setAttribute('content', '#78350f');
+    };
+  }, [isMobile, isNightMode, mobileSkyTheme]);
+
+  // Battery-friendly 30fps 2x-Retina Canvas loop for Mobile Top Header (/mobile ONLY)
+  useEffect(() => {
+    if (!isMobile || typeof window === 'undefined') return undefined;
+    const headerEl = mobileHeaderRef.current;
+    const canvas = mobileHeaderCanvasRef.current;
+    if (!headerEl || !canvas) return undefined;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
+
+    let width = 375;
+    let height = 88;
+    const resizeCanvas = () => {
+      const rect = headerEl.getBoundingClientRect();
+      width = Math.max(280, Math.round(rect.width || window.innerWidth || 375));
+      height = Math.max(76, Math.round(rect.height || 88));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    resizeCanvas();
+    let ro = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(resizeCanvas);
+      ro.observe(headerEl);
+    } else {
+      window.addEventListener('resize', resizeCanvas);
+    }
+
+    const prefersReducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const drawFrame = (sec) => {
+      const st = mobileHeaderStateRef.current;
+      const sunX = width - (st.showInstallBtn ? 105 : 26);
+      const sunY = 23;
+      paintMobileCountrysideHeader(ctx, width, height, {
+        appMode: st.appMode,
+        isNight: st.isNight,
+        t: sec,
+        sunX,
+        sunY,
+        breeze: 1.0
+      });
+    };
+
+    drawFrame(0);
+    if (prefersReducedMotion) {
+      return () => {
+        if (ro) ro.disconnect();
+        else window.removeEventListener('resize', resizeCanvas);
+      };
+    }
+
+    let rafId = 0;
+    let lastDraw = 0;
+    const loop = (now) => {
+      rafId = window.requestAnimationFrame(loop);
+      if (document.hidden) return;
+      if (now - lastDraw < 32) return; // ~30fps silky gentle breeze & battery friendly
+      lastDraw = now;
+      drawFrame(now * 0.001);
+    };
+    rafId = window.requestAnimationFrame(loop);
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (ro) ro.disconnect();
+      else window.removeEventListener('resize', resizeCanvas);
+    };
+  }, [isMobile]);
 
   const useKhmerNumerals = metadata?.useKhmerNumerals !== false;
   const fmtNum = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
@@ -540,22 +650,66 @@ function Header({
 
   return (
     <>
-      <header className="no-print" style={{
-        background: 'linear-gradient(135deg, #78350f 0%, #b45309 60%, #d97706 100%)',
-        color: '#ffffff',
-        padding: isMobile ? '8px 10px 9px' : '11px 20px',
-        boxShadow: '0 4px 12px rgba(180, 83, 9, 0.25)',
-        position: 'sticky',
-        top: 0,
-        zIndex: 100
-      }}>
+      <header
+        ref={mobileHeaderRef}
+        className={`no-print${isMobile ? ' agy-mh-countryside' : ''}`}
+        style={
+          isMobile
+            ? {
+                '--mh-fallback-bg': isNightMode ? mobileSkyTheme.nightBg : mobileSkyTheme.dayBg,
+                background: isNightMode ? mobileSkyTheme.nightBg : mobileSkyTheme.dayBg,
+                color: '#ffffff',
+                padding: '8px 10px 9px',
+                boxShadow: isNightMode
+                  ? '0 4px 16px rgba(2, 6, 23, 0.42)'
+                  : '0 4px 14px rgba(15, 23, 42, 0.22)',
+                position: 'sticky',
+                top: 0,
+                zIndex: 100
+              }
+            : {
+                background: 'linear-gradient(135deg, #78350f 0%, #b45309 60%, #d97706 100%)',
+                color: '#ffffff',
+                padding: '11px 20px',
+                boxShadow: '0 4px 12px rgba(180, 83, 9, 0.25)',
+                position: 'sticky',
+                top: 0,
+                zIndex: 100
+              }
+        }
+      >
         {isMobile ? (
+          <>
+            {/* Living 10-Module Cambodian Countryside Canvas Backdrop (/mobile ONLY) */}
+            <div className="agy-mh-bg-wrap" aria-hidden="true">
+              <canvas ref={mobileHeaderCanvasRef} className="agy-mh-canvas" />
+            </div>
+
+            {/* Embedded Clickable Sun / Moon Light-Dark Toggle inside Sky Orb (/mobile ONLY) */}
+            {onToggleThemeMode && (
+              <button
+                type="button"
+                className="agy-mh-celestial-btn"
+                onClick={onToggleThemeMode}
+                style={{
+                  right: !isStandalone ? 84 : 5,
+                  top: 2
+                }}
+                aria-label={isNightMode ? 'ចុចព្រះច័ន្ទដើម្បីប្ដូរជាពេលថ្ងៃ (Light Mode)' : 'ចុចព្រះអាទិត្យដើម្បីប្ដូរជាពេលយប់ (Dark Mode)'}
+                title={isNightMode ? '☀️ ចុចព្រះច័ន្ទ → ពេលថ្ងៃ (Light Mode)' : '🌙 ចុចព្រះអាទិត្យ → ពេលយប់ (Dark Mode)'}
+              >
+                <span className="agy-mh-celestial-ring" aria-hidden="true" />
+              </button>
+            )}
+
           <div style={{
             maxWidth: 1200,
             margin: '0 auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: 7
+            gap: 7,
+            position: 'relative',
+            zIndex: 2
           }}>
             {/* Mobile Row 1: School Logo & Title (+ compact Install button if in browser) */}
             <div style={{
@@ -577,7 +731,8 @@ function Header({
                   gap: 9,
                   cursor: 'pointer',
                   minWidth: 0,
-                  flex: 1
+                  flex: 1,
+                  paddingRight: onToggleThemeMode ? 44 : 0
                 }}
               >
                 <img
@@ -590,16 +745,16 @@ function Header({
                     objectFit: 'contain',
                     background: '#ffffff',
                     padding: 2,
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
-                    border: '2px solid rgba(255, 255, 255, 0.8)',
+                    boxShadow: '0 2px 10px rgba(0,0,0,0.28)',
+                    border: `2px solid ${isNightMode ? mobileSkyTheme.nightRing : mobileSkyTheme.dayRing}`,
                     flexShrink: 0
                   }}
                 />
                 <div style={{ minWidth: 0 }}>
-                  <h1 className="font-moul" style={{ fontSize: 13.2, margin: 0, textShadow: '0 1px 2px rgba(0,0,0,0.2)', lineHeight: 1.35, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <h1 className="font-moul" style={{ fontSize: 13.2, margin: 0, textShadow: '0 1px 4px rgba(0,0,0,0.45)', lineHeight: 1.35, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {metadata.school}
                   </h1>
-                  <p style={{ fontSize: 10.2, opacity: 0.9, margin: 0, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <p style={{ fontSize: 10.2, opacity: 0.94, margin: 0, textShadow: '0 1px 3px rgba(0,0,0,0.4)', lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {metadata.ministry} • {metadata.location}
                   </p>
                 </div>
@@ -720,34 +875,7 @@ function Header({
                   </div>
                 )}
 
-                {onToggleThemeMode && (
-                  <button
-                    type="button"
-                    onClick={onToggleThemeMode}
-                    aria-label={themeMode === 'dark' ? 'ប្ដូរទៅទម្រង់ភ្លឺ (Light Mode)' : 'ប្ដូរទៅទម្រង់ងងឹត (Dark Mode)'}
-                    style={{
-                      width: 26,
-                      height: 26,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      background: themeMode === 'dark' ? 'rgba(15, 23, 42, 0.68)' : 'rgba(254, 243, 199, 0.22)',
-                      border: themeMode === 'dark'
-                        ? '1px solid rgba(147, 197, 253, 0.65)'
-                        : '1px solid rgba(253, 224, 71, 0.65)',
-                      borderRadius: 999,
-                      padding: 0,
-                      cursor: 'pointer',
-                      flexShrink: 0
-                    }}
-                  >
-                    {themeMode === 'dark' ? (
-                      <Moon size={13} color="#93c5fd" fill="#93c5fd" />
-                    ) : (
-                      <Sun size={13} color="#fde047" />
-                    )}
-                  </button>
-                )}
+                {/* Light/Dark Theme toggle is now embedded directly inside the Sun/Moon orb in the sky above (/mobile) */}
 
                 <button
                   type="button"
@@ -959,6 +1087,7 @@ function Header({
               )}
             </div>
           </div>
+          </>
         ) : (
         <div style={{
           maxWidth: 1200,

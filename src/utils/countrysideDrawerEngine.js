@@ -66,8 +66,8 @@ export const COUNTRYSIDE_THEMES = {
   },
   notice_invitation: {
     id: 'notice_invitation', num: '០៣', color: '#7c3aed', dark: '#5b21b6', soft: '#f5f3ff',
-    dayCls: 'agy-kd-d-temple', dayLabel: 'វត្តថ្ងៃរៀបលិច',
-    nightCls: 'agy-kd-n-temple', nightLabel: 'បង្ហោះគោមវត្ត',
+    dayCls: 'agy-kd-d-temple', dayLabel: 'អ្នកនាំសារ-ព្រាបស',
+    nightCls: 'agy-kd-n-temple', nightLabel: 'សារលិខិតរាត្រី',
     dayBg: 'linear-gradient(180deg,#f9f5ff,#fef9f3)', dayYearBg: '#eee6ff',
     nightBg: 'linear-gradient(180deg,#1a122b,#25193d)', nightYearBg: '#140d21',
     nightCardBg: '#2d1f49', nightActiveBg: '#3f2b66', nightBorder: '#5b3f8c', nightAccent: '#fbbf24'
@@ -473,19 +473,6 @@ function drawStiltHouse(ctx, x, y, s, isNight, t) {
   ctx.restore();
 }
 
-function drawPagoda(ctx, x, y, s, isNight) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-  ctx.fillStyle = isNight ? '#261e38' : '#e7dcc8'; ctx.fillRect(-34, -6, 68, 7);
-  ctx.fillStyle = isNight ? '#33294a' : '#fef3c7'; ctx.fillRect(-26, -26, 52, 20);
-  ctx.fillStyle = isNight ? 'rgba(253,224,71,0.85)' : '#78350f'; ctx.fillRect(-5, -21, 10, 14);
-  ctx.fillStyle = isNight ? '#6b3b1e' : '#c2410c'; ctx.strokeStyle = isNight ? '#fbbf24' : '#f59e0b'; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.moveTo(-36, -24); ctx.quadraticCurveTo(-18, -32, 0, -48); ctx.quadraticCurveTo(18, -32, 36, -24); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-26, -32); ctx.quadraticCurveTo(-12, -39, 0, -54); ctx.quadraticCurveTo(12, -39, 26, -32); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = isNight ? '#fbbf24' : '#f59e0b'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(0, -54); ctx.lineTo(0, -61); ctx.moveTo(-36, -24); ctx.lineTo(-40, -28); ctx.moveTo(36, -24); ctx.lineTo(40, -28); ctx.stroke();
-  ctx.restore();
-}
-
 function drawSala(ctx, x, y, s, isNight, t) {
   ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
   ctx.fillStyle = isNight ? '#2f2520' : '#78350f'; ctx.fillRect(-28, -5, 56, 5);
@@ -734,6 +721,324 @@ function drawSeasonOverlay(ctx, season, isNight, t) {
 }
 
 // ============================================================================
+// ENHANCED COUNTRYSIDE HERO PROPS (Messenger + Relaxed Herder + Khmer Oxcart)
+// ============================================================================
+function drawDrawerMessengerDove(ctx, x, y, sc, t, isNight) {
+  const flap = Math.sin(t * 6.4 + x * 0.05) * 5.6;
+  const glide = Math.sin(t * 2.1 + x * 0.04) * 2.1;
+  ctx.save();
+  ctx.translate(x, y + glide);
+  ctx.scale(sc, sc);
+  if (isNight) {
+    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 17);
+    g.addColorStop(0, 'rgba(254,249,195,0.48)');
+    g.addColorStop(1, 'rgba(254,249,195,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = isNight ? 'rgba(253,224,71,0.72)' : 'rgba(254,240,138,0.88)';
+  ctx.lineWidth = 1.05;
+  ctx.beginPath();
+  ctx.moveTo(-6, 4.5);
+  ctx.quadraticCurveTo(-14, 5.5 + Math.sin(t * 4.8) * 2.2, -23, 3.8 - Math.sin(t * 4.8) * 1.8);
+  ctx.stroke();
+
+  ctx.fillStyle = isNight ? '#e2e8f0' : '#f1f5f9';
+  ctx.beginPath();
+  ctx.moveTo(-2, -1); ctx.quadraticCurveTo(-5, -9.5 - flap * 0.7, -11.5, -6.5 - flap);
+  ctx.quadraticCurveTo(-7.5, -1, -2, 0); ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.ellipse(0, 0, 8.2, 3.6, -0.15, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-6.5, 1); ctx.lineTo(-13.5, 3.8); ctx.lineTo(-11, -1.5); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(7.2, -2.3, 3.0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath(); ctx.moveTo(9.8, -2.6); ctx.lineTo(12.8, -1.8); ctx.lineTo(9.8, -1.0); ctx.closePath(); ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(1, 0); ctx.quadraticCurveTo(2, -10.5 - flap, -6.5, -8.5 - flap * 1.05);
+  ctx.quadraticCurveTo(-4, -1, 1, 1); ctx.fill();
+
+  ctx.save();
+  ctx.translate(5.8, 4.2);
+  ctx.rotate(Math.sin(t * 3.8) * 0.12);
+  ctx.fillStyle = '#fffbeb'; ctx.strokeStyle = '#d97706'; ctx.lineWidth = 0.85;
+  rrect(ctx, -4.8, -3, 9.6, 6, 1); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-4.6, -2.8); ctx.lineTo(0, 0.4); ctx.lineTo(4.6, -2.8); ctx.stroke();
+  ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.arc(0, 0.4, 1.25, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawDrawerVillageNoticeBoard(ctx, x, baseY, sc, t, isNight) {
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(sc, sc);
+  ctx.fillStyle = isNight ? '#3b2416' : '#6b3a1e';
+  ctx.fillRect(-15.5, -25, 3.4, 27);
+  ctx.fillRect(12.1, -25, 3.4, 27);
+  ctx.fillStyle = isNight ? '#4a2e1d' : '#92400e';
+  rrect(ctx, -17.5, -27, 35, 16.5, 2); ctx.fill();
+  ctx.fillStyle = isNight ? '#2b1b12' : '#78350f';
+  rrect(ctx, -15.5, -25, 31, 12.5, 1.4); ctx.fill();
+
+  const fl1 = Math.sin(t * 3.0) * 1.35;
+  const fl2 = Math.sin(t * 2.6 + 1.2) * 1.25;
+  ctx.fillStyle = isNight ? '#fef9c3' : '#ffffff';
+  ctx.beginPath(); ctx.moveTo(-12, -23.5); ctx.lineTo(-3, -23.5); ctx.lineTo(-3 + fl1, -14.5); ctx.lineTo(-12 + fl1 * 0.7, -14.5); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(2, -23.5); ctx.lineTo(11, -23.5); ctx.lineTo(11 + fl2, -15.5); ctx.lineTo(2 + fl2 * 0.7, -15.5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath(); ctx.arc(-7.5, -22.6, 1.05, 0, Math.PI * 2); ctx.arc(6.5, -22.6, 1.05, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 0.7;
+  ctx.beginPath(); ctx.moveTo(-10.5, -20); ctx.lineTo(-4.8, -20); ctx.moveTo(-10.5, -17.8); ctx.lineTo(-5.5, -17.8); ctx.moveTo(3.5, -20); ctx.lineTo(9.2, -20); ctx.stroke();
+
+  ctx.fillStyle = isNight ? '#581c87' : '#b45309';
+  ctx.beginPath(); ctx.moveTo(-23, -26.5); ctx.quadraticCurveTo(0, -39, 23, -26.5);
+  ctx.lineTo(19, -24.5); ctx.quadraticCurveTo(0, -34, -19, -24.5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath(); ctx.moveTo(0, -39); ctx.lineTo(2.1, -33.2); ctx.lineTo(-2.1, -33.2); ctx.closePath(); ctx.fill();
+
+  if (isNight) {
+    const sw = Math.sin(t * 2.1) * 1.1;
+    const lg = ctx.createRadialGradient(sw, -23, 1, sw, -23, 24);
+    lg.addColorStop(0, 'rgba(254,240,138,0.88)'); lg.addColorStop(0.5, 'rgba(251,146,60,0.3)'); lg.addColorStop(1, 'rgba(251,146,60,0)');
+    ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(sw, -23, 24, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(sw, -25.5, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawDrawerMessengerCyclist(ctx, x, baseY, sc, t, isNight) {
+  const wsp = t * 5.2;
+  const bob = Math.sin(t * 5.2) * 0.55;
+  ctx.save();
+  ctx.translate(x, baseY + bob);
+  ctx.scale(sc, sc);
+
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath(); ctx.ellipse(0, 1, 17, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+
+  if (isNight) {
+    const bg = ctx.createLinearGradient(13, -13, 56, -4);
+    bg.addColorStop(0, 'rgba(254,249,195,0.65)'); bg.addColorStop(1, 'rgba(254,249,195,0)');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.moveTo(13, -13); ctx.lineTo(56, -21); ctx.lineTo(56, 2); ctx.closePath(); ctx.fill();
+  }
+
+  [-10.8, 10.8].forEach((wx) => {
+    ctx.strokeStyle = isNight ? '#cbd5e1' : '#334155'; ctx.lineWidth = 1.55;
+    ctx.beginPath(); ctx.arc(wx, -6.2, 6, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(wx + Math.cos(wsp) * 5.2, -6.2 + Math.sin(wsp) * 5.2);
+    ctx.lineTo(wx - Math.cos(wsp) * 5.2, -6.2 - Math.sin(wsp) * 5.2);
+    ctx.moveTo(wx + Math.cos(wsp + 1.57) * 5.2, -6.2 + Math.sin(wsp + 1.57) * 5.2);
+    ctx.lineTo(wx - Math.cos(wsp + 1.57) * 5.2, -6.2 - Math.sin(wsp + 1.57) * 5.2);
+    ctx.stroke();
+  });
+
+  ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 1.65; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-10.8, -6.2); ctx.lineTo(-2, -13.8); ctx.lineTo(7.8, -13.8); ctx.lineTo(10.8, -6.2);
+  ctx.moveTo(-2, -13.8); ctx.lineTo(-1, -6.2); ctx.lineTo(-10.8, -6.2);
+  ctx.moveTo(7.8, -13.8); ctx.lineTo(6.8, -18); ctx.lineTo(10.2, -19);
+  ctx.stroke();
+
+  ctx.fillStyle = '#92400e'; rrect(ctx, -16.5, -16.8, 8.8, 6.2, 1.2); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(-15.2, -19.6, 3.1, 3.9); ctx.fillRect(-11.4, -20.6, 3.3, 4.8);
+  ctx.fillStyle = '#f59e0b'; ctx.fillRect(-11.4, -19.2, 3.3, 0.8);
+
+  const ped = Math.sin(wsp) * 2.4;
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2.15;
+  ctx.beginPath(); ctx.moveTo(-2, -14.8); ctx.lineTo(-1 + ped, -6.8); ctx.stroke();
+
+  ctx.fillStyle = '#f8fafc'; rrect(ctx, -5, -24, 8.2, 9.8, 2.4); ctx.fill();
+  ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.45;
+  ctx.beginPath(); ctx.moveTo(-4, -23); ctx.lineTo(2.4, -15.8); ctx.stroke();
+  ctx.strokeStyle = '#d69e74'; ctx.lineWidth = 1.85;
+  ctx.beginPath(); ctx.moveTo(2, -21.5); ctx.lineTo(9.2, -18.5); ctx.stroke();
+
+  ctx.fillStyle = '#d69e74'; ctx.beginPath(); ctx.arc(0, -27, 3.0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fcd34d'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.moveTo(-6.8, -27.8); ctx.lineTo(0.2, -32.6); ctx.lineTo(7.2, -27.8); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+// Buffalo Herder relaxing cross-legged ("ម្ចាស់ក្របីកំពុងដេកគងអន្ទាក់ខ្លា")
+function drawRelaxedBuffaloHerder(ctx, x, y, sc, t) {
+  const footBob = Math.sin(t * 2.6) * 2.5;
+  const breath = Math.sin(t * 1.4) * 0.42;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(sc, sc);
+
+  // Soft shade + woven bamboo mat on green grass
+  ctx.fillStyle = 'rgba(20, 83, 45, 0.32)';
+  ctx.beginPath(); ctx.ellipse(0, 3.4, 24, 4.8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e7d3a3'; ctx.strokeStyle = '#a16207'; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.ellipse(-1, 2.1, 20.5, 4, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  // Raised supporting knee (^)
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-4, -1.5);
+  ctx.lineTo(-11.2, -12.2);
+  ctx.lineTo(-17.2, 0.5);
+  ctx.stroke();
+
+  // Crossed top leg resting across knee, foot swinging gently ("ដេកគងអន្ទាក់ខ្លា")
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(-4, -2);
+  ctx.lineTo(-11.2, -12.5);
+  ctx.lineTo(-21.8, -16.2 + footBob);
+  ctx.stroke();
+  ctx.fillStyle = '#d69e74';
+  ctx.beginPath();
+  ctx.ellipse(-23, -17.2 + footBob, 2.5, 1.45, -0.5 + footBob * 0.06, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Reclined torso + iconic red-white Krama
+  ctx.save();
+  ctx.translate(4, -2.5 + breath);
+  ctx.rotate(-0.22);
+  ctx.fillStyle = '#f8fafc';
+  rrect(ctx, -8.8, -4.1, 15.8, 7.4, 3.1); ctx.fill();
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(-8.3, -3.9, 4.1, 7);
+  ctx.fillStyle = 'rgba(255,255,255,0.68)';
+  ctx.fillRect(-7.3, -3.9, 1.1, 7); ctx.fillRect(-8.3, -1.2, 4.1, 1.1);
+  ctx.restore();
+
+  // Arms propped comfortably behind head
+  ctx.strokeStyle = '#d69e74'; ctx.lineWidth = 2.25; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(8.8, -5 + breath);
+  ctx.lineTo(14.2, -11.2 + breath);
+  ctx.lineTo(16.8, -6.4 + breath);
+  ctx.stroke();
+
+  // Head + tilted conical farmer hat (ដួន)
+  ctx.fillStyle = '#d69e74';
+  ctx.beginPath(); ctx.arc(14.2, -6.6 + breath, 3.7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1c1917';
+  ctx.beginPath(); ctx.arc(15, -7 + breath, 3.5, -0.7, 1.6); ctx.fill();
+
+  ctx.save();
+  ctx.translate(12, -10 + breath);
+  ctx.rotate(-0.42);
+  ctx.fillStyle = '#fde047'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 0.85;
+  ctx.beginPath(); ctx.moveTo(-7.3, 1.4); ctx.lineTo(0, -5.1); ctx.lineTo(7.3, 1.4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+
+  // Gentle breeze line above
+  ctx.strokeStyle = 'rgba(255,255,255,0.52)'; ctx.lineWidth = 0.95;
+  ctx.beginPath(); ctx.moveTo(-2, -16.8); ctx.quadraticCurveTo(5, -19.5 + Math.sin(t * 2) * 1.8, 11, -17.2); ctx.stroke();
+  ctx.restore();
+}
+
+// Traditional Khmer Oxcart with Pair of Oxen & Owner Riding on Top ("រទេះគោមានម្ចាស់ជិះពីលើ")
+function drawKhmerOxcartWithRider(ctx, x, baseY, sc, t) {
+  const wsp = t * 2.8;
+  const bob = Math.abs(Math.sin(t * 4.4)) * 0.85;
+  ctx.save();
+  ctx.translate(x, baseY);
+  ctx.scale(sc, sc);
+
+  ctx.fillStyle = 'rgba(67,20,7,0.28)';
+  ctx.beginPath(); ctx.ellipse(4, 1.4, 43, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+
+  const drawSingleOx = (oxX, oxY, bodyCol, hornCol, phase) => {
+    const leg = Math.sin(t * 4.4 + phase) * 3.7;
+    ctx.save(); ctx.translate(oxX, oxY);
+    ctx.strokeStyle = bodyCol; ctx.lineWidth = 2.25; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-7, -7); ctx.lineTo(-7 + leg, 0);
+    ctx.moveTo(-4, -7); ctx.lineTo(-4 - leg, 0);
+    ctx.moveTo(6, -7); ctx.lineTo(6 - leg, 0);
+    ctx.moveTo(9, -7); ctx.lineTo(9 + leg, 0);
+    ctx.stroke();
+    const tw = Math.sin(t * 4 + phase) * 2.4;
+    ctx.strokeStyle = hornCol; ctx.lineWidth = 1.05;
+    ctx.beginPath(); ctx.moveTo(-10, -12); ctx.quadraticCurveTo(-13, -8, -12 + tw, -4); ctx.stroke();
+    ctx.fillStyle = bodyCol;
+    ctx.beginPath(); ctx.ellipse(0, -11.3, 10.3, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(5.4, -15.8, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(12, -13.3, 4.5, 3.1, 0.28, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = hornCol; ctx.lineWidth = 1.35;
+    ctx.beginPath(); ctx.moveTo(10.8, -15.8); ctx.quadraticCurveTo(9.8, -20.8, 13.8, -20.2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(12.8, -15.5); ctx.quadraticCurveTo(15.2, -20.2, 16.8, -18.3); ctx.stroke();
+    ctx.restore();
+  };
+  drawSingleOx(31, -2.2, '#d6c2a1', '#78350f', 1.4);
+  drawSingleOx(27, 0, '#fef3c7', '#5c2d16', 0);
+
+  // Curved Khmer wooden drawpole & yoke
+  ctx.strokeStyle = '#5c2d16'; ctx.lineWidth = 2.05; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-4, -10.3 - bob * 0.4); ctx.quadraticCurveTo(14, -10.8, 31, -16.3); ctx.stroke();
+  ctx.strokeStyle = '#78350f'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(29, -19.2); ctx.lineTo(35, -15.3); ctx.stroke();
+
+  ctx.save();
+  ctx.translate(-15, -bob * 0.5);
+  // Golden harvested rice bundles stacked in cart
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath(); ctx.ellipse(-5, -19.2, 12.2, 6.2, -0.08, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ca8a04'; ctx.lineWidth = 0.85;
+  ctx.beginPath(); ctx.moveTo(-14, -19.8); ctx.lineTo(4, -18.2); ctx.moveTo(-12, -22.2); ctx.lineTo(2, -21.2); ctx.stroke();
+  ctx.strokeStyle = '#b91c1c'; ctx.lineWidth = 1.05;
+  ctx.beginPath(); ctx.moveTo(-8, -25.2); ctx.lineTo(-8, -14); ctx.moveTo(-1, -25.2); ctx.lineTo(-1, -14); ctx.stroke();
+
+  // Slatted wooden cart bed + curved upturned Khmer prow
+  ctx.fillStyle = '#78350f'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.15;
+  ctx.beginPath();
+  ctx.moveTo(-19, -17.8); ctx.lineTo(13, -17.8);
+  ctx.quadraticCurveTo(20.8, -19.8, 22.8, -26.8);
+  ctx.lineTo(20.2, -27.2);
+  ctx.quadraticCurveTo(17.8, -21.2, 11, -10.8);
+  ctx.lineTo(-17, -10.8);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#92400e'; ctx.lineWidth = 0.95;
+  [-13, -7, -1, 5].forEach((sx) => { ctx.beginPath(); ctx.moveTo(sx, -17.8); ctx.lineTo(sx, -10.8); ctx.stroke(); });
+
+  // Owner sitting proudly on top holding reins (ម្ចាស់ជិះពីលើ)
+  ctx.save();
+  ctx.translate(9.3, -17.8 + Math.sin(t * 4.4) * 0.68);
+  ctx.fillStyle = '#1e293b'; ctx.fillRect(-2, -2, 5.8, 4.4);
+  ctx.fillStyle = '#fffbeb'; rrect(ctx, -4.4, -11.3, 7.6, 9.8, 2.4); ctx.fill();
+  ctx.fillStyle = '#dc2626'; ctx.fillRect(-3.7, -10.8, 2.6, 7.8);
+  ctx.fillStyle = '#d69e74'; ctx.beginPath(); ctx.arc(-0.5, -14, 3.1, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fde047'; ctx.strokeStyle = '#b45309'; ctx.lineWidth = 0.85;
+  ctx.beginPath(); ctx.moveTo(-7, -14.8); ctx.lineTo(-0.5, -20.2); ctx.lineTo(6.4, -14.8); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#d69e74'; ctx.lineWidth = 1.85; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(2, -9.2); ctx.lineTo(8.3, -6.8); ctx.stroke();
+  ctx.strokeStyle = 'rgba(69,26,3,0.75)'; ctx.lineWidth = 0.85;
+  ctx.beginPath(); ctx.moveTo(8.3, -6.8); ctx.quadraticCurveTo(18, -3, 31, -1.5); ctx.stroke();
+  ctx.strokeStyle = '#92400e'; ctx.lineWidth = 0.95;
+  ctx.beginPath(); ctx.moveTo(7.8, -6.8); ctx.lineTo(14.8, -14.8 + Math.sin(t * 3) * 1.4); ctx.stroke();
+  ctx.restore();
+
+  // Large rotating 8-spoke wooden wheel
+  const wx = -2; const wy = -10.3; const wr = 10.3;
+  ctx.strokeStyle = '#451a03'; ctx.lineWidth = 2.3;
+  ctx.beginPath(); ctx.arc(wx, wy, wr, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#92400e'; ctx.lineWidth = 1.15;
+  for (let sp = 0; sp < 4; sp++) {
+    const ang = wsp + (sp * Math.PI) / 4;
+    ctx.beginPath();
+    ctx.moveTo(wx + Math.cos(ang) * (wr - 1), wy + Math.sin(ang) * (wr - 1));
+    ctx.lineTo(wx - Math.cos(ang) * (wr - 1), wy - Math.sin(ang) * (wr - 1));
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#fde68a'; ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.arc(wx, wy, 2.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+}
+
+// ============================================================================
 // MASTER 20-SCENE PAINTER (10 DAY + 10 DISTINCT NIGHT + SEASON WEATHER)
 // ============================================================================
 export function paintCountrysideScene(ctx, appMode, isNight, season, t, titleMeta = null) {
@@ -807,40 +1112,37 @@ export function paintCountrysideScene(ctx, appMode, isNight, season, t, titleMet
 
     case 'notice_invitation': {
       if (!isNight) {
-        skyGradient(ctx, [[0, '#5b21b6'], [0.45, '#c084fc'], [0.82, '#fdba74'], [1, '#fef3c7']]);
-        drawCelestial(ctx, t, false); drawClouds(ctx, t, false, '#ffedd5'); drawBirds(ctx, t, '#fef3c7', 4);
-        drawMountains(ctx, '#6d597a', '#4a3d61', 'rgba(253,186,116,0.35)');
-        ctx.fillStyle = '#5c4b51'; ctx.fillRect(0, 82, W, 34);
-        ctx.fillStyle = '#e6c79c'; ctx.fillRect(0, 94, W, 22);
-        ctx.fillStyle = '#f59e0b'; ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.ellipse(46, 106, 48, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-        drawPalm(ctx, 184, 88, 36, t, '#3b2838', 0); drawPalm(ctx, 304, 86, 32, t, '#3b2838', 1.2);
-        drawPagoda(ctx, 246, 94, 0.9, false);
-        const m1 = 42 + ((t * 14) % 210);
-        drawWalker(ctx, m1, 109, 1, t, 'monk'); drawWalker(ctx, m1 - 24, 110, 1, t + 1.2, 'monk');
+        skyGradient(ctx, [[0, '#4c1d95'], [0.42, '#9354d4'], [0.76, '#f59e8b'], [1, '#fde68a']]);
+        drawCelestial(ctx, t, false); drawClouds(ctx, t, false, '#ffedd5');
+        drawMountains(ctx, '#6d597a', '#4d7c3f', 'rgba(253,186,116,0.38)');
+        ctx.fillStyle = '#4d7c0f'; ctx.fillRect(0, 80, W, 36);
+        ctx.fillStyle = '#e7c99b';
+        ctx.beginPath(); ctx.moveTo(0, 96); ctx.quadraticCurveTo(W * 0.45, 91, W, 97); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+        [26, 62, 115, 196, 294, 318].forEach((fx, i) => {
+          ctx.fillStyle = i % 2 ? '#fbcfe8' : '#fef08a';
+          ctx.beginPath(); ctx.arc(fx, 93 + (i % 3), 2, 0, Math.PI * 2); ctx.fill();
+        });
+        drawPalm(ctx, 294, 86, 38, t, '#3b2838', 0); drawPalm(ctx, 212, 84, 29, t, '#4a3046', 1.2);
+        drawDrawerVillageNoticeBoard(ctx, 256, 94, 1.04, t, false);
+        const cx = ((t * 24) % (W + 80)) - 40;
+        drawDrawerMessengerCyclist(ctx, cx, 108, 0.92, t, false);
+        const d1x = ((t * 20 + 40) % (W + 90)) - 45;
+        const d2x = ((t * 16 + 190) % (W + 90)) - 45;
+        drawDrawerMessengerDove(ctx, d1x, 48, 0.84, t, false);
+        drawDrawerMessengerDove(ctx, d2x, 35, 0.64, t + 1.4, false);
       } else {
-        skyGradient(ctx, [[0, '#160c2b'], [0.6, '#281647'], [1, '#382061']]);
+        skyGradient(ctx, [[0, '#120a29'], [0.55, '#25144d'], [1, '#3b1f6b']]);
         drawCelestial(ctx, t, true);
-        for (let l = 0; l < 7; l++) {
-          const prog = (t * (0.07 + (l % 3) * 0.025) + l * 0.17) % 1;
-          const lx = 36 + l * 38 + Math.sin(t * 1.1 + l * 2) * 8;
-          const ly = 94 - prog * 96;
-          const sc = 0.65 + (1 - prog) * 0.5;
-          const a = prog < 0.15 ? prog / 0.15 : (prog > 0.85 ? (1 - prog) / 0.15 : 1);
-          ctx.save(); ctx.globalAlpha = a;
-          const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, 13 * sc);
-          lg.addColorStop(0, 'rgba(254,240,138,0.85)'); lg.addColorStop(0.5, 'rgba(251,146,60,0.28)'); lg.addColorStop(1, 'rgba(251,146,60,0)');
-          ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, 13 * sc, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#fb923c'; rrect(ctx, lx - 2.6 * sc, ly - 3.6 * sc, 5.2 * sc, 6.8 * sc, 1.5); ctx.fill();
-          ctx.fillStyle = '#fef9c3'; ctx.beginPath(); ctx.arc(lx, ly + 1.5 * sc, 1.5 * sc, 0, Math.PI * 2); ctx.fill();
-          ctx.restore();
-        }
         drawMountains(ctx, '#21133b', '#170d2b', 'rgba(56,32,97,0.35)');
-        ctx.fillStyle = '#1b1429'; ctx.fillRect(0, 86, W, 30);
-        drawPagoda(ctx, 250, 94, 0.9, true);
-        const p1 = 24 + ((t * 12) % 190);
-        drawWalker(ctx, p1, 110, 1, t, 'candle');
-        drawWalker(ctx, ((p1 + 65) % 210) + 15, 111, 1, t + 1.1, 'candle');
-        drawWalker(ctx, ((p1 + 130) % 210) + 15, 109, 1, t + 2.2, 'candle');
+        ctx.fillStyle = '#151026'; ctx.fillRect(0, 82, W, 34);
+        ctx.fillStyle = '#29203d'; ctx.fillRect(0, 96, W, 20);
+        drawPalm(ctx, 294, 86, 38, t, '#0e081c', 0);
+        drawDrawerVillageNoticeBoard(ctx, 256, 94, 1.04, t, true);
+        const cx = ((t * 22) % (W + 80)) - 40;
+        drawDrawerMessengerCyclist(ctx, cx, 108, 0.92, t, true);
+        const d1x = ((t * 18 + 70) % (W + 90)) - 45;
+        drawDrawerMessengerDove(ctx, d1x, 46, 0.84, t, true);
+        drawFireflies(ctx, t, '#fde047', 8);
       }
       break;
     }
@@ -1073,16 +1375,11 @@ export function paintCountrysideScene(ctx, appMode, isNight, season, t, titleMet
           const sw = Math.sin(t * 2.5 + rx * 0.08) * 2.5;
           ctx.beginPath(); ctx.moveTo(rx, 102); ctx.lineTo(rx + sw, 90); ctx.stroke();
         }
-        ctx.fillStyle = '#b45309'; ctx.fillRect(0, 102, W, 14);
+        ctx.fillStyle = '#b45309'; ctx.fillRect(0, 100, W, 16);
+        ctx.fillStyle = '#d97706'; ctx.fillRect(0, 100, W, 2);
         drawPalm(ctx, 56, 80, 34, t, '#78350f', 0); drawPalm(ctx, 278, 80, 32, t, '#78350f', 1.3);
-        const ox = ((t * 14) % (W + 70)) - 35; const wsp = t * 4;
-        ctx.save(); ctx.translate(ox, 106);
-        ctx.fillStyle = '#78350f'; ctx.fillRect(-14, -12, 24, 9);
-        ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(-2, -12, 10, Math.PI, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(-2, -3, 6, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(-2 + Math.cos(wsp) * 5, -3 + Math.sin(wsp) * 5); ctx.lineTo(-2 - Math.cos(wsp) * 5, -3 - Math.sin(wsp) * 5); ctx.stroke();
-        ctx.restore();
+        const ox = ((t * 16 + 110) % (W + 130)) - 65;
+        drawKhmerOxcartWithRider(ctx, ox, 111, 0.92, t);
       } else {
         skyGradient(ctx, [[0, '#1a1008'], [0.6, '#331e0e'], [1, '#4a2c14']]);
         drawCelestial(ctx, t, true);
@@ -1154,9 +1451,10 @@ export function paintCountrysideScene(ctx, appMode, isNight, season, t, titleMet
         ctx.fillStyle = '#22c55e'; ctx.fillRect(0, 78, W, 38);
         ctx.fillStyle = '#60a5fa';
         ctx.beginPath(); ctx.moveTo(140, 78); ctx.quadraticCurveTo(210, 94, 120, H); ctx.lineTo(175, H); ctx.quadraticCurveTo(255, 94, 170, 78); ctx.fill();
-        drawPalm(ctx, 272, 84, 30, t, '#166534', 0);
-        drawBuffalo(ctx, 68 + Math.sin(t * 0.25) * 18, 102, t, 0.85);
-        drawBuffalo(ctx, 102 + Math.sin(t * 0.25 + 1) * 14, 106, t + 1, 0.75);
+        drawPalm(ctx, 282, 88, 34, t, '#166534', 0);
+        drawBuffalo(ctx, 64 + Math.sin(t * 0.25) * 14, 102, t, 0.85);
+        drawBuffalo(ctx, 98 + Math.sin(t * 0.25 + 1) * 11, 106, t + 1, 0.75);
+        drawRelaxedBuffaloHerder(ctx, 256, 106, 1.04, t);
       } else {
         skyGradient(ctx, [[0, '#060b1c'], [0.55, '#111e42'], [1, '#1d356b']]);
         drawCelestial(ctx, t, true);

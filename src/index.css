@@ -4960,3 +4960,75 @@ body.student-master-modal-open .monastic-app .romduol-3d-bookmark-rail .romduol-
   border-radius: 7px 4px 4px 7px;
   box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.16), inset 0 -2px 4px rgba(0, 0, 0, 0.4), 0 4px 9px rgba(0, 0, 0, 0.45);
 }
+
+/* ============================================================================
+   MOBILE LIVING COUNTRYSIDE TOP HEADER (/mobile ONLY — Zero PC Impact!)
+   ============================================================================ */
+.monastic-app header.no-print.agy-mh-countryside,
+.monastic-app[data-theme="dark"] header.no-print.agy-mh-countryside {
+  background: var(--mh-fallback-bg, linear-gradient(155deg, #451a3e 0%, #9e3810 52%, #ea8f18 100%)) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
+  transition: background 0.35s ease;
+}
+
+.monastic-app header.no-print.agy-mh-countryside .agy-mh-bg-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.monastic-app header.no-print.agy-mh-countryside .agy-mh-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.monastic-app header.no-print.agy-mh-countryside .agy-mh-celestial-btn,
+.monastic-app[data-theme="dark"] header.no-print.agy-mh-countryside .agy-mh-celestial-btn {
+  position: absolute;
+  z-index: 5;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  margin: 0;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 9999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.monastic-app header.no-print.agy-mh-countryside .agy-mh-celestial-btn:active {
+  transform: scale(0.88);
+}
+
+.monastic-app header.no-print.agy-mh-countryside .agy-mh-celestial-ring {
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  border: 1.2px dashed rgba(254, 243, 199, 0.56);
+  pointer-events: none;
+  animation: agyMhOrbPulse 3.4s ease-in-out infinite;
+}
+
+@keyframes agyMhOrbPulse {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.08);
+  }
+}
+
