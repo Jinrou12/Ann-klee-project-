@@ -38,6 +38,8 @@ import {
 } from '../utils/adminModulesConfig';
 import { renderModuleIcon } from './AdminModulePlaceholderView';
 import PeriodDropdown from './PeriodDropdown';
+import MobileCountrysideDrawer from './MobileCountrysideDrawer';
+import { unlockCountrysideAudio } from '../utils/countrysideDrawerEngine';
 
 function Header({
   metadata,
@@ -361,6 +363,7 @@ function Header({
       if (mode === 'open') {
         const shouldOpen = dx > width * 0.25 || (vx > 0.32 && dx > 24);
         if (shouldOpen) {
+          try { if (window.localStorage.getItem('ann_klee_drawer_sound_v1') === '1') unlockCountrysideAudio(); } catch {}
           setIsYearDrawerOpen(true);
           setIsMobileDrawerShown(true);
         } else {
@@ -563,7 +566,10 @@ function Header({
               minWidth: 0
             }}>
               <div
-                onClick={() => setIsYearDrawerOpen(true)}
+                onClick={() => {
+                  try { if (window.localStorage.getItem('ann_klee_drawer_sound_v1') === '1') unlockCountrysideAudio(); } catch {}
+                  setIsYearDrawerOpen(true);
+                }}
                 title="ចុចទីនេះដើម្បីប្ដូរឆ្នាំ ឬជ្រើសរើសឯកសារទាំង ៩"
                 style={{
                   display: 'flex',
@@ -798,7 +804,10 @@ function Header({
                   <button
                     type="button"
                     className="header-year-btn"
-                    onClick={() => setIsYearDrawerOpen(true)}
+                    onClick={() => {
+                      try { if (window.localStorage.getItem('ann_klee_drawer_sound_v1') === '1') unlockCountrysideAudio(); } catch {}
+                      setIsYearDrawerOpen(true);
+                    }}
                     title={`ឆ្នាំសិក្សា ${fmtNum(selectedYear)} • ចុចដើម្បីប្ដូរឆ្នាំ`}
                     style={{
                       background: 'transparent',
@@ -1307,6 +1316,7 @@ function Header({
             aria-hidden={isPeekHidden || undefined}
             onClick={() => {
               if (suppressPeekClickRef.current || isPeekHidden) return;
+              try { if (window.localStorage.getItem('ann_klee_drawer_sound_v1') === '1') unlockCountrysideAudio(); } catch {}
               setIsYearDrawerOpen(true);
             }}
             aria-label="អូស ឬចុចដើម្បីបើកបញ្ជីឯកសារទាំង ៩"
@@ -1404,8 +1414,130 @@ function Header({
               className={isMobile ? 'agy-mobile-drawer-panel-mobile' : undefined}
               style={isMobile ? undefined : { display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '100%' }}
             >
-            {/* Top Drawer Header */}
-            <div style={isMobile ? { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } : undefined}>
+            {isMobile ? (
+              <MobileCountrysideDrawer
+                metadata={metadata}
+                activeYear={activeYear}
+                yearStatsList={yearStatsList}
+                onChooseYear={handleChooseYear}
+                fmtNum={fmtNum}
+                appMode={appMode}
+                safeHomeMode={safeHomeMode}
+                mobileNineModuleIds={mobileNineModuleIds}
+                getModuleMeta={getMobileDrawerModuleMeta}
+                onGoHome={onGoHome}
+                onSelectAppMode={onSelectAppMode}
+                onPinHome={
+                  onSetHomeMode
+                    ? (modId) => {
+                        const swapped = swapModuleIntoHomeSlot(mobileNineModuleIds, modId, safeHomeMode);
+                        saveModuleBarOrder(swapped, modId);
+                        onSetHomeMode(modId);
+                        setIsYearDrawerOpen(false);
+                      }
+                    : null
+                }
+                onClose={() => setIsYearDrawerOpen(false)}
+                onLogoClick={() => {
+                  setIsYearDrawerOpen(false);
+                  setLoginError('');
+                  setLoginUsername('');
+                  setLoginPin('');
+                  setShowLoginModal(true);
+                }}
+                themeMode={themeMode}
+                onToggleThemeMode={onToggleThemeMode}
+                isVisible={isMobileDrawerShown || isMobileDrawerDragging}
+                footerContent={
+                  canAddNewYear ? (
+                    <div style={{ padding: '10px 12px' }}>
+                      {!showAddYearForm ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowAddYearForm(true)}
+                          style={{
+                            width: '100%',
+                            padding: '8px 12px',
+                            borderRadius: 9,
+                            border: '1.5px dashed #cbd5e1',
+                            background: 'rgba(255,255,255,0.9)',
+                            color: '#334155',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 6,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <Plus size={15} color="#b45309" />
+                          <span>បន្ថែមឆ្នាំសិក្សាថ្មី (ឧ. ២០២៨)...</span>
+                        </button>
+                      ) : (
+                        <form onSubmit={handleCreateNewYear} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                          <div style={{ fontSize: 11.5, fontWeight: 700, color: themeMode === 'dark' ? '#e2e8f0' : '#475569' }}>
+                            វាយបញ្ចូលឆ្នាំថ្មី (ជាលេខ ៤ ខ្ទង់ ឧ. 2028)៖
+                          </div>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <input
+                              type="number"
+                              min="2020"
+                              max="2100"
+                              placeholder="2028"
+                              value={newYearInput}
+                              onChange={e => setNewYearInput(e.target.value)}
+                              style={{
+                                flex: 1,
+                                padding: '6px 9px',
+                                fontSize: 13,
+                                fontWeight: 700,
+                                borderRadius: 8,
+                                border: '1px solid #cbd5e1'
+                              }}
+                            />
+                            <button
+                              type="submit"
+                              style={{
+                                background: '#b45309',
+                                color: '#ffffff',
+                                border: 'none',
+                                borderRadius: 8,
+                                padding: '6px 11px',
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              យល់ព្រម
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowAddYearForm(false)}
+                              style={{
+                                background: '#e2e8f0',
+                                color: '#475569',
+                                border: 'none',
+                                borderRadius: 8,
+                                padding: '6px 9px',
+                                fontSize: 11.5,
+                                fontWeight: 600,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              បិទ
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  ) : null
+                }
+              />
+            ) : (
+            <>
+            {/* Top Drawer Header (PC ONLY - 100% Untouched) */}
+            <div>
               <div style={{
                 background: 'linear-gradient(135deg, #78350f 0%, #b45309 100%)',
                 color: '#ffffff',
@@ -1442,7 +1574,7 @@ function Header({
                       {metadata.school}
                     </div>
                     <div style={{ fontSize: 11, opacity: 0.9 }}>
-                      {isMobile ? 'ជ្រើសរើសឆ្នាំ និងឯកសារទាំង ៩' : 'ជ្រើសរើសសៀវភៅទិន្នន័យប្រចាំឆ្នាំ'}
+                      ជ្រើសរើសសៀវភៅទិន្នន័យប្រចាំឆ្នាំ
                     </div>
                   </div>
                 </div>
@@ -1466,284 +1598,7 @@ function Header({
                 </button>
               </div>
 
-              {/* Year List (+ Mobile 9-Document Vertical List) */}
-              {isMobile ? (
-                <div style={{ padding: '12px 12px 18px', display: 'flex', flexDirection: 'column', gap: 12, flex: 1, minHeight: 0, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
-                  {/* 1-Row Horizontal Years Strip (Mobile) */}
-                  <div>
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      marginBottom: 8,
-                      padding: '0 2px'
-                    }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>
-                        📅 ឆ្នាំទិន្នន័យ៖
-                      </span>
-                      {(() => {
-                        const curYrItem = yearStatsList.find(it => String(it.year) === String(activeYear));
-                        if (!curYrItem) return null;
-                        return (
-                          <span style={{ fontSize: 11, fontWeight: 600, color: '#94a3b8' }}>
-                            {curYrItem.leaveCount > 0 || curYrItem.financeCount > 0
-                              ? `${fmtNum(curYrItem.activeMonthsCount)} ខែ • ច្បាប់ ${fmtNum(curYrItem.leaveCount)}`
-                              : 'ទិន្នន័យទទេ'}
-                          </span>
-                        );
-                      })()}
-                    </div>
-
-                    <div
-                      className="module-bar-mobile-scroll"
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'row',
-                        flexWrap: 'nowrap',
-                        alignItems: 'center',
-                        gap: 7,
-                        overflowX: 'auto',
-                        overflowY: 'hidden',
-                        paddingBottom: 2
-                      }}
-                    >
-                      {yearStatsList.map(item => {
-                        const isCurrent = String(item.year) === String(activeYear);
-                        return (
-                          <button
-                            key={item.year}
-                            type="button"
-                            onClick={() => handleChooseYear(item.year)}
-                            style={{
-                              height: 34,
-                              padding: '0 12px',
-                              borderRadius: 10,
-                              border: isCurrent ? '1.8px solid #d97706' : '1px solid #e2e8f0',
-                              background: isCurrent
-                                ? 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)'
-                                : '#f8fafc',
-                              color: isCurrent ? '#92400e' : '#334155',
-                              fontSize: 13.5,
-                              fontWeight: isCurrent ? 800 : 700,
-                              fontFamily: 'inherit',
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5,
-                              whiteSpace: 'nowrap',
-                              flexShrink: 0,
-                              boxShadow: isCurrent ? '0 2px 8px rgba(217,119,6,0.16)' : 'none',
-                              transition: 'all 0.15s'
-                            }}
-                          >
-                            <span>ឆ្នាំ {fmtNum(item.year)}</span>
-                            {isCurrent && <CheckCircle2 size={14} color="#d97706" strokeWidth={2.5} />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Divider */}
-                  <div style={{ height: 1, background: '#e2e8f0' }} />
-
-                  {/* Mobile Home + 9 Document Modules Vertical List */}
-                  <div>
-                    <div style={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: '#64748b',
-                      marginBottom: 8,
-                      paddingLeft: 2
-                    }}>
-                      📂 បញ្ជីឯកសារទាំង ៩ និងទំព័រដើម៖
-                    </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {/* Active Homepage Row */}
-                      {(() => {
-                        const homeMeta = getMobileDrawerModuleMeta(safeHomeMode);
-                        if (!homeMeta) return null;
-                        const isHomeActive = appMode === safeHomeMode;
-                        return (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (onGoHome) onGoHome();
-                              setIsYearDrawerOpen(false);
-                            }}
-                            style={{
-                              width: '100%',
-                              textAlign: 'left',
-                              padding: '8px 10px',
-                              borderRadius: 11,
-                              border: isHomeActive ? '1.8px solid #d97706' : '1px solid #fde68a',
-                              background: isHomeActive ? '#fffbeb' : '#fffdf5',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 9,
-                              boxShadow: isHomeActive ? '0 2px 8px rgba(217,119,6,0.15)' : 'none'
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-                              <span style={{
-                                width: 30,
-                                height: 30,
-                                borderRadius: 8,
-                                background: homeMeta.gradient,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                flexShrink: 0,
-                                boxShadow: '0 2px 5px rgba(15,23,42,0.16)'
-                              }}>
-                                <Home size={15} strokeWidth={2.5} color="#ffffff" />
-                              </span>
-                              <span style={{
-                                fontSize: 13.2,
-                                fontWeight: 800,
-                                color: '#92400e',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap'
-                              }}>
-                                {homeMeta.label}
-                              </span>
-                            </div>
-                            <span style={{
-                              fontSize: 10,
-                              fontWeight: 800,
-                              padding: '2px 7px',
-                              borderRadius: 999,
-                              background: isHomeActive ? '#d97706' : '#fef3c7',
-                              color: isHomeActive ? '#ffffff' : '#b45309',
-                              flexShrink: 0
-                            }}>
-                              {isHomeActive ? 'កំពុងបើក' : 'ទំព័រដើម'}
-                            </span>
-                          </button>
-                        );
-                      })()}
-
-                      {/* 9 Document Modules Vertical List */}
-                      {mobileNineModuleIds.map((modId) => {
-                        const meta = getMobileDrawerModuleMeta(modId);
-                        if (!meta) return null;
-                        const isActive = appMode === modId;
-                        return (
-                          <div
-                            key={modId}
-                            onClick={() => {
-                              if (modId !== appMode && onSelectAppMode) {
-                                onSelectAppMode(modId);
-                              }
-                              setIsYearDrawerOpen(false);
-                            }}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                if (modId !== appMode && onSelectAppMode) {
-                                  onSelectAppMode(modId);
-                                }
-                                setIsYearDrawerOpen(false);
-                              }
-                            }}
-                            style={{
-                              width: '100%',
-                              padding: '7px 8px 7px 10px',
-                              borderRadius: 11,
-                              border: isActive ? `1.8px solid ${meta.accent}` : '1px solid #e2e8f0',
-                              background: isActive ? '#f8fafc' : '#ffffff',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 8,
-                              boxShadow: isActive ? '0 2px 8px rgba(15,23,42,0.1)' : 'none',
-                              transition: 'all 0.14s'
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, flex: 1 }}>
-                              <span style={{
-                                width: 30,
-                                height: 30,
-                                borderRadius: 8,
-                                background: meta.gradient,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                flexShrink: 0,
-                                boxShadow: '0 2px 5px rgba(15,23,42,0.16)'
-                              }}>
-                                {isActive ? <LayoutGrid size={15} strokeWidth={2.4} color="#ffffff" /> : meta.renderIcon()}
-                              </span>
-                              <span style={{
-                                fontSize: 13,
-                                fontWeight: isActive ? 800 : 700,
-                                color: '#0f172a',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap'
-                              }}>
-                                {meta.label}
-                              </span>
-                            </div>
-
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-                              {isActive && (
-                                <span style={{
-                                  fontSize: 10,
-                                  fontWeight: 800,
-                                  padding: '2px 7px',
-                                  borderRadius: 999,
-                                  background: meta.accent,
-                                  color: '#ffffff'
-                                }}>
-                                  កំពុងបើក
-                                </span>
-                              )}
-                              {onSetHomeMode && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const swapped = swapModuleIntoHomeSlot(mobileNineModuleIds, modId, safeHomeMode);
-                                    saveModuleBarOrder(swapped, modId);
-                                    onSetHomeMode(modId);
-                                    setIsYearDrawerOpen(false);
-                                  }}
-                                  title={`ដាក់ «${meta.label}» ជាទំព័រដើម (Homepage)`}
-                                  aria-label={`ដាក់ ${meta.label} ជាទំព័រដើម`}
-                                  style={{
-                                    width: 26,
-                                    height: 26,
-                                    borderRadius: 8,
-                                    border: '1px solid #e2e8f0',
-                                    background: '#f8fafc',
-                                    color: '#94a3b8',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    cursor: 'pointer',
-                                    padding: 0
-                                  }}
-                                >
-                                  <Home size={13} strokeWidth={2.3} />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              ) : (
+              {/* Year List (PC ONLY) */}
               <div style={{ padding: '16px 14px' }}>
                 <div style={{
                   fontSize: 12,
@@ -1830,10 +1685,9 @@ function Header({
                   })}
                 </div>
               </div>
-              )}
             </div>
 
-            {/* Bottom Add New Year Action (Owner Only) */}
+            {/* Bottom Add New Year Action (Owner Only - PC) */}
             {canAddNewYear && (
               <div style={{
                 padding: 14,
@@ -1921,6 +1775,8 @@ function Header({
                   </form>
                 )}
               </div>
+            )}
+            </>
             )}
             </div>
           </div>

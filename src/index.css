@@ -4382,3 +4382,576 @@ body.student-master-modal-open .monastic-app .romduol-3d-bookmark-rail .romduol-
     display: none !important;
   }
 }
+
+/* ============================================================================
+   MOBILE-ONLY KHMER COUNTRYSIDE LIBRARY DRAWER (.agy-kd-*)
+   Strictly scoped to Mobile Drawer (/mobile) — zero impact on PC, Print, or
+   any existing module styles. Outranks global dark-mode inline-style overrides.
+   ============================================================================ */
+@keyframes agyKdRibbonWave {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(3.2deg); }
+}
+
+@keyframes agyKdOrbPulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.28; }
+  50% { transform: scale(1.08); opacity: 0.52; }
+}
+
+.monastic-app .agy-kd-root,
+.monastic-app[data-theme="dark"] .agy-kd-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  background: var(--kd-drawer-bg) !important;
+  transition: background 0.28s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.monastic-app .agy-kd-stage,
+.monastic-app[data-theme="dark"] .agy-kd-stage {
+  position: relative;
+  height: 116px;
+  width: 100%;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #0f172a !important;
+}
+
+.agy-kd-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Embedded clickable Sun / Crescent Moon orb aligned directly over canvas (W-62, 22) */
+.monastic-app .agy-kd-celestial-btn,
+.monastic-app[data-theme="dark"] .agy-kd-celestial-btn {
+  position: absolute;
+  left: 81.5%;
+  top: 19%;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0;
+  cursor: pointer;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.agy-kd-celestial-btn:active {
+  transform: translate(-50%, -50%) scale(0.9);
+}
+
+.agy-kd-celestial-ring {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 1.25px dashed rgba(254, 243, 199, 0.55);
+  pointer-events: none;
+  animation: agyKdOrbPulse 3.4s ease-in-out infinite;
+}
+
+.agy-kd-stage-top {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 0;
+  pointer-events: none;
+}
+
+.monastic-app .agy-kd-school-pill,
+.monastic-app[data-theme="dark"] .agy-kd-school-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 7px 4px 5px;
+  border-radius: 12px;
+  max-width: 66%;
+  background: var(--kd-pill-bg) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: auto;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+
+.agy-kd-logo-frameless {
+  width: 32px;
+  height: 32px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94) !important;
+  padding: 1.5px;
+  object-fit: contain;
+  flex-shrink: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.38));
+  transition: transform 0.14s ease;
+}
+
+.agy-kd-logo-frameless:active {
+  transform: scale(0.92);
+}
+
+.agy-kd-school-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.monastic-app .agy-kd-school-name,
+.monastic-app[data-theme="dark"] .agy-kd-school-name {
+  font-size: 9.2px;
+  line-height: 1.25;
+  color: #ffffff !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.monastic-app .agy-kd-scene-sub,
+.monastic-app[data-theme="dark"] .agy-kd-scene-sub {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 8.8px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--kd-subtitle-color) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agy-kd-scene-sub-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agy-kd-stage-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
+.monastic-app .agy-kd-icon-circle,
+.monastic-app[data-theme="dark"] .agy-kd-icon-circle {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  background: rgba(15, 23, 42, 0.44) !important;
+  color: #ffffff !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.14s ease, background 0.18s ease;
+}
+
+.agy-kd-icon-circle:active {
+  transform: scale(0.9);
+}
+
+.monastic-app .agy-kd-icon-circle.agy-kd-sound-on,
+.monastic-app[data-theme="dark"] .agy-kd-icon-circle.agy-kd-sound-on {
+  background: rgba(16, 185, 129, 0.88) !important;
+  border-color: rgba(167, 243, 208, 0.7) !important;
+  color: #ffffff !important;
+}
+
+/* Compact Year Shelf + Season Chip */
+.monastic-app .agy-kd-year-strip,
+.monastic-app[data-theme="dark"] .agy-kd-year-strip {
+  padding: 6px 10px 8px;
+  flex-shrink: 0;
+  background: var(--kd-year-bg) !important;
+  border-bottom: 1px solid var(--kd-year-border) !important;
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+.agy-kd-year-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.agy-kd-year-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.monastic-app .agy-kd-year-label,
+.monastic-app[data-theme="dark"] .agy-kd-year-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--kd-year-label) !important;
+  white-space: nowrap;
+}
+
+.monastic-app .agy-kd-season-chip,
+.monastic-app[data-theme="dark"] .agy-kd-season-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--kd-season-border) !important;
+  background: var(--kd-season-bg) !important;
+  color: var(--kd-season-text) !important;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.agy-kd-season-auto-dot {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 999px;
+  background: #10b981;
+  flex-shrink: 0;
+}
+
+.monastic-app .agy-kd-year-meta,
+.monastic-app[data-theme="dark"] .agy-kd-year-meta {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--kd-year-meta) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agy-kd-year-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 1px;
+}
+
+.monastic-app .agy-kd-year-btn,
+.monastic-app[data-theme="dark"] .agy-kd-year-btn {
+  flex: 1 0 auto;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--kd-yr-border) !important;
+  background: var(--kd-yr-bg) !important;
+  color: var(--kd-yr-color) !important;
+  font-size: 11px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background 0.2s ease, border-color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.agy-kd-year-btn:active {
+  transform: translateY(1px);
+}
+
+/* 10-Document List Container */
+.agy-kd-list-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 10px 10px;
+}
+
+.agy-kd-list-scroll::-webkit-scrollbar {
+  width: 3px;
+}
+
+.agy-kd-list-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 99px;
+}
+
+.agy-kd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agy-kd-row-wrap {
+  position: relative;
+}
+
+.monastic-app .agy-kd-folder-tab,
+.monastic-app[data-theme="dark"] .agy-kd-folder-tab {
+  display: inline-block;
+  padding: 1px 7px;
+  font-size: 8.5px;
+  font-weight: 800;
+  border-radius: 5px 5px 0 0;
+  margin-bottom: -1px;
+  background: var(--kd-tab-bg) !important;
+  color: var(--kd-tab-color) !important;
+}
+
+.monastic-app .agy-kd-row,
+.monastic-app[data-theme="dark"] .agy-kd-row {
+  position: relative;
+  width: 100%;
+  padding: 6px 7px 6px 8px;
+  border: 1px solid var(--kd-card-border) !important;
+  border-left: var(--kd-card-spine-w, 5.5px) solid var(--kd-card-spine) !important;
+  background: var(--kd-card-bg) !important;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.22s ease, border-color 0.22s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.agy-kd-row:active {
+  transform: scale(0.985);
+}
+
+.agy-kd-ribbon {
+  position: absolute;
+  top: -8px;
+  right: calc(100% + 5px);
+  width: 9px;
+  height: 13px;
+  background: var(--kd-ribbon-bg) !important;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  transform-origin: top center;
+  animation: agyKdRibbonWave 2.8s ease-in-out infinite;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.agy-kd-row.is-active:not(.agy-kd-d-spine):not(.agy-kd-n-spine) .agy-kd-row-left {
+  padding-right: 12px;
+}
+
+.agy-kd-row-left {
+  display: flex;
+  align-items: center;
+  gap: 7.5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.monastic-app .agy-kd-row-icon,
+.monastic-app[data-theme="dark"] .agy-kd-row-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6.5px;
+  background: var(--kd-icon-bg) !important;
+  color: #ffffff !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 1.5px 4px rgba(15, 23, 42, 0.16);
+}
+
+.monastic-app .agy-kd-row-title,
+.monastic-app[data-theme="dark"] .agy-kd-row-title {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--kd-card-text) !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agy-kd-row.is-active .agy-kd-row-title {
+  font-weight: 800;
+}
+
+.agy-kd-row-right {
+  position: relative;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.monastic-app .agy-kd-badge,
+.monastic-app[data-theme="dark"] .agy-kd-badge {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 6.5px;
+  border-radius: 999px;
+  background: var(--kd-badge-bg) !important;
+  color: var(--kd-badge-color) !important;
+  white-space: nowrap;
+}
+
+.monastic-app .agy-kd-pin-btn,
+.monastic-app[data-theme="dark"] .agy-kd-pin-btn {
+  width: 23px;
+  height: 23px;
+  border-radius: 6.5px;
+  border: 1px solid var(--kd-pin-border) !important;
+  background: var(--kd-pin-bg) !important;
+  color: var(--kd-pin-color) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Optional Owner Bottom Add-Year Footer */
+.monastic-app .agy-kd-footer,
+.monastic-app[data-theme="dark"] .agy-kd-footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--kd-year-border) !important;
+  background: var(--kd-year-bg) !important;
+}
+
+/* ============================================================================
+   10 DISTINCT DAY CARD STYLES (.agy-kd-d-*)
+   ============================================================================ */
+.agy-kd-d-cloth {
+  border-radius: 3px 10px 10px 3px;
+  box-shadow: 0 1.6px 0 #ffffff, 0 2.6px 0 #cbd5e1, 0 3.8px 0 #f8fafc, 0 4.6px 0 #94a3b8, 0 6px 10px -4px rgba(15, 23, 42, 0.16);
+}
+.monastic-app .agy-kd-row.agy-kd-d-index,
+.monastic-app[data-theme="dark"] .agy-kd-row.agy-kd-d-index {
+  border-radius: 6px;
+  background-color: var(--kd-card-bg) !important;
+  background-image: repeating-linear-gradient(180deg, transparent 0px, transparent 15px, rgba(13, 148, 136, 0.1) 15px, rgba(13, 148, 136, 0.1) 16px) !important;
+  box-shadow: 0 2px 6px rgba(15, 118, 110, 0.09);
+}
+.agy-kd-d-temple {
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.3), 0 3px 8px rgba(88, 28, 135, 0.1);
+}
+.agy-kd-d-leather {
+  border-radius: 4px 10px 10px 4px;
+  box-shadow: inset 12px 0 0 -8px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(15, 23, 42, 0.1);
+}
+.agy-kd-d-folder {
+  border-radius: 0 9px 9px 9px;
+  box-shadow: 0 2px 5px rgba(159, 18, 57, 0.09);
+}
+.agy-kd-d-glass {
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 3px 10px rgba(2, 132, 199, 0.1);
+}
+.monastic-app .agy-kd-row.agy-kd-d-wood,
+.monastic-app[data-theme="dark"] .agy-kd-row.agy-kd-d-wood {
+  border-radius: 6px 6px 3px 3px;
+  border-bottom: 3.5px solid #8b5a2b !important;
+  box-shadow: 0 3px 6px rgba(69, 26, 3, 0.14);
+}
+.agy-kd-d-study {
+  border-radius: 10px;
+  box-shadow: 0 3px 10px rgba(49, 46, 129, 0.12);
+}
+.agy-kd-d-gold {
+  border-radius: 4px 11px 11px 4px;
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.45), 0 2.4px 0 #fef3c7, 0 3.8px 0 #d97706, 0 7px 12px rgba(146, 64, 14, 0.16);
+}
+.agy-kd-d-spine {
+  border-radius: 7px 4px 4px 7px;
+  box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.22), inset 0 -2px 3px rgba(0, 0, 0, 0.22), 0 3px 7px rgba(15, 23, 42, 0.18);
+}
+
+/* ============================================================================
+   10 DISTINCT NIGHT EYE-CARE CARD STYLES (.agy-kd-n-*)
+   ============================================================================ */
+.agy-kd-n-cloth {
+  border-radius: 3px 10px 10px 3px;
+  box-shadow: 0 1.6px 0 #475569, 0 2.8px 0 #1e293b, 0 4.2px 0 #334155, 0 7px 14px rgba(0, 0, 0, 0.42);
+}
+.monastic-app .agy-kd-row.agy-kd-n-index,
+.monastic-app[data-theme="dark"] .agy-kd-row.agy-kd-n-index {
+  border-radius: 6px;
+  background-color: var(--kd-card-bg) !important;
+  background-image: repeating-linear-gradient(180deg, transparent 0px, transparent 15px, rgba(45, 212, 191, 0.12) 15px, rgba(45, 212, 191, 0.12) 16px) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+}
+.agy-kd-n-temple {
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.38), 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+.agy-kd-n-leather {
+  border-radius: 4px 10px 10px 4px;
+  box-shadow: inset 12px 0 0 -8px rgba(0, 0, 0, 0.45), inset 14px 0 0 -13px rgba(251, 191, 36, 0.45), 0 3px 8px rgba(0, 0, 0, 0.36);
+}
+.agy-kd-n-folder {
+  border-radius: 0 9px 9px 9px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+.agy-kd-n-glass {
+  border-radius: 12px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 12px rgba(0, 0, 0, 0.36);
+}
+.monastic-app .agy-kd-row.agy-kd-n-wood,
+.monastic-app[data-theme="dark"] .agy-kd-row.agy-kd-n-wood {
+  border-radius: 6px 6px 3px 3px;
+  border-bottom: 3.5px solid #6b3b19 !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.48);
+}
+.agy-kd-n-study {
+  border-radius: 10px;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.14), 0 3px 8px rgba(0, 0, 0, 0.38);
+}
+.agy-kd-n-gold {
+  border-radius: 4px 11px 11px 4px;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.5), 0 2.4px 0 #78350f, 0 3.8px 0 #d97706, 0 7px 14px rgba(0, 0, 0, 0.45);
+}
+.agy-kd-n-spine {
+  border-radius: 7px 4px 4px 7px;
+  box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.16), inset 0 -2px 4px rgba(0, 0, 0, 0.4), 0 4px 9px rgba(0, 0, 0, 0.45);
+}
