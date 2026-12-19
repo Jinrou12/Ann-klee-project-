@@ -21,6 +21,7 @@ function RightPaperBookmarkRail({
   addLabel = '+ ក្រដាសថ្មី',
   groupLabel = '',
   side = 'right', // 'right' | 'left'
+  embedded = false, // opt-in: render inside a shared .right-paper-bookmark-stack container
   allowDeleteSingle = false,
   accent = 'rose', // 'rose' | 'violet' | 'indigo' | 'emerald' | 'sky'
   variant = 'classic', // 'classic' | 'romduol-3d' (strictly opt-in so locked modules stay 100% untouched)
@@ -452,7 +453,7 @@ function RightPaperBookmarkRail({
 
   return (
     <div
-      className={`no-print ${clsPrefix}-rail`}
+      className={embedded ? 'no-print right-paper-bookmark-group' : `no-print ${clsPrefix}-rail`}
       role="tablist"
       aria-label={groupLabel ? `បញ្ជីក្រដាស ${groupLabel}` : 'បញ្ជីក្រដាសឯកសារ (Bookmark)'}
     >
@@ -460,6 +461,7 @@ function RightPaperBookmarkRail({
       {groupLabel && (
         <div
           className={`${clsPrefix}-group-tag`}
+          data-accent={accent}
           style={{
             background: pal.tagBg,
             borderColor: pal.tagBorder,
@@ -486,6 +488,7 @@ function RightPaperBookmarkRail({
           type="button"
           onClick={onAddNew}
           className={`${clsPrefix}-add-ribbon`}
+          data-accent={accent}
           title="បង្កើតក្រដាសទម្រង់ថ្មី"
           style={{
             background: pal.addBg,

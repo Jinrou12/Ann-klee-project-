@@ -26,6 +26,8 @@ import {
   getDottedBlankStyle
 } from '../utils/documentTypographyStandard';
 import { toKhmerDigits } from '../utils/khmerNumerals';
+import { getLiveTodayKhmerDates } from '../utils/khmerCalendar';
+import { useLiveTodayKey } from '../utils/useLiveTodayKey';
 import {
   cleanFillableInput,
   cleanDocNoInput,
@@ -63,6 +65,67 @@ const DEFAULT_FOOTER_SOCIAL = 'Facebook Page: https://www.facebook.com/hnbps.edu
 const DEFAULT_SIGNER_NAME = 'ព្រះបុណ្ណមេធា វ៉ាន់ សុក';
 const DEFAULT_VASSA_REFERENCE =
   '-អនុក្រឹត្យលេខ១៦៧ អនក្រ.បក ចុះថ្ងៃទី៥ ខែកញ្ញា ឆ្នាំ២០២៥ ស្ដីពីប្រតិទិនឈប់សម្រាកការងាររបស់មន្ត្រីរាជការ និយោជិក កម្មករ ប្រចាំឆ្នាំ២០២៦ របស់រាជរដ្ឋាភិបាល។\n-សេចក្ដីណែនាំ របស់អគ្គាធិការដ្ឋានពុទ្ធិកសិក្សាជាតិ លេខ២៥៨/២៦ ចុះថ្ងៃទី២២ ខែឧសភា ឆ្នាំ២០២៦។';
+
+const SEEDED_NOTICE_IDS = new Set(['notice-1', 'notice-2', 'notice-3', 'notice-4', 'notice-5', 'notice-6']);
+const SEEDED_INVITATION_IDS = new Set(['inv-1', 'inv-2', 'inv-3', 'inv-4']);
+const LEGACY_NOTICE_DEFAULT_LUNAR = 'ថ្ងៃសុក្រ ១១កើត ខែកត្តិក ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០';
+const LEGACY_NOTICE_DEFAULT_SOLAR = 'វត្តខេមវ័ន ថ្ងៃទី២០ ខែវិច្ឆិកា ឆ្នាំ២០២៦';
+const LEGACY_SCHOOL_INV_DEFAULT_LUNAR = 'ថ្ងៃពុធ ៥កើត ខែភទ្របទ ឆ្នាំមមី អដ្ឋស័ក ព.ស.២៥៧០';
+const LEGACY_SCHOOL_INV_DEFAULT_SOLAR = 'កំពង់ចាម ថ្ងៃទី១៦ ខែកញ្ញាឆ្នាំ២០២៦';
+const LEGACY_ANUKON_INV_DEFAULT_LUNAR = 'ថ្ងៃសុក្រ ១រោច ខែមិគសិរ ឆ្នាំខាល ចត្វាស័ក ព.ស.២៥៦៦';
+const LEGACY_ANUKON_INV_DEFAULT_SOLAR = 'វត្តខេមវ័នបឹងស្នាយ ថ្ងៃទី០៩ ខែធ្នូ ឆ្នាំ២០២២';
+
+function isAutoLiveNotice(item) {
+  if (!item) return false;
+  if (item.autoLiveDate === true) return true;
+  if (item.autoLiveDate === false) return false;
+  if (SEEDED_NOTICE_IDS.has(item.id)) return false;
+  const lunar = String(item.lunarDate || '').trim();
+  const solar = String(item.solarDate || '').trim();
+  if (isBlankOrDotPlaceholder(lunar) && isBlankOrDotPlaceholder(solar)) return true;
+  return lunar === LEGACY_NOTICE_DEFAULT_LUNAR && solar === LEGACY_NOTICE_DEFAULT_SOLAR;
+}
+
+function isAutoLiveInvitation(item) {
+  if (!item) return false;
+  if (item.autoLiveDate === true) return true;
+  if (item.autoLiveDate === false) return false;
+  if (SEEDED_INVITATION_IDS.has(item.id)) return false;
+  const lunar = String(item.lunarDate || '').trim();
+  const solar = String(item.solarDate || '').trim();
+  if (isBlankOrDotPlaceholder(lunar) && isBlankOrDotPlaceholder(solar)) return true;
+  const isLegacySchool =
+    lunar === LEGACY_SCHOOL_INV_DEFAULT_LUNAR && solar === LEGACY_SCHOOL_INV_DEFAULT_SOLAR;
+  const isLegacyAnukon =
+    lunar === LEGACY_ANUKON_INV_DEFAULT_LUNAR && solar === LEGACY_ANUKON_INV_DEFAULT_SOLAR;
+  return isLegacySchool || isLegacyAnukon;
+}
+
+function resolveNoticeDates(item, liveTodayNotice) {
+  if (!item || !liveTodayNotice) return item;
+  if (!isAutoLiveNotice(item)) return item;
+  return {
+    ...item,
+    autoLiveDate: true,
+    lunarDate: liveTodayNotice.lunarDateText,
+    solarDate: liveTodayNotice.solarDateWat
+  };
+}
+
+function resolveInvitationDates(item, liveTodaySchoolInv, liveTodayAnukonInv) {
+  if (!item) return item;
+  const normalized = { ...item, logoType: 'school' };
+  if (!isAutoLiveInvitation(normalized)) return normalized;
+  const isAnukon = normalized.variant === 'anukon';
+  const targetDates = isAnukon ? liveTodayAnukonInv : liveTodaySchoolInv;
+  if (!targetDates) return normalized;
+  return {
+    ...normalized,
+    autoLiveDate: true,
+    lunarDate: targetDates.lunarDateText,
+    solarDate: isAnukon ? targetDates.solarDateWat : targetDates.solarDatePlace
+  };
+}
 
 function renderFooterSocialLine(text = '') {
   const str = String(text || '');
@@ -363,7 +426,7 @@ function buildDefaultNoticeInvitationState(year = '2026') {
       {
         id: 'inv-2',
         variant: 'anukon',
-        logoType: 'wat',
+        logoType: 'school',
         ministryLine: 'សាលាអនុគណ ក្រុងកំពង់ចាម',
         schoolLine: 'វត្តខេមវ័ន បឹងស្នាយ',
         docNo: '',
@@ -392,7 +455,7 @@ function buildDefaultNoticeInvitationState(year = '2026') {
       {
         id: 'inv-3',
         variant: 'anukon',
-        logoType: 'wat',
+        logoType: 'school',
         ministryLine: 'សាលាអនុគណ ក្រុងកំពង់ចាម',
         schoolLine: 'វត្តខេមវ័ន បឹងស្នាយ',
         docNo: '',
@@ -421,7 +484,7 @@ function buildDefaultNoticeInvitationState(year = '2026') {
       {
         id: 'inv-4',
         variant: 'anukon',
-        logoType: 'wat',
+        logoType: 'school',
         ministryLine: 'សាលាអនុគណ ក្រុងកំពង់ចាម',
         schoolLine: 'វត្តខេមវ័ន បឹងស្នាយ',
         docNo: '',
@@ -508,7 +571,7 @@ function hydrateInvitationsList(rawSaved, defaults) {
     return defaults.invitations;
   }
   if (rawSaved.noticeInvitationV5) {
-    return rawSaved.invitations;
+    return rawSaved.invitations.map((item) => ({ ...item, logoType: 'school' }));
   }
   const schoolTpl = defaults.invitations[0];
   const upgraded = rawSaved.invitations.map((item) => {
@@ -526,8 +589,8 @@ function hydrateInvitationsList(rawSaved, defaults) {
     return {
       ...schoolTpl,
       variant: item.variant || 'school',
-      logoType: item.logoType || (item.variant === 'anukon' ? 'wat' : 'school'),
       ...item,
+      logoType: 'school',
       recipientsText: item.recipientsText || (item.recipient ? `- ${item.recipient}` : schoolTpl.recipientsText)
     };
   });
@@ -1070,9 +1133,9 @@ function OfficialInvitationDocument({
     isMobile
   };
 
-  // Variant B: លិខិតនិមន្តព្រះអនុគណ (វត្តខេមវ័ន បឹងស្នាយ — 1:1 with លិខិតនិមន្តព្រះអនុគណ.pdf)
+  // Variant B: លិខិតនិមន្តព្រះអនុគណ (ទម្រង់លិខិតនិមន្ត + Logo សាលាក្រហម)
   if (isAnukon) {
-    const logoSrc = inv.logoType === 'school' ? '/logo-red.png' : '/logo-wat-khemavan.png';
+    const logoSrc = '/logo-red.png';
     const docNoDisplay = String(inv.docNo || '').trim();
     const anukonRowStyle = {
       display: 'flex',
@@ -1134,18 +1197,18 @@ function OfficialInvitationDocument({
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-start', marginLeft: -42, marginTop: -24, marginBottom: 6 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-start', marginLeft: -42, marginTop: -28, marginBottom: 6 }}>
               <div style={{ width: 256, textAlign: 'center', lineHeight: 1.56, color: INK }}>
                 {inv.showLogo !== false && (
                   <img
                     src={logoSrc}
-                    alt="Logo វត្ត"
+                    alt="Logo សាលា"
                     style={{
-                      width: 72,
-                      height: 74,
+                      width: 66,
+                      height: 84,
                       objectFit: 'contain',
                       display: 'block',
-                      margin: '0 auto 5px'
+                      margin: '0 auto 4px'
                     }}
                   />
                 )}
@@ -1365,7 +1428,7 @@ function OfficialInvitationDocument({
             <div style={{ width: 294, textAlign: 'center', lineHeight: 1.54, color: INK }}>
               {inv.showLogo !== false && (
                 <img
-                  src={inv.logoType === 'wat' ? '/logo-wat-khemavan.png' : '/logo-red.png'}
+                  src="/logo-red.png"
                   alt="Logo សាលា"
                   style={{
                     width: 72,
@@ -1643,9 +1706,27 @@ export default function NoticeInvitationView({
   const storageKey = getNoticeInvitationStorageKey(activeYear);
   const defaults = useMemo(() => buildDefaultNoticeInvitationState(activeYear), [activeYear]);
   const rawSaved = adminReports?.[storageKey] || null;
+  const liveTodayKey = useLiveTodayKey();
+  const { liveTodayNotice, liveTodaySchoolInv, liveTodayAnukonInv } = useMemo(() => {
+    const [ty, tm, td] = liveTodayKey.split('-').map(Number);
+    const d = new Date(ty, tm - 1, td);
+    return {
+      liveTodayNotice: getLiveTodayKhmerDates(d, { watName: 'វត្តខេមវ័ន', useKhmerNumerals }),
+      liveTodaySchoolInv: getLiveTodayKhmerDates(d, { placeName: 'កំពង់ចាម', useKhmerNumerals }),
+      liveTodayAnukonInv: getLiveTodayKhmerDates(d, { watName: 'វត្តខេមវ័នបឹងស្នាយ', useKhmerNumerals })
+    };
+  }, [liveTodayKey, useKhmerNumerals]);
 
-  const notices = useMemo(() => hydrateNoticesList(rawSaved, defaults), [rawSaved, defaults]);
-  const invitations = useMemo(() => hydrateInvitationsList(rawSaved, defaults), [rawSaved, defaults]);
+  const rawNotices = useMemo(() => hydrateNoticesList(rawSaved, defaults), [rawSaved, defaults]);
+  const rawInvitations = useMemo(() => hydrateInvitationsList(rawSaved, defaults), [rawSaved, defaults]);
+  const notices = useMemo(
+    () => rawNotices.map((item) => resolveNoticeDates(item, liveTodayNotice)),
+    [rawNotices, liveTodayNotice]
+  );
+  const invitations = useMemo(
+    () => rawInvitations.map((item) => resolveInvitationDates(item, liveTodaySchoolInv, liveTodayAnukonInv)),
+    [rawInvitations, liveTodaySchoolInv, liveTodayAnukonInv]
+  );
   const schoolInvitations = useMemo(
     () => invitations.filter((item) => item?.variant !== 'anukon'),
     [invitations]
@@ -1696,7 +1777,10 @@ export default function NoticeInvitationView({
               ...defaults.notices[0],
               id: `notice-${Date.now()}`,
               docNo: '',
-              subject: ''
+              subject: '',
+              autoLiveDate: true,
+              lunarDate: liveTodayNotice.lunarDateText,
+              solarDate: liveTodayNotice.solarDateWat
             }
           : {
               ...activeNotice,
@@ -1709,9 +1793,19 @@ export default function NoticeInvitationView({
         setActiveEditSection(initialSection || (isNew ? 'title' : null));
       } else {
         const base = isNew
-          ? { ...defaults.invitations[0], id: `inv-${Date.now()}`, docNo: '', docNoLine: '' }
+          ? {
+              ...defaults.invitations[0],
+              id: `inv-${Date.now()}`,
+              logoType: 'school',
+              docNo: '',
+              docNoLine: '',
+              autoLiveDate: true,
+              lunarDate: liveTodaySchoolInv.lunarDateText,
+              solarDate: liveTodaySchoolInv.solarDatePlace
+            }
           : {
               ...activeInv,
+              logoType: 'school',
               docNo: cleanDocNoInput(activeInv.docNo),
               docNoLine: cleanDocNoInput(activeInv.docNoLine)
             };
@@ -1721,7 +1815,7 @@ export default function NoticeInvitationView({
         setActiveEditSection(initialSection || (isNew ? 'recipient' : null));
       }
     },
-    [subTab, defaults, activeNotice, activeInv]
+    [subTab, defaults, activeNotice, activeInv, liveTodayNotice, liveTodaySchoolInv]
   );
 
   const handleCreateNewSheetFromBookmark = useCallback((forcedVariant = null) => {
@@ -1730,7 +1824,10 @@ export default function NoticeInvitationView({
         ...defaults.notices[0],
         id: `notice-${Date.now()}`,
         docNo: '',
-        subject: ''
+        subject: '',
+        autoLiveDate: true,
+        lunarDate: liveTodayNotice.lunarDateText,
+        solarDate: liveTodayNotice.solarDateWat
       };
       const next = [fresh, ...notices];
       commitState(next, invitations, 'បានបង្កើតក្រដាសសេចក្ដីជូនដំណឹងថ្មី');
@@ -1750,11 +1847,16 @@ export default function NoticeInvitationView({
         targetVariant === 'anukon'
           ? defaults.invitations[1] || defaults.invitations[0]
           : defaults.invitations[0];
+      const targetToday = targetVariant === 'anukon' ? liveTodayAnukonInv : liveTodaySchoolInv;
       const fresh = {
         ...baseTpl,
         id: `inv-${Date.now()}`,
+        logoType: 'school',
         docNo: '',
-        docNoLine: ''
+        docNoLine: '',
+        autoLiveDate: true,
+        lunarDate: targetToday.lunarDateText,
+        solarDate: targetVariant === 'anukon' ? targetToday.solarDateWat : targetToday.solarDatePlace
       };
       const next = [fresh, ...invitations];
       commitState(
@@ -1770,7 +1872,7 @@ export default function NoticeInvitationView({
       setIsEditing(true);
       setActiveEditSection(null);
     }
-  }, [subTab, defaults, activeInv, notices, invitations, commitState]);
+  }, [subTab, defaults, activeInv, notices, invitations, commitState, liveTodayNotice, liveTodaySchoolInv, liveTodayAnukonInv]);
 
   const selectEditSection = useCallback(
     (sectionId) => {
@@ -2017,9 +2119,9 @@ export default function NoticeInvitationView({
           kingdomSizePt: 14,
           mottoSizePt: 13,
           showLogo: liveInv.showLogo !== false,
-          logoPath: liveInv.logoType === 'school' ? '/logo-red.png' : '/logo-wat-khemavan.png',
-          logoWidthPx: 72,
-          logoHeightPx: 74,
+          logoPath: '/logo-red.png',
+          logoWidthPx: 54,
+          logoHeightPx: 84,
           bodyFont: 'Khmer OS Siemreap',
           bodySizePt: 12,
           mobileWysiwyg: isMobile,
@@ -2077,9 +2179,9 @@ export default function NoticeInvitationView({
           kingdomSizePt: 12,
           mottoSizePt: 11,
           showLogo: liveInv.showLogo !== false,
-          logoPath: liveInv.logoType === 'wat' ? '/logo-wat-khemavan.png' : '/logo-red.png',
-          logoWidthPx: 72,
-          logoHeightPx: 65,
+          logoPath: '/logo-red.png',
+          logoWidthPx: 50,
+          logoHeightPx: 78,
           bodyFont: 'Khmer OS Siemreap',
           bodySizePt: 11,
           mobileWysiwyg: isMobile,
@@ -2585,13 +2687,60 @@ export default function NoticeInvitationView({
             )}
             {editorDraft?.type === 'notice' && activeEditSection === 'signatures' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    background: editorDraft.form.autoLiveDate === true ? '#ecfdf5' : '#fffbeb',
+                    border: `1px solid ${editorDraft.form.autoLiveDate === true ? '#86efac' : '#fcd34d'}`,
+                    fontSize: 12
+                  }}
+                >
+                  <span style={{ color: editorDraft.form.autoLiveDate === true ? '#065f46' : '#92400e', fontWeight: 700 }}>
+                    {editorDraft.form.autoLiveDate === true ? '✅ Auto តាមថ្ងៃនេះ (ចន្ទគតិ + សុរិយគតិ)' : '✏️ កាលបរិច្ឆេទកំណត់ដោយដៃ'}
+                  </span>
+                  {editorDraft.form.autoLiveDate !== true && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditorDraft((p) => ({
+                          ...p,
+                          form: {
+                            ...p.form,
+                            autoLiveDate: true,
+                            lunarDate: liveTodayNotice.lunarDateText,
+                            solarDate: liveTodayNotice.solarDateWat
+                          }
+                        }))
+                      }
+                      style={{
+                        border: '1px solid #059669',
+                        background: '#ffffff',
+                        color: '#047857',
+                        borderRadius: 6,
+                        padding: '3px 8px',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        fontFamily: 'inherit',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      🔄 Auto ថ្ងៃនេះ
+                    </button>
+                  )}
+                </div>
                 <div>
                   <label style={labelStyle}>ថ្ងៃចន្ទគតិ</label>
-                  <input type="text" value={editorDraft.form.lunarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} />
+                  <input type="text" value={editorDraft.form.lunarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, lunarDate: e.target.value } }))} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>ថ្ងៃសុរិយគតិ</label>
-                  <input type="text" value={editorDraft.form.solarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} />
+                  <input type="text" value={editorDraft.form.solarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, solarDate: e.target.value } }))} style={inputStyle} />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div>
@@ -2635,14 +2784,26 @@ export default function NoticeInvitationView({
                         form: {
                           ...p.form,
                           variant: nextVar,
-                          logoType: nextVar === 'anukon' ? 'wat' : 'school'
+                          logoType: 'school',
+                          ...(p.form.autoLiveDate === true
+                            ? {
+                                lunarDate:
+                                  nextVar === 'anukon'
+                                    ? liveTodayAnukonInv.lunarDateText
+                                    : liveTodaySchoolInv.lunarDateText,
+                                solarDate:
+                                  nextVar === 'anukon'
+                                    ? liveTodayAnukonInv.solarDateWat
+                                    : liveTodaySchoolInv.solarDatePlace
+                              }
+                            : {})
                         }
                       }));
                     }}
                     style={inputStyle}
                   >
-                    <option value="school">ទម្រង់លិខិតនិមន្ត និងអញ្ជើញ (សាលា — Logo ក្រហម)</option>
-                    <option value="anukon">ទម្រង់លិខិតនិមន្តព្រះអនុគណ (វត្តខេមវ័ន — Logo វត្ត)</option>
+                    <option value="school">ទម្រង់លិខិតនិមន្ត និងអញ្ជើញ (សាលា — Logo សាលាក្រហម)</option>
+                    <option value="anukon">ទម្រង់លិខិតនិមន្តព្រះអនុគណ (វត្តខេមវ័ន — Logo សាលាក្រហម)</option>
                   </MobileCustomSelect>
                 </div>
                 <div>
@@ -2669,7 +2830,7 @@ export default function NoticeInvitationView({
                     checked={editorDraft.form.showLogo !== false}
                     onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, showLogo: e.target.checked } }))}
                   />
-                  {editorDraft.form.variant === 'anukon' ? 'បង្ហាញ Logo វត្តខេមវ័ន' : 'បង្ហាញ Logo សាលាក្រហម'}
+                  បង្ហាញ Logo សាលាក្រហម
                 </label>
               </div>
             )}
@@ -2789,13 +2950,64 @@ export default function NoticeInvitationView({
             )}
             {editorDraft?.type === 'invitation' && activeEditSection === 'signatures' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    background: editorDraft.form.autoLiveDate === true ? '#ecfdf5' : '#fffbeb',
+                    border: `1px solid ${editorDraft.form.autoLiveDate === true ? '#86efac' : '#fcd34d'}`,
+                    fontSize: 12
+                  }}
+                >
+                  <span style={{ color: editorDraft.form.autoLiveDate === true ? '#065f46' : '#92400e', fontWeight: 700 }}>
+                    {editorDraft.form.autoLiveDate === true ? '✅ Auto តាមថ្ងៃនេះ (ចន្ទគតិ + សុរិយគតិ)' : '✏️ កាលបរិច្ឆេទកំណត់ដោយដៃ'}
+                  </span>
+                  {editorDraft.form.autoLiveDate !== true && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditorDraft((p) => {
+                          const isAnukonForm = p.form.variant === 'anukon';
+                          const targetDates = isAnukonForm ? liveTodayAnukonInv : liveTodaySchoolInv;
+                          return {
+                            ...p,
+                            form: {
+                              ...p.form,
+                              autoLiveDate: true,
+                              lunarDate: targetDates.lunarDateText,
+                              solarDate: isAnukonForm ? targetDates.solarDateWat : targetDates.solarDatePlace
+                            }
+                          };
+                        })
+                      }
+                      style={{
+                        border: '1px solid #059669',
+                        background: '#ffffff',
+                        color: '#047857',
+                        borderRadius: 6,
+                        padding: '3px 8px',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        fontFamily: 'inherit',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      🔄 Auto ថ្ងៃនេះ
+                    </button>
+                  )}
+                </div>
                 <div>
                   <label style={labelStyle}>ថ្ងៃចន្ទគតិ (ចុះហត្ថលេខា)</label>
-                  <input type="text" value={editorDraft.form.lunarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, lunarDate: e.target.value } }))} style={inputStyle} />
+                  <input type="text" value={editorDraft.form.lunarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, lunarDate: e.target.value } }))} style={inputStyle} />
                 </div>
                 <div>
                   <label style={labelStyle}>ថ្ងៃសុរិយគតិ (ចុះហត្ថលេខា)</label>
-                  <input type="text" value={editorDraft.form.solarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, solarDate: e.target.value } }))} style={inputStyle} />
+                  <input type="text" value={editorDraft.form.solarDate || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, autoLiveDate: false, solarDate: e.target.value } }))} style={inputStyle} />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div>
@@ -3039,48 +3251,53 @@ export default function NoticeInvitationView({
                     getLabel={(item) => getShortNoticeBookmarkLabel(item, 'notice')}
                   />
                 ) : (
-                  <>
-                    {/* LEFT Rail (Ocean-Blue / Sky): មន្ទីរ/សាលា */}
-                    <RightPaperBookmarkRail
-                      side="left"
-                      items={schoolInvitations}
-                      activeId={activeInv?.id || ''}
-                      onSelect={(id) => {
-                        closeEditMode(true);
-                        setSelectedInvId(id);
-                      }}
-                      onAddNew={canEdit ? () => handleCreateNewSheetFromBookmark('school') : null}
-                      onDelete={canEdit && invitations.length > 1 ? handleDeleteArchiveItem : null}
-                      allowDeleteSingle={invitations.length > 1}
-                      canEdit={canEdit}
-                      isDrawerOpen={isDrawerOpen}
-                      useKhmerNumerals={useKhmerNumerals}
-                      accent="sky"
-                      groupLabel="មន្ទីរ / សាលា"
-                      addLabel="+ ក្រដាសមន្ទីរ"
-                      getLabel={(item) => getShortNoticeBookmarkLabel(item, 'invitation')}
-                    />
-                    {/* RIGHT Rail (Violet): វត្ត/ព្រះអនុគណ */}
-                    <RightPaperBookmarkRail
-                      side="right"
-                      items={anukonInvitations}
-                      activeId={activeInv?.id || ''}
-                      onSelect={(id) => {
-                        closeEditMode(true);
-                        setSelectedInvId(id);
-                      }}
-                      onAddNew={canEdit ? () => handleCreateNewSheetFromBookmark('anukon') : null}
-                      onDelete={canEdit && invitations.length > 1 ? handleDeleteArchiveItem : null}
-                      allowDeleteSingle={invitations.length > 1}
-                      canEdit={canEdit}
-                      isDrawerOpen={isDrawerOpen}
-                      useKhmerNumerals={useKhmerNumerals}
-                      accent="violet"
-                      groupLabel="វត្ត / ព្រះអនុគណ"
-                      addLabel="+ ក្រដាសវត្ត"
-                      getLabel={(item) => getShortNoticeBookmarkLabel(item, 'invitation')}
-                    />
-                  </>
+                  !isDrawerOpen ? (
+                    <div className="no-print right-paper-bookmark-stack" aria-label="បញ្ជីលិខិតនិមន្ត និងអញ្ជើញ">
+                      {/* TOP Right Group (Ocean-Blue / Sky): មន្ទីរ / សាលា */}
+                      <RightPaperBookmarkRail
+                        side="right"
+                        embedded
+                        items={schoolInvitations}
+                        activeId={activeInv?.id || ''}
+                        onSelect={(id) => {
+                          closeEditMode(true);
+                          setSelectedInvId(id);
+                        }}
+                        onAddNew={canEdit ? () => handleCreateNewSheetFromBookmark('school') : null}
+                        onDelete={canEdit && invitations.length > 1 ? handleDeleteArchiveItem : null}
+                        allowDeleteSingle={invitations.length > 1}
+                        canEdit={canEdit}
+                        isDrawerOpen={isDrawerOpen}
+                        useKhmerNumerals={useKhmerNumerals}
+                        accent="sky"
+                        groupLabel="មន្ទីរ / សាលា"
+                        addLabel="+ ក្រដាសមន្ទីរ"
+                        getLabel={(item) => getShortNoticeBookmarkLabel(item, 'invitation')}
+                      />
+                      <div className="right-paper-bookmark-stack-divider" aria-hidden="true" />
+                      {/* BOTTOM Right Group (Violet): វត្ត / ព្រះអនុគណ */}
+                      <RightPaperBookmarkRail
+                        side="right"
+                        embedded
+                        items={anukonInvitations}
+                        activeId={activeInv?.id || ''}
+                        onSelect={(id) => {
+                          closeEditMode(true);
+                          setSelectedInvId(id);
+                        }}
+                        onAddNew={canEdit ? () => handleCreateNewSheetFromBookmark('anukon') : null}
+                        onDelete={canEdit && invitations.length > 1 ? handleDeleteArchiveItem : null}
+                        allowDeleteSingle={invitations.length > 1}
+                        canEdit={canEdit}
+                        isDrawerOpen={isDrawerOpen}
+                        useKhmerNumerals={useKhmerNumerals}
+                        accent="violet"
+                        groupLabel="វត្ត / ព្រះអនុគណ"
+                        addLabel="+ ក្រដាសវត្ត"
+                        getLabel={(item) => getShortNoticeBookmarkLabel(item, 'invitation')}
+                      />
+                    </div>
+                  ) : null
                 )
               ) : null
             }
