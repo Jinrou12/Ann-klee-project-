@@ -4508,6 +4508,11 @@ body.student-master-modal-open .monastic-app .romduol-3d-bookmark-rail .romduol-
   transition: transform 0.14s ease;
 }
 
+.agy-kd-is-night .agy-kd-logo-frameless {
+  background: rgba(255, 251, 240, 0.9) !important;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.55));
+}
+
 .agy-kd-logo-frameless:active {
   transform: scale(0.92);
 }

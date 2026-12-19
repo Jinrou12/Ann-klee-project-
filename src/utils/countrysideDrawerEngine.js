@@ -307,7 +307,6 @@ function drawMountainDepthTitle(ctx) {
   const { appMode, isNight, schoolName, t, sceneAge = 1 } = cfg;
   const st = DEPTH_TITLE_STYLES[appMode] || DEPTH_TITLE_STYLES.main;
   const fillStops = isNight ? st.nightFill : st.dayFill;
-  const strokeCol = isNight ? st.nightStroke : st.dayStroke;
   const glowCol = isNight ? st.nightGlow : st.dayGlow;
 
   const [line1, line2] = splitSchoolNameTwoLines(schoolName);
@@ -315,85 +314,85 @@ function drawMountainDepthTitle(ctx) {
   // Silky rise-out-from-behind-mountains animation on scene change + gentle breathing float
   const ease = 1 - Math.pow(1 - Math.min(1, sceneAge / 0.78), 3);
   const riseOffset = (1 - ease) * 18;
-  const floatY = Math.sin(t * 1.15) * 0.65;
+  const floatY = Math.sin(t * 1.15) * 0.55;
   const startX = 48;
-  const maxTextW = 180;
-  const line1Y = (line2 ? 26.5 : 37.5) + riseOffset * 0.72 + floatY;
-  const line2Y = 44.5 + riseOffset + floatY;
+  const maxTextW = 182;
+  const line1Y = (line2 ? 24.5 : 37.5) + riseOffset * 0.72 + floatY;
+  const line2Y = 45.5 + riseOffset + floatY;
 
   ctx.save();
-  ctx.globalAlpha = Math.min(1, ease * 1.25);
+  const baseAlpha = Math.min(1, ease * 1.25);
 
-  // Paper-theme atmospheric crest / aura rising cleanly behind the mountain ridge
-  const auraG = ctx.createRadialGradient(startX + 78, line2Y - 6, 6, startX + 78, line2Y + 4, 96);
+  // Seamless, unclipped atmospheric glow feathered softly across the open sky (ZERO box edges!)
+  ctx.save();
+  ctx.globalAlpha = baseAlpha * (isNight ? 0.28 : 0.22);
+  const auraG = ctx.createRadialGradient(startX + 74, 48, 2, startX + 74, 48, 92);
   auraG.addColorStop(0, glowCol);
+  auraG.addColorStop(0.55, glowCol.replace(/[\d.]+\)$/, '0.12)'));
   auraG.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = auraG;
-  ctx.fillRect(startX - 10, 6, maxTextW + 26, 56);
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
 
-  // Style-specific subtle graphic motif peeking behind mountains
+  ctx.globalAlpha = baseAlpha;
+
+  // Delicate style-specific motif peeking softly above the mountain horizon
   if (st.accent === 'indexline') {
-    ctx.strokeStyle = isNight ? 'rgba(45,212,191,0.34)' : 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 0.75;
+    ctx.strokeStyle = isNight ? 'rgba(45,212,191,0.28)' : 'rgba(255,255,255,0.36)';
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
-    ctx.moveTo(startX, line1Y + 3.5); ctx.lineTo(startX + maxTextW - 22, line1Y + 3.5);
+    ctx.moveTo(startX, line1Y + 4.5); ctx.lineTo(startX + 150, line1Y + 4.5);
     if (line2) {
-      ctx.moveTo(startX, line2Y + 3.5); ctx.lineTo(startX + 94, line2Y + 3.5);
+      ctx.moveTo(startX, line2Y + 4.5); ctx.lineTo(startX + 86, line2Y + 4.5);
     }
     ctx.stroke();
   } else if (st.accent === 'gold' || st.accent === 'temple') {
-    const shim = 0.26 + 0.16 * Math.sin(t * 2.2);
+    const shim = 0.2 + 0.12 * Math.sin(t * 2.2);
     ctx.strokeStyle = `rgba(254, 240, 138, ${shim})`;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 0.85;
     ctx.beginPath();
-    ctx.arc(startX + 78, 64, 42, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.arc(startX + 76, 66, 42, Math.PI * 1.15, Math.PI * 1.85);
     ctx.stroke();
   } else if (st.accent === 'leather') {
-    ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = isNight ? 'rgba(251,191,36,0.42)' : 'rgba(255,255,255,0.48)';
-    ctx.lineWidth = 0.8;
+    ctx.setLineDash([2.5, 3]);
+    ctx.strokeStyle = isNight ? 'rgba(251,191,36,0.35)' : 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = 0.75;
     ctx.beginPath();
-    ctx.moveTo(startX, (line2 ? line2Y : line1Y) + 3.5);
-    ctx.lineTo(startX + 104, (line2 ? line2Y : line1Y) + 3.5);
+    ctx.moveTo(startX, (line2 ? line2Y : line1Y) + 4.5);
+    ctx.lineTo(startX + 96, (line2 ? line2Y : line1Y) + 4.5);
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if (st.accent === 'glass' || st.accent === 'alpine') {
-    const sheenX = startX + ((t * 36) % (maxTextW + 36)) - 18;
-    const sg = ctx.createLinearGradient(sheenX - 18, 12, sheenX + 18, 52);
-    sg.addColorStop(0, 'rgba(255,255,255,0)');
-    sg.addColorStop(0.5, isNight ? 'rgba(186,230,253,0.18)' : 'rgba(255,255,255,0.28)');
-    sg.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = sg;
-    ctx.fillRect(startX, 12, maxTextW, 42);
   }
 
+  // Ultra-crisp floating Khmer Moul typography (zero muddy cartoon stroke!)
   const paintLine = (txt, y, fontPx) => {
     if (!txt) return;
     ctx.font = `400 ${fontPx}px "Khmer OS Muol Light", "Khmer OS Muol", "Khmer OS Siemreap", serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
 
-    const textGrad = ctx.createLinearGradient(0, y - fontPx, 0, y + 3);
+    const textGrad = ctx.createLinearGradient(0, y - fontPx, 0, y + 2);
     textGrad.addColorStop(0, fillStops[0]);
     textGrad.addColorStop(1, fillStops[1]);
 
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 2.4;
-    ctx.strokeStyle = strokeCol;
-    ctx.shadowColor = glowCol;
-    ctx.shadowBlur = isNight ? 8 : 5;
-    ctx.shadowOffsetY = 1.1;
-    ctx.strokeText(txt, startX, y, maxTextW);
-
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
+    // Soft natural depth shadow for crisp legibility against bright or dark sky
+    ctx.shadowColor = isNight ? 'rgba(2, 6, 23, 0.78)' : 'rgba(15, 23, 42, 0.44)';
+    ctx.shadowBlur = isNight ? 5 : 3.5;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 1.25;
     ctx.fillStyle = textGrad;
+    ctx.fillText(txt, startX, y, maxTextW);
+
+    // Second razor-sharp pass with subtle colored atmosphere halo
+    ctx.shadowColor = glowCol;
+    ctx.shadowBlur = isNight ? 6 : 2;
+    ctx.shadowOffsetY = 0;
     ctx.fillText(txt, startX, y, maxTextW);
   };
 
-  paintLine(line1, line1Y, line2 ? 11.8 : 12.6);
+  paintLine(line1, line1Y, line2 ? 11.6 : 12.4);
   if (line2) {
-    paintLine(line2, line2Y, 13.2);
+    paintLine(line2, line2Y, 13.0);
   }
   ctx.restore();
 }
