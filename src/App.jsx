@@ -7,7 +7,11 @@ import {
   findExtraAdminModule,
   sanitizeHomeAppMode,
   loadHomeAppMode,
-  saveHomeAppMode
+  saveHomeAppMode,
+  sanitizeModuleBarOrder,
+  loadModuleBarOrder,
+  saveModuleBarOrder,
+  swapModuleIntoHomeSlot
 } from './utils/adminModulesConfig';
 
 // Mobile-Dedicated Bottom Nav (lightweight shell)
@@ -302,8 +306,15 @@ export default function App() {
 
   const homeAppMode = sanitizeHomeAppMode(appState?.meta?.homeAppMode || loadHomeAppMode());
   const prevHomeAppModeRef = useRef(homeAppMode);
+  const moduleBarOrder = useMemo(() => {
+    const cloudOrder =
+      Array.isArray(appState?.meta?.moduleBarOrder) && appState.meta.moduleBarOrder.length > 0
+        ? appState.meta.moduleBarOrder
+        : null;
+    return sanitizeModuleBarOrder(cloudOrder || loadModuleBarOrder(homeAppMode), homeAppMode);
+  }, [appState?.meta?.moduleBarOrder, homeAppMode]);
 
-  // Cloud-Synced Homepage Watcher: keeps localStorage cache warm & follows live Realtime Homepage changes across PC <-> Mobile
+  // Cloud-Synced Homepage & Module Order Watcher: keeps localStorage cache warm & syncs PC <-> Mobile 1:1
   useEffect(() => {
     saveHomeAppMode(homeAppMode);
     const prevHome = prevHomeAppModeRef.current;
@@ -314,6 +325,10 @@ export default function App() {
       }
     }
   }, [homeAppMode, switchAppMode]);
+
+  useEffect(() => {
+    saveModuleBarOrder(moduleBarOrder, homeAppMode);
+  }, [moduleBarOrder, homeAppMode]);
 
   const switchActiveTab = useCallback((nextTab) => {
     setVisualActiveTab(nextTab);
@@ -2845,6 +2860,18 @@ export default function App() {
             grade: targetGrade,
             ...(p.fatherName ? { fatherName: p.fatherName } : {}),
             ...(p.motherName ? { motherName: p.motherName } : {}),
+            ...(p.fatherVillage ? { fatherVillage: p.fatherVillage } : {}),
+            ...(p.fatherCommune ? { fatherCommune: p.fatherCommune } : {}),
+            ...(p.fatherDistrict ? { fatherDistrict: p.fatherDistrict } : {}),
+            ...(p.fatherProvince ? { fatherProvince: p.fatherProvince } : {}),
+            ...(p.motherVillage ? { motherVillage: p.motherVillage } : {}),
+            ...(p.motherCommune ? { motherCommune: p.motherCommune } : {}),
+            ...(p.motherDistrict ? { motherDistrict: p.motherDistrict } : {}),
+            ...(p.motherProvince ? { motherProvince: p.motherProvince } : {}),
+            ...(p.guardianVillage ? { guardianVillage: p.guardianVillage } : {}),
+            ...(p.guardianCommune ? { guardianCommune: p.guardianCommune } : {}),
+            ...(p.guardianDistrict ? { guardianDistrict: p.guardianDistrict } : {}),
+            ...(p.guardianProvince ? { guardianProvince: p.guardianProvince } : {}),
             ...(p.guardianPhone ? { guardianPhone: p.guardianPhone } : {}),
             placementStatus: 'pending_test'
           };
@@ -2857,6 +2884,18 @@ export default function App() {
             monkStatus: p.gender === 'បព្វជិត' ? 'សាមណេរ' : (p.gender || 'សាមណេរ'),
             ...(p.fatherName ? { fatherName: p.fatherName } : {}),
             ...(p.motherName ? { motherName: p.motherName } : {}),
+            ...(p.fatherVillage ? { fatherVillage: p.fatherVillage } : {}),
+            ...(p.fatherCommune ? { fatherCommune: p.fatherCommune } : {}),
+            ...(p.fatherDistrict ? { fatherDistrict: p.fatherDistrict } : {}),
+            ...(p.fatherProvince ? { fatherProvince: p.fatherProvince } : {}),
+            ...(p.motherVillage ? { motherVillage: p.motherVillage } : {}),
+            ...(p.motherCommune ? { motherCommune: p.motherCommune } : {}),
+            ...(p.motherDistrict ? { motherDistrict: p.motherDistrict } : {}),
+            ...(p.motherProvince ? { motherProvince: p.motherProvince } : {}),
+            ...(p.guardianVillage ? { guardianVillage: p.guardianVillage } : {}),
+            ...(p.guardianCommune ? { guardianCommune: p.guardianCommune } : {}),
+            ...(p.guardianDistrict ? { guardianDistrict: p.guardianDistrict } : {}),
+            ...(p.guardianProvince ? { guardianProvince: p.guardianProvince } : {}),
             ...(p.guardianPhone ? { guardianPhone: p.guardianPhone } : {}),
             placementStatus: 'pending_test',
             placementDecision: 'new'
@@ -3490,7 +3529,7 @@ export default function App() {
     setTimeout(() => {
       processQueueWorker();
     }, 10);
-  }, [updateQueueSafe, processQueueWorker]);
+  }, [switchActiveTab, updateQueueSafe, processQueueWorker]);
 
   const revokeBlobUrl = useCallback((url) => {
     if (typeof url === 'string' && url.startsWith('blob:')) {
@@ -4183,16 +4222,15 @@ export default function App() {
       window.dispatchEvent(new CustomEvent('open-mobile-nav-drawer'));
     }
   }, []);
-  const mutateHomeAppMode = useCallback((nextModeId) => {
-    const cleanHome = sanitizeHomeAppMode(nextModeId);
-    saveHomeAppMode(cleanHome);
-    prevHomeAppModeRef.current = cleanHome;
+  const mutateModuleBarOrder = useCallback((nextOrder) => {
+    const cleanOrder = sanitizeModuleBarOrder(nextOrder, homeAppMode);
+    saveModuleBarOrder(cleanOrder, homeAppMode);
     if (permRef.current.role !== 'user') {
       commitUserEdit(prev => ({
         ...prev,
         meta: {
           ...(prev.meta || {}),
-          homeAppMode: cleanHome
+          moduleBarOrder: cleanOrder
         }
       }), { permission: 'any', immediateSync: true });
     } else {
@@ -4200,13 +4238,43 @@ export default function App() {
         ...prev,
         meta: {
           ...(prev.meta || {}),
-          homeAppMode: cleanHome
+          moduleBarOrder: cleanOrder
+        }
+      }));
+    }
+    return true;
+  }, [commitUserEdit, homeAppMode]);
+  const mutateHomeAppMode = useCallback((nextModeId, nextOrder = null) => {
+    const cleanHome = sanitizeHomeAppMode(nextModeId);
+    const cleanOrder = sanitizeModuleBarOrder(
+      nextOrder || swapModuleIntoHomeSlot(moduleBarOrder, cleanHome, homeAppMode),
+      cleanHome
+    );
+    saveHomeAppMode(cleanHome);
+    saveModuleBarOrder(cleanOrder, cleanHome);
+    prevHomeAppModeRef.current = cleanHome;
+    if (permRef.current.role !== 'user') {
+      commitUserEdit(prev => ({
+        ...prev,
+        meta: {
+          ...(prev.meta || {}),
+          homeAppMode: cleanHome,
+          moduleBarOrder: cleanOrder
+        }
+      }), { permission: 'any', immediateSync: true });
+    } else {
+      setAppState(prev => ({
+        ...prev,
+        meta: {
+          ...(prev.meta || {}),
+          homeAppMode: cleanHome,
+          moduleBarOrder: cleanOrder
         }
       }));
     }
     switchAppMode(cleanHome, { userInitiated: true });
     return true;
-  }, [commitUserEdit, switchAppMode]);
+  }, [commitUserEdit, switchAppMode, moduleBarOrder, homeAppMode]);
   const handleGoHome = useCallback(() => switchAppMode(homeAppMode), [switchAppMode, homeAppMode]);
   const handleSelectAppMode = useCallback(
     (modeId) => switchAppMode(prev => (prev === modeId ? homeAppMode : modeId)),
@@ -4254,6 +4322,7 @@ export default function App() {
         isMobile={isMobile}
         appMode={visualAppMode}
         homeMode={homeAppMode}
+        moduleBarOrder={moduleBarOrder}
         onSetHomeMode={mutateHomeAppMode}
         onGoHome={handleGoHome}
         onSelectAppMode={handleSelectAppMode}
@@ -4303,6 +4372,8 @@ export default function App() {
           onOpenMobileMenu={handleOpenMobileNavDrawer}
           appMode={visualAppMode}
           homeMode={homeAppMode}
+          moduleBarOrder={moduleBarOrder}
+          onSetModuleBarOrder={mutateModuleBarOrder}
           onSetHomeMode={mutateHomeAppMode}
           onGoHome={handleGoHome}
           onSelectAppMode={handleSelectAppMode}
@@ -4689,6 +4760,7 @@ export default function App() {
                   appState.meta.useKhmerNumerals,
                   isMobile,
                   mobilePreviewA4,
+                  handleToggleMobilePreviewA4,
                   isOwner,
                   isAdmin,
                   canEditCurrentMonth,
@@ -4709,6 +4781,7 @@ export default function App() {
                     useKhmerNumerals={appState.meta.useKhmerNumerals}
                     isMobile={isMobile}
                     mobilePreviewA4={mobilePreviewA4}
+                    onToggleMobilePreviewA4={handleToggleMobilePreviewA4}
                     canEdit={isOwner || isAdmin || canEditCurrentMonth}
                     canDownloadPdf={canDownloadPdf}
                     canExportOffice={canExportOffice}

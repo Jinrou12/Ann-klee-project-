@@ -29,7 +29,9 @@ import {
   saveTelegramConfig,
   clearTelegramConfig,
   detectTelegramChats,
-  sendTelegramTestMessage
+  sendTelegramTestMessage,
+  isServerManagedBotToken,
+  SERVER_MANAGED_BOT_TOKEN
 } from '../utils/telegramService';
 
 export default function ApiKeyModal(props) {
@@ -44,7 +46,9 @@ function ApiKeyModalInner({
 }) {
   const [apiKey, setApiKey] = useState(() => getStoredApiKey());
   const [initialTg] = useState(() => getTelegramConfig());
-  const [botToken, setBotToken] = useState(() => initialTg.botToken || '');
+  const [botToken, setBotToken] = useState(() =>
+    isServerManagedBotToken(initialTg.botToken) ? '' : initialTg.botToken || ''
+  );
   const [chatId, setChatId] = useState(() => initialTg.chatId || 'ALL');
   const [chatTitle, setChatTitle] = useState(() => initialTg.chatTitle || '');
   const [botUsername, setBotUsername] = useState(() => initialTg.botUsername || '');
@@ -66,7 +70,8 @@ function ApiKeyModalInner({
     setSaveStatus(null);
     setIsDetectingChat(true);
     try {
-      const { botInfo, chats } = await detectTelegramChats(botToken);
+      const resolvedToken = botToken.trim() || SERVER_MANAGED_BOT_TOKEN;
+      const { botInfo, chats } = await detectTelegramChats(resolvedToken);
       const uname = botInfo?.username || '';
       setBotUsername(uname);
       setDetectedChats(chats);
@@ -75,7 +80,7 @@ function ApiKeyModalInner({
         setChatId('ALL');
         setChatTitle(`គ្រប់គណនីទាំងអស់ (${chats.length})`);
         const saved = saveTelegramConfig({
-          botToken,
+          botToken: resolvedToken,
           chatId: 'ALL',
           targetMode: 'ALL',
           botUsername: uname,
@@ -109,9 +114,10 @@ function ApiKeyModalInner({
     setSaveStatus(null);
     setIsTestingBot(true);
     try {
-      await sendTelegramTestMessage(botToken, chatId);
+      const resolvedToken = botToken.trim() || SERVER_MANAGED_BOT_TOKEN;
+      await sendTelegramTestMessage(resolvedToken, chatId);
       const saved = saveTelegramConfig({
-        botToken,
+        botToken: resolvedToken,
         chatId,
         chatTitle,
         botUsername
@@ -137,7 +143,7 @@ function ApiKeyModalInner({
     if (onKeySaved) onKeySaved(apiKey.trim());
 
     const savedTg = saveTelegramConfig({
-      botToken,
+      botToken: botToken.trim() || SERVER_MANAGED_BOT_TOKEN,
       chatId,
       chatTitle,
       botUsername
@@ -290,7 +296,7 @@ function ApiKeyModalInner({
               </label>
               <input
                 type="text"
-                placeholder="ឧ. 7123456789:AAHxyz..."
+                placeholder="ទុកទទេ = ប្រើ Bot ផ្លូវការសាលា (@Annkhlebot — សុវត្ថិភាពលើ Server)"
                 value={botToken}
                 onChange={e => setBotToken(e.target.value)}
                 style={{
@@ -338,7 +344,7 @@ function ApiKeyModalInner({
                 <button
                   type="button"
                   onClick={handleDetectChats}
-                  disabled={isDetectingChat || !botToken.trim()}
+                  disabled={isDetectingChat}
                   style={{
                     background: '#0284c7',
                     color: '#ffffff',
@@ -347,8 +353,8 @@ function ApiKeyModalInner({
                     padding: '9px 12px',
                     fontSize: 12.5,
                     fontWeight: 700,
-                    cursor: isDetectingChat || !botToken.trim() ? 'not-allowed' : 'pointer',
-                    opacity: isDetectingChat || !botToken.trim() ? 0.65 : 1,
+                    cursor: isDetectingChat ? 'not-allowed' : 'pointer',
+                    opacity: isDetectingChat ? 0.65 : 1,
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 6,
@@ -430,7 +436,7 @@ function ApiKeyModalInner({
               <button
                 type="button"
                 onClick={handleTestTelegram}
-                disabled={isTestingBot || !botToken.trim() || !chatId.trim()}
+                disabled={isTestingBot || !chatId.trim()}
                 style={{
                   background: '#15803d',
                   color: '#ffffff',
@@ -439,8 +445,8 @@ function ApiKeyModalInner({
                   padding: '8px 14px',
                   fontSize: 12.5,
                   fontWeight: 700,
-                  cursor: isTestingBot || !botToken.trim() || !chatId.trim() ? 'not-allowed' : 'pointer',
-                  opacity: isTestingBot || !botToken.trim() || !chatId.trim() ? 0.6 : 1,
+                  cursor: isTestingBot || !chatId.trim() ? 'not-allowed' : 'pointer',
+                  opacity: isTestingBot || !chatId.trim() ? 0.6 : 1,
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 6

@@ -210,8 +210,11 @@ export function sanitizeAdminReportsState(rawReports) {
       }
     }
 
-    // One-time seed of verified 2026–2027 student IDs (102/105, filling leftover gaps 1308 & 1325) without overwriting custom IDs
-    if (month === 'student-history-profiles-2026' && (!fixed.seededStudentIds2026 || !fixed.seededStudentIds2026GapFillV2)) {
+    // One-time seed of verified 2026–2027 student IDs (105/105: 1227–1331, filling remaining 3 blank rows) without overwriting custom IDs
+    if (
+      month === 'student-history-profiles-2026' &&
+      (!fixed.seededStudentIds2026 || !fixed.seededStudentIds2026GapFillV2 || !fixed.seededStudentIds2026CompleteV3)
+    ) {
       const withIds = applySeededStudentIds2026(fixed);
       fixed.k = withIds.k;
       fixed.g1 = withIds.g1;
@@ -219,6 +222,7 @@ export function sanitizeAdminReportsState(rawReports) {
       fixed.g3 = withIds.g3;
       fixed.seededStudentIds2026 = true;
       fixed.seededStudentIds2026GapFillV2 = true;
+      fixed.seededStudentIds2026CompleteV3 = true;
       changed = true;
     }
 

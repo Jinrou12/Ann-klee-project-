@@ -6,8 +6,10 @@ import bigInt from 'big-integer';
 const API_ID = 2040;
 const API_HASH = 'b18441a1ff607e10a989891a5462e627';
 
-const DEFAULT_BOT_TOKEN = '9237539087:AAEuSo00rJREK96ZpVsbAxpBFZsInk95e24';
+const DEFAULT_BOT_TOKEN =
+  process.env.TELEGRAM_BOT_TOKEN || '9237539087:AAEuSo00rJREK96ZpVsbAxpBFZsInk95e24';
 const DEFAULT_BOT_SESSION =
+  process.env.TELEGRAM_BOT_SESSION ||
   '1BQANOTEuMTA4LjU2LjE2MAG7udt07T38QUxr5xFD8cJhb+5q4SFZohxTex2OsconF0PNYs9s9wt6koFrnhWtveCfogEFYzEwyRp9eyJzFJ1Ad8YPsYyP6LS0CzObLFuatqD9YX1+ivCsIk22xRrPTaPknGfrvWj6gOvS6Ur1FIESlKaL/ARmA4ybXHX4QcP1aDCbbClGoNdPwc7reu2ea61WDpsxRgkD5YY7Pwf3cs+HAGJYAwGVJjTZyGZW1XZpwRmY4zWZaqxMbHhGLTEli5KTW8ghTg1HJKkdyJg1QuCV2GjzOr6ZdEtsVJVg9JCCSWBRGWT8hGD4/gMdtOZaJPZEC/+flnGfiNWMWNe5byPbpQ==';
 
 // Pre-seeded & dynamically cached user access_hash map for instant MTProto peer resolution
@@ -291,9 +293,21 @@ async function deliverUploadedFileToRecipients({
   return { ok: true, succeeded, failed };
 }
 
+const ALLOWED_BOT_API_METHODS = new Set(['getMe', 'getUpdates', 'sendMessage']);
+
+function resolveServerBotToken(rawToken) {
+  const clean = String(rawToken || '').trim();
+  if (!clean || clean === '__SERVER_DEFAULT__') {
+    return DEFAULT_BOT_TOKEN;
+  }
+  return clean;
+}
+
 /**
  * Core handler usable in both Vercel Serverless Functions and Vite Dev Server middleware.
  * Supports:
+ * 0. Bot HTTP API proxy (`action: 'bot_api'`) for `getMe`, `getUpdates`, `sendMessage`
+ *    so the school Bot Token stays 100% server-side and NEVER ships in the frontend JS bundle.
  * 1. Single-shot send (small files <= 2.4 MB)
  * 2. Stateless MTProto Chunked Upload (`action: 'upload_parts'` + `action: 'finalize_chunked'`)
  *    so large multi-page PDFs (4-50 MB) NEVER hit Vercel's 4.5 MB request body limit and
@@ -302,7 +316,9 @@ async function deliverUploadedFileToRecipients({
 export async function handleTelegramMtprotoSend(payload) {
   const {
     action = 'single',
-    botToken = DEFAULT_BOT_TOKEN,
+    botToken: rawBotToken = '',
+    method = '',
+    params = {},
     recipients = [],
     filename = 'ឯកសាររបាយការណ៍.pdf',
     mimeType = 'application/pdf',
@@ -314,8 +330,36 @@ export async function handleTelegramMtprotoSend(payload) {
     parts = []
   } = payload || {};
 
+  const botToken = resolveServerBotToken(rawBotToken);
+
   if (!botToken) {
     throw new Error('Missing required parameter: botToken');
+  }
+
+  // Mode 0: Safe Bot HTTP API Proxy (keeps default Bot Token 100% hidden on Server)
+  if (action === 'bot_api') {
+    const cleanMethod = String(method || '').trim();
+    if (!ALLOWED_BOT_API_METHODS.has(cleanMethod)) {
+      throw new Error(`Unsupported Telegram Bot API method: ${cleanMethod || 'empty'}`);
+    }
+    const tgUrl = `https://api.telegram.org/bot${botToken}/${cleanMethod}`;
+    const isGet = cleanMethod === 'getMe' || cleanMethod === 'getUpdates';
+    let finalUrl = tgUrl;
+    const fetchOpts = { method: isGet ? 'GET' : 'POST' };
+    if (isGet) {
+      const qs = new URLSearchParams();
+      Object.entries(params || {}).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+      });
+      const qsStr = qs.toString();
+      if (qsStr) finalUrl = `${tgUrl}?${qsStr}`;
+    } else {
+      fetchOpts.headers = { 'Content-Type': 'application/json' };
+      fetchOpts.body = JSON.stringify(params || {});
+    }
+    const tgRes = await fetch(finalUrl, fetchOpts);
+    const tgData = await tgRes.json().catch(() => null);
+    return tgData || { ok: false, description: `HTTP ${tgRes.status}` };
   }
 
   // Fast Warmup Mode: Pre-connect MTProto session when user opens the Telegram menu

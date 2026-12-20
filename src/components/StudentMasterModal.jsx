@@ -976,7 +976,7 @@ export default function StudentMasterModal({
     const gradYear = String(activeYear || new Date().getFullYear()).replace(/[^0-9]/g, '') || '2026';
     const profileRecForIds = adminReports?.[`student-history-profiles-${gradYear}`] || INITIAL_STUDENT_PROFILES_2026;
     let nextAutoIdNum =
-      parseInt(computeNextAvailableStudentId(profileRecForIds, [...sortedStudents, ...sortedGraduated]), 10) || 1329;
+      parseInt(computeNextAvailableStudentId(profileRecForIds, [...sortedStudents, ...sortedGraduated]), 10) || 1332;
     let autoAssignedIdsCount = 0;
     const nextActive = [];
     const newlyGraduated = [];

@@ -170,6 +170,16 @@ export function buildStudentOverallStats({
       r.removedFromActive ||
         (yNum === 2026 && activeAllNames.size > 0 && nameKey && !activeAllNames.has(normalizeStudentNameKey(r.name)))
     );
+    const gMissingKeys = checklist?.guardianMissingKeys || [];
+    const hasPhoto4x6 = isValidPhotoSrc(r.photoUrl);
+    const hasEnrollFormPhoto = isValidPhotoSrc(r.enrollFormPhotoUrl);
+    const hasBirthCertPhoto = isValidPhotoSrc(r.birthCertPhotoUrl);
+    const missingParentName = gMissingKeys.includes('guardian_name');
+    const missingParentPhone = gMissingKeys.includes('parent_phone');
+    const missingAbbotPhone = gMissingKeys.includes('abbot_phone');
+    const missingPhone = missingParentPhone || missingAbbotPhone;
+    const missingAny5 =
+      !hasPhoto4x6 || missingPhone || missingParentName || !hasEnrollFormPhoto || !hasBirthCertPhoto;
     const enriched = {
       ...r,
       __checklist: checklist,
@@ -177,9 +187,14 @@ export function buildStudentOverallStats({
       __nameKey: nameKey,
       __monkRole: classifyMonkRole(r),
       __ageNum: parseNumericAge(r),
-      __hasPhoto4x6: isValidPhotoSrc(r.photoUrl),
-      __hasEnrollFormPhoto: isValidPhotoSrc(r.enrollFormPhotoUrl),
-      __hasBirthCertPhoto: isValidPhotoSrc(r.birthCertPhotoUrl),
+      __hasPhoto4x6: hasPhoto4x6,
+      __hasEnrollFormPhoto: hasEnrollFormPhoto,
+      __hasBirthCertPhoto: hasBirthCertPhoto,
+      __missingParentName: missingParentName,
+      __missingParentPhone: missingParentPhone,
+      __missingAbbotPhone: missingAbbotPhone,
+      __missingPhone: missingPhone,
+      __missingAny5: missingAny5,
       __isRemovedCurrent: isRemovedInCurrentYear,
       __returnedAfterRemoval: false,
       __prevGradeShort: ''
@@ -289,8 +304,12 @@ export function buildStudentOverallStats({
   const missingPersonalList = currentStudents.filter((s) => !s.__checklist.personalDone);
   const missingGuardianList = currentStudents.filter((s) => !s.__checklist.guardianDone);
   const missingPhoto4x6List = currentStudents.filter((s) => !s.__hasPhoto4x6);
+  const missingPhoneList = currentStudents.filter((s) => s.__missingPhone);
+  const missingParentNameList = currentStudents.filter((s) => s.__missingParentName);
   const missingEnrollFormList = currentStudents.filter((s) => !s.__hasEnrollFormPhoto);
   const missingBirthCertList = currentStudents.filter((s) => !s.__hasBirthCertPhoto);
+  const missingAny5List = currentStudents.filter((s) => s.__missingAny5);
+  const completeDocsList = currentStudents.filter((s) => !s.__missingAny5);
   const pendingIdList = activeCurrentList.filter((s) => !s.__sid);
   const onlineEnrolledList = currentStudents.filter(
     (s) => s.submittedVia === 'online' || s.reEnrolledOnlineYear === String(yNum)
@@ -382,8 +401,12 @@ export function buildStudentOverallStats({
       missingPersonalCount: missingPersonalList.length,
       missingGuardianCount: missingGuardianList.length,
       missingPhoto4x6Count: missingPhoto4x6List.length,
+      missingPhoneCount: missingPhoneList.length,
+      missingParentNameCount: missingParentNameList.length,
       missingEnrollFormCount: missingEnrollFormList.length,
       missingBirthCertCount: missingBirthCertList.length,
+      missingAny5Count: missingAny5List.length,
+      completeDocsCount: completeDocsList.length,
       pendingIdCount: pendingIdList.length,
       onlineEnrolledCount: onlineEnrolledList.length,
       prevTotalAll,
@@ -412,7 +435,13 @@ export function buildStudentOverallStats({
       paid: paidList,
       pendingId: pendingIdList,
       missingGuardian: missingGuardianList,
-      missingPhotos: currentStudents.filter((s) => !s.__hasPhoto4x6 || !s.__hasEnrollFormPhoto || !s.__hasBirthCertPhoto)
+      missingPhotos: missingAny5List,
+      missingPhoto4x6: missingPhoto4x6List,
+      missingPhone: missingPhoneList,
+      missingParentName: missingParentNameList,
+      missingEnrollForm: missingEnrollFormList,
+      missingBirthCert: missingBirthCertList,
+      completeDocs: completeDocsList
     },
     gradeBreakdown,
     demographics: {

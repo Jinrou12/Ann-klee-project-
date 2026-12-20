@@ -94,7 +94,13 @@ export const MODULE_BAR_ORDER_STORAGE_KEY = 'ann_klee_module_bar_order_v1';
 export const HOME_APP_MODE_STORAGE_KEY = 'ann_klee_home_app_mode_v1';
 
 export const DEFAULT_MODULE_BAR_ORDER = [
-  ...EXTRA_ADMIN_MODULES.map((item) => item.id),
+  'exam_application',
+  'hourly_teacher_report',
+  'history_profile',
+  'teacher_hr_leave',
+  'meeting_minutes',
+  'school_classroom_admin',
+  'notice_invitation',
   'award_ceremony',
   'admin_report'
 ];

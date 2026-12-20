@@ -3582,14 +3582,67 @@ body.student-master-modal-open .monastic-app .exam-right-bookmarks-rail .exam-bo
 
 .monastic-app .romduol-3d-rib-add {
   width: 136px;
-  padding: 0 18px 0 11px;
+  padding: 0 14px 0 0;
   background: linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%);
   color: #475569;
   font-weight: 800;
   border-top: 1px solid #cbd5e1;
   border-bottom: 1px solid #cbd5e1;
+  justify-content: space-between;
+}
+
+.monastic-app .romduol-3d-rib-add.has-lock {
+  width: 152px;
+}
+
+.monastic-app .romduol-3d-add-btn {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 11px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12.2px;
+  font-weight: 800;
+  text-align: left;
   cursor: pointer;
-  justify-content: flex-start;
+}
+
+.monastic-app .romduol-3d-lock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 1px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.monastic-app .romduol-3d-lock-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.monastic-app .romduol-3d-lock-btn.is-unlocked {
+  border-color: #fca5a5;
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.monastic-app .romduol-3d-lock-btn.is-unlocked:hover {
+  background: #fecaca;
+  color: #b91c1c;
 }
 
 .monastic-app .romduol-3d-rib.is-idle {
@@ -3710,6 +3763,9 @@ body.student-master-modal-open .monastic-app .exam-right-bookmarks-rail .exam-bo
   .monastic-app .romduol-3d-rib-add {
     width: 118px;
   }
+  .monastic-app .romduol-3d-rib-add.has-lock {
+    width: 128px;
+  }
   .monastic-app .romduol-3d-rib.is-idle {
     width: 128px;
   }
@@ -3732,6 +3788,18 @@ body.student-master-modal-open .monastic-app .exam-right-bookmarks-rail .exam-bo
   color: #e2e8f0 !important;
   border-top-color: rgba(255, 255, 255, 0.14);
   border-bottom-color: rgba(0, 0, 0, 0.3);
+}
+
+.monastic-app[data-theme="dark"] .romduol-3d-lock-btn {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.35);
+  color: #e2e8f0;
+}
+
+.monastic-app[data-theme="dark"] .romduol-3d-lock-btn.is-unlocked {
+  border-color: #f87171;
+  background: rgba(220, 38, 38, 0.28);
+  color: #fecaca;
 }
 
 .monastic-app[data-theme="dark"] .romduol-3d-rib.is-idle {
@@ -3859,6 +3927,25 @@ body.student-master-modal-open .monastic-app .exam-right-bookmarks-rail .exam-bo
   color: #475569;
   font-weight: 800;
   box-shadow: 0 -1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.monastic-app .romduol-3d-mobile-lock {
+  flex-shrink: 0;
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 8px 8px 0 0;
+  border: 1px solid #cbd5e1;
+  border-bottom: none;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  color: #475569;
+  box-shadow: 0 -1px 3px rgba(15, 23, 42, 0.06);
+}
+
+.monastic-app .romduol-3d-mobile-lock.is-unlocked {
+  border-color: #fca5a5;
+  background: linear-gradient(180deg, #fee2e2 0%, #fecaca 100%);
+  color: #dc2626;
 }
 
 .monastic-app .romduol-3d-mobile-del {

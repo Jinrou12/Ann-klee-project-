@@ -36,14 +36,75 @@ export const DEFAULT_SUBSCRIBERS = [
   }
 ];
 
+// Sentinel telling `/api/telegram-send` to use the server-side school Bot Token (keeps token 100% out of browser bundle)
+export const SERVER_MANAGED_BOT_TOKEN = '__SERVER_DEFAULT__';
+
 export const DEFAULT_TELEGRAM_CONFIG = {
-  botToken: '9237539087:AAEuSo00rJREK96ZpVsbAxpBFZsInk95e24',
+  botToken: SERVER_MANAGED_BOT_TOKEN,
   chatId: '1379643928',
   chatTitle: 'ថុន វិសាល ( Thon Visal )',
   botUsername: 'Annkhlebot',
   targetMode: 'SINGLE',
   subscribers: DEFAULT_SUBSCRIBERS
 };
+
+export function isServerManagedBotToken(rawToken) {
+  const clean = String(rawToken || '').trim();
+  return !clean || clean === SERVER_MANAGED_BOT_TOKEN;
+}
+
+/**
+ * Proxy safe Bot HTTP API calls (`getMe`, `getUpdates`, `sendMessage`) through `/api/telegram-send`
+ * so the school Bot Token stays strictly on the server and is never exposed in frontend JS.
+ */
+export async function callTelegramBotApi(method, params = {}, { botToken = '', signal } = {}) {
+  const cleanTok = cleanBotToken(botToken);
+  const payload = {
+    action: 'bot_api',
+    method,
+    params,
+    ...(!isServerManagedBotToken(cleanTok) ? { botToken: cleanTok } : {})
+  };
+  const res = await fetch('/api/telegram-send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {})
+  });
+  const data = await res.json().catch(() => null);
+  return { ok: Boolean(res.ok && data?.ok), status: res.status, data };
+}
+
+/**
+ * Send an HTML notification message to one or more chatIds via server-side `/api/telegram-send`.
+ */
+export async function sendTelegramHtmlMessage(
+  chatIds,
+  text,
+  { botToken = '', disableWebPagePreview = false } = {}
+) {
+  const ids = (Array.isArray(chatIds) ? chatIds : [chatIds])
+    .map((x) => cleanChatId(typeof x === 'object' ? x?.chatId : x))
+    .filter(Boolean);
+  if (ids.length === 0 || !text) return { ok: false, sent: 0 };
+
+  const settled = await Promise.allSettled(
+    ids.map((chatId) =>
+      callTelegramBotApi(
+        'sendMessage',
+        {
+          chat_id: chatId,
+          text,
+          parse_mode: 'HTML',
+          ...(disableWebPagePreview ? { disable_web_page_preview: true } : {})
+        },
+        { botToken }
+      )
+    )
+  );
+  const sent = settled.filter((s) => s.status === 'fulfilled' && s.value?.ok).length;
+  return { ok: sent > 0, sent };
+}
 
 const readCookie = (key) => {
   if (typeof document === 'undefined' || !document.cookie) return null;
@@ -111,8 +172,15 @@ export function getOrCreateDeviceId() {
  */
 export function cleanBotToken(rawToken) {
   let token = String(rawToken || '').trim().replace(/^["']|["']$/g, '');
+  if (!token || token === SERVER_MANAGED_BOT_TOKEN) {
+    return SERVER_MANAGED_BOT_TOKEN;
+  }
   if (/^bot\d+:/i.test(token)) {
     token = token.slice(3);
+  }
+  // Auto-migrate legacy cached default school token on old browsers to server-managed sentinel
+  if (token.startsWith('9237539087:')) {
+    return SERVER_MANAGED_BOT_TOKEN;
   }
   return token;
 }
@@ -537,22 +605,23 @@ function extractChatFromUpdate(u) {
 export async function detectTelegramChats(rawToken) {
   const current = getTelegramConfig();
   const token = cleanBotToken(rawToken || current.botToken);
-  if (!token || !token.includes(':')) {
+  const isDefaultSchoolBot = isServerManagedBotToken(token);
+  if (!isDefaultSchoolBot && !token.includes(':')) {
     throw new Error('សូមបញ្ចូល Telegram Bot Token ឱ្យបានត្រឹមត្រូវជាមុនសិន (ឧ. 123456789:ABCdef...)។');
   }
 
-  const meRes = await fetch(`https://api.telegram.org/bot${token}/getMe`);
-  const meData = await meRes.json().catch(() => null);
-  if (!meRes.ok || !meData?.ok) {
+  const meRes = await callTelegramBotApi('getMe', {}, { botToken: token });
+  const meData = meRes.data;
+  if (!meRes.ok) {
     throw new Error(
       'Bot Token មិនត្រឹមត្រូវទេ! សូមពិនិត្យមើល Token ដែលបានចម្លងពី @BotFather ម្ដងទៀត។'
     );
   }
 
   const botInfo = meData.result || {};
-  const upRes = await fetch(`https://api.telegram.org/bot${token}/getUpdates?limit=100`);
-  const upData = await upRes.json().catch(() => null);
-  if (!upRes.ok || !upData?.ok) {
+  const upRes = await callTelegramBotApi('getUpdates', { limit: 100 }, { botToken: token });
+  const upData = upRes.data;
+  if (!upRes.ok) {
     throw new Error(
       upData?.description || 'មិនអាចទាញយកបញ្ជី Chat ពី Telegram បានទេ។'
     );
@@ -561,7 +630,6 @@ export async function detectTelegramChats(rawToken) {
   const updates = Array.isArray(upData.result) ? [...upData.result].reverse() : [];
   const discovered = updates.map(extractChatFromUpdate).filter(Boolean);
 
-  const isDefaultSchoolBot = token === DEFAULT_TELEGRAM_CONFIG.botToken;
   const mergedChats = mergeSubscribersList(
     isDefaultSchoolBot ? DEFAULT_SUBSCRIBERS : [],
     current.botToken === token ? current.subscribers : [],
@@ -595,12 +663,14 @@ export async function syncSubscribersSilent() {
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
-    const upRes = await fetch(`https://api.telegram.org/bot${cfg.botToken}/getUpdates?limit=100`, {
-      signal: controller.signal
-    });
+    const upRes = await callTelegramBotApi(
+      'getUpdates',
+      { limit: 100 },
+      { botToken: cfg.botToken, signal: controller.signal }
+    );
     clearTimeout(timer);
     if (!upRes.ok) return cfg;
-    const upData = await upRes.json().catch(() => null);
+    const upData = upRes.data;
     if (!upData?.ok || !Array.isArray(upData.result)) return cfg;
 
     const discovered = [];
@@ -708,8 +778,8 @@ export async function getBaselineUpdateId() {
   try {
     const cfg = getTelegramConfig();
     const botToken = cfg.botToken || DEFAULT_TELEGRAM_CONFIG.botToken;
-    const upRes = await fetch(`https://api.telegram.org/bot${botToken}/getUpdates?limit=50`);
-    const upData = await upRes.json().catch(() => null);
+    const upRes = await callTelegramBotApi('getUpdates', { limit: 50 }, { botToken });
+    const upData = upRes.data;
     let maxId = 0;
     if (upData?.ok && Array.isArray(upData.result)) {
       for (const u of upData.result) {
@@ -735,8 +805,8 @@ export async function checkDeviceLinkUpdate({
     const cfg = getTelegramConfig();
     const botToken = cfg.botToken || DEFAULT_TELEGRAM_CONFIG.botToken;
 
-    const pollRes = await fetch(`https://api.telegram.org/bot${botToken}/getUpdates?limit=50`);
-    const pollData = await pollRes.json().catch(() => null);
+    const pollRes = await callTelegramBotApi('getUpdates', { limit: 50 }, { botToken });
+    const pollData = pollRes.data;
     if (!pollData?.ok || !Array.isArray(pollData.result)) return null;
 
     const reversed = [...pollData.result].reverse();
@@ -881,20 +951,19 @@ export async function sendTelegramTestMessage(rawToken, rawChatId) {
     ].join('\n');
 
     try {
-      const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const res = await callTelegramBotApi(
+        'sendMessage',
+        {
           chat_id: r.chatId,
           text,
           parse_mode: 'HTML'
-        })
-      });
-      const data = await res.json().catch(() => null);
-      if (res.ok && data?.ok) {
+        },
+        { botToken: token }
+      );
+      if (res.ok) {
         results.push(r.title);
       } else {
-        errors.push(`${r.title}: ${data?.description || 'Failed'}`);
+        errors.push(`${r.title}: ${res.data?.description || 'Failed'}`);
       }
     } catch (e) {
       errors.push(`${r.title}: ${e.message}`);
@@ -1214,7 +1283,10 @@ export async function sendDocumentToTelegram(
     console.warn('MTProto endpoint fallback triggered:', mtErr);
   }
 
-  // 2. Fallback Path: Direct Bot HTTP API if serverless endpoint is unreachable
+  // 2. Fallback Path: Direct Bot HTTP API only when user configured a custom personal Bot Token
+  if (isServerManagedBotToken(cfg.botToken)) {
+    throw new Error('មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេបញ្ជូនឯកសារ Telegram (/api/telegram-send) បានទេ — សូមសាកម្ដងទៀត!');
+  }
   const perRecipientRatio = new Array(recipients.length).fill(0);
   const sendPromises = recipients.map(async (recipient, rIdx) => {
     const formData = new FormData();

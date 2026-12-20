@@ -16,7 +16,11 @@ import {
   parseApiKeyList,
   ensureCloudApiKeyPoolLoaded
 } from './storage';
-import { DEFAULT_TELEGRAM_CONFIG, getTelegramConfig } from './telegramService';
+import {
+  DEFAULT_TELEGRAM_CONFIG,
+  getTelegramConfig,
+  sendTelegramHtmlMessage
+} from './telegramService';
 
 export const ADMIN_ALERT_CHAT_ID = '1379643928';
 export const HEALTH_MONITOR_MODEL = 'gemini-3.5-flash-lite';
@@ -724,21 +728,14 @@ export async function sendAdminTelegramHealthAlert(htmlMessage) {
 
   const cfg = getTelegramConfig();
   const botToken = String(cfg?.botToken || DEFAULT_TELEGRAM_CONFIG.botToken || '').trim();
-  if (!botToken || !botToken.includes(':')) return false;
+  if (!botToken) return false;
 
   try {
-    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: ADMIN_ALERT_CHAT_ID,
-        text: htmlMessage,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true
-      })
+    const res = await sendTelegramHtmlMessage(ADMIN_ALERT_CHAT_ID, htmlMessage, {
+      botToken,
+      disableWebPagePreview: true
     });
-    const data = await res.json().catch(() => null);
-    return Boolean(res.ok && data?.ok);
+    return Boolean(res?.ok);
   } catch (err) {
     console.warn('[GeminiKeyMonitor] Admin Telegram alert failed:', err?.message || err);
     return false;

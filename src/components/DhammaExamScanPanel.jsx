@@ -154,7 +154,9 @@ export default function DhammaExamScanPanel({
       const created = [];
       for (const file of files) {
         try {
-          const dataUrl = await fileToBase64(file);
+          const result = await fileToBase64(file);
+          const dataUrl = typeof result === 'string' ? result : result?.dataUrl || '';
+          if (!dataUrl) continue;
           const id = `dh-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
           created.push({
             id,

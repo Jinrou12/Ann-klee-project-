@@ -3,7 +3,7 @@
 // so `app_state` & browser `localStorage` stay fast forever — with Triple-Layer Storage Alerts!
 import { supabase } from './supabaseClient';
 import { processPortraitPhoto4x6, capturePortrait4x6FromVideo } from './teacherOnlineIntake';
-import { DEFAULT_TELEGRAM_CONFIG, DEFAULT_SUBSCRIBERS, cleanBotToken } from './telegramService';
+import { DEFAULT_SUBSCRIBERS, sendTelegramHtmlMessage } from './telegramService';
 
 export const PHOTO_STORAGE_BUCKET = 'school-photos';
 export const PHOTO_STORAGE_HEALTH_ROW_ID = 'photo_storage_health_v1';
@@ -171,8 +171,6 @@ async function sendTelegramStorageAlert({ code, title, detail, usedMb = null, pc
     const lastAt = Number(localStorage.getItem(throttleKey) || 0);
     if (Date.now() - lastAt < 60 * 60 * 1000) return;
 
-    const token = cleanBotToken(DEFAULT_TELEGRAM_CONFIG.botToken);
-    if (!token) return;
     const recipients = DEFAULT_SUBSCRIBERS.slice(0, 3);
     const nowStr = new Date().toLocaleString('km-KH', {
       hour: '2-digit',
@@ -194,19 +192,7 @@ async function sendTelegramStorageAlert({ code, title, detail, usedMb = null, pc
       '💡 <i>សូមបើក App ឬ Supabase Dashboard ដើម្បីពិនិត្យឃ្លាំងរូបភាព។</i>'
     ];
 
-    await Promise.allSettled(
-      recipients.map((r) =>
-        fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: r.chatId,
-            text: lines.join('\n'),
-            parse_mode: 'HTML'
-          })
-        })
-      )
-    );
+    await sendTelegramHtmlMessage(recipients, lines.join('\n'));
 
     try {
       localStorage.setItem(throttleKey, String(Date.now()));

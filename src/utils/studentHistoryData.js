@@ -1379,9 +1379,9 @@ export const INITIAL_STUDENT_PROFILES_2026 = {
 };
 
 /**
- * Verified 2026–2027 Student IDs (អត្តលេខ / ID — 102 matched across 4 grades: 1227–1328 contiguous, 0 gaps).
+ * Verified 2026–2027 Student IDs (អត្តលេខ / ID — 105 matched across 4 grades: 1227–1331 contiguous, 0 gaps).
  * Keyed by stable profile id so grade transfers (e.g. prof-k-1 ឃី ម៉េងលាភ in g1) stay 100% accurate.
- * Remaining 3 dropped/inactive students (prof-k-19, prof-k-23, prof-k-24) are intentionally left blank.
+ * Includes prof-k-19 (1329), prof-k-23 (1330), and prof-k-24 (1331) so all 105 students have sequential IDs.
  */
 export const STUDENT_IDS_2026_BY_PROFILE_ID = {
   // ថ្នាក់មត្តេយ្យ (+ prof-k-1 ឃី ម៉េងលាភ ដែលបច្ចុប្បន្ននៅថ្នាក់ទី១)
@@ -1403,9 +1403,12 @@ export const STUDENT_IDS_2026_BY_PROFILE_ID = {
   'prof-k-16': '1322',
   'prof-k-17': '1323',
   'prof-k-18': '1324',
+  'prof-k-19': '1329',
   'prof-k-20': '1326',
   'prof-k-21': '1327',
   'prof-k-22': '1325',
+  'prof-k-23': '1330',
+  'prof-k-24': '1331',
 
   // ថ្នាក់ទី១
   'prof-g1-1': '1284',
@@ -1545,10 +1548,10 @@ const khmerToAsciiDigits = (raw) =>
 
 /**
  * Scan all 4 grades (plus optional graduated/master lists) and return the next unused sequential numeric student ID.
- * Floor is 1328 so newly admitted students after the 2026 cohort begin cleanly at 1329, 1330, ...
+ * Floor is 1331 so newly admitted students after the 2026 cohort (105 students: 1227–1331) begin cleanly at 1332, 1333, ...
  */
 export function computeNextAvailableStudentId(gradesObj = {}, extraRecords = []) {
-  let maxNum = 1328;
+  let maxNum = 1331;
   const inspect = (val) => {
     const clean = khmerToAsciiDigits(val).trim();
     if (/^\d{3,8}$/.test(clean)) {
@@ -1570,7 +1573,7 @@ export function computeNextAvailableStudentId(gradesObj = {}, extraRecords = [])
  * Preview & assign sequential student IDs to active students who currently have an empty studentId.
  */
 export function buildAutoStudentIdPlan(gradesObj = {}, { activeMasterNameSet = null, extraRecords = [] } = {}) {
-  let nextNum = parseInt(computeNextAvailableStudentId(gradesObj, extraRecords), 10) || 1329;
+  let nextNum = parseInt(computeNextAvailableStudentId(gradesObj, extraRecords), 10) || 1332;
   const assignments = [];
   const gradeOrder = [
     ['k', 'ថ្នាក់មត្តេយ្យ'],

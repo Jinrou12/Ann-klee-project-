@@ -3,7 +3,7 @@
 import { supabase } from './supabaseClient';
 import { getLiveTodayKhmerDates, KHMER_SOLAR_MONTHS } from './khmerCalendar';
 import { toKhmerDigits } from './khmerNumerals';
-import { DEFAULT_TELEGRAM_CONFIG, DEFAULT_SUBSCRIBERS, cleanBotToken } from './telegramService';
+import { DEFAULT_SUBSCRIBERS, sendTelegramHtmlMessage } from './telegramService';
 
 export const TEACHER_APPLY_CONFIG_PREFIX = 'teacher_apply_config_';
 export const TEACHER_CERT_CONFIG_PREFIX = 'teacher_cert_config_';
@@ -492,8 +492,6 @@ function escapeHtml(str) {
  */
 async function notifyAdminsOnTelegram(record, year, formType = 'application', { isUpdate = false } = {}) {
   try {
-    const token = cleanBotToken(DEFAULT_TELEGRAM_CONFIG.botToken);
-    if (!token) return;
     const type = normalizeIntakeFormType(formType);
     const recipients = DEFAULT_SUBSCRIBERS.slice(0, 3);
     const nowTime = new Date().toLocaleString('km-KH', {
@@ -546,19 +544,7 @@ async function notifyAdminsOnTelegram(record, year, formType = 'application', { 
 
     const text = lines.join('\n');
 
-    await Promise.allSettled(
-      recipients.map((r) =>
-        fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: r.chatId,
-            text,
-            parse_mode: 'HTML'
-          })
-        })
-      )
-    );
+    await sendTelegramHtmlMessage(recipients, text);
   } catch {
     // Never block applicant submission if Telegram is unavailable
   }

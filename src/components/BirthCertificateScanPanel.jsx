@@ -10,16 +10,14 @@ import {
   ZoomIn,
   X,
   Lock,
-  Sparkles,
   ArrowLeftRight,
-  SkipForward,
   Undo2,
-  SwitchCamera,
-  Plus
+  SwitchCamera
 } from 'lucide-react';
 import { fileToBase64, rotateImageDataUrl } from '../utils/ocrCore';
 import {
   scanStudentDocumentPair,
+  organizeAndPairStagedSheets,
   calculateAgeFromDob
 } from '../utils/birthCertOcrEngine';
 import { uploadDocumentPhotoToStorage } from '../utils/photoStorageService';
@@ -76,7 +74,7 @@ function createEmptyProfile() {
     monkDocType: '',
     monkDocNo: '',
     studentRole: '',
-    studyPlace: '',
+    studyPlace: 'វត្តខេមវ័ន (បឹងស្នាយ)',
     status: 'ថ្មី',
     dob: '',
     age: '',
@@ -86,6 +84,18 @@ function createEmptyProfile() {
     province: '',
     fatherName: '',
     motherName: '',
+    fatherVillage: '',
+    fatherCommune: '',
+    fatherDistrict: '',
+    fatherProvince: '',
+    motherVillage: '',
+    motherCommune: '',
+    motherDistrict: '',
+    motherProvince: '',
+    guardianVillage: '',
+    guardianCommune: '',
+    guardianDistrict: '',
+    guardianProvince: '',
     guardianPhone: '',
     guardianPhoneOwner: 'parents',
     secondaryPhone: '',
@@ -95,12 +105,82 @@ function createEmptyProfile() {
   };
 }
 
-function createPairRecord({ enrollPhoto = null, birthCertPhoto = null, gradeKey = 'k', fromLiveCamera = false }) {
+function mergeTwoStudentProfiles(existingProfile = {}, incomingProfile = {}, incomingIsBirth = false) {
+  const birthSide = incomingIsBirth ? incomingProfile : existingProfile;
+  const enrollSide = incomingIsBirth ? existingProfile : incomingProfile;
+  const pick = (primary, secondary) => String(primary || '').trim() || String(secondary || '').trim() || '';
+
+  return {
+    ...createEmptyProfile(),
+    ...enrollSide,
+    ...birthSide,
+    // Prefer Birth Certificate for civil identity + parents, Enrollment Form for school/monk/contact info
+    name: pick(birthSide.name, enrollSide.name),
+    nameLatin: pick(enrollSide.nameLatin, birthSide.nameLatin),
+    gender: pick(enrollSide.monkRank ? 'បព្វជិត' : enrollSide.gender, birthSide.gender) || 'បព្វជិត',
+    monkRank: pick(enrollSide.monkRank, birthSide.monkRank),
+    vassa: pick(enrollSide.vassa, birthSide.vassa),
+    templeName: pick(enrollSide.templeName, birthSide.templeName),
+    templeVillage: pick(enrollSide.templeVillage, birthSide.templeVillage),
+    templeCommune: pick(enrollSide.templeCommune, birthSide.templeCommune),
+    templeDistrict: pick(enrollSide.templeDistrict, birthSide.templeDistrict),
+    templeProvince: pick(enrollSide.templeProvince, birthSide.templeProvince),
+    monkDocType: pick(enrollSide.monkDocType, birthSide.monkDocType),
+    monkDocNo: pick(enrollSide.monkDocNo, birthSide.monkDocNo),
+    studentRole: pick(enrollSide.studentRole, birthSide.studentRole),
+    studyPlace: pick(enrollSide.studyPlace, birthSide.studyPlace) || 'វត្តខេមវ័ន (បឹងស្នាយ)',
+    status: pick(enrollSide.status, birthSide.status) || 'ថ្មី',
+    dob: pick(birthSide.dob, enrollSide.dob),
+    age: pick(birthSide.age, enrollSide.age),
+    village: pick(birthSide.village, enrollSide.village),
+    commune: pick(birthSide.commune, enrollSide.commune),
+    district: pick(birthSide.district, enrollSide.district),
+    province: pick(birthSide.province, enrollSide.province),
+    fatherName: pick(birthSide.fatherName, enrollSide.fatherName),
+    motherName: pick(birthSide.motherName, enrollSide.motherName),
+    fatherVillage: pick(birthSide.fatherVillage, enrollSide.fatherVillage),
+    fatherCommune: pick(birthSide.fatherCommune, enrollSide.fatherCommune),
+    fatherDistrict: pick(birthSide.fatherDistrict, enrollSide.fatherDistrict),
+    fatherProvince: pick(birthSide.fatherProvince, enrollSide.fatherProvince),
+    motherVillage: pick(birthSide.motherVillage, enrollSide.motherVillage),
+    motherCommune: pick(birthSide.motherCommune, enrollSide.motherCommune),
+    motherDistrict: pick(birthSide.motherDistrict, enrollSide.motherDistrict),
+    motherProvince: pick(birthSide.motherProvince, enrollSide.motherProvince),
+    guardianVillage: pick(birthSide.guardianVillage, enrollSide.guardianVillage),
+    guardianCommune: pick(birthSide.guardianCommune, enrollSide.guardianCommune),
+    guardianDistrict: pick(birthSide.guardianDistrict, enrollSide.guardianDistrict),
+    guardianProvince: pick(birthSide.guardianProvince, enrollSide.guardianProvince),
+    guardianPhone: pick(enrollSide.guardianPhone, birthSide.guardianPhone),
+    guardianPhoneOwner: enrollSide.guardianPhone ? enrollSide.guardianPhoneOwner || 'parents' : birthSide.guardianPhoneOwner || 'parents',
+    secondaryPhone: pick(enrollSide.secondaryPhone, birthSide.secondaryPhone),
+    secondaryPhoneOwner: enrollSide.secondaryPhone ? enrollSide.secondaryPhoneOwner || 'abbot' : birthSide.secondaryPhoneOwner || 'abbot',
+    thirdPhone: pick(enrollSide.thirdPhone, birthSide.thirdPhone),
+    thirdPhoneOwner: enrollSide.thirdPhone ? enrollSide.thirdPhoneOwner || 'abbot' : birthSide.thirdPhoneOwner || 'abbot'
+  };
+}
+
+function createPairRecord({
+  enrollPhoto = null,
+  birthCertPhoto = null,
+  gradeKey = 'k',
+  fromLiveCamera = false,
+  status = 'pending',
+  stage = 'pending',
+  progressPct = 0,
+  progressLabel = '',
+  scanStartedAt = 0,
+  matchReason = ''
+}) {
   return {
     id: `pair-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     isPair: true,
-    status: 'pending',
-    stage: 'pending',
+    status,
+    stage,
+    progressPct,
+    progressLabel,
+    scanStartedAt,
+    readingStartedAt: 0,
+    matchReason,
     saved: false,
     error: '',
     fromLiveCamera,
@@ -116,19 +196,38 @@ function createPairRecord({ enrollPhoto = null, birthCertPhoto = null, gradeKey 
     rawGender: '',
     fatherName: '',
     motherName: '',
+    fatherAddress: { village: '', commune: '', district: '', province: '' },
+    motherAddress: { village: '', commune: '', district: '', province: '' },
+    guardianAddressSource: '',
     gradeKey,
     defaultStatus: 'ថ្មី',
     profile: createEmptyProfile()
   };
 }
 
+function extractDataUrl(raw) {
+  if (!raw) return '';
+  if (typeof raw === 'string') return raw;
+  if (typeof raw === 'object' && typeof raw.dataUrl === 'string') return raw.dataUrl;
+  return '';
+}
+
+function normalizePhotoEntry(photo) {
+  if (!photo) return null;
+  const previewUrl = extractDataUrl(photo.previewUrl);
+  if (!previewUrl) return null;
+  if (previewUrl === photo.previewUrl) return photo;
+  return { ...photo, previewUrl };
+}
+
 // Defensive helpers so any legacy single-sheet item in memory never breaks rendering
 function getEnrollPhoto(item) {
   if (!item) return null;
-  if (item.enrollPhoto) return item.enrollPhoto;
-  if (!item.isPair && item.previewUrl && item.docType === 'enroll_form') {
+  if (item.enrollPhoto) return normalizePhotoEntry(item.enrollPhoto);
+  const legacyUrl = extractDataUrl(item.previewUrl);
+  if (!item.isPair && legacyUrl && item.docType === 'enroll_form') {
     return {
-      previewUrl: item.previewUrl,
+      previewUrl: legacyUrl,
       fileName: item.fileName || 'enroll.jpg',
       fileSize: item.fileSize || 0,
       rotatedDegrees: item.rotatedDegrees || 0
@@ -139,10 +238,11 @@ function getEnrollPhoto(item) {
 
 function getBirthPhoto(item) {
   if (!item) return null;
-  if (item.birthCertPhoto) return item.birthCertPhoto;
-  if (!item.isPair && item.previewUrl && item.docType !== 'enroll_form') {
+  if (item.birthCertPhoto) return normalizePhotoEntry(item.birthCertPhoto);
+  const legacyUrl = extractDataUrl(item.previewUrl);
+  if (!item.isPair && legacyUrl && item.docType !== 'enroll_form') {
     return {
-      previewUrl: item.previewUrl,
+      previewUrl: legacyUrl,
       fileName: item.fileName || 'birth-cert.jpg',
       fileSize: item.fileSize || 0,
       rotatedDegrees: item.rotatedDegrees || 0
@@ -185,26 +285,38 @@ export default function BirthCertificateScanPanel({
   const [isDragging, setIsDragging] = useState(false);
   const [zoomTarget, setZoomTarget] = useState(null); // { itemId, slot: 'enroll' | 'birth' } | null
   const [committingIds, setCommittingIds] = useState(() => new Set());
-  const [slotUploadTarget, setSlotUploadTarget] = useState(null); // { itemId, slot: 'enroll' | 'birth' } | null
+  const [scanNowMs, setScanNowMs] = useState(() => Date.now());
+  const [organizingState, setOrganizingState] = useState(null); // { pct, stage, doneCount, totalCount, label, startedAt } | null
+  const [lastSortBanner, setLastSortBanner] = useState('');
+  const [highlightedCardId, setHighlightedCardId] = useState('');
 
-  // Continuous Paired Live Camera Modal state
+  // Continuous Free-Order Live Camera Modal state (also supports 1-shot missing-slot capture!)
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraFacing, setCameraFacing] = useState('environment');
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState('');
-  const [cameraStep, setCameraStep] = useState('enroll'); // 'enroll' | 'birth'
-  const [draftPair, setDraftPair] = useState({ enrollPhoto: null, birthCertPhoto: null });
-  const [sessionPairIds, setSessionPairIds] = useState([]);
+  const [cameraSlotTarget, setCameraSlotTarget] = useState(null); // { itemId, slot: 'enroll' | 'birth', studentName } | null
+  const [cameraSessionSheets, setCameraSessionSheets] = useState([]);
   const [shutterFlash, setShutterFlash] = useState(false);
   const [cameraNotice, setCameraNotice] = useState('');
 
   const batchUploadRef = useRef(null);
   const slotFileInputRef = useRef(null);
+  const slotCameraInputRef = useRef(null);
+  const slotUploadTargetRef = useRef(null);
   const nativeCameraFallbackRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const noticeTimerRef = useRef(null);
+  const highlightTimerRef = useRef(null);
   const processingIdsRef = useRef(new Set());
+  const organizingRef = useRef(false);
+  const processFreeOrderSheetsRef = useRef(null);
+  const pendingAutoScanBufferRef = useRef([]);
+  const cameraSessionSheetsRef = useRef([]);
+  const queueRef = useRef(queue);
+  queueRef.current = queue;
+  const cardRefs = useRef({});
   const mountedRef = useRef(true);
 
   const stopCameraStream = useCallback(() => {
@@ -230,6 +342,7 @@ export default function BirthCertificateScanPanel({
       mountedRef.current = false;
       stopCameraStream();
       if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
     };
   }, [stopCameraStream]);
 
@@ -333,9 +446,14 @@ export default function BirthCertificateScanPanel({
     };
   }, [cameraOpen, cameraFacing, stopCameraStream]);
 
-  // Run combined 2-sheet paired AI OCR for 1 student
+  // Run combined 2-sheet paired AI OCR for 1 student (also auto-merges solo uploads into an existing unsaved opposite-slot card of the same student!)
   const runPairScanForItem = useCallback(
-    async (itemId, enrollPhoto, birthCertPhoto, { skipAutoOrient = false, monkDefault = true } = {}) => {
+    async (
+      itemId,
+      enrollPhoto,
+      birthCertPhoto,
+      { skipAutoOrient = false, skipPreClassify = false, monkDefault = true } = {}
+    ) => {
       if (processingIdsRef.current.has(itemId)) return;
       processingIdsRef.current.add(itemId);
 
@@ -346,7 +464,20 @@ export default function BirthCertificateScanPanel({
         );
       };
 
-      patchItem({ status: 'scanning', stage: skipAutoOrient ? 'reading' : 'orienting', error: '' });
+      const startedAt = Date.now();
+      patchItem({
+        status: 'scanning',
+        stage: skipPreClassify ? 'preparing' : 'orienting',
+        progressPct: skipPreClassify ? 36 : 5,
+        progressLabel: skipPreClassify
+          ? 'ញែកប្រភេទ & ចាប់គូរួច — កំពុងពង្រីករូបច្បាស់...'
+          : skipAutoOrient
+            ? 'កំពុងផ្ទៀងប្រភេទក្រដាស និងពង្រីករូប...'
+            : 'កំពុងពិនិត្យទិស និងប្រភេទក្រដាសទាំង ២ សន្លឹក...',
+        scanStartedAt: startedAt,
+        readingStartedAt: 0,
+        error: ''
+      });
 
       try {
         const res = await scanStudentDocumentPair({
@@ -357,12 +488,30 @@ export default function BirthCertificateScanPanel({
           referenceYear: yNum,
           monkMaleDefault: monkDefault,
           skipAutoOrient,
-          onStage: (stage) => patchItem({ stage })
+          skipPreClassify,
+          onStage: (stage) =>
+            patchItem((prev) => ({
+              ...prev,
+              stage,
+              ...(stage === 'reading' && !prev.readingStartedAt ? { readingStartedAt: Date.now() } : {})
+            })),
+          onProgress: ({ pct, stage, label } = {}) =>
+            patchItem((prev) => ({
+              ...prev,
+              stage: stage || prev.stage,
+              progressPct: Math.max(Number(prev.progressPct) || 0, Number(pct) || 0),
+              progressLabel: label || prev.progressLabel,
+              ...(stage === 'reading' && !prev.readingStartedAt ? { readingStartedAt: Date.now() } : {})
+            }))
         });
 
-        patchItem((prev) => {
-          const prevEnroll = getEnrollPhoto(prev);
-          const prevBirth = getBirthPhoto(prev);
+        if (!mountedRef.current) return;
+        setQueue((prev) => {
+          const targetIdx = prev.findIndex((it) => it.id === itemId);
+          if (targetIdx < 0) return prev;
+          const curItem = prev[targetIdx];
+          const prevEnroll = getEnrollPhoto(curItem);
+          const prevBirth = getBirthPhoto(curItem);
           const nextEnroll = res.enrollDataUrl
             ? {
                 ...(res.swappedOrder ? prevBirth || prevEnroll : prevEnroll || prevBirth),
@@ -376,11 +525,21 @@ export default function BirthCertificateScanPanel({
               }
             : null;
 
-          return {
-            ...prev,
+          const nextProfile = {
+            ...createEmptyProfile(),
+            ...res.profile,
+            fatherName: res.fatherName || res.profile?.fatherName || '',
+            motherName: res.motherName || res.profile?.motherName || '',
+            status: curItem.defaultStatus || 'ថ្មី'
+          };
+
+          const updatedCard = {
+            ...curItem,
             isPair: true,
             status: 'ready',
             stage: 'done',
+            progressPct: 100,
+            progressLabel: 'រួចរាល់ ១០០%',
             error: '',
             enrollPhoto: nextEnroll,
             birthCertPhoto: nextBirth,
@@ -392,18 +551,74 @@ export default function BirthCertificateScanPanel({
                 : nextEnroll
                   ? 'ពាក្យសុំចូលរៀន'
                   : 'សំបុត្រកំណើត'),
-            gradeKey: res.detectedGradeKey || prev.gradeKey,
+            gradeKey: res.detectedGradeKey || curItem.gradeKey,
             rawGender: res.rawGender || '',
             fatherName: res.fatherName || '',
             motherName: res.motherName || '',
-            profile: {
-              ...createEmptyProfile(),
-              ...res.profile,
-              fatherName: res.fatherName || res.profile?.fatherName || '',
-              motherName: res.motherName || res.profile?.motherName || '',
-              status: prev.defaultStatus || 'ថ្មី'
-            }
+            fatherAddress: res.fatherAddress || { village: '', commune: '', district: '', province: '' },
+            motherAddress: res.motherAddress || { village: '', commune: '', district: '', province: '' },
+            guardianAddressSource: res.guardianAddressSource || '',
+            profile: nextProfile
           };
+
+          // Bonus Smart Merge: if this is a 1-sheet solo card and another unsaved ready solo card
+          // in the queue already holds the OPPOSITE sheet of the EXACT same student, merge them into 1 card!
+          const isSoloNew = Boolean(nextEnroll) !== Boolean(nextBirth);
+          const newNameKey = normalizeNameKey(nextProfile.name);
+          const newDob = String(nextProfile.dob || '').trim();
+          if (isSoloNew && (newNameKey || newDob)) {
+            const partnerIdx = prev.findIndex((other, idx) => {
+              if (idx === targetIdx || other.saved || other.status !== 'ready') return false;
+              const oEnroll = getEnrollPhoto(other);
+              const oBirth = getBirthPhoto(other);
+              const oppositeSlot =
+                (Boolean(nextEnroll) && !nextBirth && !oEnroll && Boolean(oBirth)) ||
+                (!nextEnroll && Boolean(nextBirth) && Boolean(oEnroll) && !oBirth);
+              if (!oppositeSlot) return false;
+              const otherNameKey = normalizeNameKey(other.profile?.name);
+              const otherDob = String(other.profile?.dob || '').trim();
+              if (newNameKey && otherNameKey && newNameKey === otherNameKey) return true;
+              if (newDob && otherDob && newDob === otherDob && newNameKey && otherNameKey) {
+                // Same exact DOB + shared surname prefix (handles 1-char handwriting difference)
+                const s1 = String(nextProfile.name || '').trim().split(/\s+/)[0] || '';
+                const s2 = String(other.profile?.name || '').trim().split(/\s+/)[0] || '';
+                if (s1 && s2 && (s1 === s2 || newNameKey.slice(0, 3) === otherNameKey.slice(0, 3))) return true;
+              }
+              return false;
+            });
+
+            if (partnerIdx >= 0) {
+              const partner = prev[partnerIdx];
+              const incomingIsBirth = Boolean(nextBirth && !nextEnroll);
+              const mergedProfile = mergeTwoStudentProfiles(partner.profile, nextProfile, incomingIsBirth);
+              const mergedEnroll = nextEnroll || getEnrollPhoto(partner);
+              const mergedBirth = nextBirth || getBirthPhoto(partner);
+              const mergedCard = {
+                ...partner,
+                isPair: true,
+                status: 'ready',
+                stage: 'done',
+                progressPct: 100,
+                progressLabel: 'រួចរាល់ ១០០%',
+                error: '',
+                enrollPhoto: mergedEnroll,
+                birthCertPhoto: mergedBirth,
+                docType: 'paired',
+                docKind: 'ពាក្យចូលរៀន + សំបុត្រកំណើត',
+                gradeKey: incomingIsBirth ? (partner.gradeKey || updatedCard.gradeKey) : (updatedCard.gradeKey || partner.gradeKey),
+                fatherName: mergedProfile.fatherName || partner.fatherName || updatedCard.fatherName || '',
+                motherName: mergedProfile.motherName || partner.motherName || updatedCard.motherName || '',
+                fatherAddress: incomingIsBirth ? updatedCard.fatherAddress : partner.fatherAddress,
+                motherAddress: incomingIsBirth ? updatedCard.motherAddress : partner.motherAddress,
+                profile: mergedProfile
+              };
+              return prev
+                .map((it, idx) => (idx === partnerIdx ? mergedCard : it))
+                .filter((_, idx) => idx !== targetIdx);
+            }
+          }
+
+          return prev.map((it, idx) => (idx === targetIdx ? updatedCard : it));
         });
       } catch (err) {
         patchItem({
@@ -418,50 +633,193 @@ export default function BirthCertificateScanPanel({
     [setQueue, yNum]
   );
 
-  // Commit a photo into the live camera's active 2-sheet pair state machine
-  const pushPhotoToCameraPair = useCallback(
+  // Master Free-Order Instant Auto-Scan Engine:
+  // 1) Auto-classifies EVERY sheet (`enroll_form` vs `birth_cert`) + auto-orients upright
+  // 2) Auto-pairs sheets belonging to the SAME student (never mixes different monks!)
+  // 3) Immediately creates properly-slotted student cards & runs full OCR in parallel (concurrency 2)
+  // Safely queues concurrent uploads via pendingAutoScanBufferRef so zero files are ever dropped!
+  const processFreeOrderSheets = useCallback(
+    async (incomingSheets = []) => {
+      if (!canEdit) return;
+      const flatSheets = (incomingSheets || []).filter((s) => Boolean(s?.photo?.previewUrl));
+      if (flatSheets.length === 0) return;
+
+      if (organizingRef.current) {
+        pendingAutoScanBufferRef.current.push(...flatSheets);
+        return;
+      }
+
+      organizingRef.current = true;
+      const startedAt = Date.now();
+      setLastSortBanner('');
+      setOrganizingState({
+        pct: 8,
+        stage: 'classifying',
+        doneCount: 0,
+        totalCount: flatSheets.length,
+        label: `កំពុងញែក & ចាប់គូឯកសារ (${fmtNum(flatSheets.length)} សន្លឹក)...`,
+        startedAt
+      });
+
+      let createdRecords = [];
+      let packets = [];
+      try {
+        const res = await organizeAndPairStagedSheets(flatSheets, {
+          onProgress: (info) => {
+            if (!mountedRef.current) return;
+            setOrganizingState((prev) => ({
+              ...(prev || { startedAt }),
+              ...info
+            }));
+          }
+        });
+        if (!mountedRef.current) return;
+
+        packets = res.packets || [];
+        const scanBootMs = Date.now();
+        createdRecords = packets.map((pkt) =>
+          createPairRecord({
+            enrollPhoto: pkt.enrollPhoto,
+            birthCertPhoto: pkt.birthCertPhoto,
+            gradeKey: defaultGradeKey,
+            fromLiveCamera: false,
+            status: 'scanning',
+            stage: 'preparing',
+            progressPct: 38,
+            progressLabel: 'ញែកប្រភេទ & រៀបគូរួច — កំពុងអានទិន្នន័យ...',
+            scanStartedAt: scanBootMs,
+            matchReason: pkt.matchReason || ''
+          })
+        );
+
+        setQueue((prev) => [...prev, ...createdRecords]);
+      } catch (err) {
+        if (mountedRef.current) {
+          setLastSortBanner(`⚠️ ${err?.message || 'មិនអាចញែកឯកសារបានទេ — សូមសាកម្ដងទៀត'}`);
+        }
+      } finally {
+        if (mountedRef.current) setOrganizingState(null);
+        organizingRef.current = false;
+      }
+
+      // Launch OCR for this organized batch right away (non-blocking if more uploads arrive!)
+      const runBatchOcr = async () => {
+        if (createdRecords.length === 0) return;
+        const concurrency = 2;
+        let cursor = 0;
+        const worker = async () => {
+          while (cursor < createdRecords.length) {
+            const idx = cursor++;
+            const rec = createdRecords[idx];
+            const pkt = packets[idx];
+            await runPairScanForItem(rec.id, rec.enrollPhoto, rec.birthCertPhoto, {
+              skipAutoOrient: Boolean(pkt?.preClassified),
+              skipPreClassify: Boolean(pkt?.preClassified),
+              monkDefault: true
+            });
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(concurrency, createdRecords.length) }, worker));
+      };
+
+      // Drain any sheets uploaded while Phase 1 was organizing
+      const buffered = pendingAutoScanBufferRef.current.splice(0);
+      await Promise.all([
+        runBatchOcr(),
+        buffered.length > 0 && processFreeOrderSheetsRef.current
+          ? processFreeOrderSheetsRef.current(buffered)
+          : Promise.resolve()
+      ]);
+    },
+    [canEdit, defaultGradeKey, fmtNum, runPairScanForItem, setQueue]
+  );
+
+  useEffect(() => {
+    processFreeOrderSheetsRef.current = processFreeOrderSheets;
+  }, [processFreeOrderSheets]);
+
+  // Attach a photo (from Upload or Camera) directly into a missing slot on an existing student card & auto-rescan!
+  const attachPhotoToSlotAndRescan = useCallback(
+    async (target, photoObj) => {
+      if (!target || !photoObj || !canEdit) return;
+      const existingCard = (queueRef.current || []).find((it) => it.id === target.itemId);
+      if (!existingCard) return;
+
+      const nextEnroll = target.slot === 'enroll' ? photoObj : getEnrollPhoto(existingCard);
+      const nextBirth = target.slot === 'birth' ? photoObj : getBirthPhoto(existingCard);
+
+      setQueue((prev) =>
+        prev.map((it) => {
+          if (it.id !== target.itemId) return it;
+          return {
+            ...it,
+            isPair: true,
+            enrollPhoto: nextEnroll,
+            birthCertPhoto: nextBirth,
+            docType: nextEnroll && nextBirth ? 'paired' : nextEnroll ? 'enroll_form' : 'birth_cert',
+            docKind:
+              nextEnroll && nextBirth
+                ? 'ពាក្យចូលរៀន + សំបុត្រកំណើត'
+                : nextEnroll
+                  ? 'ពាក្យសុំចូលរៀន'
+                  : 'សំបុត្រកំណើត'
+          };
+        })
+      );
+
+      await runPairScanForItem(target.itemId, nextEnroll, nextBirth, {
+        skipAutoOrient: false,
+        skipPreClassify: false,
+        monkDefault: true
+      });
+    },
+    [canEdit, runPairScanForItem, setQueue]
+  );
+
+  const openSlotCamera = useCallback(
+    (item, slotKey) => {
+      if (!canEdit || !item) return;
+      const target = {
+        itemId: item.id,
+        slot: slotKey,
+        studentName: String(item.profile?.name || '').trim()
+      };
+      slotUploadTargetRef.current = target;
+      // On Mobile non-HTTPS LAN (where getUserMedia is unavailable), open phone's native camera directly in 1 tap!
+      if (isMobile && !navigator?.mediaDevices?.getUserMedia) {
+        slotCameraInputRef.current?.click();
+        return;
+      }
+      setCameraSlotTarget(target);
+      cameraSessionSheetsRef.current = [];
+      setCameraSessionSheets([]);
+      setCameraOpen(true);
+    },
+    [canEdit, isMobile]
+  );
+
+  // Free-Order Continuous Camera capture (or instant 1-shot missing-slot capture!)
+  const pushPhotoToFreeCameraQueue = useCallback(
     (photoObj) => {
       if (!photoObj) return;
-      if (cameraStep === 'enroll') {
-        if (draftPair.birthCertPhoto) {
-          // Both sheets ready -> commit student pair and jump to next student!
-          const record = createPairRecord({
-            enrollPhoto: photoObj,
-            birthCertPhoto: draftPair.birthCertPhoto,
-            gradeKey: defaultGradeKey,
-            fromLiveCamera: true
-          });
-          setQueue((prev) => [...prev, record]);
-          setSessionPairIds((prev) => [...prev, record.id]);
-          setDraftPair({ enrollPhoto: null, birthCertPhoto: null });
-          setCameraStep('enroll');
-          showCameraToast(`✓ គ្រប់ ២ សន្លឹក! បន្តថតសិស្សបន្ទាប់`);
-        } else {
-          // Sheet 1 done -> immediately advance to Sheet 2 (Birth Cert) for the SAME person!
-          setDraftPair({ enrollPhoto: photoObj, birthCertPhoto: null });
-          setCameraStep('birth');
-          showCameraToast('✓ បានពាក្យចូលរៀន → បន្តថតសំបុត្រកំណើត');
-        }
-      } else {
-        // Sheet 2 captured -> commit student pair (with Sheet 1 if captured, or Sheet 2 alone) & advance to next student!
-        const record = createPairRecord({
-          enrollPhoto: draftPair.enrollPhoto || null,
-          birthCertPhoto: photoObj,
-          gradeKey: defaultGradeKey,
-          fromLiveCamera: true
-        });
-        setQueue((prev) => [...prev, record]);
-        setSessionPairIds((prev) => [...prev, record.id]);
-        setDraftPair({ enrollPhoto: null, birthCertPhoto: null });
-        setCameraStep('enroll');
-        showCameraToast(
-          draftPair.enrollPhoto
-            ? '✓ គ្រប់ ២ សន្លឹក! បន្តថតសិស្សបន្ទាប់'
-            : '✓ បានសំបុត្រកំណើត! បន្តថតសិស្សបន្ទាប់'
-        );
+      if (cameraSlotTarget) {
+        const target = cameraSlotTarget;
+        setCameraSlotTarget(null);
+        setCameraOpen(false);
+        stopCameraStream();
+        attachPhotoToSlotAndRescan(target, photoObj);
+        return;
       }
+      const entry = {
+        id: `cam-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        photo: photoObj
+      };
+      const nextList = [...cameraSessionSheetsRef.current, entry];
+      cameraSessionSheetsRef.current = nextList;
+      setCameraSessionSheets(nextList);
+      showCameraToast(`✓ បានថតសន្លឹកទី ${fmtNum(nextList.length)} — បន្តថតសន្លឹកបន្ទាប់!`);
     },
-    [cameraStep, draftPair, defaultGradeKey, setQueue, showCameraToast]
+    [attachPhotoToSlotAndRescan, cameraSlotTarget, fmtNum, showCameraToast, stopCameraStream]
   );
 
   const handleCameraSnap = useCallback(() => {
@@ -474,86 +832,33 @@ export default function BirthCertificateScanPanel({
       if (mountedRef.current) setShutterFlash(false);
     }, 120);
 
-    pushPhotoToCameraPair({
+    pushPhotoToFreeCameraQueue({
       previewUrl: snap.dataUrl,
-      fileName: `cam-${cameraStep}-${Date.now()}.jpg`,
+      fileName: `cam-sheet-${Date.now()}.jpg`,
       fileSize: snap.approxBytes || 0,
       rotatedDegrees: 0
     });
-  }, [cameraReady, cameraStep, pushPhotoToCameraPair]);
-
-  const handleCameraSkipStep = useCallback(() => {
-    if (cameraStep === 'enroll') {
-      setCameraStep('birth');
-      showCameraToast('រំលងពាក្យចូលរៀន → ថតសំបុត្រកំណើត');
-    } else if (draftPair.enrollPhoto) {
-      // Save partial 1-sheet student (enroll only) and jump to next student
-      const record = createPairRecord({
-        enrollPhoto: draftPair.enrollPhoto,
-        birthCertPhoto: null,
-        gradeKey: defaultGradeKey,
-        fromLiveCamera: true
-      });
-      setQueue((prev) => [...prev, record]);
-      setSessionPairIds((prev) => [...prev, record.id]);
-      setDraftPair({ enrollPhoto: null, birthCertPhoto: null });
-      setCameraStep('enroll');
-      showCameraToast('✓ រក្សាទុក ១ សន្លឹក → បន្តសិស្សបន្ទាប់');
-    } else {
-      setCameraStep('enroll');
-    }
-  }, [cameraStep, draftPair, defaultGradeKey, setQueue, showCameraToast]);
+  }, [cameraReady, pushPhotoToFreeCameraQueue]);
 
   const handleCameraUndoLast = useCallback(() => {
-    if (draftPair.enrollPhoto && !draftPair.birthCertPhoto) {
-      setDraftPair({ enrollPhoto: null, birthCertPhoto: null });
-      setCameraStep('enroll');
-      showCameraToast('បានលុបរូបមុន — ថតពាក្យចូលរៀនម្ដងទៀត');
-      return;
-    }
-    if (draftPair.birthCertPhoto && !draftPair.enrollPhoto) {
-      setDraftPair({ enrollPhoto: null, birthCertPhoto: null });
-      setCameraStep('birth');
-      showCameraToast('បានលុបរូបមុន — ថតសំបុត្រកំណើតម្ដងទៀត');
-      return;
-    }
-    if (sessionPairIds.length > 0) {
-      const lastId = sessionPairIds[sessionPairIds.length - 1];
-      const existing = queue.find((it) => it.id === lastId && it.status === 'pending');
-      if (existing) {
-        setQueue((prev) => prev.filter((it) => it.id !== lastId));
-        setSessionPairIds((prev) => prev.slice(0, -1));
-        if (existing.enrollPhoto && existing.birthCertPhoto) {
-          // Keep Sheet 1, let user retake Sheet 2
-          setDraftPair({ enrollPhoto: existing.enrollPhoto, birthCertPhoto: null });
-          setCameraStep('birth');
-          showCameraToast('ថតសំបុត្រកំណើតរបស់សិស្សមុនម្ដងទៀត');
-        } else {
-          setDraftPair({ enrollPhoto: null, birthCertPhoto: null });
-          setCameraStep('enroll');
-          showCameraToast('បានដកសិស្សមុនចេញ — ថតម្ដងទៀត');
-        }
-      }
-    }
-  }, [draftPair, sessionPairIds, queue, setQueue, showCameraToast]);
+    if (cameraSessionSheetsRef.current.length === 0) return;
+    const nextList = cameraSessionSheetsRef.current.slice(0, -1);
+    cameraSessionSheetsRef.current = nextList;
+    setCameraSessionSheets(nextList);
+    showCameraToast('បានលុបសន្លឹកមុន — អាចថតម្ដងទៀត');
+  }, [showCameraToast]);
 
   const handleCloseCamera = useCallback(() => {
-    // Save any half-captured student so nothing is ever lost
-    if (draftPair.enrollPhoto || draftPair.birthCertPhoto) {
-      const record = createPairRecord({
-        enrollPhoto: draftPair.enrollPhoto || null,
-        birthCertPhoto: draftPair.birthCertPhoto || null,
-        gradeKey: defaultGradeKey,
-        fromLiveCamera: true
-      });
-      setQueue((prev) => [...prev, record]);
-      setDraftPair({ enrollPhoto: null, birthCertPhoto: null });
-    }
-    setCameraStep('enroll');
-    setSessionPairIds([]);
+    const captured = cameraSessionSheetsRef.current;
+    cameraSessionSheetsRef.current = [];
+    setCameraSessionSheets([]);
+    setCameraSlotTarget(null);
     setCameraOpen(false);
     stopCameraStream();
-  }, [draftPair, defaultGradeKey, setQueue, stopCameraStream]);
+    if (captured.length > 0) {
+      processFreeOrderSheets(captured);
+    }
+  }, [processFreeOrderSheets, stopCameraStream]);
 
   // PC keyboard shortcuts while camera modal is open (Space/Enter = snap, Esc = done)
   useEffect(() => {
@@ -575,10 +880,12 @@ export default function BirthCertificateScanPanel({
     const file = Array.from(rawFiles || []).find((f) => f && /^image\//i.test(f.type || 'image/jpeg'));
     if (!file) return;
     try {
-      const dataUrl = await fileToBase64(file);
-      pushPhotoToCameraPair({
+      const result = await fileToBase64(file);
+      const dataUrl = extractDataUrl(result);
+      if (!dataUrl) return;
+      pushPhotoToFreeCameraQueue({
         previewUrl: dataUrl,
-        fileName: file.name || `cam-${cameraStep}.jpg`,
+        fileName: file.name || `cam-sheet-${Date.now()}.jpg`,
         fileSize: file.size || 0,
         rotatedDegrees: 0
       });
@@ -587,133 +894,71 @@ export default function BirthCertificateScanPanel({
     }
   };
 
-  // Stage uploaded/dropped/pasted files as Auto-Paired Student Packets (2 photos in order = 1 Person!)
+  // Instant Auto-Scan on Upload / Drop / Ctrl+V Paste — zero staging tray waiting!
   const stageUploadedFilesAsPairs = useCallback(
     async (rawFiles) => {
       if (!canEdit) return;
       const files = Array.from(rawFiles || []).filter((f) => f && /^image\//i.test(f.type || 'image/jpeg'));
       if (files.length === 0) return;
 
-      const photos = [];
+      const sheets = [];
       for (const file of files) {
         try {
-          const dataUrl = await fileToBase64(file);
-          photos.push({
-            previewUrl: dataUrl,
-            fileName: file.name || 'student-doc.jpg',
-            fileSize: file.size || 0,
-            rotatedDegrees: 0
+          const result = await fileToBase64(file);
+          const dataUrl = extractDataUrl(result);
+          if (!dataUrl) continue;
+          sheets.push({
+            id: `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            photo: {
+              previewUrl: dataUrl,
+              fileName: file.name || 'student-doc.jpg',
+              fileSize: file.size || 0,
+              rotatedDegrees: 0
+            }
           });
         } catch {
           // skip unreadable file
         }
       }
-      if (photos.length === 0 || !mountedRef.current) return;
-
-      setQueue((prev) => {
-        const next = [...prev];
-        let idx = 0;
-
-        // If user uploaded 1 photo and the last pending student packet is missing its 2nd sheet, pair it right into that student!
-        if (photos.length === 1 && next.length > 0) {
-          const lastPendingIdx = [...next]
-            .map((it, i) => ({ it, i }))
-            .reverse()
-            .find(({ it }) => it.status === 'pending' && (!getEnrollPhoto(it) || !getBirthPhoto(it)))?.i;
-          if (typeof lastPendingIdx === 'number') {
-            const target = next[lastPendingIdx];
-            const curEnroll = getEnrollPhoto(target);
-            const curBirth = getBirthPhoto(target);
-            next[lastPendingIdx] = {
-              ...target,
-              isPair: true,
-              enrollPhoto: curEnroll || photos[0],
-              birthCertPhoto: curEnroll ? curBirth || photos[0] : curBirth,
-              docType: 'paired',
-              docKind: 'ពាក្យចូលរៀន + សំបុត្រកំណើត'
-            };
-            return next;
-          }
-        }
-
-        // Pair consecutive photos 2-by-2 => 1 Student Packet per pair!
-        while (idx < photos.length) {
-          const first = photos[idx++];
-          const second = idx < photos.length ? photos[idx++] : null;
-          next.push(
-            createPairRecord({
-              enrollPhoto: first,
-              birthCertPhoto: second,
-              gradeKey: defaultGradeKey,
-              fromLiveCamera: false
-            })
-          );
-        }
-        return next;
-      });
+      if (sheets.length === 0 || !mountedRef.current) return;
+      await processFreeOrderSheets(sheets);
     },
-    [canEdit, defaultGradeKey, setQueue]
+    [canEdit, processFreeOrderSheets]
   );
 
-  // Attach/replace a specific slot (enroll or birth) on an existing student card
+  // Attach/replace a specific slot (enroll or birth) from file picker OR native mobile camera & auto-rescan!
   const handleReplaceSlotFile = async (rawFiles) => {
-    const target = slotUploadTarget;
-    setSlotUploadTarget(null);
+    const target = slotUploadTargetRef.current;
+    slotUploadTargetRef.current = null;
     if (!target || !canEdit) return;
     const file = Array.from(rawFiles || []).find((f) => f && /^image\//i.test(f.type || 'image/jpeg'));
     if (!file) return;
     try {
-      const dataUrl = await fileToBase64(file);
-      const photoObj = {
+      const result = await fileToBase64(file);
+      const dataUrl = extractDataUrl(result);
+      if (!dataUrl) return;
+      await attachPhotoToSlotAndRescan(target, {
         previewUrl: dataUrl,
         fileName: file.name || `${target.slot}.jpg`,
         fileSize: file.size || 0,
         rotatedDegrees: 0
-      };
-      setQueue((prev) =>
-        prev.map((it) => {
-          if (it.id !== target.itemId) return it;
-          const nextEnroll = target.slot === 'enroll' ? photoObj : getEnrollPhoto(it);
-          const nextBirth = target.slot === 'birth' ? photoObj : getBirthPhoto(it);
-          return {
-            ...it,
-            isPair: true,
-            enrollPhoto: nextEnroll,
-            birthCertPhoto: nextBirth,
-            docType: nextEnroll && nextBirth ? 'paired' : nextEnroll ? 'enroll_form' : 'birth_cert',
-            docKind:
-              nextEnroll && nextBirth
-                ? 'ពាក្យចូលរៀន + សំបុត្រកំណើត'
-                : nextEnroll
-                  ? 'ពាក្យសុំចូលរៀន'
-                  : 'សំបុត្រកំណើត'
-          };
-        })
-      );
+      });
     } catch {
       // ignore
     }
   };
 
-  // Batch-scan ALL staged pending student packets in parallel (2 students concurrently; 1 AI call per 2-sheet student!)
-  const handleStartScanAllPending = useCallback(async () => {
-    if (!canEdit) return;
-    const toScan = queue.filter((it) => it.status === 'pending' && !processingIdsRef.current.has(it.id));
-    if (toScan.length === 0) return;
-
-    const concurrency = 2;
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < toScan.length) {
-        const next = toScan[cursor++];
-        await runPairScanForItem(next.id, getEnrollPhoto(next), getBirthPhoto(next), {
-          skipAutoOrient: false,
-          monkDefault: true
-        });
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(concurrency, toScan.length) }, worker));
-  }, [canEdit, queue, runPairScanForItem]);
+  const scrollToMissingCard = useCallback((itemId) => {
+    const el = cardRefs.current?.[itemId];
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    setHighlightedCardId(itemId);
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) setHighlightedCardId('');
+    }, 1800);
+  }, []);
 
   // PC Clipboard Ctrl+V image paste support (auto-pairs into pending tray)
   useEffect(() => {
@@ -744,6 +989,55 @@ export default function BirthCertificateScanPanel({
           const autoAge = calculateAgeFromDob(value, yNum);
           if (autoAge) nextProfile.age = autoAge;
         }
+        // Keep legacy guardian* address fields synced with Father || Mother fallback
+        if (/^(father|mother)(Village|Commune|District|Province)$/.test(field)) {
+          const suffix = field.replace(/^(father|mother)/, '');
+          nextProfile[`guardian${suffix}`] =
+            nextProfile[`father${suffix}`] || nextProfile[`mother${suffix}`] || '';
+        }
+        return { ...it, profile: nextProfile };
+      })
+    );
+  };
+
+  const handleCopyParentAddress = (itemId, targetRole, sourceRole) => {
+    setQueue((prev) =>
+      prev.map((it) => {
+        if (it.id !== itemId) return it;
+        const p = it.profile || {};
+        const src =
+          sourceRole === 'father'
+            ? {
+                village: p.fatherVillage || '',
+                commune: p.fatherCommune || '',
+                district: p.fatherDistrict || '',
+                province: p.fatherProvince || ''
+              }
+            : sourceRole === 'mother'
+              ? {
+                  village: p.motherVillage || '',
+                  commune: p.motherCommune || '',
+                  district: p.motherDistrict || '',
+                  province: p.motherProvince || ''
+                }
+              : {
+                  village: p.village || '',
+                  commune: p.commune || '',
+                  district: p.district || '',
+                  province: p.province || ''
+                };
+        const prefix = targetRole === 'mother' ? 'mother' : 'father';
+        const nextProfile = {
+          ...p,
+          [`${prefix}Village`]: src.village,
+          [`${prefix}Commune`]: src.commune,
+          [`${prefix}District`]: src.district,
+          [`${prefix}Province`]: src.province
+        };
+        nextProfile.guardianVillage = nextProfile.fatherVillage || nextProfile.motherVillage || '';
+        nextProfile.guardianCommune = nextProfile.fatherCommune || nextProfile.motherCommune || '';
+        nextProfile.guardianDistrict = nextProfile.fatherDistrict || nextProfile.motherDistrict || '';
+        nextProfile.guardianProvince = nextProfile.fatherProvince || nextProfile.motherProvince || '';
         return { ...it, profile: nextProfile };
       })
     );
@@ -778,8 +1072,23 @@ export default function BirthCertificateScanPanel({
     );
   };
 
+  const handleRotatePendingSheet = async (item) => {
+    if (!item?.photo?.previewUrl) return;
+    const rot = await rotateImageDataUrl(item.photo.previewUrl, 90, 1600);
+    const updatedPhoto = {
+      ...item.photo,
+      previewUrl: rot?.dataUrl || item.photo.previewUrl,
+      rotatedDegrees: ((item.photo.rotatedDegrees || 0) + 90) % 360
+    };
+    setQueue((prev) => prev.map((it) => (it.id === item.id ? { ...it, photo: updatedPhoto } : it)));
+  };
+
   const handleRotateSlotPhoto = async (item, slot = 'enroll', rescanAfter = false) => {
     if (!item || processingIdsRef.current.has(item.id)) return;
+    if (slot === 'sheet' || item.status === 'pending_sheet') {
+      await handleRotatePendingSheet(item);
+      return;
+    }
     const curEnroll = getEnrollPhoto(item);
     const curBirth = getBirthPhoto(item);
     const targetPhoto = slot === 'enroll' ? curEnroll : curBirth;
@@ -805,6 +1114,7 @@ export default function BirthCertificateScanPanel({
     if (rescanAfter) {
       await runPairScanForItem(item.id, nextEnroll, nextBirth, {
         skipAutoOrient: true,
+        skipPreClassify: false,
         monkDefault: true
       });
     }
@@ -846,8 +1156,30 @@ export default function BirthCertificateScanPanel({
         name: trimmedName,
         dob: toArabicDigits(String(item.profile.dob || '')).trim(),
         age: toArabicDigits(String(item.profile.age || '')).trim(),
+        monkDocNo: toArabicDigits(String(item.profile.monkDocNo || '')).trim(),
+        studyPlace: String(item.profile.studyPlace || '').trim() || 'វត្តខេមវ័ន (បឹងស្នាយ)',
         fatherName: String(item.profile.fatherName || item.fatherName || '').trim(),
         motherName: String(item.profile.motherName || item.motherName || '').trim(),
+        fatherVillage: String(item.profile.fatherVillage || '').trim(),
+        fatherCommune: String(item.profile.fatherCommune || '').trim(),
+        fatherDistrict: String(item.profile.fatherDistrict || '').trim(),
+        fatherProvince: String(item.profile.fatherProvince || '').trim(),
+        motherVillage: String(item.profile.motherVillage || '').trim(),
+        motherCommune: String(item.profile.motherCommune || '').trim(),
+        motherDistrict: String(item.profile.motherDistrict || '').trim(),
+        motherProvince: String(item.profile.motherProvince || '').trim(),
+        guardianVillage: String(
+          item.profile.guardianVillage || item.profile.fatherVillage || item.profile.motherVillage || ''
+        ).trim(),
+        guardianCommune: String(
+          item.profile.guardianCommune || item.profile.fatherCommune || item.profile.motherCommune || ''
+        ).trim(),
+        guardianDistrict: String(
+          item.profile.guardianDistrict || item.profile.fatherDistrict || item.profile.motherDistrict || ''
+        ).trim(),
+        guardianProvince: String(
+          item.profile.guardianProvince || item.profile.fatherProvince || item.profile.motherProvince || ''
+        ).trim(),
         guardianPhone: toArabicDigits(String(item.profile.guardianPhone || '')).trim(),
         secondaryPhone: toArabicDigits(String(item.profile.secondaryPhone || '')).trim(),
         thirdPhone: toArabicDigits(String(item.profile.thirdPhone || '')).trim(),
@@ -878,23 +1210,9 @@ export default function BirthCertificateScanPanel({
     }
   };
 
-  const pendingItems = useMemo(
-    () => queue.filter((it) => it.status === 'pending'),
-    [queue]
-  );
-
   const scannedItems = useMemo(
-    () => queue.filter((it) => it.status !== 'pending'),
+    () => queue.filter((it) => it.status !== 'pending_sheet' && it.status !== 'pending'),
     [queue]
-  );
-
-  const totalPendingPhotos = useMemo(
-    () =>
-      pendingItems.reduce(
-        (sum, it) => sum + (getEnrollPhoto(it) ? 1 : 0) + (getBirthPhoto(it) ? 1 : 0),
-        0
-      ),
-    [pendingItems]
   );
 
   const readyUnsavedItems = useMemo(
@@ -902,6 +1220,7 @@ export default function BirthCertificateScanPanel({
       queue.filter(
         (it) =>
           !it.saved &&
+          it.status !== 'pending_sheet' &&
           it.status !== 'pending' &&
           it.status !== 'scanning' &&
           String(it.profile?.name || '').trim().length > 0
@@ -932,13 +1251,108 @@ export default function BirthCertificateScanPanel({
 
   const zoomItem = zoomTarget ? queue.find((it) => it.id === zoomTarget.itemId) : null;
   const zoomPhoto = zoomItem
-    ? zoomTarget.slot === 'enroll'
-      ? getEnrollPhoto(zoomItem)
-      : getBirthPhoto(zoomItem)
+    ? zoomTarget.slot === 'sheet'
+      ? normalizePhotoEntry(zoomItem.photo)
+      : zoomTarget.slot === 'enroll'
+        ? getEnrollPhoto(zoomItem)
+        : getBirthPhoto(zoomItem)
     : null;
   const scanningCount = queue.filter((it) => it.status === 'scanning').length;
-  const activeStudentNumber = pendingItems.length + 1;
-  const cameraCapturedStudentsTotal = pendingItems.length + (draftPair.enrollPhoto || draftPair.birthCertPhoto ? 1 : 0);
+
+  // Smooth live ticker ONLY while at least 1 student is actively scanning or organizing (0 CPU when idle)
+  useEffect(() => {
+    if (scanningCount <= 0 && !organizingState) return undefined;
+    setScanNowMs(Date.now());
+    const id = setInterval(() => {
+      if (mountedRef.current) setScanNowMs(Date.now());
+    }, 300);
+    return () => clearInterval(id);
+  }, [scanningCount, organizingState]);
+
+  // Compute honest milestone-driven % for a scanning item (real milestones 5->48% & 97->100%,
+  // smooth real-time asymptotic crawl capped strictly at 95% while awaiting Google AI response)
+  const getLiveScanProgress = useCallback(
+    (item) => {
+      const basePct = Math.max(5, Math.min(100, Number(item?.progressPct) || 5));
+      const startedAt = Number(item?.scanStartedAt) || scanNowMs;
+      const elapsedSec = Math.max(0, Math.floor((scanNowMs - startedAt) / 1000));
+      if (item?.status !== 'scanning') {
+        return { pct: item?.status === 'ready' ? 100 : 0, elapsedSec };
+      }
+      let livePct = basePct;
+      if (item.stage === 'reading' && item.readingStartedAt) {
+        const readSec = Math.max(0, (scanNowMs - item.readingStartedAt) / 1000);
+        const smoothAiPct = Math.min(95, 48 + Math.round(47 * (1 - Math.exp(-readSec / 6.5))));
+        livePct = Math.max(basePct, smoothAiPct);
+      } else if (item.stage === 'orienting') {
+        const orientSec = Math.max(0, (scanNowMs - startedAt) / 1000);
+        const smoothOrientPct = Math.min(28, basePct + Math.floor(orientSec * 4));
+        livePct = Math.max(basePct, smoothOrientPct);
+      } else if (item.stage === 'preparing') {
+        livePct = Math.max(basePct, 40);
+      }
+      return { pct: Math.min(99, livePct), elapsedSec };
+    },
+    [scanNowMs]
+  );
+
+  const avgScanningPct = useMemo(() => {
+    const active = queue.filter((it) => it.status === 'scanning');
+    if (active.length === 0) return 0;
+    const sum = active.reduce((acc, it) => acc + getLiveScanProgress(it).pct, 0);
+    return Math.round(sum / active.length);
+  }, [queue, getLiveScanProgress]);
+  const savedCount = scannedItems.filter((it) => Boolean(it.saved)).length;
+  const errorItems = useMemo(
+    () => scannedItems.filter((it) => it.status === 'error' && !it.saved),
+    [scannedItems]
+  );
+  const errorCount = errorItems.length;
+  const needsNameCount = scannedItems.filter(
+    (it) => !it.saved && it.status === 'ready' && !String(it.profile?.name || '').trim()
+  ).length;
+  const handleRetryAllErrors = useCallback(async () => {
+    if (!canEdit) return;
+    const toRetry = errorItems.filter((it) => !processingIdsRef.current.has(it.id));
+    if (toRetry.length === 0) return;
+    const concurrency = 2;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < toRetry.length) {
+        const next = toRetry[cursor++];
+        await runPairScanForItem(next.id, getEnrollPhoto(next), getBirthPhoto(next), {
+          skipAutoOrient: false,
+          monkDefault: true
+        });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, toRetry.length) }, worker));
+  }, [canEdit, errorItems, runPairScanForItem]);
+  const incompleteItems = useMemo(
+    () =>
+      scannedItems
+        .map((it, idx) => {
+          if (it.saved || it.status === 'scanning' || it.status === 'error') return null;
+          const hasE = Boolean(getEnrollPhoto(it));
+          const hasB = Boolean(getBirthPhoto(it));
+          if (hasE === hasB) return null;
+          return {
+            item: it,
+            index: idx,
+            name: String(it.profile?.name || '').trim() || `បុគ្គល #${fmtNum(idx + 1)}`,
+            missingSlot: hasE ? 'birth' : 'enroll',
+            missingLabel: hasE ? 'ខ្វះសំបុត្រកំណើត' : 'ខ្វះពាក្យចូលរៀន'
+          };
+        })
+        .filter(Boolean),
+    [scannedItems, fmtNum]
+  );
+
+  const lastCapturedSheetPhoto = useMemo(() => {
+    if (cameraSessionSheets.length === 0) return null;
+    return normalizePhotoEntry(cameraSessionSheets[cameraSessionSheets.length - 1]?.photo);
+  }, [cameraSessionSheets]);
+  const cameraCapturedSheetsTotal = cameraSessionSheets.length;
 
   return (
     <div className="no-print" style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14 }}>
@@ -958,6 +1372,17 @@ export default function BirthCertificateScanPanel({
         ref={slotFileInputRef}
         type="file"
         accept="image/*"
+        onChange={(e) => {
+          handleReplaceSlotFile(e.target.files);
+          e.target.value = '';
+        }}
+        style={{ display: 'none' }}
+      />
+      <input
+        ref={slotCameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
         onChange={(e) => {
           handleReplaceSlotFile(e.target.files);
           e.target.value = '';
@@ -1018,32 +1443,34 @@ export default function BirthCertificateScanPanel({
             <Lock size={16} /> ទិន្នន័យកំពុងចាក់សោ — សូមបើកសិទ្ធិកែជាមុនសិន
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 10 : 14, maxWidth: 700, margin: '0 auto' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 8 : 12, maxWidth: 660, margin: '0 auto' }}>
             <div
               style={{
                 display: 'grid',
                 gridTemplateColumns: '1fr 1fr',
-                gap: isMobile ? 10 : 18
+                gap: isMobile ? 10 : 16
               }}
             >
-              {/* Primary Hero Button: Continuous Paired Camera (1 Person = 2 Sheets back-to-back!) */}
+              {/* Primary Hero Button: Free-Order Continuous Live Camera (auto-scans on Done!) */}
               <button
                 type="button"
                 onClick={() => {
-                  setCameraStep('enroll');
+                  setCameraSlotTarget(null);
+                  cameraSessionSheetsRef.current = [];
+                  setCameraSessionSheets([]);
                   setCameraOpen(true);
                 }}
                 style={{
-                  minHeight: isMobile ? 124 : 138,
-                  padding: isMobile ? '14px 10px' : '20px 18px',
-                  borderRadius: 16,
+                  minHeight: isMobile ? 88 : 98,
+                  padding: isMobile ? '12px 10px' : '16px 18px',
+                  borderRadius: 15,
                   border: '1.5px solid #5eead4',
                   background: 'linear-gradient(180deg, #ecfeff 0%, #ccfbf1 100%)',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 8,
+                  gap: 7,
                   cursor: 'pointer',
                   fontFamily: 'inherit',
                   boxShadow: '0 4px 14px rgba(15, 118, 110, 0.12)'
@@ -1051,8 +1478,8 @@ export default function BirthCertificateScanPanel({
               >
                 <span
                   style={{
-                    width: isMobile ? 44 : 50,
-                    height: isMobile ? 44 : 50,
+                    width: isMobile ? 40 : 44,
+                    height: isMobile ? 40 : 44,
                     borderRadius: '50%',
                     background: 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)',
                     color: '#ffffff',
@@ -1062,31 +1489,28 @@ export default function BirthCertificateScanPanel({
                     boxShadow: '0 4px 12px rgba(15, 118, 110, 0.28)'
                   }}
                 >
-                  <Camera size={isMobile ? 22 : 24} />
+                  <Camera size={isMobile ? 20 : 22} />
                 </span>
-                <div style={{ fontSize: isMobile ? 13.8 : 15.6, fontWeight: 900, color: '#0f766e', lineHeight: 1.25 }}>
-                  ថតជាគូ (១ នាក់ = ២ សន្លឹក)
-                </div>
-                <div style={{ fontSize: isMobile ? 11 : 12, fontWeight: 700, color: '#115e59', lineHeight: 1.35 }}>
-                  កាមេរ៉ាបើកជាប់ • ពាក្យចូលរៀន + សំបុត្រកំណើត
+                <div style={{ fontSize: isMobile ? 14.5 : 15.8, fontWeight: 900, color: '#0f766e', lineHeight: 1.2 }}>
+                  ថតភ្លាម
                 </div>
               </button>
 
-              {/* Secondary Button: Multi-Photo Upload (Auto-Pairs 2 photos = 1 Person) */}
+              {/* Secondary Button: Free-Order Multi-Photo Upload */}
               <button
                 type="button"
                 onClick={() => batchUploadRef.current?.click()}
                 style={{
-                  minHeight: isMobile ? 124 : 138,
-                  padding: isMobile ? '14px 10px' : '20px 18px',
-                  borderRadius: 16,
+                  minHeight: isMobile ? 88 : 98,
+                  padding: isMobile ? '12px 10px' : '16px 18px',
+                  borderRadius: 15,
                   border: '1.5px dashed #f59e0b',
                   background: 'linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%)',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 8,
+                  gap: 7,
                   cursor: 'pointer',
                   fontFamily: 'inherit',
                   boxShadow: '0 4px 14px rgba(217, 119, 6, 0.08)'
@@ -1094,8 +1518,8 @@ export default function BirthCertificateScanPanel({
               >
                 <span
                   style={{
-                    width: isMobile ? 44 : 50,
-                    height: isMobile ? 44 : 50,
+                    width: isMobile ? 40 : 44,
+                    height: isMobile ? 40 : 44,
                     borderRadius: '50%',
                     background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
                     color: '#ffffff',
@@ -1105,13 +1529,10 @@ export default function BirthCertificateScanPanel({
                     boxShadow: '0 4px 12px rgba(217, 119, 6, 0.25)'
                   }}
                 >
-                  <Upload size={isMobile ? 21 : 23} />
+                  <Upload size={isMobile ? 19 : 21} />
                 </span>
-                <div style={{ fontSize: isMobile ? 13.8 : 15.6, fontWeight: 900, color: '#b45309', lineHeight: 1.25 }}>
-                  Upload រូបជាគូ
-                </div>
-                <div style={{ fontSize: isMobile ? 11 : 12, fontWeight: 700, color: '#92400e', lineHeight: 1.35 }}>
-                  រើសម្ដង ២ ឬច្រើនសន្លឹក (ផ្គូផ្គង Auto)
+                <div style={{ fontSize: isMobile ? 14.5 : 15.8, fontWeight: 900, color: '#b45309', lineHeight: 1.2 }}>
+                  Upload
                 </div>
               </button>
             </div>
@@ -1119,318 +1540,173 @@ export default function BirthCertificateScanPanel({
         )}
       </div>
 
-      {/* Staging Tray: Paired Student Packets Waiting to Be Batch-Scanned Together */}
-      {pendingItems.length > 0 && (
-        <div
-          style={{
-            background: '#ffffff',
-            border: '2px solid #0284c7',
-            borderRadius: 16,
-            padding: isMobile ? 12 : 16,
-            boxShadow: '0 4px 16px rgba(2, 132, 199, 0.1)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 14.5, fontWeight: 900, color: '#0369a1' }}>
-                រង់ចាំ Scan៖ {fmtNum(pendingItems.length)} បុគ្គល ({fmtNum(totalPendingPhotos)} សន្លឹក)
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={handleStartScanAllPending}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  height: 40,
-                  padding: '0 18px',
-                  borderRadius: 11,
-                  border: 'none',
-                  background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
-                  color: '#ffffff',
-                  fontSize: 13.8,
-                  fontWeight: 900,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 12px rgba(2, 132, 199, 0.3)'
-                }}
-              >
-                <Sparkles size={16} /> ចាប់ផ្ដើម Scan ទាំងអស់ ({fmtNum(pendingItems.length)} នាក់)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCameraStep('enroll');
-                  setCameraOpen(true);
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  height: 40,
-                  padding: '0 12px',
-                  borderRadius: 11,
-                  border: '1.5px solid #0f766e',
-                  background: '#f0fdfa',
-                  color: '#0f766e',
-                  fontSize: 12.6,
-                  fontWeight: 800,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                <Camera size={14} /> ថតបន្ថែម
-              </button>
-              <button
-                type="button"
-                onClick={() => setQueue((prev) => prev.filter((it) => it.status !== 'pending'))}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4,
-                  height: 40,
-                  padding: '0 11px',
-                  borderRadius: 10,
-                  border: '1px solid #fecaca',
-                  background: '#fef2f2',
-                  color: '#dc2626',
-                  fontSize: 12.2,
-                  fontWeight: 700,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                <Trash2 size={13} /> លុប
-              </button>
-            </div>
-          </div>
-
-          {/* 1 Card = 1 Student Pair (2 Side-by-Side Thumbnails) */}
+      {/* Live Smart Classify & Auto-Pair Progress Banner */}
+      {organizingState && (() => {
+        const orgPct = Math.max(5, Math.min(99, Number(organizingState.pct) || 6));
+        const orgSec = Math.max(0, Math.floor((scanNowMs - (organizingState.startedAt || scanNowMs)) / 1000));
+        const ringSize = isMobile ? 54 : 60;
+        const strokeW = 5.5;
+        const r = (ringSize - strokeW) / 2;
+        const circ = 2 * Math.PI * r;
+        const dashOffset = circ * (1 - orgPct / 100);
+        return (
           <div
             style={{
-              display: 'grid',
-              gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(280px, 1fr))',
-              gap: 10
+              background: 'linear-gradient(135deg, #f0f9ff 0%, #f0fdfa 100%)',
+              border: '2px solid #0284c7',
+              borderRadius: 16,
+              padding: isMobile ? '12px 14px' : '14px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: isMobile ? 12 : 16,
+              boxShadow: '0 4px 16px rgba(2, 132, 199, 0.14)'
             }}
           >
-            {pendingItems.map((item, idx) => {
-              const enrollPhoto = getEnrollPhoto(item);
-              const birthPhoto = getBirthPhoto(item);
-              const bothReady = Boolean(enrollPhoto && birthPhoto);
-
-              return (
-                <div
-                  key={item.id}
+            <div style={{ position: 'relative', width: ringSize, height: ringSize, flexShrink: 0 }}>
+              <svg width={ringSize} height={ringSize} style={{ transform: 'rotate(-90deg)' }}>
+                <circle cx={ringSize / 2} cy={ringSize / 2} r={r} fill="none" stroke="#dbeafe" strokeWidth={strokeW} />
+                <circle
+                  cx={ringSize / 2}
+                  cy={ringSize / 2}
+                  r={r}
+                  fill="none"
+                  stroke="#0284c7"
+                  strokeWidth={strokeW}
+                  strokeLinecap="round"
+                  strokeDasharray={circ}
+                  strokeDashoffset={dashOffset}
+                  style={{ transition: 'stroke-dashoffset 0.35s ease' }}
+                />
+              </svg>
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: isMobile ? 13 : 14,
+                  fontWeight: 900,
+                  color: '#0369a1'
+                }}
+              >
+                {fmtNum(orgPct)}%
+              </div>
+            </div>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'flex-start' : 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                {!isMobile && (
+                  <span style={{ fontSize: 13.8, fontWeight: 900, color: '#0c4a6e' }}>
+                    {organizingState.label}
+                  </span>
+                )}
+                <span
                   style={{
-                    borderRadius: 14,
-                    border: `1.5px solid ${bothReady ? '#5eead4' : '#cbd5e1'}`,
-                    background: '#f8fafc',
-                    padding: 10,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8
+                    fontSize: 11.4,
+                    fontWeight: 800,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    background: '#e0f2fe',
+                    color: '#0369a1'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span
-                        style={{
-                          padding: '2px 9px',
-                          borderRadius: 999,
-                          background: '#0f172a',
-                          color: '#ffffff',
-                          fontSize: 11.4,
-                          fontWeight: 800
-                        }}
-                      >
-                        បុគ្គលទី {fmtNum(idx + 1)}
-                      </span>
-                      <span style={{ fontSize: 11.2, fontWeight: 700, color: bothReady ? '#0f766e' : '#b45309' }}>
-                        {bothReady ? 'គ្រប់ ២ សន្លឹក ✓' : '១ សន្លឹក'}
-                      </span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <button
-                        type="button"
-                        onClick={() => handleSwapPairPhotos(item.id)}
-                        title="ប្ដូរទីតាំង ពាក្យចូលរៀន ⇄ សំបុត្រកំណើត"
-                        style={{
-                          height: 24,
-                          padding: '0 7px',
-                          borderRadius: 7,
-                          border: '1px solid #cbd5e1',
-                          background: '#ffffff',
-                          color: '#334155',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          fontFamily: 'inherit',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 3,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <ArrowLeftRight size={11.5} /> ប្ដូរ
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(item.id)}
-                        title="លុបបុគ្គលនេះចេញ"
-                        style={{
-                          width: 24,
-                          height: 24,
-                          borderRadius: 7,
-                          border: '1px solid #fecaca',
-                          background: '#ffffff',
-                          color: '#dc2626',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 2 Paired Slots Side-by-Side */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    {[
-                      { key: 'enroll', label: '១. ពាក្យចូលរៀន', photo: enrollPhoto, accent: '#0f766e', bg: '#f0fdfa', border: '#99f6e4' },
-                      { key: 'birth', label: '២. សំបុត្រកំណើត', photo: birthPhoto, accent: '#b45309', bg: '#fffbeb', border: '#fcd34d' }
-                    ].map((slot) => (
-                      <div
-                        key={slot.key}
-                        style={{
-                          borderRadius: 10,
-                          border: `1px solid ${slot.photo ? slot.border : '#cbd5e1'}`,
-                          background: slot.photo ? slot.bg : '#ffffff',
-                          padding: 5,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 4
-                        }}
-                      >
-                        <div style={{ fontSize: 10.6, fontWeight: 800, color: slot.accent, textAlign: 'center' }}>
-                          {slot.label}
-                        </div>
-                        {slot.photo ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => setZoomTarget({ itemId: item.id, slot: slot.key })}
-                              style={{
-                                width: '100%',
-                                height: 92,
-                                padding: 0,
-                                border: '1px solid #cbd5e1',
-                                borderRadius: 7,
-                                overflow: 'hidden',
-                                background: '#ffffff',
-                                cursor: 'zoom-in'
-                              }}
-                            >
-                              <img
-                                src={slot.photo.previewUrl}
-                                alt={slot.label}
-                                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                              />
-                            </button>
-                            <div style={{ display: 'flex', gap: 4 }}>
-                              <button
-                                type="button"
-                                onClick={() => handleRotateSlotPhoto(item, slot.key, false)}
-                                style={{
-                                  flex: 1,
-                                  height: 22,
-                                  borderRadius: 6,
-                                  border: '1px solid #cbd5e1',
-                                  background: '#ffffff',
-                                  color: '#334155',
-                                  fontSize: 10.5,
-                                  fontWeight: 700,
-                                  fontFamily: 'inherit',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  gap: 3,
-                                  cursor: 'pointer'
-                                }}
-                              >
-                                <RotateCw size={10.5} /> 90°
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSlotUploadTarget({ itemId: item.id, slot: slot.key });
-                                  slotFileInputRef.current?.click();
-                                }}
-                                title="ប្ដូររូប"
-                                style={{
-                                  height: 22,
-                                  padding: '0 6px',
-                                  borderRadius: 6,
-                                  border: '1px solid #cbd5e1',
-                                  background: '#ffffff',
-                                  color: '#334155',
-                                  fontSize: 10.5,
-                                  fontWeight: 700,
-                                  fontFamily: 'inherit',
-                                  cursor: 'pointer'
-                                }}
-                              >
-                                ប្ដូរ
-                              </button>
-                            </div>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSlotUploadTarget({ itemId: item.id, slot: slot.key });
-                              slotFileInputRef.current?.click();
-                            }}
-                            style={{
-                              width: '100%',
-                              height: 118,
-                              borderRadius: 7,
-                              border: '1.5px dashed #cbd5e1',
-                              background: '#f8fafc',
-                              color: '#64748b',
-                              fontSize: 11.2,
-                              fontWeight: 700,
-                              fontFamily: 'inherit',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: 4,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            <Plus size={16} />
-                            <span>បន្ថែមរូប</span>
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                  {fmtNum(orgSec)} វិនាទី
+                </span>
+                {isMobile && (
+                  <span style={{ fontSize: 12.2, fontWeight: 800, color: '#0c4a6e' }}>
+                    កំពុងញែក & ចាប់គូឯកសារ...
+                  </span>
+                )}
+              </div>
+              <div style={{ height: 7, borderRadius: 999, background: '#dbeafe', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${orgPct}%`,
+                    height: '100%',
+                    borderRadius: 999,
+                    background: 'linear-gradient(90deg, #0284c7 0%, #0d9488 100%)',
+                    transition: 'width 0.35s ease'
+                  }}
+                />
+              </div>
+              {!isMobile && (
+                <div style={{ fontSize: 11.4, fontWeight: 700, color: '#0f766e' }}>
+                  ✨ AI កំពុងញែក «ពាក្យសុំចូលរៀន» ⇄ «សំបុត្រកំណើត» និងចាប់គូសិស្សតែមួយដោយស្វ័យប្រវត្តិ
                 </div>
-              );
-            })}
+              )}
+            </div>
           </div>
+        );
+      })()}
+
+      {/* Error Warning Banner (only if auto-sort fails) */}
+      {lastSortBanner && lastSortBanner.startsWith('⚠️') && !organizingState && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            padding: '8px 13px',
+            borderRadius: 11,
+            background: '#fffbeb',
+            border: '1px solid #fde68a',
+            color: '#92400e',
+            fontSize: 12.2,
+            fontWeight: 800
+          }}
+        >
+          <span>{lastSortBanner}</span>
+          <button
+            type="button"
+            onClick={() => setLastSortBanner('')}
+            style={{
+              border: 'none',
+              background: 'transparent',
+              color: 'inherit',
+              cursor: 'pointer',
+              padding: 2,
+              display: 'inline-flex'
+            }}
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
 
       {/* Batch Commit Bar (Shown when scanned items exist) */}
-      {(readyUnsavedItems.length > 0 || scannedItems.length > 0) && (
+      {(readyUnsavedItems.length > 0 || scannedItems.length > 0) && (() => {
+        const isAllErrorState = readyUnsavedItems.length === 0 && scanningCount === 0 && errorCount > 0 && savedCount === 0;
+        const isNeedsNameState = readyUnsavedItems.length === 0 && scanningCount === 0 && errorCount === 0 && needsNameCount > 0 && savedCount === 0;
+        const isScanningOnlyState = readyUnsavedItems.length === 0 && scanningCount > 0;
+        if (isMobile && isScanningOnlyState) return null;
+        const barBg = readyUnsavedItems.length > 0
+          ? '#ecfdf5'
+          : isAllErrorState
+            ? '#fef2f2'
+            : isNeedsNameState
+              ? '#fffbeb'
+              : isScanningOnlyState
+                ? '#f0f9ff'
+                : '#f8fafc';
+        const barBorder = readyUnsavedItems.length > 0
+          ? '#86efac'
+          : isAllErrorState
+            ? '#fca5a5'
+            : isNeedsNameState
+              ? '#fde68a'
+              : isScanningOnlyState
+                ? '#7dd3fc'
+                : '#e2e8f0';
+        const barTextColor = isAllErrorState
+          ? '#991b1b'
+          : isNeedsNameState
+            ? '#92400e'
+            : isScanningOnlyState
+              ? '#0369a1'
+              : '#14532d';
+
+        return (
         <div
           style={{
             display: 'flex',
@@ -1440,21 +1716,53 @@ export default function BirthCertificateScanPanel({
             gap: 10,
             padding: isMobile ? '10px 12px' : '12px 16px',
             borderRadius: 14,
-            background: readyUnsavedItems.length > 0 ? '#ecfdf5' : '#f8fafc',
-            border: `1.5px solid ${readyUnsavedItems.length > 0 ? '#86efac' : '#e2e8f0'}`
+            background: barBg,
+            border: `1.5px solid ${barBorder}`
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#14532d', fontSize: 13.5, fontWeight: 800 }}>
-            <CheckCircle2 size={18} color="#15803d" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: barTextColor, fontSize: 13.5, fontWeight: 800 }}>
+            {isAllErrorState || isNeedsNameState ? (
+              <AlertTriangle size={18} color={isAllErrorState ? '#dc2626' : '#d97706'} />
+            ) : isScanningOnlyState ? (
+              <RefreshCw size={17} color="#0284c7" style={{ animation: 'spin 1s linear infinite' }} />
+            ) : (
+              <CheckCircle2 size={18} color="#15803d" />
+            )}
             <span>
               {readyUnsavedItems.length > 0
-                ? `រួចរាល់ ${fmtNum(readyUnsavedItems.length)} បុគ្គល${scanningCount > 0 ? ` (កំពុងស្កេន ${fmtNum(scanningCount)}...)` : ''}`
+                ? `រួចរាល់ ${fmtNum(readyUnsavedItems.length)} បុគ្គល${scanningCount > 0 ? ` (កំពុងស្កេន ${fmtNum(scanningCount)} • ${fmtNum(avgScanningPct)}%)` : ''}${errorCount > 0 ? ` • ស្កេនបរាជ័យ ${fmtNum(errorCount)}` : ''}`
                 : scanningCount > 0
-                  ? `កំពុងស្កេន ${fmtNum(scanningCount)} បុគ្គល...`
-                  : `បានបញ្ចូលរួចរាល់ (${fmtNum(scannedItems.length)} បុគ្គល)`}
+                  ? `កំពុងស្កេន ${fmtNum(scanningCount)} បុគ្គល • ${fmtNum(avgScanningPct)}%`
+                  : isAllErrorState
+                    ? `ស្កេនមិនទាន់ជោគជ័យ (${fmtNum(errorCount)} បុគ្គល) — សូមចុចស្កេនម្ដងទៀត`
+                    : isNeedsNameState
+                      ? `រង់ចាំបំពេញឈ្មោះសិស្ស (${fmtNum(needsNameCount)} បុគ្គល)`
+                      : `បានបញ្ចូលរួចរាល់ (${fmtNum(savedCount)} បុគ្គល)${errorCount > 0 ? ` • ស្កេនបរាជ័យ ${fmtNum(errorCount)}` : ''}`}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+            {errorCount > 0 && canEdit && (
+              <button
+                type="button"
+                onClick={handleRetryAllErrors}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '8px 13px',
+                  borderRadius: 10,
+                  border: '1px solid #fca5a5',
+                  background: '#ffffff',
+                  color: '#b91c1c',
+                  fontSize: 12.6,
+                  fontWeight: 800,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer'
+                }}
+              >
+                <RefreshCw size={14} /> ស្កេនឡើងវិញ ({fmtNum(errorCount)})
+              </button>
+            )}
             {readyUnsavedItems.length > 0 && (
               <button
                 type="button"
@@ -1480,7 +1788,10 @@ export default function BirthCertificateScanPanel({
             )}
             <button
               type="button"
-              onClick={() => setQueue((prev) => prev.filter((it) => it.status === 'pending'))}
+              onClick={() => {
+                setLastSortBanner('');
+                setQueue((prev) => prev.filter((it) => it.status === 'pending_sheet' || it.status === 'pending'));
+              }}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -1500,6 +1811,53 @@ export default function BirthCertificateScanPanel({
             </button>
           </div>
         </div>
+        );
+      })()}
+
+      {/* Smart Missing-Sheet Alert Bar (concise: count + clickable monk name pills) */}
+      {incompleteItems.length > 0 && !organizingState && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 7,
+            padding: isMobile ? '9px 12px' : '10px 14px',
+            borderRadius: 13,
+            background: '#fffbeb',
+            border: '1.5px solid #f59e0b',
+            boxShadow: '0 2px 8px rgba(245, 158, 11, 0.08)'
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: '#92400e', fontSize: isMobile ? 12.6 : 13, fontWeight: 900, whiteSpace: 'nowrap' }}>
+            <AlertTriangle size={15} color="#d97706" style={{ flexShrink: 0 }} />
+            ខ្វះឯកសារ {fmtNum(incompleteItems.length)} អង្គ៖
+          </span>
+          {incompleteItems.map((entry) => (
+            <button
+              key={entry.item.id}
+              type="button"
+              onClick={() => scrollToMissingCard(entry.item.id)}
+              title={`${entry.name} • ${entry.missingLabel}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: isMobile ? '4px 10px' : '4px 11px',
+                borderRadius: 999,
+                border: '1px solid #f59e0b',
+                background: '#ffffff',
+                color: '#92400e',
+                fontSize: isMobile ? 12 : 12.4,
+                fontWeight: 800,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+                boxShadow: '0 1px 3px rgba(217, 119, 6, 0.12)'
+              }}
+            >
+              {entry.name}
+            </button>
+          ))}
+        </div>
       )}
 
       {/* Unified 1-Person Review Cards (2 Paired Photos -> 1 Single Student Form!) */}
@@ -1509,7 +1867,8 @@ export default function BirthCertificateScanPanel({
         const isSaved = Boolean(item.saved);
         const enrollPhoto = getEnrollPhoto(item);
         const birthPhoto = getBirthPhoto(item);
-        const hasBothPhotos = Boolean(enrollPhoto && birthPhoto);
+        const isMissingOneSheet = !isSaved && !isScanning && !isError && Boolean(enrollPhoto) !== Boolean(birthPhoto);
+        const isHighlighted = highlightedCardId === item.id;
         const showMonkFields = Boolean(
           enrollPhoto ||
             item.profile?.nameLatin ||
@@ -1527,15 +1886,222 @@ export default function BirthCertificateScanPanel({
         return (
           <div
             key={item.id}
+            ref={(el) => {
+              if (el) cardRefs.current[item.id] = el;
+              else delete cardRefs.current[item.id];
+            }}
             style={{
               background: isSaved ? '#f0fdf4' : '#ffffff',
-              border: `1.5px solid ${isSaved ? '#86efac' : isError ? '#fca5a5' : '#cbd5e1'}`,
+              border: `1.5px solid ${
+                isSaved
+                  ? '#86efac'
+                  : isError
+                    ? '#fca5a5'
+                    : isHighlighted
+                      ? '#d97706'
+                      : isMissingOneSheet
+                        ? '#fbbf24'
+                        : '#cbd5e1'
+              }`,
               borderRadius: 16,
               padding: isMobile ? 12 : 16,
-              boxShadow: '0 2px 10px rgba(15, 23, 42, 0.05)'
+              boxShadow: isHighlighted
+                ? '0 0 0 4px rgba(245, 158, 11, 0.28), 0 4px 16px rgba(217, 119, 6, 0.16)'
+                : '0 2px 10px rgba(15, 23, 42, 0.05)',
+              transition: 'box-shadow 0.25s ease, border-color 0.25s ease'
             }}
           >
-            {/* Card Header */}
+            {/* Card Header (hidden while scanning on Mobile; compact 1-row toolbar on Mobile ready state; full header on PC) */}
+            {!(isMobile && isScanning) && (
+              isMobile ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    flexWrap: 'nowrap',
+                    paddingBottom: 9,
+                    marginBottom: 10,
+                    borderBottom: '1px solid #e2e8f0'
+                  }}
+                >
+                  {isSaved ? (
+                    <span
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        padding: '3px 10px',
+                        borderRadius: 999,
+                        background: '#dcfce7',
+                        color: '#15803d',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      ✓ បានបញ្ចូលទៅ {targetGradeObj.label}
+                    </span>
+                  ) : (
+                    <>
+                      {/* Short Grade Select: មត្តេយ្យ / ទី១ / ទី២ / ទី៣ */}
+                      <MobileCustomSelect
+                        value={item.gradeKey || defaultGradeKey}
+                        onChange={(e) => handleUpdateGrade(item.id, e.target.value)}
+                        style={{
+                          height: 30,
+                          padding: '0 5px',
+                          borderRadius: 8,
+                          border: '1px solid #94a3b8',
+                          background: '#f8fafc',
+                          color: '#0f172a',
+                          fontSize: 11.4,
+                          fontWeight: 800,
+                          fontFamily: 'inherit',
+                          flexShrink: 0
+                        }}
+                      >
+                        {GRADE_OPTIONS.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.short}
+                          </option>
+                        ))}
+                      </MobileCustomSelect>
+
+                      {/* 1-Tap Status Toggle: ថ្មី ⇄ ចាស់ */}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateField(
+                            item.id,
+                            'status',
+                            (item.profile.status || 'ថ្មី') === 'ថ្មី' ? 'ចាស់' : 'ថ្មី'
+                          )
+                        }
+                        title="ចុចដើម្បីប្ដូរ សិស្សថ្មី ⇄ សិស្សចាស់"
+                        style={{
+                          height: 30,
+                          padding: '0 8px',
+                          borderRadius: 8,
+                          border: `1px solid ${(item.profile.status || 'ថ្មី') === 'ថ្មី' ? '#6ee7b7' : '#fcd34d'}`,
+                          background: (item.profile.status || 'ថ្មី') === 'ថ្មី' ? '#ecfdf5' : '#fffbeb',
+                          color: (item.profile.status || 'ថ្មី') === 'ថ្មី' ? '#047857' : '#b45309',
+                          fontSize: 11.4,
+                          fontWeight: 800,
+                          fontFamily: 'inherit',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {item.profile.status || 'ថ្មី'}
+                      </button>
+
+                      {showMonkFields ? (
+                        <>
+                          {/* 1-Tap Monk Rank Toggle: សាមណេរ ⇄ ភិក្ខុ */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const cur = item.profile.monkRank || '';
+                              const nextRank = cur === 'សាមណេរ' ? 'ភិក្ខុ' : cur === 'ភិក្ខុ' ? '' : 'សាមណេរ';
+                              handleUpdateField(item.id, 'monkRank', nextRank);
+                            }}
+                            title="ចុចដើម្បីប្ដូរ សាមណេរ ⇄ ភិក្ខុ"
+                            style={{
+                              height: 30,
+                              padding: '0 7px',
+                              borderRadius: 8,
+                              border: `1px solid ${item.profile.monkRank ? '#cbd5e1' : '#e2e8f0'}`,
+                              background: item.profile.monkRank ? '#f8fafc' : '#ffffff',
+                              color: item.profile.monkRank ? '#0f172a' : '#64748b',
+                              fontSize: 11.4,
+                              fontWeight: 800,
+                              fontFamily: 'inherit',
+                              whiteSpace: 'nowrap',
+                              flexShrink: 0,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {item.profile.monkRank || 'បួស?'}
+                          </button>
+
+                          {/* Compact Vassa Input */}
+                          <input
+                            type="text"
+                            value={item.profile.vassa || ''}
+                            onChange={(e) => handleUpdateField(item.id, 'vassa', e.target.value)}
+                            placeholder="វស្សា"
+                            title="វស្សា"
+                            style={{
+                              width: 34,
+                              height: 30,
+                              padding: '0 3px',
+                              borderRadius: 8,
+                              border: '1px solid #cbd5e1',
+                              background: '#f8fafc',
+                              color: '#0f172a',
+                              fontSize: 11.6,
+                              fontWeight: 800,
+                              fontFamily: 'inherit',
+                              textAlign: 'center',
+                              flexShrink: 0,
+                              boxSizing: 'border-box'
+                            }}
+                          />
+
+                          {/* Flex Sangha Doc Input */}
+                          <input
+                            type="text"
+                            value={item.profile.monkDocNo || ''}
+                            onChange={(e) => handleUpdateField(item.id, 'monkDocNo', e.target.value)}
+                            placeholder="សង្ឃដីកា/ឆាយា"
+                            title="លេខសង្ឃដីកា/ឆាយា"
+                            style={{
+                              flex: 1,
+                              minWidth: 48,
+                              width: '100%',
+                              height: 30,
+                              padding: '0 6px',
+                              borderRadius: 8,
+                              border: '1px solid #cbd5e1',
+                              background: '#f8fafc',
+                              color: '#0f172a',
+                              fontSize: 11.4,
+                              fontFamily: 'inherit',
+                              boxSizing: 'border-box'
+                            }}
+                          />
+                        </>
+                      ) : (
+                        <div style={{ flex: 1 }} />
+                      )}
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveItem(item.id)}
+                    title="ដកចេញពីបញ្ជី"
+                    style={{
+                      width: 28,
+                      height: 30,
+                      borderRadius: 8,
+                      border: '1px solid #fecaca',
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}
+                  >
+                    <Trash2 size={13.5} />
+                  </button>
+                </div>
+              ) : (
             <div
               style={{
                 display: 'flex',
@@ -1548,7 +2114,7 @@ export default function BirthCertificateScanPanel({
                 borderBottom: '1px solid #e2e8f0'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <span
                   style={{
                     fontSize: 11.5,
@@ -1561,50 +2127,27 @@ export default function BirthCertificateScanPanel({
                 >
                   បុគ្គល #{fmtNum(idx + 1)}
                 </span>
-                <span
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    padding: '2px 9px',
-                    borderRadius: 999,
-                    background: isSaved ? '#dcfce7' : isScanning ? '#e0f2fe' : hasBothPhotos ? '#f0fdfa' : '#f1f5f9',
-                    color: isSaved ? '#15803d' : isScanning ? '#0369a1' : hasBothPhotos ? '#0f766e' : '#334155',
-                    border: hasBothPhotos && !isSaved && !isScanning ? '1px solid #99f6e4' : 'none'
-                  }}
-                >
-                  {isSaved
-                    ? `✓ បានបញ្ចូលទៅ ${targetGradeObj.label}`
-                    : isScanning
-                      ? item.stage === 'orienting'
-                        ? 'កំពុងពិនិត្យទិសរូបភាពទាំង ២...'
-                        : 'AI កំពុងអានផ្ទៀងផ្ទាត់ ២ សន្លឹកបញ្ចូលគ្នា...'
-                      : hasBothPhotos
-                        ? '✓ គូ ២ សន្លឹក (ពាក្យចូលរៀន + សំបុត្រកំណើត)'
-                        : enrollPhoto
-                          ? 'ពាក្យសុំចូលរៀន (១ សន្លឹក)'
-                          : 'សំបុត្រកំណើត (១ សន្លឹក)'}
-                </span>
-                {dupInfo && (
+                {(isSaved || isScanning) && (
                   <span
                     style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      fontSize: 11.2,
+                      fontSize: 12,
                       fontWeight: 700,
-                      padding: '2px 8px',
+                      padding: '2px 9px',
                       borderRadius: 999,
-                      background: '#f0fdfa',
-                      color: '#0f766e',
-                      border: '1px solid #5eead4'
+                      background: isSaved ? '#dcfce7' : '#e0f2fe',
+                      color: isSaved ? '#15803d' : '#0369a1',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0
                     }}
                   >
-                    🔄 មានឈ្មោះក្នុង {dupInfo.gradeLabel} — រក្សាទុកនឹងផ្គុំភ្ជាប់រូប Auto (មិនស្ទួន)
+                    {isSaved
+                      ? `✓ បានបញ្ចូលទៅ ${targetGradeObj.label}`
+                      : `${fmtNum(getLiveScanProgress(item).pct)}% • ${item.progressLabel || 'កំពុងស្កេនឯកសារ...'}`}
                   </span>
                 )}
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flexShrink: 0 }}>
                 {!isSaved && (
                   <MobileCustomSelect
                     value={item.gradeKey || defaultGradeKey}
@@ -1652,13 +2195,13 @@ export default function BirthCertificateScanPanel({
                         cursor: 'pointer'
                       }}
                     >
-                      <ArrowLeftRight size={13} /> {isMobile ? '' : 'ប្ដូរគូ'}
+                      <ArrowLeftRight size={13} /> ប្ដូរគូ
                     </button>
                     <button
                       type="button"
                       onClick={() =>
                         runPairScanForItem(item.id, enrollPhoto, birthPhoto, {
-                          skipAutoOrient: true,
+                          skipAutoOrient: false,
                           monkDefault: true
                         })
                       }
@@ -1679,7 +2222,7 @@ export default function BirthCertificateScanPanel({
                         cursor: 'pointer'
                       }}
                     >
-                      <RefreshCw size={13} /> {isMobile ? '' : 'ស្កេនម្ដងទៀត'}
+                      <RefreshCw size={13} /> ស្កេនម្ដងទៀត
                     </button>
                   </>
                 )}
@@ -1698,13 +2241,16 @@ export default function BirthCertificateScanPanel({
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    justifyContent: 'center'
+                    justifyContent: 'center',
+                    flexShrink: 0
                   }}
                 >
                   <Trash2 size={14} />
                 </button>
               </div>
             </div>
+              )
+            )}
 
             {/* 2-Panel Body: Left = Paired 2-Sheet Thumbnails | Right = Unified Student Form */}
             <div
@@ -1813,34 +2359,79 @@ export default function BirthCertificateScanPanel({
                         </span>
                       </button>
                     ) : (
-                      <button
-                        type="button"
-                        disabled={isSaved || isScanning}
-                        onClick={() => {
-                          setSlotUploadTarget({ itemId: item.id, slot: slot.key });
-                          slotFileInputRef.current?.click();
-                        }}
+                      <div
                         style={{
                           width: '100%',
-                          height: isMobile ? 96 : 86,
+                          minHeight: isMobile ? 115 : 112,
                           borderRadius: 9,
-                          border: '1.5px dashed #cbd5e1',
-                          background: '#ffffff',
-                          color: '#64748b',
-                          fontSize: 11.4,
-                          fontWeight: 700,
-                          fontFamily: 'inherit',
+                          border: '1.5px dashed #f59e0b',
+                          background: '#fffbeb',
+                          padding: isMobile ? '10px 6px' : '12px 8px',
                           display: 'flex',
                           flexDirection: 'column',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: 4,
-                          cursor: isSaved || isScanning ? 'default' : 'pointer'
+                          gap: 8,
+                          boxSizing: 'border-box'
                         }}
                       >
-                        <Plus size={15} />
-                        <span>បន្ថែម{slot.label}</span>
-                      </button>
+                        <div style={{ fontSize: 11.2, fontWeight: 800, color: '#b45309', textAlign: 'center', lineHeight: 1.25 }}>
+                          ⚠️ ខ្វះ{slot.label}
+                        </div>
+                        {!isSaved && !isScanning && (
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, width: '100%' }}>
+                            <button
+                              type="button"
+                              onClick={() => openSlotCamera(item, slot.key)}
+                              style={{
+                                height: 32,
+                                padding: '0 6px',
+                                borderRadius: 8,
+                                border: 'none',
+                                background: '#0f766e',
+                                color: '#ffffff',
+                                fontSize: 11.2,
+                                fontWeight: 800,
+                                fontFamily: 'inherit',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 4,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              <Camera size={12.5} /> ថត
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                slotUploadTargetRef.current = { itemId: item.id, slot: slot.key };
+                                slotFileInputRef.current?.click();
+                              }}
+                              style={{
+                                height: 32,
+                                padding: '0 6px',
+                                borderRadius: 8,
+                                border: '1px solid #f59e0b',
+                                background: '#ffffff',
+                                color: '#b45309',
+                                fontSize: 11.2,
+                                fontWeight: 800,
+                                fontFamily: 'inherit',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 4,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              <Upload size={12.5} /> Upload
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 ))}
@@ -1868,265 +2459,768 @@ export default function BirthCertificateScanPanel({
                   </div>
                 )}
 
-                {isScanning ? (
-                  <div
-                    style={{
-                      padding: '32px 16px',
-                      borderRadius: 12,
-                      background: '#f8fafc',
-                      border: '1px dashed #94a3b8',
-                      textAlign: 'center',
-                      color: '#0369a1',
-                      fontSize: 13.5,
-                      fontWeight: 700
-                    }}
-                  >
-                    <RefreshCw
-                      size={22}
-                      style={{ marginBottom: 8, animation: 'spin 1s linear infinite' }}
-                    />
-                    <div>
-                      {item.stage === 'orienting'
-                        ? 'កំពុងពិនិត្យ និងបង្វិលឯកសារទាំង ២ សន្លឹកឱ្យឈរត្រង់...'
-                        : 'AI កំពុងអានផ្ទៀងផ្ទាត់ពាក្យសុំចូលរៀន + សំបុត្រកំណើត បញ្ចូលជាសិស្សតែ ១...'}
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '2fr 1fr 1fr', gap: 8 }}>
-                      <div>
-                        <label style={labelStyle}>គោត្តនាម-នាម *</label>
-                        <input
-                          type="text"
-                          value={item.profile.name || ''}
-                          disabled={isSaved}
-                          onChange={(e) => handleUpdateField(item.id, 'name', e.target.value)}
-                          placeholder="នាមត្រកូល នាមខ្លួន"
-                          style={fieldStyle}
-                        />
-                      </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, gridColumn: isMobile ? 'auto' : 'span 2' }}>
-                        <div>
-                          <label style={labelStyle}>ភេទ</label>
-                          <MobileCustomSelect
-                            value={item.profile.gender || 'បព្វជិត'}
-                            disabled={isSaved}
-                            onChange={(e) => handleUpdateField(item.id, 'gender', e.target.value)}
-                            style={fieldStyle}
-                          >
-                            <option value="បព្វជិត">បព្វជិត</option>
-                            <option value="ប្រុស">ប្រុស</option>
-                            <option value="ស្រី">ស្រី</option>
-                          </MobileCustomSelect>
-                        </div>
-                        <div>
-                          <label style={labelStyle}>សិស្ស</label>
-                          <MobileCustomSelect
-                            value={item.profile.status || 'ថ្មី'}
-                            disabled={isSaved}
-                            onChange={(e) => handleUpdateField(item.id, 'status', e.target.value)}
-                            style={fieldStyle}
-                          >
-                            <option value="ថ្មី">ថ្មី</option>
-                            <option value="ចាស់">ចាស់</option>
-                          </MobileCustomSelect>
-                        </div>
-                      </div>
-                    </div>
+                {isScanning ? (() => {
+                  const { pct, elapsedSec } = getLiveScanProgress(item);
+                  const ringSize = isMobile ? 68 : 76;
+                  const strokeW = 6;
+                  const r = (ringSize - strokeW) / 2;
+                  const circ = 2 * Math.PI * r;
+                  const dashOffset = circ * (1 - pct / 100);
+                  const milestones = [
+                    { id: 'orient', label: 'តម្រង់ទិស & ប្រភេទ', done: pct >= 30, active: item.stage === 'orienting' },
+                    { id: 'crop', label: 'ពង្រីករូបច្បាស់', done: pct >= 46, active: item.stage === 'preparing' },
+                    { id: 'ai', label: 'AI អាន ២ សន្លឹក', done: pct >= 96, active: item.stage === 'reading' },
+                    { id: 'fill', label: 'រៀបចូលប្រឡោះ', done: pct >= 100, active: item.stage === 'parsing' }
+                  ];
 
-                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1.1fr 1.1fr 1.2fr', gap: 8 }}>
-                      <div>
-                        <label style={labelStyle}>ឈ្មោះឪពុក (សំបុត្រកំណើត)</label>
-                        <input
-                          type="text"
-                          value={item.profile.fatherName ?? item.fatherName ?? ''}
-                          disabled={isSaved}
-                          onChange={(e) => handleUpdateField(item.id, 'fatherName', e.target.value)}
-                          placeholder="គោត្តនាម-នាម ឪពុក"
-                          style={fieldStyle}
-                        />
-                      </div>
-                      <div>
-                        <label style={labelStyle}>ឈ្មោះម្ដាយ (សំបុត្រកំណើត)</label>
-                        <input
-                          type="text"
-                          value={item.profile.motherName ?? item.motherName ?? ''}
-                          disabled={isSaved}
-                          onChange={(e) => handleUpdateField(item.id, 'motherName', e.target.value)}
-                          placeholder="គោត្តនាម-នាម ម្ដាយ"
-                          style={fieldStyle}
-                        />
-                      </div>
-                      <div style={{ gridColumn: isMobile ? 'span 2' : 'auto' }}>
-                        <label style={{ ...labelStyle, color: '#0f766e' }}>លេខទូរសព្ទអាណាព្យាបាល</label>
-                        <input
-                          type="tel"
-                          value={item.profile.guardianPhone || ''}
-                          disabled={isSaved}
-                          onChange={(e) => handleUpdateField(item.id, 'guardianPhone', e.target.value)}
-                          placeholder="097 / 012 / 088..."
-                          style={{
-                            ...fieldStyle,
-                            border: item.profile.guardianPhone ? '1px solid #cbd5e1' : '1.5px solid #0d9488',
-                            background: item.profile.guardianPhone ? '#ffffff' : '#f0fdfa'
-                          }}
-                        />
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1.3fr 0.7fr' : '1.2fr 0.8fr', gap: 8 }}>
-                      <div>
-                        <label style={labelStyle}>ថ្ងៃខែឆ្នាំកំណើត</label>
-                        <input
-                          type="text"
-                          value={item.profile.dob || ''}
-                          disabled={isSaved}
-                          onChange={(e) => handleUpdateField(item.id, 'dob', e.target.value)}
-                          placeholder="dd/mm/yyyy"
-                          style={fieldStyle}
-                        />
-                      </div>
-                      <div>
-                        <label style={labelStyle}>អាយុ</label>
-                        <input
-                          type="text"
-                          value={item.profile.age || ''}
-                          disabled={isSaved}
-                          onChange={(e) => handleUpdateField(item.id, 'age', e.target.value)}
-                          placeholder="១២"
-                          style={fieldStyle}
-                        />
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1fr 1fr 1fr 1fr', gap: 8 }}>
-                      <div>
-                        <label style={labelStyle}>ភូមិ</label>
-                        <input
-                          type="text"
-                          value={item.profile.village || ''}
-                          disabled={isSaved}
-                          onChange={(e) => handleUpdateField(item.id, 'village', e.target.value)}
-                          style={fieldStyle}
-                        />
-                      </div>
-                      <div>
-                        <label style={labelStyle}>ឃុំ/សង្កាត់</label>
-                        <input
-                          type="text"
-                          value={item.profile.commune || ''}
-                          disabled={isSaved}
-                          onChange={(e) => handleUpdateField(item.id, 'commune', e.target.value)}
-                          style={fieldStyle}
-                        />
-                      </div>
-                      <div>
-                        <label style={labelStyle}>ស្រុក/ខណ្ឌ</label>
-                        <input
-                          type="text"
-                          value={item.profile.district || ''}
-                          disabled={isSaved}
-                          onChange={(e) => handleUpdateField(item.id, 'district', e.target.value)}
-                          style={fieldStyle}
-                        />
-                      </div>
-                      <div>
-                        <label style={labelStyle}>រាជធានី/ខេត្ត</label>
-                        <input
-                          type="text"
-                          value={item.profile.province || ''}
-                          disabled={isSaved}
-                          onChange={(e) => handleUpdateField(item.id, 'province', e.target.value)}
-                          style={fieldStyle}
-                        />
-                      </div>
-                    </div>
-
-                    {showMonkFields && (
+                  return (
+                    <div
+                      style={{
+                        padding: isMobile ? '18px 12px' : '22px 20px',
+                        borderRadius: 12,
+                        background: 'linear-gradient(180deg, #f8fafc 0%, #f0f9ff 100%)',
+                        border: '1.5px dashed #7dd3fc',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 12
+                      }}
+                    >
                       <div
                         style={{
-                          display: 'grid',
-                          gridTemplateColumns: isMobile ? '1fr 1fr' : '1.2fr 0.8fr 0.55fr 1.15fr 1fr 1.05fr',
-                          gap: 8,
-                          padding: 9,
-                          borderRadius: 10,
-                          background: '#f0f9ff',
-                          border: '1px solid #bae6fd'
+                          width: '100%',
+                          maxWidth: 480,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: isMobile ? 12 : 16
                         }}
                       >
-                        <div>
-                          <label style={labelStyle}>អក្សរឡាតាំង</label>
-                          <input
-                            type="text"
-                            value={item.profile.nameLatin || ''}
-                            disabled={isSaved}
-                            onChange={(e) => handleUpdateField(item.id, 'nameLatin', e.target.value.toUpperCase())}
-                            placeholder="RUOS NARANN"
-                            style={fieldStyle}
-                          />
-                        </div>
-                        <div>
-                          <label style={labelStyle}>បួសជា</label>
-                          <MobileCustomSelect
-                            value={item.profile.monkRank || ''}
-                            disabled={isSaved}
-                            onChange={(e) => handleUpdateField(item.id, 'monkRank', e.target.value)}
-                            style={fieldStyle}
+                        {/* Circular SVG % Progress Ring */}
+                        <div style={{ position: 'relative', width: ringSize, height: ringSize, flexShrink: 0 }}>
+                          <svg width={ringSize} height={ringSize} style={{ transform: 'rotate(-90deg)', display: 'block' }}>
+                            <circle
+                              cx={ringSize / 2}
+                              cy={ringSize / 2}
+                              r={r}
+                              fill="none"
+                              stroke="#e0f2fe"
+                              strokeWidth={strokeW}
+                            />
+                            <circle
+                              cx={ringSize / 2}
+                              cy={ringSize / 2}
+                              r={r}
+                              fill="none"
+                              stroke="#0284c7"
+                              strokeWidth={strokeW}
+                              strokeLinecap="round"
+                              strokeDasharray={circ}
+                              strokeDashoffset={dashOffset}
+                              style={{ transition: 'stroke-dashoffset 0.28s ease-out' }}
+                            />
+                          </svg>
+                          <div
+                            style={{
+                              position: 'absolute',
+                              inset: 0,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: isMobile ? 15 : 17,
+                              fontWeight: 900,
+                              color: '#0369a1'
+                            }}
                           >
-                            <option value="">—</option>
-                            <option value="សាមណេរ">សាមណេរ</option>
-                            <option value="ភិក្ខុ">ភិក្ខុ</option>
-                          </MobileCustomSelect>
+                            {fmtNum(pct)}%
+                          </div>
                         </div>
+
+                        {/* Stage Label (PC) + Linear Bar + Real Elapsed Timer */}
+                        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 7 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: isMobile ? 'flex-start' : 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                            {!isMobile && (
+                              <span style={{ fontSize: 13.4, fontWeight: 800, color: '#0c4a6e' }}>
+                                {item.progressLabel || 'AI កំពុងអានផ្ទៀងផ្ទាត់ ២ សន្លឹកបញ្ចូលគ្នា...'}
+                              </span>
+                            )}
+                            <span
+                              style={{
+                                fontSize: 11.2,
+                                fontWeight: 800,
+                                padding: '2px 8px',
+                                borderRadius: 999,
+                                background: '#e0f2fe',
+                                color: '#0369a1',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              {fmtNum(elapsedSec)} វិនាទី
+                            </span>
+                          </div>
+
+                          <div
+                            style={{
+                              width: '100%',
+                              height: 8,
+                              borderRadius: 999,
+                              background: '#e0f2fe',
+                              overflow: 'hidden'
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: `${pct}%`,
+                                height: '100%',
+                                borderRadius: 999,
+                                background: 'linear-gradient(90deg, #0ea5e9 0%, #0284c7 100%)',
+                                transition: 'width 0.28s ease-out'
+                              }}
+                            />
+                          </div>
+
+                          {/* 4 Real Pipeline Milestone Pills */}
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                            {milestones.map((m) => (
+                              <span
+                                key={m.id}
+                                style={{
+                                  fontSize: 10.6,
+                                  fontWeight: 700,
+                                  padding: '2px 7px',
+                                  borderRadius: 999,
+                                  background: m.done ? '#dcfce7' : m.active ? '#0284c7' : '#ffffff',
+                                  color: m.done ? '#15803d' : m.active ? '#ffffff' : '#64748b',
+                                  border: `1px solid ${m.done ? '#86efac' : m.active ? '#0284c7' : '#cbd5e1'}`,
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                {m.done ? '✓ ' : m.active ? '● ' : '○ '}
+                                {m.label}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })() : (() => {
+                  const compactField = {
+                    ...fieldStyle,
+                    height: 33,
+                    padding: '0 8px',
+                    borderRadius: 7,
+                    fontSize: 12.6
+                  };
+                  const compactLabel = {
+                    ...labelStyle,
+                    fontSize: 10.8,
+                    marginBottom: 2,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis'
+                  };
+                  const quickCopyBtn = (color, borderColor) => ({
+                    height: 21,
+                    padding: '0 7px',
+                    borderRadius: 999,
+                    border: `1px solid ${borderColor}`,
+                    background: '#ffffff',
+                    color,
+                    fontSize: 10.2,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
+                    cursor: isSaved ? 'default' : 'pointer',
+                    whiteSpace: 'nowrap'
+                  });
+
+                  return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                    {/* Section 1: Student Identity, Birthplace, Monastic/Temple & Contact Numbers (Unified Box 1) */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 7,
+                        padding: '9px 10px',
+                        borderRadius: 10,
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderLeft: '3.5px solid #334155'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span
+                          style={{
+                            padding: '1.5px 8px',
+                            borderRadius: 999,
+                            background: '#334155',
+                            color: '#ffffff',
+                            fontSize: 10.6,
+                            fontWeight: 800
+                          }}
+                        >
+                          {showMonkFields ? '១. ព័ត៌មានសិស្ស • វត្ត & ទំនាក់ទំនង' : '១. ព័ត៌មានសិស្ស & ទំនាក់ទំនង'}
+                        </span>
+                      </div>
+
+                      {isMobile ? (
+                        <>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 0.85fr 54px', gap: 6 }}>
+                            <div>
+                              <label style={compactLabel}>គោត្តនាម-នាម *</label>
+                              <input
+                                type="text"
+                                value={item.profile.name || ''}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'name', e.target.value)}
+                                placeholder="នាមត្រកូល នាមខ្លួន"
+                                style={compactField}
+                              />
+                            </div>
+                            <div>
+                              <label style={compactLabel}>ភេទ</label>
+                              <MobileCustomSelect
+                                value={item.profile.gender || 'បព្វជិត'}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'gender', e.target.value)}
+                                style={compactField}
+                              >
+                                <option value="បព្វជិត">បព្វជិត</option>
+                                <option value="ប្រុស">ប្រុស</option>
+                                <option value="ស្រី">ស្រី</option>
+                              </MobileCustomSelect>
+                            </div>
+                            <div>
+                              <label style={compactLabel}>អាយុ</label>
+                              <input
+                                type="text"
+                                value={item.profile.age || ''}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'age', e.target.value)}
+                                placeholder="១៣"
+                                style={{ ...compactField, textAlign: 'center', padding: '0 4px' }}
+                              />
+                            </div>
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: showMonkFields ? '1fr 1fr' : '1fr', gap: 6 }}>
+                            <div>
+                              <label style={compactLabel}>ថ្ងៃខែឆ្នាំកំណើត</label>
+                              <input
+                                type="text"
+                                value={item.profile.dob || ''}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'dob', e.target.value)}
+                                placeholder="dd/mm/yyyy"
+                                style={compactField}
+                              />
+                            </div>
+                            {showMonkFields && (
+                              <div>
+                                <label style={compactLabel}>អក្សរឡាតាំង</label>
+                                <input
+                                  type="text"
+                                  value={item.profile.nameLatin || ''}
+                                  disabled={isSaved}
+                                  onChange={(e) => handleUpdateField(item.id, 'nameLatin', e.target.value.toUpperCase())}
+                                  placeholder="RUOS NARANN"
+                                  style={compactField}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: showMonkFields
+                              ? '1.55fr 1.15fr 0.8fr 0.56fr 1.02fr 0.44fr'
+                              : '1.7fr 0.85fr 0.62fr 1.05fr 0.46fr',
+                            gap: 7
+                          }}
+                        >
+                          <div>
+                            <label style={compactLabel}>គោត្តនាម-នាម *</label>
+                            <input
+                              type="text"
+                              value={item.profile.name || ''}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'name', e.target.value)}
+                              placeholder="នាមត្រកូល នាមខ្លួន"
+                              style={compactField}
+                            />
+                          </div>
+                          {showMonkFields && (
+                            <div>
+                              <label style={compactLabel}>អក្សរឡាតាំង</label>
+                              <input
+                                type="text"
+                                value={item.profile.nameLatin || ''}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'nameLatin', e.target.value.toUpperCase())}
+                                placeholder="RUOS NARANN"
+                                style={compactField}
+                              />
+                            </div>
+                          )}
+                          <div>
+                            <label style={compactLabel}>ភេទ</label>
+                            <MobileCustomSelect
+                              value={item.profile.gender || 'បព្វជិត'}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'gender', e.target.value)}
+                              style={compactField}
+                            >
+                              <option value="បព្វជិត">បព្វជិត</option>
+                              <option value="ប្រុស">ប្រុស</option>
+                              <option value="ស្រី">ស្រី</option>
+                            </MobileCustomSelect>
+                          </div>
+                          <div>
+                            <label style={compactLabel}>សិស្ស</label>
+                            <MobileCustomSelect
+                              value={item.profile.status || 'ថ្មី'}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'status', e.target.value)}
+                              style={compactField}
+                            >
+                              <option value="ថ្មី">ថ្មី</option>
+                              <option value="ចាស់">ចាស់</option>
+                            </MobileCustomSelect>
+                          </div>
+                          <div>
+                            <label style={compactLabel}>ថ្ងៃខែឆ្នាំកំណើត</label>
+                            <input
+                              type="text"
+                              value={item.profile.dob || ''}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'dob', e.target.value)}
+                              placeholder="dd/mm/yyyy"
+                              style={{ ...compactField, textAlign: 'center' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={compactLabel}>អាយុ</label>
+                            <input
+                              type="text"
+                              value={item.profile.age || ''}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'age', e.target.value)}
+                              placeholder="១៣"
+                              style={{ ...compactField, textAlign: 'center' }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1fr 1fr 1fr 1fr', gap: 7 }}>
                         <div>
-                          <label style={labelStyle}>វស្សា</label>
+                          <label style={compactLabel}>ភូមិកំណើតសិស្ស</label>
                           <input
                             type="text"
-                            value={item.profile.vassa || ''}
+                            value={item.profile.village || ''}
                             disabled={isSaved}
-                            onChange={(e) => handleUpdateField(item.id, 'vassa', e.target.value)}
-                            style={fieldStyle}
+                            onChange={(e) => handleUpdateField(item.id, 'village', e.target.value)}
+                            style={compactField}
                           />
                         </div>
                         <div>
-                          <label style={labelStyle}>នៅវត្ត</label>
+                          <label style={compactLabel}>ឃុំ/សង្កាត់</label>
                           <input
                             type="text"
-                            value={item.profile.templeName || ''}
+                            value={item.profile.commune || ''}
                             disabled={isSaved}
-                            onChange={(e) => handleUpdateField(item.id, 'templeName', e.target.value)}
-                            style={fieldStyle}
+                            onChange={(e) => handleUpdateField(item.id, 'commune', e.target.value)}
+                            style={compactField}
                           />
                         </div>
                         <div>
-                          <label style={labelStyle}>លេខសង្ឃដីកា/ឆាយា</label>
+                          <label style={compactLabel}>ស្រុក/ខណ្ឌ</label>
                           <input
                             type="text"
-                            value={item.profile.monkDocNo || ''}
+                            value={item.profile.district || ''}
                             disabled={isSaved}
-                            onChange={(e) => handleUpdateField(item.id, 'monkDocNo', e.target.value)}
-                            style={fieldStyle}
+                            onChange={(e) => handleUpdateField(item.id, 'district', e.target.value)}
+                            style={compactField}
                           />
                         </div>
                         <div>
-                          <label style={labelStyle}>ទូរសព្ទចៅអធិការ</label>
+                          <label style={compactLabel}>រាជធានី/ខេត្ត</label>
                           <input
-                            type="tel"
-                            value={item.profile.secondaryPhone || ''}
+                            type="text"
+                            value={item.profile.province || ''}
                             disabled={isSaved}
-                            onChange={(e) => handleUpdateField(item.id, 'secondaryPhone', e.target.value)}
-                            placeholder="012 / 097..."
-                            style={fieldStyle}
+                            onChange={(e) => handleUpdateField(item.id, 'province', e.target.value)}
+                            style={compactField}
                           />
                         </div>
                       </div>
-                    )}
 
-                    <div style={{ fontSize: 11.5, color: '#0369a1', fontWeight: 600 }}>
-                      💡 ពេលចុចរក្សាទុក ប្រព័ន្ធនឹងភ្ជាប់រូបឯកសារទាំង {fmtNum((enrollPhoto ? 1 : 0) + (birthPhoto ? 1 : 0))} សន្លឹកចូលសិស្សនេះតែម្ដង (មិនស្ទួន)
+                      {/* Merged Temple & Contact Row inside Section 1 */}
+                      <div
+                        style={{
+                          borderTop: '1px dashed #cbd5e1',
+                          paddingTop: 7,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6
+                        }}
+                      >
+                        {isMobile ? (
+                          <>
+                            {showMonkFields && (
+                              <div>
+                                <label style={compactLabel}>វត្តបួស</label>
+                                <input
+                                  type="text"
+                                  value={item.profile.templeName || ''}
+                                  disabled={isSaved}
+                                  onChange={(e) => handleUpdateField(item.id, 'templeName', e.target.value)}
+                                  placeholder="ឈ្មោះវត្តដែលបួស"
+                                  style={compactField}
+                                />
+                              </div>
+                            )}
+                            <div style={{ display: 'grid', gridTemplateColumns: showMonkFields ? '1fr 1fr' : '1fr', gap: 6 }}>
+                              <div>
+                                <label style={{ ...compactLabel, color: '#0f766e' }}>ទូរសព្ទអាណាព្យាបាល</label>
+                                <input
+                                  type="tel"
+                                  value={item.profile.guardianPhone || ''}
+                                  disabled={isSaved}
+                                  onChange={(e) => handleUpdateField(item.id, 'guardianPhone', e.target.value)}
+                                  placeholder="097 / 012..."
+                                  style={{
+                                    ...compactField,
+                                    border: item.profile.guardianPhone ? '1px solid #cbd5e1' : '1.5px solid #0d9488'
+                                  }}
+                                />
+                              </div>
+                              {showMonkFields && (
+                                <div>
+                                  <label style={compactLabel}>ទូរសព្ទចៅអធិការ</label>
+                                  <input
+                                    type="tel"
+                                    value={item.profile.secondaryPhone || ''}
+                                    disabled={isSaved}
+                                    onChange={(e) => handleUpdateField(item.id, 'secondaryPhone', e.target.value)}
+                                    placeholder="012 / 097..."
+                                    style={compactField}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </>
+                        ) : showMonkFields ? (
+                          <div style={{ display: 'grid', gridTemplateColumns: '0.84fr 0.44fr 1.18fr 0.92fr 1.15fr 1.15fr', gap: 7 }}>
+                            <div>
+                              <label style={compactLabel}>បួសជា</label>
+                              <MobileCustomSelect
+                                value={item.profile.monkRank || ''}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'monkRank', e.target.value)}
+                                style={compactField}
+                              >
+                                <option value="">—</option>
+                                <option value="សាមណេរ">សាមណេរ</option>
+                                <option value="ភិក្ខុ">ភិក្ខុ</option>
+                              </MobileCustomSelect>
+                            </div>
+                            <div>
+                              <label style={compactLabel}>វស្សា</label>
+                              <input
+                                type="text"
+                                value={item.profile.vassa || ''}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'vassa', e.target.value)}
+                                style={{ ...compactField, textAlign: 'center' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={compactLabel}>វត្តបួស</label>
+                              <input
+                                type="text"
+                                value={item.profile.templeName || ''}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'templeName', e.target.value)}
+                                placeholder="ឈ្មោះវត្តដែលបួស"
+                                style={compactField}
+                              />
+                            </div>
+                            <div>
+                              <label style={compactLabel}>សង្ឃដីកា/ឆាយា</label>
+                              <input
+                                type="text"
+                                value={item.profile.monkDocNo || ''}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'monkDocNo', e.target.value)}
+                                style={compactField}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ ...compactLabel, color: '#0f766e' }}>ទូរសព្ទអាណាព្យាបាល</label>
+                              <input
+                                type="tel"
+                                value={item.profile.guardianPhone || ''}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'guardianPhone', e.target.value)}
+                                placeholder="097 / 012..."
+                                style={{
+                                  ...compactField,
+                                  border: item.profile.guardianPhone ? '1px solid #cbd5e1' : '1.5px solid #0d9488'
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label style={compactLabel}>ទូរសព្ទចៅអធិការ</label>
+                              <input
+                                type="tel"
+                                value={item.profile.secondaryPhone || ''}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'secondaryPhone', e.target.value)}
+                                placeholder="012 / 097..."
+                                style={compactField}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <div style={{ display: 'grid', gridTemplateColumns: '260px', gap: 7 }}>
+                            <div>
+                              <label style={{ ...compactLabel, color: '#0f766e' }}>ទូរសព្ទអាណាព្យាបាល</label>
+                              <input
+                                type="tel"
+                                value={item.profile.guardianPhone || ''}
+                                disabled={isSaved}
+                                onChange={(e) => handleUpdateField(item.id, 'guardianPhone', e.target.value)}
+                                placeholder="097 / 012 / 088..."
+                                style={{
+                                  ...compactField,
+                                  border: item.profile.guardianPhone ? '1px solid #cbd5e1' : '1.5px solid #0d9488'
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                    {/* Sections 2 & 3: Distinct Side-by-Side Color-Coded Cards -> Left = Father (Blue) | Right = Mother (Rose) */}
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
+                        gap: 9
+                      }}
+                    >
+                      {/* Section 2: Father (Blue Card — Left, matching Birth Certificate) */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                          padding: '9px 10px',
+                          borderRadius: 10,
+                          background: '#eff6ff',
+                          border: '1px solid #bfdbfe',
+                          borderLeft: '3.5px solid #2563eb'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          <span
+                            style={{
+                              padding: '1.5px 8px',
+                              borderRadius: 999,
+                              background: '#2563eb',
+                              color: '#ffffff',
+                              fontSize: 10.6,
+                              fontWeight: 800
+                            }}
+                          >
+                            ២. ឪពុក (ឪ)
+                          </span>
+                          {!isSaved && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopyParentAddress(item.id, 'father', 'student')}
+                              style={quickCopyBtn('#1d4ed8', '#93c5fd')}
+                            >
+                              ដូចកំណើតសិស្ស
+                            </button>
+                          )}
+                        </div>
+
+                        <div>
+                          <label style={{ ...compactLabel, color: '#1e40af' }}>ឈ្មោះឪពុក</label>
+                          <input
+                            type="text"
+                            value={item.profile.fatherName ?? item.fatherName ?? ''}
+                            disabled={isSaved}
+                            onChange={(e) => handleUpdateField(item.id, 'fatherName', e.target.value)}
+                            placeholder="គោត្តនាម-នាម ឪពុក"
+                            style={{ ...compactField, borderColor: '#bfdbfe' }}
+                          />
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                          <div>
+                            <label style={{ ...compactLabel, color: '#1e40af' }}>ភូមិ</label>
+                            <input
+                              type="text"
+                              value={item.profile.fatherVillage || ''}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'fatherVillage', e.target.value)}
+                              placeholder="ភូមិឪពុក"
+                              style={{ ...compactField, borderColor: '#bfdbfe' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ ...compactLabel, color: '#1e40af' }}>ឃុំ/សង្កាត់</label>
+                            <input
+                              type="text"
+                              value={item.profile.fatherCommune || ''}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'fatherCommune', e.target.value)}
+                              placeholder="ឃុំ/សង្កាត់"
+                              style={{ ...compactField, borderColor: '#bfdbfe' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ ...compactLabel, color: '#1e40af' }}>ស្រុក/ខណ្ឌ</label>
+                            <input
+                              type="text"
+                              value={item.profile.fatherDistrict || ''}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'fatherDistrict', e.target.value)}
+                              placeholder="ស្រុក/ខណ្ឌ"
+                              style={{ ...compactField, borderColor: '#bfdbfe' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ ...compactLabel, color: '#1e40af' }}>រាជធានី/ខេត្ត</label>
+                            <input
+                              type="text"
+                              value={item.profile.fatherProvince || ''}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'fatherProvince', e.target.value)}
+                              placeholder="ខេត្ត/រាជធានី"
+                              style={{ ...compactField, borderColor: '#bfdbfe' }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Section 3: Mother (Rose Card — Right, matching Birth Certificate) */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                          padding: '9px 10px',
+                          borderRadius: 10,
+                          background: '#fdf2f8',
+                          border: '1px solid #fbcfe8',
+                          borderLeft: '3.5px solid #db2777'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          <span
+                            style={{
+                              padding: '1.5px 8px',
+                              borderRadius: 999,
+                              background: '#db2777',
+                              color: '#ffffff',
+                              fontSize: 10.6,
+                              fontWeight: 800
+                            }}
+                          >
+                            ៣. ម្ដាយ (ម)
+                          </span>
+                          {!isSaved && (
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyParentAddress(item.id, 'mother', 'father')}
+                                style={quickCopyBtn('#be185d', '#f9a8d4')}
+                              >
+                                ដូចឪពុក
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyParentAddress(item.id, 'mother', 'student')}
+                                style={quickCopyBtn('#be185d', '#f9a8d4')}
+                              >
+                                ដូចសិស្ស
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <label style={{ ...compactLabel, color: '#9d174d' }}>ឈ្មោះម្ដាយ</label>
+                          <input
+                            type="text"
+                            value={item.profile.motherName ?? item.motherName ?? ''}
+                            disabled={isSaved}
+                            onChange={(e) => handleUpdateField(item.id, 'motherName', e.target.value)}
+                            placeholder="គោត្តនាម-នាម ម្ដាយ"
+                            style={{ ...compactField, borderColor: '#fbcfe8' }}
+                          />
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                          <div>
+                            <label style={{ ...compactLabel, color: '#9d174d' }}>ភូមិ</label>
+                            <input
+                              type="text"
+                              value={item.profile.motherVillage || ''}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'motherVillage', e.target.value)}
+                              placeholder="ភូមិម្ដាយ"
+                              style={{ ...compactField, borderColor: '#fbcfe8' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ ...compactLabel, color: '#9d174d' }}>ឃុំ/សង្កាត់</label>
+                            <input
+                              type="text"
+                              value={item.profile.motherCommune || ''}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'motherCommune', e.target.value)}
+                              placeholder="ឃុំ/សង្កាត់"
+                              style={{ ...compactField, borderColor: '#fbcfe8' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ ...compactLabel, color: '#9d174d' }}>ស្រុក/ខណ្ឌ</label>
+                            <input
+                              type="text"
+                              value={item.profile.motherDistrict || ''}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'motherDistrict', e.target.value)}
+                              placeholder="ស្រុក/ខណ្ឌ"
+                              style={{ ...compactField, borderColor: '#fbcfe8' }}
+                            />
+                          </div>
+                          <div>
+                            <label style={{ ...compactLabel, color: '#9d174d' }}>រាជធានី/ខេត្ត</label>
+                            <input
+                              type="text"
+                              value={item.profile.motherProvince || ''}
+                              disabled={isSaved}
+                              onChange={(e) => handleUpdateField(item.id, 'motherProvince', e.target.value)}
+                              placeholder="ខេត្ត/រាជធានី"
+                              style={{ ...compactField, borderColor: '#fbcfe8' }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 }}>
+                      <div style={{ fontSize: 11.4, color: '#0369a1', fontWeight: 600 }}>
+                        💡 រក្សាទុកនឹងភ្ជាប់រូបឯកសារទាំង {fmtNum((enrollPhoto ? 1 : 0) + (birthPhoto ? 1 : 0))} សន្លឹកចូលសិស្សនេះ (មិនស្ទួន)
+                      </div>
+
                       {isSaved ? (
                         <button
                           type="button"
@@ -2183,8 +3277,9 @@ export default function BirthCertificateScanPanel({
                         </button>
                       )}
                     </div>
-                  </>
-                )}
+                  </div>
+                  );
+                })()}
               </div>
             </div>
           </div>
@@ -2204,7 +3299,7 @@ export default function BirthCertificateScanPanel({
             color: '#ffffff'
           }}
         >
-          {/* Camera Top Header */}
+          {/* Camera Top Header (Free-Order Continuous Capture) */}
           <div
             style={{
               display: 'flex',
@@ -2218,54 +3313,50 @@ export default function BirthCertificateScanPanel({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: 999,
-                  background: '#ffffff',
-                  color: '#0f172a',
-                  fontSize: 12.2,
-                  fontWeight: 900
-                }}
-              >
-                សិស្សទី {fmtNum(activeStudentNumber)}
-              </span>
+              {cameraSlotTarget ? (
+                <span
+                  style={{
+                    padding: '4px 11px',
+                    borderRadius: 999,
+                    background: '#f59e0b',
+                    color: '#ffffff',
+                    fontSize: 12.2,
+                    fontWeight: 900
+                  }}
+                >
+                  📷 ថតបំពេញ {cameraSlotTarget.slot === 'enroll' ? 'ពាក្យសុំចូលរៀន' : 'សំបុត្រកំណើត'}
+                  {cameraSlotTarget.studentName ? ` • ${cameraSlotTarget.studentName}` : ''}
+                </span>
+              ) : (
+                <>
+                  <span
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      background: '#ffffff',
+                      color: '#0f172a',
+                      fontSize: 12.2,
+                      fontWeight: 900
+                    }}
+                  >
+                    📷 បានថត {fmtNum(cameraCapturedSheetsTotal)} សន្លឹក
+                  </span>
 
-              <button
-                type="button"
-                onClick={() => setCameraStep('enroll')}
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: 999,
-                  border: cameraStep === 'enroll' ? '1.5px solid #5eead4' : '1px solid rgba(255,255,255,0.2)',
-                  background: cameraStep === 'enroll' ? '#0f766e' : draftPair.enrollPhoto ? 'rgba(16, 185, 129, 0.25)' : 'rgba(255,255,255,0.08)',
-                  color: '#ffffff',
-                  fontSize: 11.6,
-                  fontWeight: 800,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                {draftPair.enrollPhoto ? '✓ ' : '១. '}ពាក្យចូលរៀន
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCameraStep('birth')}
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: 999,
-                  border: cameraStep === 'birth' ? '1.5px solid #fcd34d' : '1px solid rgba(255,255,255,0.2)',
-                  background: cameraStep === 'birth' ? '#d97706' : draftPair.birthCertPhoto ? 'rgba(245, 158, 11, 0.25)' : 'rgba(255,255,255,0.08)',
-                  color: '#ffffff',
-                  fontSize: 11.6,
-                  fontWeight: 800,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer'
-                }}
-              >
-                {draftPair.birthCertPhoto ? '✓ ' : '២. '}សំបុត្រកំណើត
-              </button>
+                  <span
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      border: '1px solid rgba(94, 234, 212, 0.45)',
+                      background: 'rgba(15, 118, 110, 0.38)',
+                      color: '#ccfbf1',
+                      fontSize: 11.4,
+                      fontWeight: 800
+                    }}
+                  >
+                    ✨ ថតសន្លឹកណាមុនក៏បាន — បិទភ្លាម Scan Auto
+                  </span>
+                </>
+              )}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -2299,7 +3390,7 @@ export default function BirthCertificateScanPanel({
                   padding: '0 13px',
                   borderRadius: 10,
                   border: 'none',
-                  background: cameraCapturedStudentsTotal > 0 ? '#16a34a' : 'rgba(255,255,255,0.18)',
+                  background: cameraCapturedSheetsTotal > 0 ? '#16a34a' : 'rgba(255,255,255,0.18)',
                   color: '#ffffff',
                   fontSize: 12.6,
                   fontWeight: 800,
@@ -2312,8 +3403,8 @@ export default function BirthCertificateScanPanel({
                   cursor: 'pointer'
                 }}
               >
-                {cameraCapturedStudentsTotal > 0
-                  ? `✓ រួចរាល់ (${fmtNum(cameraCapturedStudentsTotal)} នាក់)`
+                {cameraCapturedSheetsTotal > 0
+                  ? `✓ Scan (${fmtNum(cameraCapturedSheetsTotal)} សន្លឹក)`
                   : '✕ បិទ'}
               </button>
             </div>
@@ -2341,7 +3432,7 @@ export default function BirthCertificateScanPanel({
                   style={{
                     position: 'absolute',
                     inset: isMobile ? '10% 7%' : '8% 22%',
-                    border: `2.5px dashed ${cameraStep === 'enroll' ? 'rgba(94, 234, 212, 0.85)' : 'rgba(252, 211, 77, 0.9)'}`,
+                    border: '2.5px dashed rgba(94, 234, 212, 0.88)',
                     borderRadius: 16,
                     pointerEvents: 'none',
                     boxShadow: '0 0 0 9999px rgba(2, 6, 23, 0.28)'
@@ -2358,18 +3449,18 @@ export default function BirthCertificateScanPanel({
                     maxWidth: '92%',
                     padding: '7px 15px',
                     borderRadius: 999,
-                    background: cameraStep === 'enroll' ? 'rgba(15, 118, 110, 0.92)' : 'rgba(217, 119, 6, 0.92)',
+                    background: 'rgba(15, 118, 110, 0.92)',
                     color: '#ffffff',
-                    fontSize: isMobile ? 12.6 : 13.8,
+                    fontSize: isMobile ? 12.2 : 13.6,
                     fontWeight: 900,
                     whiteSpace: 'nowrap',
                     boxShadow: '0 4px 14px rgba(0,0,0,0.35)',
                     pointerEvents: 'none'
                   }}
                 >
-                  {cameraStep === 'enroll'
-                    ? `📄 ថត «ពាក្យសុំចូលរៀន» (សិស្សទី ${fmtNum(activeStudentNumber)})`
-                    : `🪪 ថត «សំបុត្រកំណើត» (សិស្សទី ${fmtNum(activeStudentNumber)})`}
+                  {cameraSlotTarget
+                    ? `📷 ថត «${cameraSlotTarget.slot === 'enroll' ? 'ពាក្យសុំចូលរៀន' : 'សំបុត្រកំណើត'}»${cameraSlotTarget.studentName ? ` (${cameraSlotTarget.studentName})` : ''}`
+                    : `📄 ដាក់ក្រដាសក្នុងស៊ុម ហើយចុចថត (សន្លឹកទី ${fmtNum(cameraCapturedSheetsTotal + 1)})`}
                 </div>
 
                 {/* Live Toast Feedback */}
@@ -2437,7 +3528,7 @@ export default function BirthCertificateScanPanel({
                     height: 46,
                     borderRadius: 12,
                     border: 'none',
-                    background: cameraStep === 'enroll' ? '#0f766e' : '#d97706',
+                    background: '#0f766e',
                     color: '#ffffff',
                     fontSize: 14,
                     fontWeight: 900,
@@ -2450,9 +3541,7 @@ export default function BirthCertificateScanPanel({
                   }}
                 >
                   <Camera size={18} />
-                  {cameraStep === 'enroll'
-                    ? `ថត ពាក្យសុំចូលរៀន (សិស្សទី ${fmtNum(activeStudentNumber)})`
-                    : `ថត សំបុត្រកំណើត (សិស្សទី ${fmtNum(activeStudentNumber)})`}
+                  ថតសន្លឹកទី {fmtNum(cameraCapturedSheetsTotal + 1)} (សន្លឹកណាមុនក៏បាន)
                 </button>
               </div>
             )}
@@ -2470,12 +3559,12 @@ export default function BirthCertificateScanPanel({
               borderTop: '1px solid rgba(255,255,255,0.12)'
             }}
           >
-            {/* Left: Current Draft Preview + Undo/Retake */}
+            {/* Left: Last Captured Preview + Undo/Retake */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {(draftPair.enrollPhoto || draftPair.birthCertPhoto) && (
+              {lastCapturedSheetPhoto && (
                 <img
-                  src={(draftPair.enrollPhoto || draftPair.birthCertPhoto).previewUrl}
-                  alt="draft"
+                  src={lastCapturedSheetPhoto.previewUrl}
+                  alt="last-sheet"
                   style={{
                     width: 44,
                     height: 54,
@@ -2485,7 +3574,7 @@ export default function BirthCertificateScanPanel({
                   }}
                 />
               )}
-              {(draftPair.enrollPhoto || draftPair.birthCertPhoto || sessionPairIds.length > 0) && (
+              {cameraSessionSheets.length > 0 && !cameraSlotTarget && (
                 <button
                   type="button"
                   onClick={handleCameraUndoLast}
@@ -2520,7 +3609,7 @@ export default function BirthCertificateScanPanel({
                 width: 72,
                 height: 72,
                 borderRadius: '50%',
-                border: `4px solid ${cameraStep === 'enroll' ? '#5eead4' : '#fcd34d'}`,
+                border: '4px solid #5eead4',
                 background: cameraReady ? '#ffffff' : 'rgba(255,255,255,0.3)',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -2534,7 +3623,7 @@ export default function BirthCertificateScanPanel({
                   width: 54,
                   height: 54,
                   borderRadius: '50%',
-                  background: cameraStep === 'enroll' ? '#0f766e' : '#d97706',
+                  background: '#0f766e',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -2545,19 +3634,19 @@ export default function BirthCertificateScanPanel({
               </span>
             </button>
 
-            {/* Right: Skip Sheet / Next Student */}
+            {/* Right: Thumb-friendly Done Button */}
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button
                 type="button"
-                onClick={handleCameraSkipStep}
+                onClick={handleCloseCamera}
                 style={{
                   height: 38,
-                  padding: '0 12px',
+                  padding: '0 13px',
                   borderRadius: 10,
                   border: '1px solid rgba(255,255,255,0.25)',
-                  background: 'rgba(255,255,255,0.1)',
+                  background: cameraCapturedSheetsTotal > 0 ? '#16a34a' : 'rgba(255,255,255,0.1)',
                   color: '#ffffff',
-                  fontSize: 12.2,
+                  fontSize: 12.4,
                   fontWeight: 800,
                   fontFamily: 'inherit',
                   display: 'inline-flex',
@@ -2566,8 +3655,8 @@ export default function BirthCertificateScanPanel({
                   cursor: 'pointer'
                 }}
               >
-                <SkipForward size={14} />
-                {cameraStep === 'birth' && draftPair.enrollPhoto ? 'សិស្សបន្ទាប់' : 'រំលង'}
+                <CheckCircle2 size={14} />
+                {cameraCapturedSheetsTotal > 0 ? 'រួចរាល់' : 'បិទ'}
               </button>
             </div>
           </div>
@@ -2607,13 +3696,22 @@ export default function BirthCertificateScanPanel({
                   style={{
                     padding: '5px 11px',
                     borderRadius: 999,
-                    background: zoomTarget.slot === 'enroll' ? '#0f766e' : '#d97706',
+                    background:
+                      zoomTarget.slot === 'sheet'
+                        ? '#0284c7'
+                        : zoomTarget.slot === 'enroll'
+                          ? '#0f766e'
+                          : '#d97706',
                     color: '#ffffff',
                     fontSize: 12.4,
                     fontWeight: 800
                   }}
                 >
-                  {zoomTarget.slot === 'enroll' ? 'ពាក្យសុំចូលរៀន' : 'សំបុត្រកំណើត'}
+                  {zoomTarget.slot === 'sheet'
+                    ? 'រូបឯកសាររង់ចាំ Scan'
+                    : zoomTarget.slot === 'enroll'
+                      ? 'ពាក្យសុំចូលរៀន'
+                      : 'សំបុត្រកំណើត'}
                 </span>
                 <button
                   type="button"

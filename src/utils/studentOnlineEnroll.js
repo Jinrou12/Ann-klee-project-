@@ -4,7 +4,7 @@
 import { supabase } from './supabaseClient';
 import { toKhmerDigits, toArabicDigits } from './khmerNumerals';
 import { getLiveTodayKhmerDates } from './khmerCalendar';
-import { DEFAULT_TELEGRAM_CONFIG, DEFAULT_SUBSCRIBERS, cleanBotToken } from './telegramService';
+import { DEFAULT_SUBSCRIBERS, sendTelegramHtmlMessage } from './telegramService';
 import { isValidPhotoSrc } from './photoStorageService';
 
 export const DEFAULT_ENROLL_FEE_KHR = 40000;
@@ -446,6 +446,14 @@ export async function publishReturningStudentDirectory(year, gradesData = {}) {
         fatherName: r.fatherName || '',
         motherName: r.motherName || '',
         abbotName: r.abbotName || '',
+        fatherVillage: r.fatherVillage || '',
+        fatherCommune: r.fatherCommune || '',
+        fatherDistrict: r.fatherDistrict || '',
+        fatherProvince: r.fatherProvince || '',
+        motherVillage: r.motherVillage || '',
+        motherCommune: r.motherCommune || '',
+        motherDistrict: r.motherDistrict || '',
+        motherProvince: r.motherProvince || '',
         guardianVillage: r.guardianVillage || '',
         guardianCommune: r.guardianCommune || '',
         guardianDistrict: r.guardianDistrict || '',
@@ -579,8 +587,6 @@ function escapeHtml(str) {
 
 async function notifyAdminsStudentEnrollTelegram(payload) {
   try {
-    const token = cleanBotToken(DEFAULT_TELEGRAM_CONFIG.botToken);
-    if (!token) return;
     const recipients = DEFAULT_SUBSCRIBERS.slice(0, 3);
     const gradeLabel = ENROLL_GRADE_OPTIONS.find((g) => g.id === payload.targetGradeKey)?.label || 'ថ្នាក់មត្តេយ្យ';
     const isReturning = payload.enrollmentType === 'returning';
@@ -621,19 +627,7 @@ async function notifyAdminsStudentEnrollTelegram(payload) {
       `🕒 ម៉ោងដាក់ពាក្យ៖ ${escapeHtml(nowTime)}`
     ].join('\n');
 
-    await Promise.allSettled(
-      recipients.map((r) =>
-        fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: r.chatId,
-            text,
-            parse_mode: 'HTML'
-          })
-        })
-      )
-    );
+    await sendTelegramHtmlMessage(recipients, text);
   } catch {
     // non-blocking
   }

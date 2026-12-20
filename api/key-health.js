@@ -14,7 +14,8 @@
 
 const DEFAULT_SUPABASE_URL = 'https://dpxpzninvgfnzbtynzqd.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_sH5KA6RHoEo1FrtCM7un-w_d22BUKIb';
-const DEFAULT_TELEGRAM_BOT_TOKEN = '9237539087:AAEuSo00rJREK96ZpVsbAxpBFZsInk95e24';
+const DEFAULT_TELEGRAM_BOT_TOKEN =
+  process.env.TELEGRAM_BOT_TOKEN || '9237539087:AAEuSo00rJREK96ZpVsbAxpBFZsInk95e24';
 const ADMIN_ALERT_CHAT_ID = '1379643928';
 
 const HEALTH_CLOUD_ROW_ID = 'gemini_key_health';

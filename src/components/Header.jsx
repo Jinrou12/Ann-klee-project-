@@ -32,6 +32,7 @@ import { isAcademicMonthKey } from '../utils/summaryAnalytics';
 import {
   EXTRA_ADMIN_MODULES,
   sanitizeHomeAppMode,
+  sanitizeModuleBarOrder,
   loadModuleBarOrder,
   saveModuleBarOrder,
   swapModuleIntoHomeSlot
@@ -65,6 +66,7 @@ function Header({
   isMobile = false,
   appMode = 'main',
   homeMode = 'main',
+  moduleBarOrder = null,
   onSetHomeMode,
   onGoHome,
   onSelectAppMode,
@@ -245,7 +247,12 @@ function Header({
   const showLockToggle =
     !isMultiMonthPeriod && (authRole === 'owner' || authRole === 'admin') && typeof onToggleMonthLock === 'function';
   const safeHomeMode = sanitizeHomeAppMode(homeMode);
-  const mobileNineModuleIds = loadModuleBarOrder(safeHomeMode);
+  const mobileNineModuleIds = sanitizeModuleBarOrder(
+    moduleBarOrder || loadModuleBarOrder(safeHomeMode),
+    safeHomeMode
+  );
+  // Match PC Left Lotus Rail exact top-to-bottom visual order 1:1 (PC renders [...order].reverse())
+  const mobileDrawerNineIdsTopDown = [...mobileNineModuleIds].reverse();
 
   const getMobileDrawerModuleMeta = (id) => {
     if (id === 'main') {
@@ -1552,7 +1559,7 @@ function Header({
                 fmtNum={fmtNum}
                 appMode={appMode}
                 safeHomeMode={safeHomeMode}
-                mobileNineModuleIds={mobileNineModuleIds}
+                mobileNineModuleIds={mobileDrawerNineIdsTopDown}
                 getModuleMeta={getMobileDrawerModuleMeta}
                 onGoHome={onGoHome}
                 onSelectAppMode={onSelectAppMode}
@@ -1561,7 +1568,7 @@ function Header({
                     ? (modId) => {
                         const swapped = swapModuleIntoHomeSlot(mobileNineModuleIds, modId, safeHomeMode);
                         saveModuleBarOrder(swapped, modId);
-                        onSetHomeMode(modId);
+                        onSetHomeMode(modId, swapped);
                         setIsYearDrawerOpen(false);
                       }
                     : null

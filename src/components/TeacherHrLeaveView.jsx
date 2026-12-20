@@ -425,27 +425,6 @@ export default function TeacherHrLeaveView({
     }, 850);
   };
 
-  const handleEditorPhotoPick = async (file) => {
-    if (!file) return;
-    setEditorPhotoBusy(true);
-    try {
-      const oldUrl = editor?.form?.photoDataUrl || '';
-      const { publicUrl } = await uploadPortrait4x6ToStorage(file, {
-        category: 'teachers',
-        entityHint: editor?.form?.id || 'teacher'
-      });
-      setEditor((p) => (p ? { ...p, form: { ...p.form, photoDataUrl: publicUrl } } : p));
-      if (oldUrl && oldUrl !== publicUrl) {
-        deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
-      }
-      showToast('បានផ្ទុករូបថត ៤×៦ ទៅ Cloud និងដាក់លើ CV រួចរាល់');
-    } catch (err) {
-      alert(err?.message || '⚠️ មិនអាចផ្ទុករូបភាពទៅ Cloud បានទេ សូមពិនិត្យ Supabase Storage!');
-    } finally {
-      setEditorPhotoBusy(false);
-    }
-  };
-
   const storageKey = getTeacherHrStorageKey(activeYear);
   const defaults = useMemo(() => buildDefaultTeacherHrState(activeYear), [activeYear]);
   const rawSaved = adminReports?.[storageKey] || null;
@@ -460,6 +439,32 @@ export default function TeacherHrLeaveView({
     }),
     [defaults, rawSaved]
   );
+
+  const handleEditorPhotoPick = async (file) => {
+    if (!file) return;
+    setEditorPhotoBusy(true);
+    try {
+      const oldUrl = editor?.form?.photoDataUrl || '';
+      const savedOrigUrl =
+        editor?.type === 'application' && !editor?.isNew
+          ? (state.applications.find((x) => x.id === editor.form?.id)?.photoDataUrl || '')
+          : '';
+      const { publicUrl } = await uploadPortrait4x6ToStorage(file, {
+        category: 'teachers',
+        entityHint: editor?.form?.id || 'teacher'
+      });
+      setEditor((p) => (p ? { ...p, form: { ...p.form, photoDataUrl: publicUrl } } : p));
+      // NEVER delete the saved original CV photo before Save — only clean up an unsaved temp upload!
+      if (oldUrl && oldUrl !== publicUrl && oldUrl !== savedOrigUrl) {
+        deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+      }
+      showToast('បានផ្ទុករូបថត ៤×៦ ទៅ Cloud និងដាក់លើ CV រួចរាល់');
+    } catch (err) {
+      alert(err?.message || '⚠️ មិនអាចផ្ទុករូបភាពទៅ Cloud បានទេ សូមពិនិត្យ Supabase Storage!');
+    } finally {
+      setEditorPhotoBusy(false);
+    }
+  };
 
   const activeApp = state.applications.find((x) => x.id === selectedIds.application) || state.applications[0];
   const activeCert = state.certificates.find((x) => x.id === selectedIds.certificate) || state.certificates[0];
@@ -608,10 +613,16 @@ export default function TeacherHrLeaveView({
   const handleSaveEditor = () => {
     if (!editor) return;
     if (editor.type === 'application') {
+      const prevSavedPhoto = !editor.isNew
+        ? (state.applications.find((x) => x.id === editor.form.id)?.photoDataUrl || '')
+        : '';
       const next = editor.isNew
         ? [editor.form, ...state.applications]
         : state.applications.map((x) => (x.id === editor.form.id ? editor.form : x));
       commit({ ...state, applications: next }, 'បានរក្សាទុកសំណុំឯកសារសុំបម្រើការងារ');
+      if (prevSavedPhoto && prevSavedPhoto !== (editor.form.photoDataUrl || '')) {
+        deletePhotoFromStorageByUrl(prevSavedPhoto).catch(() => {});
+      }
       setSelectedIds((p) => ({ ...p, application: editor.form.id }));
     } else if (editor.type === 'certificate') {
       const next = editor.isNew

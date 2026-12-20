@@ -38,6 +38,12 @@ export default defineConfig(({ mode }) => {
   if (env.VITE_SUPABASE_ANON_KEY && !process.env.VITE_SUPABASE_ANON_KEY) {
     process.env.VITE_SUPABASE_ANON_KEY = env.VITE_SUPABASE_ANON_KEY
   }
+  if (env.TELEGRAM_BOT_TOKEN && !process.env.TELEGRAM_BOT_TOKEN) {
+    process.env.TELEGRAM_BOT_TOKEN = env.TELEGRAM_BOT_TOKEN
+  }
+  if (env.TELEGRAM_BOT_SESSION && !process.env.TELEGRAM_BOT_SESSION) {
+    process.env.TELEGRAM_BOT_SESSION = env.TELEGRAM_BOT_SESSION
+  }
   return {
     plugins: [react(), localServerlessApiPlugin()],
     build: {

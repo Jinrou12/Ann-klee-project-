@@ -5,6 +5,7 @@ import { toKhmerDigits } from '../utils/khmerNumerals';
 import {
   EXTRA_ADMIN_MODULES,
   sanitizeHomeAppMode,
+  sanitizeModuleBarOrder,
   swapModuleIntoHomeSlot,
   loadModuleBarOrder,
   saveModuleBarOrder
@@ -37,6 +38,8 @@ function MonthSelector({
   onOpenMobileMenu,
   appMode = 'main',
   homeMode = 'main',
+  moduleBarOrder = null,
+  onSetModuleBarOrder = null,
   onSetHomeMode,
   onGoHome,
   onSelectAppMode,
@@ -56,7 +59,11 @@ function MonthSelector({
   const fmtNum = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
 
   // Unified persistent order for ALL 9 non-home ribbon buttons (10 total modules = 1 Home + 9 ribbons)
-  const [buttonOrder, setButtonOrder] = useState(() => loadModuleBarOrder(safeHomeMode));
+  const [buttonOrder, setButtonOrder] = useState(() =>
+    moduleBarOrder
+      ? sanitizeModuleBarOrder(moduleBarOrder, safeHomeMode)
+      : loadModuleBarOrder(safeHomeMode)
+  );
   const orderRef = useRef(buttonOrder);
 
   const barCardRef = useRef(null);
@@ -109,18 +116,34 @@ function MonthSelector({
   const [reorderToastVisible, setReorderToastVisible] = useState(false);
   const [reorderToastMsg, setReorderToastMsg] = useState('');
 
-  // Keep 9-ribbon list automatically synced whenever Cloud Realtime updates `homeMode` from another device
+  // Keep 9-ribbon list automatically synced whenever Cloud Realtime updates `homeMode` or `moduleBarOrder`
   useEffect(() => {
     homeModeRef.current = safeHomeMode;
     const prevHome = prevHomeModeRef.current;
     if (prevHome !== safeHomeMode) {
       prevHomeModeRef.current = safeHomeMode;
-      const swapped = swapModuleIntoHomeSlot(orderRef.current, safeHomeMode, prevHome);
-      orderRef.current = swapped;
-      setButtonOrder(swapped);
-      saveModuleBarOrder(swapped, safeHomeMode);
+      const nextOrder = moduleBarOrder
+        ? sanitizeModuleBarOrder(moduleBarOrder, safeHomeMode)
+        : swapModuleIntoHomeSlot(orderRef.current, safeHomeMode, prevHome);
+      orderRef.current = nextOrder;
+      setButtonOrder(nextOrder);
+      saveModuleBarOrder(nextOrder, safeHomeMode);
     }
-  }, [safeHomeMode]);
+  }, [safeHomeMode, moduleBarOrder]);
+
+  useEffect(() => {
+    if (!Array.isArray(moduleBarOrder) || moduleBarOrder.length === 0) return;
+    if (reorderActiveRef.current) return;
+    const clean = sanitizeModuleBarOrder(moduleBarOrder, safeHomeMode);
+    const same =
+      clean.length === orderRef.current.length &&
+      clean.every((id, idx) => id === orderRef.current[idx]);
+    if (!same) {
+      orderRef.current = clean;
+      setButtonOrder(clean);
+      saveModuleBarOrder(clean, safeHomeMode);
+    }
+  }, [moduleBarOrder, safeHomeMode]);
 
   // Require >= 212px gutter so uniformRailWidth (min 146px) + minPoleForLotus + 22px root gap never overlaps Box 1
   const useLeftRail = !isMobile && pcLayoutMetrics.leftGutter >= 212;
@@ -881,12 +904,15 @@ function MonthSelector({
           orderRef.current = swappedOrder;
           setButtonOrder(swappedOrder);
           saveModuleBarOrder(swappedOrder, newHomeId);
-          onSetHomeMode(newHomeId);
+          onSetHomeMode(newHomeId, swappedOrder);
           showSavedOrderToast(`✨ បានដាក់ «${getModuleLabelById(newHomeId)}» ជា Homepage (Sync Cloud) ហើយ!`);
           playLotusDropConfirm();
         } else {
           saveModuleBarOrder(orderRef.current, homeModeRef.current);
           if (active.moved) {
+            if (onSetModuleBarOrder) {
+              onSetModuleBarOrder(orderRef.current);
+            }
             showSavedOrderToast();
             if (!isMobile) {
               playLotusDropConfirm();

@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BarChart3,
   Users,
@@ -12,7 +13,14 @@ import {
   TrendingUp,
   TrendingDown,
   Minus,
-  ArrowLeftRight
+  ArrowLeftRight,
+  X,
+  Phone,
+  Camera,
+  Upload,
+  Check,
+  Loader2,
+  User
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
 import MobileCustomSelect from './mobile/MobileCustomSelect';
@@ -65,7 +73,10 @@ const A4_TH_STYLE = {
 const A4_TD_STYLE = {
   borderRight: '0.55px solid #4b5563',
   borderBottom: '0.55px solid #4b5563',
-  padding: '4.2px 5px',
+  paddingTop: 4.2,
+  paddingBottom: 4.2,
+  paddingLeft: 5,
+  paddingRight: 5,
   textAlign: 'center',
   fontFamily: SIEMREAP_FONT,
   fontSize: T.tableCompact.cellPx,
@@ -186,9 +197,51 @@ export function getStatsPaperMeta(paperId, stats, useKhmerNumerals = true) {
     },
     missingPhotos: {
       id: 'missingPhotos',
-      short: 'ខ្វះរូប/ឯកសារ',
-      title: `បញ្ជីសមណសិស្សខ្វះរូប ៤×៦ ឬឯកសារថតភ្លាម ឆ្នាំសិក្សា ${range}`,
+      short: 'ខ្វះឯកសារ & ព័ត៌មាន (ទាំងអស់)',
+      title: `បញ្ជីសមណសិស្សខ្វះឯកសារ និងព័ត៌មាន (៥ មុខ) ឆ្នាំសិក្សា ${range}`,
       filePrefix: `បញ្ជីសិស្សខ្វះឯកសារ`,
+      isPrevYearList: false
+    },
+    missingPhoto4x6: {
+      id: 'missingPhoto4x6',
+      short: 'ខ្វះរូប ៤×៦',
+      title: `បញ្ជីសមណសិស្សខ្វះរូបថត ៤×៦ ឆ្នាំសិក្សា ${range}`,
+      filePrefix: `បញ្ជីសិស្សខ្វះរូប`,
+      isPrevYearList: false
+    },
+    missingPhone: {
+      id: 'missingPhone',
+      short: 'ខ្វះលេខទូរសព្ទ',
+      title: `បញ្ជីសមណសិស្សខ្វះលេខទូរសព្ទ ឆ្នាំសិក្សា ${range}`,
+      filePrefix: `បញ្ជីសិស្សខ្វះលេខទូរសព្ទ`,
+      isPrevYearList: false
+    },
+    missingParentName: {
+      id: 'missingParentName',
+      short: 'ខ្វះឈ្មោះ ម/ឪ',
+      title: `បញ្ជីសមណសិស្សខ្វះឈ្មោះឪពុកម្ដាយ ឆ្នាំសិក្សា ${range}`,
+      filePrefix: `បញ្ជីសិស្សខ្វះឈ្មោះឪពុកម្ដាយ`,
+      isPrevYearList: false
+    },
+    missingEnrollForm: {
+      id: 'missingEnrollForm',
+      short: 'ខ្វះក្រដាសចុះឈ្មោះ',
+      title: `បញ្ជីសមណសិស្សខ្វះក្រដាសចុះឈ្មោះ ឆ្នាំសិក្សា ${range}`,
+      filePrefix: `បញ្ជីសិស្សខ្វះក្រដាសចុះឈ្មោះ`,
+      isPrevYearList: false
+    },
+    missingBirthCert: {
+      id: 'missingBirthCert',
+      short: 'ខ្វះសំបុត្រកំណើត',
+      title: `បញ្ជីសមណសិស្សខ្វះសំបុត្រកំណើត ឆ្នាំសិក្សា ${range}`,
+      filePrefix: `បញ្ជីសិស្សខ្វះសំបុត្រកំណើត`,
+      isPrevYearList: false
+    },
+    completeDocs: {
+      id: 'completeDocs',
+      short: 'ឯកសារគ្រប់ (៥ មុខ)',
+      title: `បញ្ជីសមណសិស្សមានឯកសារគ្រប់គ្រាន់ (៥ មុខ) ឆ្នាំសិក្សា ${range}`,
+      filePrefix: `បញ្ជីសិស្សឯកសារគ្រប់`,
       isPrevYearList: false
     },
     graduatedPrev: {
@@ -218,16 +271,69 @@ export function buildStatsRowStatusNote(stu, paperId) {
   if (paperId === 'graduatedPrev') {
     return 'បញ្ចប់ថ្នាក់ទី៣';
   }
-  if (paperId === 'missingPhotos') {
-    const miss = [
-      !stu.__hasPhoto4x6 && 'រូប ៤×៦',
-      !stu.__hasEnrollFormPhoto && 'ពាក្យចុះឈ្មោះ',
-      !stu.__hasBirthCertPhoto && 'សំបុត្រកំណើត'
-    ].filter(Boolean);
-    return miss.length > 0 ? `ខ្វះ៖ ${miss.join(', ')}` : 'គ្រប់ឯកសារ';
+  if (paperId === 'completeDocs') {
+    return 'ឯកសារគ្រប់ទាំង ៥ មុខ';
   }
-  if (paperId === 'missingGuardian') {
-    return 'ខ្វះឈ្មោះ/ទូរស័ព្ទអាណាព្យាបាល';
+  if (
+    [
+      'missingPhotos',
+      'missingPhoto4x6',
+      'missingPhone',
+      'missingParentName',
+      'missingEnrollForm',
+      'missingBirthCert',
+      'missingGuardian'
+    ].includes(paperId)
+  ) {
+    const gKeys = stu.__checklist?.guardianMissingKeys || [];
+    const missParentName = Boolean(stu.__missingParentName ?? gKeys.includes('guardian_name'));
+    const missParentPhone = Boolean(stu.__missingParentPhone ?? gKeys.includes('parent_phone'));
+    const missAbbotPhone = Boolean(stu.__missingAbbotPhone ?? gKeys.includes('abbot_phone'));
+    const phoneNote =
+      missParentPhone && missAbbotPhone
+        ? 'លេខម៉ែឪ/ចៅអធិការ'
+        : missParentPhone
+          ? 'លេខម៉ែឪ'
+          : missAbbotPhone
+            ? 'លេខចៅអធិការ'
+            : '';
+    const parentNameNote = missParentName
+      ? stu.__checklist?.isAbbotGuardian
+        ? 'ឈ្មោះចៅអធិការ'
+        : 'ឈ្មោះ ម/ឪ'
+      : '';
+
+    if (paperId === 'missingPhoto4x6') {
+      return !stu.__hasPhoto4x6 ? 'ខ្វះរូប ៤×៦' : 'មានរូប ៤×៦';
+    }
+    if (paperId === 'missingPhone') {
+      return phoneNote ? `ខ្វះ${phoneNote}` : 'មានលេខទូរសព្ទ';
+    }
+    if (paperId === 'missingParentName') {
+      return parentNameNote ? `ខ្វះ${parentNameNote}` : 'មានឈ្មោះ ម/ឪ';
+    }
+    if (paperId === 'missingEnrollForm') {
+      return !stu.__hasEnrollFormPhoto ? 'ខ្វះក្រដាសចុះឈ្មោះ' : 'មានក្រដាសចុះឈ្មោះ';
+    }
+    if (paperId === 'missingBirthCert') {
+      return !stu.__hasBirthCertPhoto ? 'ខ្វះសំបុត្រកំណើត' : 'មានសំបុត្រកំណើត';
+    }
+    if (paperId === 'missingGuardian') {
+      const gMiss = [parentNameNote, phoneNote].filter(Boolean);
+      return gMiss.length > 0 ? `ខ្វះ៖ ${gMiss.join(', ')}` : 'គ្រប់អាណាព្យាបាល';
+    }
+
+    const photoLine = !stu.__hasPhoto4x6 ? 'រូប ៤×៦' : '';
+    const guardianLine = [phoneNote, parentNameNote].filter(Boolean).join(', ');
+    const docsLine = [
+      !stu.__hasEnrollFormPhoto && 'ចូលរៀន',
+      !stu.__hasBirthCertPhoto && 'សំបុត្រកំណើត'
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const groups = [photoLine, guardianLine, docsLine].filter(Boolean);
+    if (groups.length === 0) return 'គ្រប់ឯកសារ';
+    return groups.map((line, idx) => (idx === 0 ? `-ខ្វះ៖ ${line}` : `-${line}`)).join('\n');
   }
   if (paperId === 'pendingId') {
     return `${stu.status || 'ថ្មី'} • រង់ចាំចេញ ID`;
@@ -450,7 +556,7 @@ export function OfficialStudentOverallStatsDocument({
             label: 'ព័ត៌មានអាណាព្យាបាល',
             doneText: `មាន ${fmt(hasGuardianCount)} អង្គ`,
             missText: `នៅខ្វះ ${fmt(t.missingGuardianCount)} អង្គ`,
-            note: `គ្រប់ទាំង ៣ ប្រអប់៖ ${fmt(t.completeAll3Count)} អង្គ`
+            note: `ខ្វះឈ្មោះ ម/ឪ ${fmt(t.missingParentNameCount ?? 0)} • ខ្វះលេខ ${fmt(t.missingPhoneCount ?? 0)}`
           },
           {
             label: 'រូបថត ៤×៦',
@@ -643,6 +749,668 @@ export function OfficialStudentOverallStatsDocument({
   );
 }
 
+function extractStudentPhoneSlots(row = {}) {
+  const hasParentsName = Boolean(
+    String(row?.fatherName || '').trim() || String(row?.motherName || '').trim()
+  );
+  const hasAbbotName = Boolean(String(row?.abbotName || '').trim());
+  const isAbbotGuardian = row?.guardianType === 'abbot' || (hasAbbotName && !hasParentsName);
+  const isLayStudent =
+    row?.gender === 'ប្រុស' ||
+    row?.gender === 'ស្រី' ||
+    row?.gender === 'គ្រហស្ថ' ||
+    row?.studentRole === 'សិស្ស';
+
+  const p1 = String(row?.guardianPhone || '').trim();
+  const o1 =
+    row?.guardianPhoneOwner === 'abbot'
+      ? 'abbot'
+      : row?.guardianPhoneOwner === 'parents'
+        ? 'parents'
+        : isAbbotGuardian
+          ? 'abbot'
+          : 'parents';
+
+  const p2 = String(row?.secondaryPhone || '').trim();
+  const o2 =
+    row?.secondaryPhoneOwner === 'abbot'
+      ? 'abbot'
+      : row?.secondaryPhoneOwner === 'parents'
+        ? 'parents'
+        : o1 === 'abbot'
+          ? 'parents'
+          : 'abbot';
+
+  const p3 = String(row?.thirdPhone || '').trim();
+  const o3 = row?.thirdPhoneOwner === 'parents' ? 'parents' : 'abbot';
+
+  const parentPhone =
+    (p1 && o1 === 'parents' ? p1 : '') ||
+    (p2 && o2 === 'parents' ? p2 : '') ||
+    (p3 && o3 === 'parents' ? p3 : '');
+  const abbotPhone =
+    (p1 && o1 === 'abbot' ? p1 : '') ||
+    (p2 && o2 === 'abbot' ? p2 : '') ||
+    (p3 && o3 === 'abbot' ? p3 : '');
+
+  return { isAbbotGuardian, isLayStudent, parentPhone, abbotPhone };
+}
+
+function buildPhonePatchFromQuickFill(nextParentPhone, nextAbbotPhone) {
+  const cleanP = String(nextParentPhone || '').trim();
+  const cleanA = String(nextAbbotPhone || '').trim();
+  if (cleanP && cleanA) {
+    return {
+      guardianPhone: cleanP,
+      guardianPhoneOwner: 'parents',
+      secondaryPhone: cleanA,
+      secondaryPhoneOwner: 'abbot',
+      thirdPhone: ''
+    };
+  }
+  if (cleanP) {
+    return {
+      guardianPhone: cleanP,
+      guardianPhoneOwner: 'parents',
+      secondaryPhone: '',
+      secondaryPhoneOwner: 'abbot',
+      thirdPhone: ''
+    };
+  }
+  if (cleanA) {
+    return {
+      guardianPhone: cleanA,
+      guardianPhoneOwner: 'abbot',
+      secondaryPhone: '',
+      secondaryPhoneOwner: 'parents',
+      thirdPhone: ''
+    };
+  }
+  return {
+    guardianPhone: '',
+    secondaryPhone: '',
+    thirdPhone: ''
+  };
+}
+
+function getMobileMissingItemsForRow(stu, paperId) {
+  const gKeys = stu.__checklist?.guardianMissingKeys || [];
+  const missParentName = Boolean(stu.__missingParentName ?? gKeys.includes('guardian_name'));
+  const missParentPhone = Boolean(stu.__missingParentPhone ?? gKeys.includes('parent_phone'));
+  const missAbbotPhone = Boolean(stu.__missingAbbotPhone ?? gKeys.includes('abbot_phone'));
+
+  const phoneShort =
+    missParentPhone && missAbbotPhone
+      ? 'លេខ ម/ឪ & គ្រូ'
+      : missParentPhone
+        ? 'លេខ ម/ឪ'
+        : missAbbotPhone
+          ? 'លេខគ្រូ'
+          : '';
+  const nameShort = missParentName
+    ? stu.__checklist?.isAbbotGuardian
+      ? 'ឈ្មោះគ្រូ'
+      : 'ឈ្មោះ ម/ឪ'
+    : '';
+
+  if (paperId === 'missingPhoto4x6') {
+    return !stu.__hasPhoto4x6 ? [{ key: 'photo4x6', label: 'ខ្វះរូប ៤×៦' }] : [];
+  }
+  if (paperId === 'missingPhone') {
+    return phoneShort ? [{ key: 'phone', label: `ខ្វះ${phoneShort}` }] : [];
+  }
+  if (paperId === 'missingParentName') {
+    return nameShort ? [{ key: 'parentName', label: `ខ្វះ${nameShort}` }] : [];
+  }
+  if (paperId === 'missingEnrollForm') {
+    return !stu.__hasEnrollFormPhoto ? [{ key: 'enrollForm', label: 'ខ្វះក្រដាសចុះឈ្មោះ' }] : [];
+  }
+  if (paperId === 'missingBirthCert') {
+    return !stu.__hasBirthCertPhoto ? [{ key: 'birthCert', label: 'ខ្វះសំបុត្រកំណើត' }] : [];
+  }
+  if (paperId === 'missingGuardian') {
+    const out = [];
+    if (nameShort) out.push({ key: 'parentName', label: nameShort });
+    if (phoneShort) out.push({ key: 'phone', label: phoneShort });
+    return out;
+  }
+  if (paperId === 'missingPhotos') {
+    const out = [];
+    if (!stu.__hasPhoto4x6) out.push({ key: 'photo4x6', label: 'រូប ៤×៦', group: 'photo' });
+    if (phoneShort) out.push({ key: 'phone', label: phoneShort, group: 'guardian' });
+    if (nameShort) out.push({ key: 'parentName', label: nameShort, group: 'guardian' });
+    if (!stu.__hasEnrollFormPhoto) out.push({ key: 'enrollForm', label: 'ចូលរៀន', group: 'docs' });
+    if (!stu.__hasBirthCertPhoto) out.push({ key: 'birthCert', label: 'សំបុត្រកំណើត', group: 'docs' });
+    return out;
+  }
+  return [];
+}
+
+function QuickFillMissingModal({
+  student,
+  focusKey = 'all',
+  onClose,
+  onSave,
+  onUploadPhoto
+}) {
+  const initialPhones = useMemo(() => extractStudentPhoneSlots(student), [student]);
+  const [parentPhone, setParentPhone] = useState(initialPhones.parentPhone);
+  const [abbotPhone, setAbbotPhone] = useState(initialPhones.abbotPhone);
+  const [fatherName, setFatherName] = useState(String(student?.fatherName || ''));
+  const [motherName, setMotherName] = useState(String(student?.motherName || ''));
+  const [abbotName, setAbbotName] = useState(String(student?.abbotName || ''));
+  const [photoUrl, setPhotoUrl] = useState(String(student?.photoUrl || ''));
+  const [enrollFormPhotoUrl, setEnrollFormPhotoUrl] = useState(String(student?.enrollFormPhotoUrl || ''));
+  const [birthCertPhotoUrl, setBirthCertPhotoUrl] = useState(String(student?.birthCertPhotoUrl || ''));
+  const [showAllMissing, setShowAllMissing] = useState(focusKey === 'all');
+  const [uploadingSlot, setUploadingSlot] = useState(null);
+  const [uploadError, setUploadError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const gKeys = student?.__checklist?.guardianMissingKeys || [];
+  const missParentPhone = Boolean(student?.__missingParentPhone ?? gKeys.includes('parent_phone'));
+  const missAbbotPhone = Boolean(student?.__missingAbbotPhone ?? gKeys.includes('abbot_phone'));
+  const missPhone = missParentPhone || missAbbotPhone;
+  const missParentName = Boolean(student?.__missingParentName ?? gKeys.includes('guardian_name'));
+  const missPhoto4x6 = !student?.__hasPhoto4x6;
+  const missEnrollForm = !student?.__hasEnrollFormPhoto;
+  const missBirthCert = !student?.__hasBirthCertPhoto;
+
+  const missingSectionKeys = [
+    missPhone && 'phone',
+    missParentName && 'parentName',
+    missPhoto4x6 && 'photo4x6',
+    missEnrollForm && 'enrollForm',
+    missBirthCert && 'birthCert'
+  ].filter(Boolean);
+
+  const visibleSections = showAllMissing
+    ? Array.from(new Set([focusKey, ...missingSectionKeys].filter((k) => k && k !== 'all')))
+    : [focusKey === 'all' ? missingSectionKeys[0] || 'phone' : focusKey];
+
+  const otherMissingCount = missingSectionKeys.filter((k) => !visibleSections.includes(k)).length;
+
+  const handlePickPhoto = async (slot, file) => {
+    if (!file || !onUploadPhoto) return;
+    setUploadError('');
+    setUploadingSlot(slot);
+    try {
+      const res = await onUploadPhoto(student, slot, file);
+      const url = typeof res === 'string' ? res : res?.publicUrl || '';
+      if (!url) throw new Error('មិនអាចផ្ទុករូបភាពបានទេ');
+      if (slot === 'photo4x6') setPhotoUrl(url);
+      else if (slot === 'enrollForm') setEnrollFormPhotoUrl(url);
+      else if (slot === 'birthCert') setBirthCertPhotoUrl(url);
+    } catch (err) {
+      setUploadError(err?.message || 'មិនអាចផ្ទុករូបភាពទៅ Cloud បានទេ');
+    } finally {
+      setUploadingSlot(null);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (uploadingSlot || saving) return;
+    setSaving(true);
+    try {
+      const patch = {};
+      if (visibleSections.includes('phone')) {
+        Object.assign(patch, buildPhonePatchFromQuickFill(parentPhone, abbotPhone));
+      }
+      if (visibleSections.includes('parentName')) {
+        if (initialPhones.isAbbotGuardian) {
+          patch.abbotName = String(abbotName || '').trim();
+        } else {
+          patch.fatherName = String(fatherName || '').trim();
+          patch.motherName = String(motherName || '').trim();
+        }
+      }
+      if (visibleSections.includes('photo4x6') && photoUrl !== String(student?.photoUrl || '')) {
+        patch.photoUrl = photoUrl;
+      }
+      if (visibleSections.includes('enrollForm') && enrollFormPhotoUrl !== String(student?.enrollFormPhotoUrl || '')) {
+        patch.enrollFormPhotoUrl = enrollFormPhotoUrl;
+      }
+      if (visibleSections.includes('birthCert') && birthCertPhotoUrl !== String(student?.birthCertPhotoUrl || '')) {
+        patch.birthCertPhotoUrl = birthCertPhotoUrl;
+      }
+      await onSave(student, student.__gradeKey, patch);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputStyle = (isMissingNow) => ({
+    width: '100%',
+    height: 40,
+    padding: '0 12px',
+    borderRadius: 10,
+    border: `1.5px solid ${isMissingNow ? '#f59e0b' : '#cbd5e1'}`,
+    background: isMissingNow ? '#fffbeb' : '#ffffff',
+    color: '#0f172a',
+    fontSize: 14,
+    fontWeight: 700,
+    fontFamily: 'inherit',
+    boxSizing: 'border-box',
+    outline: 'none'
+  });
+
+  const renderPhotoUploadCard = (slot, title, currentUrl) => {
+    const busy = uploadingSlot === slot;
+    const hasImg = Boolean(currentUrl && /^(https?:|data:image\/|blob:|\.?\/)/i.test(currentUrl));
+    return (
+      <div
+        key={slot}
+        style={{
+          padding: 11,
+          borderRadius: 12,
+          border: `1.5px solid ${hasImg ? '#86efac' : '#ddd6fe'}`,
+          background: hasImg ? '#f0fdf4' : '#faf5ff',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 11
+        }}
+      >
+        <div
+          style={{
+            width: 54,
+            height: 64,
+            borderRadius: 8,
+            overflow: 'hidden',
+            background: '#ffffff',
+            border: '1px solid #cbd5e1',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0
+          }}
+        >
+          {hasImg ? (
+            <img src={currentUrl} alt={title} crossOrigin="anonymous" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          ) : (
+            <Camera size={22} color="#94a3b8" />
+          )}
+        </div>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <span style={{ fontSize: 13, fontWeight: 800, color: '#1e293b' }}>{title}</span>
+            <span
+              style={{
+                fontSize: 10.5,
+                fontWeight: 800,
+                padding: '1.5px 7px',
+                borderRadius: 999,
+                background: hasImg ? '#dcfce7' : '#fee2e2',
+                color: hasImg ? '#15803d' : '#b91c1c'
+              }}
+            >
+              {hasImg ? '✓ មានរូប' : 'ខ្វះ'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <label
+              style={{
+                flex: 1,
+                height: 34,
+                borderRadius: 9,
+                background: busy ? '#94a3b8' : '#7c3aed',
+                color: '#ffffff',
+                fontSize: 12,
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                cursor: busy ? 'wait' : 'pointer'
+              }}
+            >
+              {busy ? <Loader2 size={14} className="spin" /> : <Camera size={14} />}
+              <span>{busy ? 'កំពុងផ្ទុក...' : 'ថតរូប'}</span>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                disabled={Boolean(uploadingSlot)}
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) handlePickPhoto(slot, f);
+                }}
+              />
+            </label>
+            <label
+              style={{
+                flex: 1,
+                height: 34,
+                borderRadius: 9,
+                background: '#ffffff',
+                border: '1.5px solid #c4b5fd',
+                color: '#5b21b6',
+                fontSize: 12,
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                cursor: busy ? 'wait' : 'pointer'
+              }}
+            >
+              <Upload size={14} />
+              <span>Upload</span>
+              <input
+                type="file"
+                accept="image/*"
+                disabled={Boolean(uploadingSlot)}
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) handlePickPhoto(slot, f);
+                }}
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      className="no-print"
+      onClick={onClose}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 12000,
+        background: 'rgba(15, 23, 42, 0.56)',
+        backdropFilter: 'blur(3px)',
+        display: 'flex',
+        alignItems: 'flex-end',
+        justifyContent: 'center',
+        padding: '10px 10px max(12px, env(safe-area-inset-bottom))'
+      }}
+    >
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={handleSubmit}
+        style={{
+          width: '100%',
+          maxWidth: 440,
+          maxHeight: '86vh',
+          overflowY: 'auto',
+          background: '#ffffff',
+          borderRadius: 18,
+          boxShadow: '0 20px 48px rgba(15, 23, 42, 0.32)',
+          border: '1px solid #e2e8f0',
+          display: 'flex',
+          flexDirection: 'column',
+          fontFamily: SIEMREAP_FONT
+        }}
+      >
+        {/* Modal Header */}
+        <div
+          style={{
+            padding: '12px 14px',
+            borderBottom: '1px solid #e2e8f0',
+            background: 'linear-gradient(135deg, #f8fafc 0%, #f5f3ff 100%)',
+            borderRadius: '18px 18px 0 0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 14.5, fontWeight: 900, color: '#0f172a', lineHeight: 1.3 }}>
+              {student?.name || 'សមណសិស្ស'}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: '#5b21b6', background: '#ede9fe', padding: '1px 7px', borderRadius: 999 }}>
+                {student?.__gradeShort || 'ថ្នាក់'}
+              </span>
+              {student?.studentId && (
+                <span style={{ fontSize: 11, fontWeight: 800, color: '#475569', background: '#e2e8f0', padding: '1px 7px', borderRadius: 999 }}>
+                  ID {student.studentId}
+                </span>
+              )}
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#b45309' }}>
+                បំពេញចំណុចខ្វះភ្លាមៗ
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="បិទ"
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 999,
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#475569',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0
+            }}
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        {/* Modal Body */}
+        <div style={{ padding: '13px 14px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {visibleSections.includes('phone') && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {!initialPhones.isAbbotGuardian && (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <label style={{ fontSize: 12.5, fontWeight: 800, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Phone size={13.5} color="#0369a1" /> លេខទូរសព្ទ ម/ឪ
+                    </label>
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 800,
+                        padding: '1.5px 7px',
+                        borderRadius: 999,
+                        background: String(parentPhone).trim() ? '#dcfce7' : '#fee2e2',
+                        color: String(parentPhone).trim() ? '#15803d' : '#b91c1c'
+                      }}
+                    >
+                      {String(parentPhone).trim() ? '✓ មានហើយ' : 'ខ្វះលេខ ម/ឪ'}
+                    </span>
+                  </div>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoFocus={!String(parentPhone).trim()}
+                    value={parentPhone}
+                    onChange={(e) => setParentPhone(e.target.value)}
+                    placeholder="វាយលេខទូរសព្ទ ឪពុក / ម្ដាយ (ឧ. 097...)"
+                    style={inputStyle(!String(parentPhone).trim())}
+                  />
+                </div>
+              )}
+
+              {!initialPhones.isLayStudent && (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <label style={{ fontSize: 12.5, fontWeight: 800, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Phone size={13.5} color="#7c3aed" /> លេខទូរសព្ទ គ្រូ / ចៅអធិការ
+                    </label>
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 800,
+                        padding: '1.5px 7px',
+                        borderRadius: 999,
+                        background: String(abbotPhone).trim() ? '#dcfce7' : '#fee2e2',
+                        color: String(abbotPhone).trim() ? '#15803d' : '#b91c1c'
+                      }}
+                    >
+                      {String(abbotPhone).trim() ? '✓ មានហើយ' : 'ខ្វះលេខគ្រូ'}
+                    </span>
+                  </div>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoFocus={Boolean(String(parentPhone).trim()) && !String(abbotPhone).trim()}
+                    value={abbotPhone}
+                    onChange={(e) => setAbbotPhone(e.target.value)}
+                    placeholder="វាយលេខទូរសព្ទ គ្រូ / ចៅអធិការវត្ត"
+                    style={inputStyle(!String(abbotPhone).trim())}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {visibleSections.includes('parentName') && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {initialPhones.isAbbotGuardian ? (
+                <div>
+                  <label style={{ fontSize: 12.5, fontWeight: 800, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
+                    <User size={13.5} color="#7c3aed" /> ឈ្មោះ គ្រូ / ចៅអធិការ
+                  </label>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={abbotName}
+                    onChange={(e) => setAbbotName(e.target.value)}
+                    placeholder="វាយឈ្មោះ គ្រូ / ចៅអធិការ..."
+                    style={inputStyle(!String(abbotName).trim())}
+                  />
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label style={{ fontSize: 12.5, fontWeight: 800, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
+                      <User size={13.5} color="#0369a1" /> ឈ្មោះឪពុក
+                    </label>
+                    <input
+                      type="text"
+                      autoFocus={!String(fatherName).trim()}
+                      value={fatherName}
+                      onChange={(e) => setFatherName(e.target.value)}
+                      placeholder="វាយគោត្តនាម-នាម ឪពុក..."
+                      style={inputStyle(!String(fatherName).trim() && !String(motherName).trim())}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 12.5, fontWeight: 800, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
+                      <User size={13.5} color="#be185d" /> ឈ្មោះម្ដាយ
+                    </label>
+                    <input
+                      type="text"
+                      value={motherName}
+                      onChange={(e) => setMotherName(e.target.value)}
+                      placeholder="វាយគោត្តនាម-នាម ម្ដាយ..."
+                      style={inputStyle(!String(fatherName).trim() && !String(motherName).trim())}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {visibleSections.includes('photo4x6') && renderPhotoUploadCard('photo4x6', 'រូបថត ៤×៦', photoUrl)}
+          {visibleSections.includes('enrollForm') && renderPhotoUploadCard('enrollForm', 'រូបក្រដាសចុះឈ្មោះ', enrollFormPhotoUrl)}
+          {visibleSections.includes('birthCert') && renderPhotoUploadCard('birthCert', 'រូបសំបុត្រកំណើត', birthCertPhotoUrl)}
+
+          {uploadError && (
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 9, padding: '7px 10px' }}>
+              ⚠️ {uploadError}
+            </div>
+          )}
+
+          {!showAllMissing && otherMissingCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAllMissing(true)}
+              style={{
+                padding: '7px 10px',
+                borderRadius: 10,
+                border: '1.5px dashed #cbd5e1',
+                background: '#f8fafc',
+                color: '#475569',
+                fontSize: 12,
+                fontWeight: 800,
+                fontFamily: 'inherit',
+                cursor: 'pointer'
+              }}
+            >
+              + បំពេញមុខខ្វះផ្សេងទៀតរបស់អង្គនេះ ({toKhmerDigits(otherMissingCount)} មុខ)
+            </button>
+          )}
+        </div>
+
+        {/* Modal Footer */}
+        <div
+          style={{
+            padding: '10px 14px',
+            borderTop: '1px solid #e2e8f0',
+            display: 'flex',
+            gap: 8,
+            background: '#f8fafc',
+            borderRadius: '0 0 18px 18px'
+          }}
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              flex: 1,
+              height: 40,
+              borderRadius: 11,
+              border: '1.5px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#475569',
+              fontSize: 13.5,
+              fontWeight: 800,
+              fontFamily: 'inherit',
+              cursor: 'pointer'
+            }}
+          >
+            បោះបង់
+          </button>
+          <button
+            type="submit"
+            disabled={Boolean(uploadingSlot) || saving}
+            style={{
+              flex: 1.5,
+              height: 40,
+              borderRadius: 11,
+              border: 'none',
+              background: uploadingSlot || saving ? '#94a3b8' : '#0f766e',
+              color: '#ffffff',
+              fontSize: 13.5,
+              fontWeight: 800,
+              fontFamily: 'inherit',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              cursor: uploadingSlot || saving ? 'wait' : 'pointer'
+            }}
+          >
+            <Check size={16} />
+            <span>{saving ? 'កំពុងរក្សាទុក...' : 'រក្សាទុក'}</span>
+          </button>
+        </div>
+      </form>
+    </div>,
+    document.body
+  );
+}
+
 /**
  * Canonical 794px Portrait A4 Official Student List Paper (Multi-Page Auto-Paginated!)
  * Rendered directly whenever Admin clicks any KPI box or category pill.
@@ -653,21 +1421,25 @@ export function OfficialStudentStatsListDocument({
   rows = [],
   gradeFilterLabel = 'គ្រប់ថ្នាក់',
   useKhmerNumerals = true,
+  isMobile = false,
   canEdit = false,
   isExportingPdf = false,
   onOpenEditStudent = null,
-  onJumpToEnrollStudent = null
+  onJumpToEnrollStudent = null,
+  onQuickFillMissing = null
 }) {
   const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v ?? ''));
   const liveDates = getLiveTodayKhmerDates(new Date(), { useKhmerNumerals });
   const isPrevOnly = Boolean(paperMeta?.isPrevYearList);
   const showActionsCol = !isPrevOnly && !isExportingPdf && Boolean(onOpenEditStudent || onJumpToEnrollStudent);
+  const enableMobileQuickFill = Boolean(isMobile && canEdit && !isExportingPdf && !isPrevOnly && onQuickFillMissing);
 
   // Split rows cleanly across A4 pages so long lists print cleanly at Rule 22 canonical typography without overflowing
+  const isMultiLineMissingPaper = paperMeta?.id === 'missingPhotos';
   const pages = useMemo(() => {
     if (rows.length === 0) return [{ rows: [], startIdx: 0 }];
-    const FIRST_PAGE_MAX = 20;
-    const NEXT_PAGE_MAX = 25;
+    const FIRST_PAGE_MAX = isMultiLineMissingPaper ? 13 : 20;
+    const NEXT_PAGE_MAX = isMultiLineMissingPaper ? 15 : 25;
     const out = [];
     let cursor = 0;
     while (cursor < rows.length) {
@@ -676,7 +1448,7 @@ export function OfficialStudentStatsListDocument({
       cursor += cap;
     }
     return out;
-  }, [rows]);
+  }, [rows, isMultiLineMissingPaper]);
 
   const listTitleText = paperMeta?.title || 'បញ្ជីឈ្មោះសមណសិស្ស';
   const listTitleFontSize = listTitleText.length > 52 ? T.titleSub.screenPx : T.titleMain.screenPx;
@@ -796,18 +1568,24 @@ export function OfficialStudentStatsListDocument({
               </div>
             )}
 
-            <table style={A4_TBL_STYLE}>
+            <table style={{ ...A4_TBL_STYLE, tableLayout: 'fixed' }}>
               <thead>
                 <tr>
-                  <th style={{ ...A4_TH_STYLE, width: '6%' }}>ល.រ</th>
-                  <th style={{ ...A4_TH_STYLE, width: '23%' }}>គោត្តនាម-នាម</th>
-                  <th style={{ ...A4_TH_STYLE, width: '13%' }}>{isPrevOnly ? 'ថ្នាក់ឆ្នាំមុន' : 'ថ្នាក់'}</th>
-                  <th style={{ ...A4_TH_STYLE, width: '10%' }}>ID សម្គាល់</th>
-                  <th style={{ ...A4_TH_STYLE, width: '21%' }}>ស្ថានភាព / កំណត់សម្គាល់</th>
-                  <th style={{ ...A4_TH_STYLE, width: '13%' }}>រាជធានី/ខេត្ត</th>
-                  <th style={{ ...A4_TH_STYLE, width: '14%' }}>លេខទូរស័ព្ទ</th>
+                  <th style={{ ...A4_TH_STYLE, width: '5.2%' }}>ល.រ</th>
+                  <th style={{ ...A4_TH_STYLE, width: showActionsCol ? '17.5%' : '19.3%' }}>គោត្តនាម-នាម</th>
+                  <th style={{ ...A4_TH_STYLE, width: showActionsCol ? '7.5%' : isPrevOnly ? '10%' : '8.5%' }}>
+                    {isPrevOnly ? 'ថ្នាក់ឆ្នាំមុន' : 'ថ្នាក់'}
+                  </th>
+                  <th style={{ ...A4_TH_STYLE, width: showActionsCol ? '8.9%' : '9%', whiteSpace: 'nowrap' }}>
+                    ID សម្គាល់
+                  </th>
+                  <th style={{ ...A4_TH_STYLE, width: showActionsCol ? '26.5%' : isPrevOnly ? '27.5%' : '29%' }}>
+                    ស្ថានភាព / កំណត់សម្គាល់
+                  </th>
+                  <th style={{ ...A4_TH_STYLE, width: showActionsCol ? '11%' : '13%' }}>រាជធានី/ខេត្ត</th>
+                  <th style={{ ...A4_TH_STYLE, width: showActionsCol ? '15.8%' : '16%' }}>លេខទូរស័ព្ទ</th>
                   {showActionsCol && (
-                    <th className="no-print" style={{ ...A4_TH_STYLE, width: '8%', fontSize: 11.5 }}>
+                    <th className="no-print" style={{ ...A4_TH_STYLE, width: '7.6%', fontSize: 11.5 }}>
                       សកម្មភាព
                     </th>
                   )}
@@ -827,23 +1605,206 @@ export function OfficialStudentStatsListDocument({
                     const rowNo = pg.startIdx + i + 1;
                     const gLabel = isPrevOnly ? stu.__prevGradeShort || stu.__gradeShort : stu.__gradeShort;
                     const cleanTel = toArabicDigits(String(stu.guardianPhone || '')).replace(/[^0-9+]/g, '');
+                    const phoneSlots = isMobile ? extractStudentPhoneSlots(stu) : null;
+                    const mobileMissingItems = isMobile ? getMobileMissingItemsForRow(stu, paperMeta?.id) : [];
+                    const statusText = buildStatsRowStatusNote(stu, paperMeta?.id);
+                    const statusLines = statusText.includes('\n') ? statusText.split('\n') : null;
+                    const isMultiLineStatus = Boolean(statusLines);
+                    const statusSingleLineStyle = !isMultiLineStatus
+                      ? getSingleLineAutoFitStyle(statusText, {
+                          baseFontSize: T.tableCompact.cellPx,
+                          maxChars: 24,
+                          minFontSize: 11.2
+                        })
+                      : null;
+                    const mobileGroupedLines =
+                      enableMobileQuickFill && isMultiLineMissingPaper && mobileMissingItems.length > 0
+                        ? ['photo', 'guardian', 'docs']
+                            .map((grp) => mobileMissingItems.filter((it) => it.group === grp))
+                            .filter((grpItems) => grpItems.length > 0)
+                        : null;
+                    const rowTdStyle = isMultiLineMissingPaper
+                      ? { ...A4_TD_STYLE, paddingTop: 2.8, paddingBottom: 2.8, paddingLeft: 4, paddingRight: 4 }
+                      : A4_TD_STYLE;
                     return (
                       <tr key={`${paperMeta?.id}-${stu.id || stu.name}-${rowNo}`}>
-                        <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>{fmt(rowNo)}</td>
-                        <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 7, fontWeight: 700 }}>
+                        <td style={{ ...rowTdStyle, paddingLeft: 2, paddingRight: 2, whiteSpace: 'nowrap' }}>{fmt(rowNo)}</td>
+                        <td style={{ ...rowTdStyle, textAlign: 'left', paddingLeft: 6, fontWeight: 700 }}>
                           {stu.name}
                         </td>
-                        <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>{gLabel || '—'}</td>
-                        <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>
+                        <td style={{ ...rowTdStyle, whiteSpace: 'nowrap' }}>{gLabel || '—'}</td>
+                        <td style={{ ...rowTdStyle, whiteSpace: 'nowrap' }}>
                           {stu.studentId || '—'}
                         </td>
-                        <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 6 }}>
-                          {buildStatsRowStatusNote(stu, paperMeta?.id)}
+                        <td
+                          style={{
+                            ...rowTdStyle,
+                            textAlign: 'left',
+                            paddingLeft: 5,
+                            paddingRight: 4,
+                            ...(isMultiLineStatus
+                              ? { lineHeight: 1.32 }
+                              : !enableMobileQuickFill || mobileMissingItems.length === 0
+                                ? statusSingleLineStyle
+                                : {})
+                          }}
+                        >
+                          {mobileGroupedLines ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, lineHeight: 1.24 }}>
+                              {mobileGroupedLines.map((grpItems, gIdx) => (
+                                <div
+                                  key={`mgrp-${gIdx}`}
+                                  style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: 1.5, overflow: 'hidden' }}
+                                >
+                                  <span style={{ fontSize: 10.3, fontWeight: 700, color: '#1e293b', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                    {gIdx === 0 ? '-ខ្វះ៖' : '-'}
+                                  </span>
+                                  {grpItems.map((item, itIdx) => (
+                                    <React.Fragment key={item.key}>
+                                      {itIdx > 0 && <span style={{ fontSize: 10.2, color: '#475569', flexShrink: 0 }}>,</span>}
+                                      <button
+                                        type="button"
+                                        className="stats-quickfill-chip"
+                                        onClick={() => onQuickFillMissing(stu, item.key)}
+                                        title={`ចុចដើម្បីបំពេញ ${item.label}`}
+                                        style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: 1.5,
+                                          padding: '0 3.5px',
+                                          borderRadius: 4,
+                                          border: '1px dashed #8b5cf6',
+                                          background: '#f5f3ff',
+                                          color: '#5b21b6',
+                                          fontSize: 9.9,
+                                          fontWeight: 700,
+                                          fontFamily: 'inherit',
+                                          lineHeight: 1.32,
+                                          whiteSpace: 'nowrap',
+                                          cursor: 'pointer',
+                                          textAlign: 'left',
+                                          flexShrink: 0
+                                        }}
+                                      >
+                                        <span>{item.label}</span>
+                                        <span className="no-print" style={{ fontSize: 8.8, opacity: 0.85 }}>✎</span>
+                                      </button>
+                                    </React.Fragment>
+                                  ))}
+                                </div>
+                              ))}
+                            </div>
+                          ) : enableMobileQuickFill && mobileMissingItems.length > 0 ? (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3, alignItems: 'center' }}>
+                              {mobileMissingItems.map((item) => (
+                                <button
+                                  key={item.key}
+                                  type="button"
+                                  className="stats-quickfill-chip"
+                                  onClick={() => onQuickFillMissing(stu, item.key)}
+                                  title={`ចុចដើម្បីបំពេញ ${item.label}`}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                    padding: '1.5px 6px',
+                                    borderRadius: 6,
+                                    border: '1px dashed #8b5cf6',
+                                    background: '#f5f3ff',
+                                    color: '#5b21b6',
+                                    fontSize: 12,
+                                    fontWeight: 700,
+                                    fontFamily: 'inherit',
+                                    lineHeight: 1.35,
+                                    cursor: 'pointer',
+                                    textAlign: 'left'
+                                  }}
+                                >
+                                  <span>{item.label}</span>
+                                  <span className="no-print" style={{ fontSize: 10.5, opacity: 0.85 }}>✎</span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : statusLines ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 0.5, lineHeight: 1.34 }}>
+                              {statusLines.map((ln, lnIdx) => (
+                                <div
+                                  key={`stln-${lnIdx}`}
+                                  style={getSingleLineAutoFitStyle(ln, {
+                                    baseFontSize: T.tableCompact.cellPx,
+                                    maxChars: 30,
+                                    minFontSize: 11.2
+                                  })}
+                                >
+                                  {ln}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            statusText
+                          )}
                         </td>
-                        <td style={A4_TD_STYLE}>{stu.province || '—'}</td>
-                        <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>
-                          {cleanTel ? (
-                            <a href={`tel:${cleanTel}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+                        <td style={rowTdStyle}>{stu.province || '—'}</td>
+                        <td style={{ ...rowTdStyle, paddingLeft: 3, paddingRight: 3, whiteSpace: 'nowrap' }}>
+                          {isMobile && phoneSlots ? (
+                            phoneSlots.parentPhone || phoneSlots.abbotPhone ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'center', lineHeight: 1.25 }}>
+                                {phoneSlots.parentPhone && (
+                                  <a
+                                    href={`tel:${toArabicDigits(phoneSlots.parentPhone).replace(/[^0-9+]/g, '')}`}
+                                    style={{ color: 'inherit', textDecoration: 'none', fontSize: 9.5, whiteSpace: 'nowrap' }}
+                                  >
+                                    (ម/ឪ) {fmt(phoneSlots.parentPhone)}
+                                  </a>
+                                )}
+                                {phoneSlots.abbotPhone && (
+                                  <a
+                                    href={`tel:${toArabicDigits(phoneSlots.abbotPhone).replace(/[^0-9+]/g, '')}`}
+                                    style={{ color: 'inherit', textDecoration: 'none', fontSize: 9.5, whiteSpace: 'nowrap' }}
+                                  >
+                                    (គ្រូ) {fmt(phoneSlots.abbotPhone)}
+                                  </a>
+                                )}
+                              </div>
+                            ) : enableMobileQuickFill ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="no-print"
+                                  onClick={() => onQuickFillMissing(stu, 'phone')}
+                                  title="ចុចដើម្បីបំពេញលេខទូរសព្ទ"
+                                  style={{
+                                    padding: '1px 7px',
+                                    borderRadius: 6,
+                                    border: '1px dashed #ef4444',
+                                    background: '#fef2f2',
+                                    color: '#b91c1c',
+                                    fontSize: 11.5,
+                                    fontWeight: 700,
+                                    fontFamily: 'inherit',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  + បំពេញ
+                                </button>
+                                <span className="stats-print-only-dash">—</span>
+                              </>
+                            ) : (
+                              '—'
+                            )
+                          ) : cleanTel ? (
+                            <a
+                              href={`tel:${cleanTel}`}
+                              style={{
+                                color: 'inherit',
+                                textDecoration: 'none',
+                                ...getSingleLineAutoFitStyle(fmt(stu.guardianPhone), {
+                                  baseFontSize: 12.0,
+                                  maxChars: 10,
+                                  minFontSize: 10.8
+                                })
+                              }}
+                            >
                               {fmt(stu.guardianPhone)}
                             </a>
                           ) : (
@@ -1332,6 +2293,75 @@ export function OfficialStudentYearComparisonDocument({
   );
 }
 
+function MobileScaledKpiRow({ designWidth = 940, autoFitWidth = false, minHeight = 40, children }) {
+  const outerRef = useRef(null);
+  const innerRef = useRef(null);
+  const [availW, setAvailW] = useState(() =>
+    typeof window !== 'undefined' ? Math.max(280, (window.innerWidth || 390) - 24) : 366
+  );
+  const [contentH, setContentH] = useState(minHeight);
+  const [measuredW, setMeasuredW] = useState(designWidth);
+
+  useEffect(() => {
+    const outer = outerRef.current;
+    const inner = innerRef.current;
+    if (!outer) return undefined;
+
+    const measure = () => {
+      const w = outer.clientWidth;
+      if (w > 80) setAvailW(w);
+      if (inner) {
+        const h = inner.scrollHeight || inner.offsetHeight;
+        if (h > 0) setContentH(h);
+        if (autoFitWidth) {
+          const nw = Math.max(inner.scrollWidth || 0, inner.offsetWidth || 0);
+          if (nw > 40) setMeasuredW(nw);
+        }
+      }
+    };
+    measure();
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+
+    const ro = new ResizeObserver(measure);
+    ro.observe(outer);
+    if (inner) ro.observe(inner);
+    return () => ro.disconnect();
+  }, [autoFitWidth]);
+
+  const effectiveDesignW = autoFitWidth ? Math.max(designWidth, measuredW) : designWidth;
+  const scale = Math.min(1, availW / effectiveDesignW);
+  const scaledH = Math.max(minHeight, Math.ceil(contentH * scale));
+
+  return (
+    <div
+      ref={outerRef}
+      className="no-print"
+      style={{
+        width: '100%',
+        height: scaledH,
+        overflow: 'hidden',
+        position: 'relative'
+      }}
+    >
+      <div
+        ref={innerRef}
+        style={{
+          width: autoFitWidth ? 'max-content' : designWidth,
+          minWidth: autoFitWidth ? designWidth : undefined,
+          transformOrigin: 'top left',
+          transform: scale < 0.99 ? `scale(${scale})` : 'none'
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Interactive 1-Row Merged KPI Cards + Instant Official A4 Paper Viewer for «ស្ថិតិរួម» (/mp)
  */
@@ -1351,7 +2381,9 @@ export default function StudentOverallStatsPanel({
   useKhmerNumerals = true,
   docId = 'printable-student-overall-stats',
   onOpenEditStudent = null,
-  onJumpToEnrollStudent = null
+  onJumpToEnrollStudent = null,
+  onQuickSaveStudent = null,
+  onUploadQuickPhoto = null
 }) {
   const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v ?? ''));
   const t = stats.totals;
@@ -1367,6 +2399,7 @@ export default function StudentOverallStatsPanel({
 
   const [gradeFilter, setGradeFilter] = useState('all');
   const [searchText, setSearchText] = useState('');
+  const [quickFillTarget, setQuickFillTarget] = useState(null); // { student, focusKey }
 
   const paperMeta = useMemo(
     () => getStatsPaperMeta(activePaper, stats, useKhmerNumerals),
@@ -1403,23 +2436,26 @@ export default function StudentOverallStatsPanel({
 
   const renderDeltaBadge = (diff) => {
     if (diff === null || diff === undefined) return null;
+    const badgeFont = isMobile ? 14 : 12;
+    const badgePad = isMobile ? '2.5px 8px' : '2px 7px';
+    const iconSz = isMobile ? 13 : 12;
     if (diff > 0) {
       return (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2.5, fontSize: 12, fontWeight: 800, padding: '2px 7px', borderRadius: 999, background: '#dcfce7', color: '#15803d' }}>
-          <TrendingUp size={12} /> +{fmt(diff)}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2.5, fontSize: badgeFont, fontWeight: 800, padding: badgePad, borderRadius: 999, background: '#dcfce7', color: '#15803d' }}>
+          <TrendingUp size={iconSz} /> +{fmt(diff)}
         </span>
       );
     }
     if (diff < 0) {
       return (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2.5, fontSize: 12, fontWeight: 800, padding: '2px 7px', borderRadius: 999, background: '#fee2e2', color: '#b91c1c' }}>
-          <TrendingDown size={12} /> -{fmt(Math.abs(diff))}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2.5, fontSize: badgeFont, fontWeight: 800, padding: badgePad, borderRadius: 999, background: '#fee2e2', color: '#b91c1c' }}>
+          <TrendingDown size={iconSz} /> -{fmt(Math.abs(diff))}
         </span>
       );
     }
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2.5, fontSize: 12, fontWeight: 800, padding: '2px 7px', borderRadius: 999, background: '#f1f5f9', color: '#475569' }}>
-        <Minus size={12} /> ០
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2.5, fontSize: badgeFont, fontWeight: 800, padding: badgePad, borderRadius: 999, background: '#f1f5f9', color: '#475569' }}>
+        <Minus size={iconSz} /> ០
       </span>
     );
   };
@@ -1435,17 +2471,18 @@ export default function StudentOverallStatsPanel({
           setPaper(id);
         }}
         style={{
-          padding: '3.5px 9px',
+          padding: isMobile ? '5px 9.5px' : '3.5px 9px',
           borderRadius: 999,
-          border: `1.2px solid ${active ? activeColor : '#cbd5e1'}`,
+          border: `${isMobile ? '1.5px' : '1.2px'} solid ${active ? activeColor : '#cbd5e1'}`,
           background: active ? activeColor : activeBg || '#ffffff',
           color: active ? '#ffffff' : activeColor,
-          fontSize: 12.2,
+          fontSize: isMobile ? 15.5 : 12.2,
           fontWeight: 800,
           fontFamily: 'inherit',
           cursor: 'pointer',
           whiteSpace: 'nowrap',
-          lineHeight: 1.35
+          maxWidth: '100%',
+          lineHeight: 1.3
         }}
       >
         {label}
@@ -1453,15 +2490,17 @@ export default function StudentOverallStatsPanel({
     );
   };
 
-  // 5 Merged Boxes in 1 SINGLE ROW (PC: 5-col grid; Mobile: 1-row sleek horizontal swipe strip)
+  const isInCurrentTotalBucket = ['summary', 'comparison', 'all', 'newStudents', 'oldStudents'].includes(activePaper);
+
+  // 5 Merged Boxes in 1 SINGLE ROW (PC: 5-col grid; Mobile: 1-row scaled grid matching PC)
   const kpiCards = [
     {
       mainId: 'all',
-      activeIds: ['all', 'newStudents', 'oldStudents'],
+      activeIds: isMobile ? ['summary', 'comparison', 'all', 'newStudents', 'oldStudents'] : ['all', 'newStudents', 'oldStudents'],
       title: 'សរុបឆ្នាំនេះ (ថ្មី/ចាស់)',
       value: `${fmt(t.currentTotal)} អង្គ`,
       badge: renderDeltaBadge(t.diffVsPrevActive),
-      icon: <Users size={17} color="#0f766e" />,
+      icon: <Users size={isMobile ? 16 : 17} color="#0f766e" />,
       bg: 'linear-gradient(135deg, #f0fdfa 0%, #ffffff 100%)',
       border: '#5eead4',
       valueColor: '#0f172a',
@@ -1477,12 +2516,12 @@ export default function StudentOverallStatsPanel({
         : ['removedCurrent', 'removedCurrentNew', 'removedCurrentOld'],
       title: stats.hasPrevYearComparison ? `មិនទាន់ចុះឈ្មោះ (${fmt(stats.prevYear)})` : 'លុបឈ្មោះ / បោះបង់',
       value: `${fmt(stats.hasPrevYearComparison ? t.notYetEnrolledCount : t.currentRemoved)} អង្គ`,
-      badge: stats.hasPrevYearComparison ? null : (
+      badge: stats.hasPrevYearComparison || isMobile ? null : (
         <span style={{ fontSize: 11.8, fontWeight: 800, color: '#047857', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '1.5px 7px', borderRadius: 999, whiteSpace: 'nowrap' }}>
           សកម្ម {fmt(t.currentActive)}
         </span>
       ),
-      icon: <Clock size={17} color="#d97706" />,
+      icon: <Clock size={isMobile ? 16 : 17} color="#d97706" />,
       bg: 'linear-gradient(135deg, #fffbeb 0%, #ffffff 100%)',
       border: '#fcd34d',
       valueColor: '#b45309',
@@ -1497,13 +2536,26 @@ export default function StudentOverallStatsPanel({
       mainId: stats.hasPrevYearComparison ? 'prevRemovedReturned' : 'missingPhotos',
       activeIds: stats.hasPrevYearComparison
         ? ['prevRemovedReturned', 'prevRemovedStillOut']
-        : ['missingPhotos', 'missingGuardian'],
-      title: stats.hasPrevYearComparison ? 'ធ្លាប់លុបឈ្មោះ' : 'ឯកសារ & រូបភាពខ្វះ',
+        : [
+            'missingPhotos',
+            'missingGuardian',
+            'missingPhoto4x6',
+            'missingPhone',
+            'missingParentName',
+            'missingEnrollForm',
+            'missingBirthCert',
+            ...(isMobile ? ['completeDocs'] : [])
+          ],
+      title: stats.hasPrevYearComparison
+        ? 'ធ្លាប់លុបឈ្មោះ'
+        : isMobile
+          ? 'សិស្សខ្វះឯកសារ'
+          : 'ឯកសារ & រូបភាពខ្វះ',
       value: stats.hasPrevYearComparison
         ? `${fmt(t.prevRemovedReturnedCount)} / ${fmt(t.prevRemovedAll)}`
         : `${fmt(stats.lists.missingPhotos.length)} អង្គ`,
       badge: null,
-      icon: <RotateCcw size={17} color="#7c3aed" />,
+      icon: <RotateCcw size={isMobile ? 16 : 17} color="#7c3aed" />,
       bg: 'linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%)',
       border: '#c4b5fd',
       valueColor: '#6d28d9',
@@ -1512,22 +2564,27 @@ export default function StudentOverallStatsPanel({
             renderMiniPill('prevRemovedReturned', `ត្រឡប់ ${fmt(t.prevRemovedReturnedCount)}`, '#6d28d9', '#ede9fe'),
             renderMiniPill('prevRemovedStillOut', `មិនត្រឡប់ ${fmt(t.prevRemovedStillOutCount)}`, '#be123c', '#fff1f2')
           ]
-        : [
-            renderMiniPill('missingPhotos', `ខ្វះរូប ${fmt(t.missingPhoto4x6Count)}`, '#6d28d9', '#ede9fe'),
-            renderMiniPill('missingGuardian', `ខ្វះអាណា ${fmt(t.missingGuardianCount)}`, '#b91c1c', '#fef2f2')
-          ]
+        : isMobile
+          ? [
+              renderMiniPill('missingPhotos', `ខ្វះ ${fmt(stats.lists.missingPhotos.length)}`, '#6d28d9', '#ede9fe'),
+              renderMiniPill('completeDocs', `គ្រប់ ${fmt(t.completeDocsCount ?? 0)}`, '#047857', '#ecfdf5')
+            ]
+          : [
+              renderMiniPill('missingPhoto4x6', `ខ្វះរូប ${fmt(t.missingPhoto4x6Count)}`, '#6d28d9', '#ede9fe'),
+              renderMiniPill('missingPhone', `ខ្វះលេខ ${fmt(t.missingPhoneCount ?? 0)}`, '#b91c1c', '#fef2f2')
+            ]
     },
     {
       mainId: 'unpaid',
-      activeIds: ['unpaid', 'paid', 'missingPhotos'],
-      title: 'បង់លុយ & ឯកសារ',
+      activeIds: isMobile ? ['unpaid', 'paid'] : ['unpaid', 'paid', 'missingPhotos'],
+      title: isMobile ? 'ស្ថានភាពបង់លុយ' : 'បង់លុយ & ឯកសារ',
       value: `${fmt(t.paidCount)} / ${fmt(t.currentTotal)}`,
       badge: (
-        <span style={{ fontSize: 12, fontWeight: 800, color: '#047857', background: '#dcfce7', padding: '2px 7px', borderRadius: 999, whiteSpace: 'nowrap' }}>
+        <span style={{ fontSize: isMobile ? 14 : 12, fontWeight: 800, color: '#047857', background: '#dcfce7', padding: isMobile ? '2.5px 8px' : '2px 7px', borderRadius: 999, whiteSpace: 'nowrap' }}>
           {formatKhrAmount(t.totalCollectedKhr, useKhmerNumerals)} ៛
         </span>
       ),
-      icon: <CheckSquare size={17} color="#059669" />,
+      icon: <CheckSquare size={isMobile ? 16 : 17} color="#059669" />,
       bg: 'linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%)',
       border: '#86efac',
       valueColor: '#047857',
@@ -1542,7 +2599,7 @@ export default function StudentOverallStatsPanel({
       title: 'រង់ចាំ Test / ID',
       value: `${fmt(t.pendingIdCount)} អង្គ`,
       badge: null,
-      icon: <Tag size={17} color="#2563eb" />,
+      icon: <Tag size={isMobile ? 16 : 17} color="#2563eb" />,
       bg: 'linear-gradient(135deg, #eff6ff 0%, #ffffff 100%)',
       border: '#93c5fd',
       valueColor: '#1d4ed8',
@@ -1553,76 +2610,94 @@ export default function StudentOverallStatsPanel({
     }
   ];
 
+  const renderKpiGrid = (compactScale = false) => {
+    const visibleCards = compactScale
+      ? kpiCards.filter((card) => card.mainId !== 'pendingId')
+      : kpiCards;
+    return (
+    <div
+      className={compactScale ? undefined : 'no-print'}
+      style={{
+        display: 'grid',
+        gridTemplateColumns: `repeat(${visibleCards.length}, minmax(0, 1fr))`,
+        gap: compactScale ? 6 : 10
+      }}
+    >
+      {visibleCards.map((card) => {
+        const isCardActive = card.activeIds.includes(activePaper);
+        return (
+          <div
+            key={card.title}
+            role="button"
+            tabIndex={0}
+            onClick={() => setPaper(card.mainId)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setPaper(card.mainId);
+              }
+            }}
+            style={{
+              minWidth: 0,
+              padding: compactScale ? '9px 8px' : '11px 12px',
+              borderRadius: 13,
+              border: `${isCardActive ? '2px' : '1.5px'} solid ${isCardActive ? '#0f766e' : card.border}`,
+              background: card.bg,
+              cursor: 'pointer',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: compactScale ? 7 : 7,
+              boxShadow: isCardActive ? '0 4px 12px rgba(15, 118, 110, 0.16)' : '0 1px 4px rgba(15, 23, 42, 0.04)'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: compactScale ? 'flex-start' : 'center', justifyContent: 'space-between', gap: 4 }}>
+              <span
+                style={{
+                  fontSize: compactScale ? 16.5 : 13,
+                  fontWeight: 800,
+                  color: '#334155',
+                  lineHeight: compactScale ? 1.24 : 1.35,
+                  whiteSpace: compactScale ? 'normal' : 'nowrap',
+                  overflow: compactScale ? 'visible' : 'hidden',
+                  textOverflow: compactScale ? 'clip' : 'ellipsis'
+                }}
+              >
+                {card.title}
+              </span>
+              <span style={{ flexShrink: 0, marginTop: compactScale ? 2 : 0 }}>{card.icon}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: compactScale ? 26 : 22.5, fontWeight: 900, color: card.valueColor, lineHeight: 1.12 }}>
+                {card.value}
+              </span>
+              {card.badge}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: compactScale ? 5 : 4, flexWrap: 'wrap' }}>
+              {card.pills}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+    );
+  };
+
+  const showSummaryComparisonBtns = !isMobile || isInCurrentTotalBucket;
+  const showCurrentlyViewingText = !isMobile;
+  const showPrevCompareBadge = stats.hasPrevYearComparison && activePaper === 'summary';
+  const hasLeftPaperBar = showSummaryComparisonBtns || showCurrentlyViewingText || showPrevCompareBadge;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-      {/* SINGLE-ROW MERGED KPI CARDS (5 Boxes in 1 Row!) */}
-      <div
-        className="no-print"
-        style={
-          isMobile
-            ? {
-                display: 'flex',
-                gap: 9,
-                overflowX: 'auto',
-                scrollbarWidth: 'none',
-                paddingBottom: 2,
-                WebkitOverflowScrolling: 'touch'
-              }
-            : {
-                display: 'grid',
-                gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-                gap: 10
-              }
-        }
-      >
-        {kpiCards.map((card) => {
-          const isCardActive = card.activeIds.includes(activePaper);
-          return (
-            <div
-              key={card.title}
-              role="button"
-              tabIndex={0}
-              onClick={() => setPaper(card.mainId)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setPaper(card.mainId);
-                }
-              }}
-              style={{
-                minWidth: isMobile ? 205 : 0,
-                flex: isMobile ? '0 0 auto' : undefined,
-                padding: '11px 12px',
-                borderRadius: 13,
-                border: `${isCardActive ? '2px' : '1.5px'} solid ${isCardActive ? '#0f766e' : card.border}`,
-                background: card.bg,
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 7,
-                boxShadow: isCardActive ? '0 4px 12px rgba(15, 118, 110, 0.16)' : '0 1px 4px rgba(15, 23, 42, 0.04)'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
-                <span style={{ fontSize: 13, fontWeight: 800, color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {card.title}
-                </span>
-                <span style={{ flexShrink: 0 }}>{card.icon}</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: isMobile ? 20.5 : 22.5, fontWeight: 900, color: card.valueColor, lineHeight: 1.15 }}>
-                  {card.value}
-                </span>
-                {card.badge}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                {card.pills}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {/* SINGLE-ROW MERGED KPI CARDS (PC: 5-col grid; Mobile: 4-col scaled grid with 'រង់ចាំ Test / ID' removed!) */}
+      {isMobile ? (
+        <MobileScaledKpiRow designWidth={680}>
+          {renderKpiGrid(true)}
+        </MobileScaledKpiRow>
+      ) : (
+        renderKpiGrid(false)
+      )}
 
       {/* Compact Paper Bar: Summary Button + Active Paper Title + Search/Grade Filters */}
       <div
@@ -1640,69 +2715,77 @@ export default function StudentOverallStatsPanel({
           boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => setPaper('summary')}
-            style={{
-              height: 31,
-              padding: '0 11px',
-              borderRadius: 9,
-              border: `1.5px solid ${activePaper === 'summary' ? '#0f766e' : '#cbd5e1'}`,
-              background: activePaper === 'summary' ? '#0f766e' : '#f8fafc',
-              color: activePaper === 'summary' ? '#ffffff' : '#1e293b',
-              fontSize: 11.8,
-              fontWeight: 800,
-              fontFamily: 'inherit',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              cursor: 'pointer'
-            }}
-          >
-            <BarChart3 size={13.5} /> ក្រដាសសង្ខេបស្ថិតិរួម
-          </button>
+        {hasLeftPaperBar && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+            {showSummaryComparisonBtns && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPaper('summary')}
+                  style={{
+                    height: 31,
+                    padding: '0 11px',
+                    borderRadius: 9,
+                    border: `1.5px solid ${activePaper === 'summary' ? '#0f766e' : '#cbd5e1'}`,
+                    background: activePaper === 'summary' ? '#0f766e' : '#f8fafc',
+                    color: activePaper === 'summary' ? '#ffffff' : '#1e293b',
+                    fontSize: 11.8,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <BarChart3 size={13.5} /> ក្រដាសសង្ខេបស្ថិតិរួម
+                </button>
 
-          <button
-            type="button"
-            onClick={() => setPaper('comparison')}
-            style={{
-              height: 31,
-              padding: '0 11px',
-              borderRadius: 9,
-              border: `1.5px solid ${activePaper === 'comparison' ? '#1d4ed8' : '#cbd5e1'}`,
-              background: activePaper === 'comparison' ? '#1d4ed8' : '#f8fafc',
-              color: activePaper === 'comparison' ? '#ffffff' : '#1e293b',
-              fontSize: 11.8,
-              fontWeight: 800,
-              fontFamily: 'inherit',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              cursor: 'pointer'
-            }}
-          >
-            <ArrowLeftRight size={13.5} /> ក្រដាសតារាងប្រៀបធៀប
-          </button>
+                <button
+                  type="button"
+                  onClick={() => setPaper('comparison')}
+                  style={{
+                    height: 31,
+                    padding: '0 11px',
+                    borderRadius: 9,
+                    border: `1.5px solid ${activePaper === 'comparison' ? '#1d4ed8' : '#cbd5e1'}`,
+                    background: activePaper === 'comparison' ? '#1d4ed8' : '#f8fafc',
+                    color: activePaper === 'comparison' ? '#ffffff' : '#1e293b',
+                    fontSize: 11.8,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <ArrowLeftRight size={13.5} /> ក្រដាសតារាងប្រៀបធៀប
+                </button>
+              </>
+            )}
 
-          <span style={{ fontSize: 11.8, fontWeight: 800, color: '#0369a1', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-            <FileText size={13.5} />
-            <span>
-              កំពុងមើល៖ {paperMeta.short}
-              {activePaper === 'comparison' && comparisonData
-                ? ` • ${fmt(comparisonData.yearA)} ↔ ${fmt(comparisonData.yearB)}`
-                : activePaper !== 'summary'
-                  ? ` (${fmt(filteredPaperRows.length)} អង្គ)`
-                  : ` • ${academicRange}`}
-            </span>
-          </span>
+            {showCurrentlyViewingText && (
+              <span style={{ fontSize: 11.8, fontWeight: 800, color: '#0369a1', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <FileText size={13.5} />
+                <span>
+                  កំពុងមើល៖ {paperMeta.short}
+                  {activePaper === 'comparison' && comparisonData
+                    ? ` • ${fmt(comparisonData.yearA)} ↔ ${fmt(comparisonData.yearB)}`
+                    : activePaper !== 'summary'
+                      ? ` (${fmt(filteredPaperRows.length)} អង្គ)`
+                      : ` • ${academicRange}`}
+                </span>
+              </span>
+            )}
 
-          {stats.hasPrevYearComparison && activePaper === 'summary' && (
-            <span style={{ fontSize: 10.8, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
-              ធៀប {prevAcademicRange} ↔ {academicRange}
-            </span>
-          )}
-        </div>
+            {showPrevCompareBadge && (
+              <span style={{ fontSize: 10.8, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
+                ធៀប {prevAcademicRange} ↔ {academicRange}
+              </span>
+            )}
+          </div>
+        )}
 
         {activePaper === 'comparison' && comparisonYears.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -1806,7 +2889,89 @@ export default function StudentOverallStatsPanel({
         )}
       </div>
 
+      {/* 5-Category Missing-Item Filter Strip (PC: wrap with prefix; Mobile /m: 1-row auto-fit compact chips!) */}
+      {[
+        'missingPhotos',
+        'missingGuardian',
+        'missingPhoto4x6',
+        'missingPhone',
+        'missingParentName',
+        'missingEnrollForm',
+        'missingBirthCert'
+      ].includes(activePaper) && (() => {
+        const missingChips = [
+          { id: 'missingPhotos', label: `${isMobile ? 'All' : 'ទាំងអស់'} (${fmt(stats.lists.missingPhotos?.length ?? 0)})`, color: '#5b21b6', bg: '#f5f3ff', border: '#c4b5fd' },
+          { id: 'missingPhoto4x6', label: `${isMobile ? '' : 'ខ្វះ'}រូប (${fmt(t.missingPhoto4x6Count ?? 0)})`, color: '#7c3aed', bg: '#faf5ff', border: '#d8b4fe' },
+          { id: 'missingPhone', label: `${isMobile ? '' : 'ខ្វះ'}លេខ (${fmt(t.missingPhoneCount ?? 0)})`, color: '#b91c1c', bg: '#fef2f2', border: '#fca5a5' },
+          { id: 'missingParentName', label: `${isMobile ? '' : 'ខ្វះ'}ឈ្មោះ ម/ឪ (${fmt(t.missingParentNameCount ?? 0)})`, color: '#c2410c', bg: '#fff7ed', border: '#fdba74' },
+          { id: 'missingEnrollForm', label: `${isMobile ? 'ចុះឈ្មោះ' : 'ខ្វះក្រដាសចុះឈ្មោះ'} (${fmt(t.missingEnrollFormCount ?? 0)})`, color: '#0369a1', bg: '#f0f9ff', border: '#7dd3fc' },
+          { id: 'missingBirthCert', label: `${isMobile ? '' : 'ខ្វះ'}សំបុត្រកំណើត (${fmt(t.missingBirthCertCount ?? 0)})`, color: '#0f766e', bg: '#f0fdfa', border: '#5eead4' }
+        ];
+
+        const renderChipButton = (chip) => {
+          const active = activePaper === chip.id;
+          return (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setPaper(chip.id)}
+              style={{
+                padding: isMobile ? '4.5px 9px' : '4px 10px',
+                borderRadius: 999,
+                border: `1.5px solid ${active ? chip.color : chip.border}`,
+                background: active ? chip.color : chip.bg,
+                color: active ? '#ffffff' : chip.color,
+                fontSize: isMobile ? 12 : 11.6,
+                fontWeight: 800,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+                transition: 'all 0.14s ease'
+              }}
+            >
+              {chip.label}
+            </button>
+          );
+        };
+
+        return (
+          <div
+            className="no-print"
+            style={{
+              background: '#ffffff',
+              border: '1px solid #ddd6fe',
+              borderRadius: 12,
+              padding: isMobile ? '6px 8px' : '7px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: isMobile ? 'nowrap' : 'wrap',
+              gap: 6,
+              boxShadow: '0 1px 5px rgba(109, 40, 217, 0.06)'
+            }}
+          >
+            {isMobile ? (
+              <MobileScaledKpiRow designWidth={440} autoFitWidth minHeight={20}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexWrap: 'nowrap' }}>
+                  {missingChips.map(renderChipButton)}
+                </div>
+              </MobileScaledKpiRow>
+            ) : (
+              <>
+                <span style={{ fontSize: 11.4, fontWeight: 800, color: '#5b21b6', whiteSpace: 'nowrap', marginRight: 2 }}>
+                  ច្រោះតាមមុខខ្វះ៖
+                </span>
+                {missingChips.map(renderChipButton)}
+              </>
+            )}
+          </div>
+        );
+      })()}
+
       {/* LIVE OFFICIAL A4 PAPER DISPLAY (Summary Report | Year Comparison | Clicked Box List!) */}
+      {isMobile && (
+        <style>{`.stats-print-only-dash { display: none; } @media print { .stats-quickfill-chip { background: transparent !important; border: none !important; color: #000000 !important; padding: 0 !important; } .stats-print-only-dash { display: inline !important; } }`}</style>
+      )}
       <A4SheetScaler
         key={`stats-paper-${stats.year}-${activePaper}-${gradeFilter}-${compareYearA || ''}-${compareYearB || ''}`}
         orientation="portrait"
@@ -1826,13 +2991,29 @@ export default function StudentOverallStatsPanel({
             rows={filteredPaperRows}
             gradeFilterLabel={gradeFilterLabel}
             useKhmerNumerals={useKhmerNumerals}
+            isMobile={isMobile}
             canEdit={canEdit}
             isExportingPdf={isExportingPdf}
             onOpenEditStudent={onOpenEditStudent}
             onJumpToEnrollStudent={onJumpToEnrollStudent}
+            onQuickFillMissing={
+              isMobile && canEdit && onQuickSaveStudent
+                ? (stu, focusKey) => setQuickFillTarget({ student: stu, focusKey })
+                : null
+            }
           />
         )}
       </A4SheetScaler>
+
+      {isMobile && quickFillTarget && onQuickSaveStudent && (
+        <QuickFillMissingModal
+          student={quickFillTarget.student}
+          focusKey={quickFillTarget.focusKey}
+          onClose={() => setQuickFillTarget(null)}
+          onSave={onQuickSaveStudent}
+          onUploadPhoto={onUploadQuickPhoto}
+        />
+      )}
     </div>
   );
 }

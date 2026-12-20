@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Lock, Plus, Trash2, Unlock } from 'lucide-react';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 
 /**
@@ -106,6 +106,12 @@ function RightPaperBookmarkRail({
   const canDeleteAny = Boolean(
     canEdit && typeof onDelete === 'function' && (allowDeleteSingle ? items.length >= 1 : items.length > 1)
   );
+  // Default locked delete guard for romduol-3d bookmark rail (prevents accidental clicks on Trash icon)
+  const [deleteUnlocked, setDeleteUnlocked] = useState(false);
+  useEffect(() => {
+    if (!canDeleteAny && deleteUnlocked) setDeleteUnlocked(false);
+  }, [canDeleteAny, deleteUnlocked]);
+  const isDeleteVisible = canDeleteAny && deleteUnlocked;
   const isLeft = side === 'left';
   const clsPrefix = isLeft ? 'left-paper-bookmark' : 'right-paper-bookmark';
 
@@ -152,6 +158,23 @@ function RightPaperBookmarkRail({
                 </button>
               )}
 
+              {canDeleteAny && (
+                <button
+                  type="button"
+                  onClick={() => setDeleteUnlocked((v) => !v)}
+                  className={`romduol-3d-mobile-tab romduol-3d-mobile-lock${deleteUnlocked ? ' is-unlocked' : ''}`}
+                  title={
+                    deleteUnlocked
+                      ? 'កំពុងបើកសិទ្ធិលុប — ចុចដើម្បីចាក់សោការពារវិញ'
+                      : 'ចាក់សោការពារច្រឡំដៃលុប — ចុចដើម្បីបើកសិទ្ធិលុប'
+                  }
+                  aria-label={deleteUnlocked ? 'ចាក់សោលុបវិញ' : 'បើកសោដើម្បីលុបក្រដាស'}
+                  aria-pressed={deleteUnlocked}
+                >
+                  {deleteUnlocked ? <Unlock size={12.5} /> : <Lock size={12.5} />}
+                </button>
+              )}
+
               {items.map((item, idx) => {
                 const isActive = item.id === activeId;
                 const fullLabel = String(getLabel(item, idx) || 'ក្រដាសទទេ').trim();
@@ -172,7 +195,7 @@ function RightPaperBookmarkRail({
                       <span className="romduol-3d-dot" aria-hidden="true" />
                       <span>{fmtNum(idx + 1)}. {label}</span>
                     </button>
-                    {isActive && canDeleteAny && (
+                    {isActive && isDeleteVisible && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -220,18 +243,45 @@ function RightPaperBookmarkRail({
         <div className="romduol-3d-body">
           <div className="romduol-3d-stem-shaft" aria-hidden="true" />
           <div className="romduol-3d-tabs-scroll">
-            {canEdit && typeof onAddNew === 'function' && (
+            {((canEdit && typeof onAddNew === 'function') || canDeleteAny) && (
               <div className="romduol-3d-row">
                 <span className="romduol-3d-node" aria-hidden="true" />
                 <span className="romduol-3d-rib-shadow">
-                  <button
-                    type="button"
-                    onClick={onAddNew}
-                    title="បង្កើតក្រដាសទម្រង់ថ្មី"
-                    className="romduol-3d-rib romduol-3d-rib-add"
-                  >
-                    <span className="romduol-3d-text">{addLabel}</span>
-                  </button>
+                  <div className={`romduol-3d-rib romduol-3d-rib-add${canDeleteAny ? ' has-lock' : ''}`}>
+                    {canEdit && typeof onAddNew === 'function' ? (
+                      <button
+                        type="button"
+                        onClick={onAddNew}
+                        title="បង្កើតក្រដាសទម្រង់ថ្មី"
+                        className="romduol-3d-add-btn"
+                      >
+                        <span className="romduol-3d-text">{addLabel}</span>
+                      </button>
+                    ) : (
+                      <span className="romduol-3d-add-btn" style={{ cursor: 'default' }}>
+                        <span className="romduol-3d-text">{deleteUnlocked ? 'បើកសិទ្ធិលុប' : 'ចាក់សោលុប'}</span>
+                      </span>
+                    )}
+                    {canDeleteAny && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteUnlocked((v) => !v);
+                        }}
+                        title={
+                          deleteUnlocked
+                            ? 'កំពុងបើកសិទ្ធិលុប — ចុចដើម្បីចាក់សោការពារវិញ'
+                            : 'ចាក់សោការពារច្រឡំដៃលុប — ចុចដើម្បីបើកសិទ្ធិលុប'
+                        }
+                        aria-label={deleteUnlocked ? 'ចាក់សោលុបវិញ' : 'បើកសោដើម្បីលុបក្រដាស'}
+                        aria-pressed={deleteUnlocked}
+                        className={`romduol-3d-lock-btn${deleteUnlocked ? ' is-unlocked' : ''}`}
+                      >
+                        {deleteUnlocked ? <Unlock size={12.5} /> : <Lock size={12.5} />}
+                      </button>
+                    )}
+                  </div>
                 </span>
               </div>
             )}
@@ -262,7 +312,7 @@ function RightPaperBookmarkRail({
                         </span>
                       </button>
 
-                      {canDeleteAny && (
+                      {isDeleteVisible && (
                         <button
                           type="button"
                           onClick={(e) => {
