@@ -21,19 +21,19 @@ const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
 const MOUL_FONT = DOC_FONTS.MOUL;
 
 const CANDIDATE_COLS = [
-  { key: 'no', width: '3.8%' },
-  { key: 'name', width: '16.2%' },
+  { key: 'no', width: '3.6%' },
+  { key: 'name', width: '13.8%' },
   { key: 'gender', width: '6.4%' },
-  { key: 'day', width: '3.6%' },
-  { key: 'month', width: '6.8%' },
-  { key: 'year', width: '5.2%' },
-  { key: 'vassa', width: '4.2%' },
-  { key: 'monkTitle', width: '12.6%' },
-  { key: 'pagoda', width: '9.2%' },
-  { key: 'commune', width: '8.6%' },
-  { key: 'district', width: '8.2%' },
-  { key: 'province', width: '8.4%' },
-  { key: 'note', width: '6.8%' }
+  { key: 'day', width: '4.5%' },
+  { key: 'month', width: '7.8%' },
+  { key: 'year', width: '6.4%' },
+  { key: 'vassa', width: '4.8%' },
+  { key: 'monkTitle', width: '10.2%' },
+  { key: 'pagoda', width: '9.3%' },
+  { key: 'commune', width: '8.8%' },
+  { key: 'district', width: '8.7%' },
+  { key: 'province', width: '9.3%' },
+  { key: 'note', width: '6.4%' }
 ];
 
 const SUMMARY_COLS = [
@@ -71,22 +71,22 @@ const thStyle = {
 
 const thRosterStyle = {
   ...thStyle,
-  fontFamily: SIEMREAP_FONT,
-  fontWeight: 700,
-  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.headerPx,
+  fontFamily: MOUL_FONT,
+  fontWeight: 400,
+  fontSize: 10.2,
   lineHeight: 1.44,
-  padding: '4.5px 2.5px',
-  fontSynthesis: 'weight'
+  padding: '4.5px 1.5px',
+  height: DOC_TYPOGRAPHY.tableCompact.minRowHeightPx
 };
 
 const thSubStyle = {
   ...thStyle,
-  fontFamily: SIEMREAP_FONT,
-  fontWeight: 700,
-  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.subHeaderPx,
+  fontFamily: MOUL_FONT,
+  fontWeight: 400,
+  fontSize: 9.2,
   lineHeight: 1.4,
-  padding: '4px 2px',
-  fontSynthesis: 'weight'
+  padding: '3.5px 1px',
+  whiteSpace: 'nowrap'
 };
 
 const thSummarySubStyle = {
@@ -101,10 +101,11 @@ const thSummarySubStyle = {
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.cellPx,
-  lineHeight: DOC_TYPOGRAPHY.tableLandscapeCompact.lineHeight,
+  fontSize: 11.0,
+  lineHeight: 1.46,
   verticalAlign: 'middle',
-  padding: DOC_TYPOGRAPHY.tableLandscapeCompact.padding,
+  padding: '3.5px 2px',
+  height: DOC_TYPOGRAPHY.tableCompact.minRowHeightPx,
   color: '#000000',
   background: 'transparent',
   boxSizing: 'border-box'
@@ -113,8 +114,9 @@ const tdStyle = {
 const tdPortraitStyle = {
   ...tdStyle,
   fontSize: DOC_TYPOGRAPHY.tableStandard.cellPx,
-  lineHeight: 1.55,
-  padding: '7px 7px'
+  lineHeight: 1.5,
+  padding: '6px 7px',
+  height: DOC_TYPOGRAPHY.tableStandard.minRowHeightPx
 };
 
 const tdBoldPortraitStyle = {
@@ -261,10 +263,10 @@ function OfficialExamSignatures({ signatures, isLandscape }) {
 
 /**
  * OfficialExamApplicationDocument:
- * Authentic A4 sheets for ដាក់ពាក្យប្រឡង (ធម្មវិន័យ ថ្នាក់ត្រី-ទោ-ឯក):
- * - subTab 'tri' | 'tho' | 'ek' -> A4 Landscape (1123px × 794px), 13-column candidate roster
- * - subTab 'summary'            -> A4 Portrait  (794px × 1123px), 8-column candidate summary
- * - subTab 'fee'                -> A4 Portrait  (794px × 1123px), 6-column exam fee income report
+ * Authentic A4 Portrait sheets (794px × 1123px) for ដាក់ពាក្យប្រឡង (ធម្មវិន័យ ថ្នាក់ត្រី-ទោ-ឯក):
+ * - subTab 'tri' | 'tho' | 'ek' -> A4 Portrait (794px × 1123px), 13-column compact candidate roster
+ * - subTab 'summary'            -> A4 Portrait (794px × 1123px), 8-column candidate summary
+ * - subTab 'fee'                -> A4 Portrait (794px × 1123px), 6-column exam fee income report
  * Strictly preserves single-edge 0.55px hairlines & white-paper isolation (Screen === Print === PDF).
  */
 const KHMER_DIGITS = '០១២៣៤៥៦៧៨៩';
@@ -347,7 +349,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
   const activeEditingFeeId = activeFeeDraft ? editingFeeId : null;
 
   if (!examModel) return null;
-  const isLandscape = isClassTab;
+  const isLandscape = false;
   const { header, summary, feeIncome, signatures } = examModel;
   const canInlineCandidate = Boolean(canEdit && onEditCandidateField);
   const canInlineFee = Boolean(canEdit && onEditFeeRow);
@@ -377,7 +379,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
         {isClassTab && activeClass && (
           <>
             <div style={{ textAlign: 'center', marginBottom: 6, color: '#000000' }}>
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8, lineHeight: 1.55 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.2, lineHeight: 1.55 }}>
                 {header.docTitle}
               </div>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.6, lineHeight: 1.5 }}>
@@ -388,16 +390,13 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
             <div
               style={{
                 display: 'flex',
-                justifyContent: 'space-between',
+                justifyContent: 'flex-end',
                 alignItems: 'baseline',
                 marginBottom: 5,
                 padding: '0 2px',
                 color: '#000000'
               }}
             >
-              <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.5 }}>
-                {header.districtLabel}
-              </div>
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13 }}>
                 {activeClass.label}
               </div>
@@ -411,7 +410,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                 {CANDIDATE_COLS.map((c) => (
                   <col key={c.key} style={{ width: c.width }} />
                 ))}
-                <InlineActionCol show={canInlineCandidate} width={30} />
+                <InlineActionCol show={canInlineCandidate} width={24} />
               </colgroup>
               <thead>
                 <tr>
@@ -422,8 +421,8 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                   <th rowSpan={2} style={thRosterStyle}>វស្សា</th>
                   <th rowSpan={2} style={thRosterStyle}>នាមបញ្ញត្តិ</th>
                   <th colSpan={4} style={thRosterStyle}>ទីតាំងសាលាស្ថិតនៅ</th>
-                  <th rowSpan={2} style={thRosterStyle}>ផ្សេងៗ</th>
-                  <InlineActionTh show={canInlineCandidate} rowSpan={2} width={30} />
+                  <th rowSpan={2} style={{ ...thRosterStyle, whiteSpace: 'nowrap' }}>ផ្សេងៗ</th>
+                  <InlineActionTh show={canInlineCandidate} rowSpan={2} width={24} />
                 </tr>
                 <tr>
                   <th className="official-subth" style={thSubStyle}>ថ្ងៃ</th>
@@ -483,9 +482,15 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                     };
                     const setVal = (field, val) =>
                       setLiveRow((p) => (p ? { ...p, values: { ...p.values, [field]: val } } : p));
-                    const renderEditableCell = (field, text, cellStyle, align = 'center', kind = 'text', colPx = 88) => {
+                    const renderEditableCell = (field, text, cellStyle, align = 'center', kind = 'text', colPx = 60) => {
+                      const allowWrap = field === 'name' || field === 'monkTitle' || field === 'pagoda' || field === 'note';
                       const fit = !isEditing
-                        ? getLandscapeCellAutoFitStyle(text, { colPx })
+                        ? getLandscapeCellAutoFitStyle(text, {
+                            colPx,
+                            baseFontSize: 11.0,
+                            minFontSize: 9.2,
+                            allowWrapOverflow: allowWrap
+                          })
                         : undefined;
                       return (
                       <td key={field} style={{ ...cellStyle, ...(fit || {}), padding: isEditing ? '2px 2px' : cellStyle.padding }}>
@@ -549,18 +554,18 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                         style={interactive || (canInlineCandidate && !isEditing) ? { cursor: 'pointer' } : undefined}
                       >
                         <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{row.noText}</td>
-                        {renderEditableCell('name', row.name, { ...tdStyle, textAlign: 'left', fontWeight: 400 }, 'left', 'text', 158)}
-                        {renderEditableCell('gender', row.gender, { ...tdStyle, textAlign: 'center' }, 'center', 'gender', 62)}
-                        {renderEditableCell('birthDay', row.birthDayText, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 35)}
-                        {renderEditableCell('birthMonth', row.birthMonth, { ...tdStyle, textAlign: 'center' }, 'center', 'month', 66)}
-                        {renderEditableCell('birthYear', row.birthYearText, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 50)}
-                        {renderEditableCell('vassa', row.vassaText, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 40)}
-                        {renderEditableCell('monkTitle', row.monkTitle, { ...tdStyle, textAlign: 'left' }, 'left', 'text', 124)}
-                        {renderEditableCell('pagoda', row.pagoda, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 90)}
-                        {renderEditableCell('commune', row.commune, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 84)}
-                        {renderEditableCell('district', row.district, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 80)}
-                        {renderEditableCell('province', row.province, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 82)}
-                        {renderEditableCell('note', row.note, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 66)}
+                        {renderEditableCell('name', row.name, { ...tdStyle, textAlign: 'left', fontWeight: 400 }, 'left', 'text', 97)}
+                        {renderEditableCell('gender', row.gender, { ...tdStyle, textAlign: 'center' }, 'center', 'gender', 45)}
+                        {renderEditableCell('birthDay', row.birthDayText, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 32)}
+                        {renderEditableCell('birthMonth', row.birthMonth, { ...tdStyle, textAlign: 'center' }, 'center', 'month', 55)}
+                        {renderEditableCell('birthYear', row.birthYearText, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 45)}
+                        {renderEditableCell('vassa', row.vassaText, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 34)}
+                        {renderEditableCell('monkTitle', row.monkTitle, { ...tdStyle, textAlign: 'left' }, 'left', 'text', 72)}
+                        {renderEditableCell('pagoda', row.pagoda, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 65)}
+                        {renderEditableCell('commune', row.commune, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 62)}
+                        {renderEditableCell('district', row.district, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 61)}
+                        {renderEditableCell('province', row.province, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 65)}
+                        {renderEditableCell('note', row.note, { ...tdStyle, textAlign: 'center' }, 'center', 'text', 45)}
                         <InlineActionTd
                           show={canInlineCandidate}
                           isEditing={isEditing}
@@ -596,7 +601,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
               </div>
             </div>
 
-            <OfficialExamSignatures signatures={signatures} isLandscape />
+            <OfficialExamSignatures signatures={signatures} isLandscape={false} />
           </>
         )}
 
@@ -747,12 +752,12 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
               </colgroup>
               <thead>
                 <tr>
-                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>ល.រ</th>
-                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>បរិយាយ</th>
-                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>ចំនួន</th>
-                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>តម្លៃរាយ</th>
-                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>តម្លៃសរុប</th>
-                  <th style={{ ...thStyle, fontSize: 12, padding: '7px 4px' }}>ផ្សេងៗ</th>
+                  <th style={{ ...thStyle, fontSize: DOC_TYPOGRAPHY.tableStandard.headerPx, height: DOC_TYPOGRAPHY.tableStandard.minRowHeightPx, padding: '7px 4px' }}>ល.រ</th>
+                  <th style={{ ...thStyle, fontSize: DOC_TYPOGRAPHY.tableStandard.headerPx, height: DOC_TYPOGRAPHY.tableStandard.minRowHeightPx, padding: '7px 4px' }}>បរិយាយ</th>
+                  <th style={{ ...thStyle, fontSize: DOC_TYPOGRAPHY.tableStandard.headerPx, height: DOC_TYPOGRAPHY.tableStandard.minRowHeightPx, padding: '7px 4px' }}>ចំនួន</th>
+                  <th style={{ ...thStyle, fontSize: DOC_TYPOGRAPHY.tableStandard.headerPx, height: DOC_TYPOGRAPHY.tableStandard.minRowHeightPx, padding: '7px 4px' }}>តម្លៃរាយ</th>
+                  <th style={{ ...thStyle, fontSize: DOC_TYPOGRAPHY.tableStandard.headerPx, height: DOC_TYPOGRAPHY.tableStandard.minRowHeightPx, padding: '7px 4px' }}>តម្លៃសរុប</th>
+                  <th style={{ ...thStyle, fontSize: DOC_TYPOGRAPHY.tableStandard.headerPx, height: DOC_TYPOGRAPHY.tableStandard.minRowHeightPx, padding: '7px 4px' }}>ផ្សេងៗ</th>
                   <InlineActionTh show={canInlineFee} width={30} />
                 </tr>
               </thead>

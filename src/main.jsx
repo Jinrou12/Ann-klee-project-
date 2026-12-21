@@ -4,12 +4,14 @@ import './index.css'
 import './App.css'
 import { parsePublicTeacherHrRoute } from './utils/teacherOnlineIntake.js'
 import { parsePublicStudentEnrollRoute } from './utils/studentOnlineEnroll.js'
+import { parsePublicSeatingRoute } from './utils/classroomSeating.js'
 
 const App = lazy(() => import('./App.jsx'))
 const PublicTeacherApplyPage = lazy(() => import('./components/PublicTeacherApplyPage.jsx'))
 const PublicTeacherCertPage = lazy(() => import('./components/PublicTeacherCertPage.jsx'))
 const PublicTeacherLeavePage = lazy(() => import('./components/PublicTeacherLeavePage.jsx'))
 const PublicStudentEnrollPage = lazy(() => import('./components/PublicStudentEnrollPage.jsx'))
+const PublicClassroomSeatingPage = lazy(() => import('./components/PublicClassroomSeatingPage.jsx'))
 
 function RootLoadingFallback() {
   return (
@@ -40,7 +42,10 @@ function RootLoadingFallback() {
   );
 }
 
-const PUBLIC_TEACHER_APPLY_ROUTE = parsePublicTeacherHrRoute() || parsePublicStudentEnrollRoute();
+const PUBLIC_TEACHER_APPLY_ROUTE =
+  parsePublicTeacherHrRoute() ||
+  parsePublicStudentEnrollRoute() ||
+  parsePublicSeatingRoute();
 
 // Ensure viewport meta always allows 2-finger pinch-to-zoom even if Home Screen PWA cached an older index.html
 const vpMeta = document.querySelector('meta[name="viewport"]');
@@ -174,7 +179,13 @@ if (!PUBLIC_TEACHER_APPLY_ROUTE && isMobilePwaRuntime()) {
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <Suspense fallback={<RootLoadingFallback />}>
-      {PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'student_enroll' ? (
+      {PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'classroom_seating' ? (
+        <PublicClassroomSeatingPage
+          year={PUBLIC_TEACHER_APPLY_ROUTE.year}
+          initialGradeKey={PUBLIC_TEACHER_APPLY_ROUTE.gradeKey}
+          prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}
+        />
+      ) : PUBLIC_TEACHER_APPLY_ROUTE?.formType === 'student_enroll' ? (
         <PublicStudentEnrollPage
           year={PUBLIC_TEACHER_APPLY_ROUTE.year}
           prefillCode={PUBLIC_TEACHER_APPLY_ROUTE.prefillCode}

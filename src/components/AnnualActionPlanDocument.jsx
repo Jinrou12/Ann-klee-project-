@@ -25,11 +25,11 @@ const MONTH_KH = ['១', '២', '៣', '៤', '៥', '៦', '៧', '៨', '៩',
 const thMain = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.headerPx,
+  fontSize: 13,
   lineHeight: 1.44,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '4.5px 2.5px',
+  padding: '5px 2px',
   color: '#000000',
   background: 'transparent',
   whiteSpace: 'nowrap'
@@ -38,11 +38,11 @@ const thMain = {
 const thMonth = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 700,
-  fontSize: 10.2,
+  fontSize: 10.6,
   lineHeight: 1.38,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '3px 1px',
+  padding: '3px 0.5px',
   color: '#000000',
   background: 'transparent',
   whiteSpace: 'nowrap'
@@ -51,10 +51,10 @@ const thMonth = {
 const tdBase = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.cellPx,
-  lineHeight: DOC_TYPOGRAPHY.tableLandscapeCompact.lineHeight,
+  fontSize: 13.2,
+  lineHeight: 1.48,
   verticalAlign: 'middle',
-  padding: DOC_TYPOGRAPHY.tableLandscapeCompact.padding,
+  padding: '4.5px 3.5px',
   color: '#000000',
   background: 'transparent'
 };
@@ -130,14 +130,14 @@ export default function AnnualActionPlanDocument({
         style={{ width: '100%', tableLayout: 'fixed' }}
       >
         <colgroup>
-          <col style={{ width: '3.2%' }} />
-          <col style={{ width: '34.3%' }} />
-          <col style={{ width: '20.5%' }} />
-          <col style={{ width: '6%' }} />
+          <col style={{ width: '3.5%' }} />
+          <col style={{ width: '32.5%' }} />
+          <col style={{ width: '19.3%' }} />
+          <col style={{ width: '6.15%' }} />
           {MONTH_KH.map((m) => (
-            <col key={m} style={{ width: '2.5%' }} />
+            <col key={m} style={{ width: '2.7%' }} />
           ))}
-          <col style={{ width: '6%' }} />
+          <col style={{ width: '6.15%' }} />
           <InlineActionCol show={canInline} width={28} />
         </colgroup>
         <thead>
@@ -187,7 +187,7 @@ export default function AnnualActionPlanDocument({
 
             const renderTextCell = (field, text, align = 'left', colPx = 180, allowWrapOverflow = false) => {
               const fit = !isEditing
-                ? getLandscapeCellAutoFitStyle(text, { colPx, allowWrapOverflow })
+                ? getLandscapeCellAutoFitStyle(text, { colPx, baseFontSize: 13.2, minFontSize: 11, allowWrapOverflow })
                 : undefined;
               return (
                 <td
@@ -221,9 +221,9 @@ export default function AnnualActionPlanDocument({
             return (
               <tr key={row.id}>
                 <td style={{ ...tdBase, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
-                {renderTextCell('description', row.description, 'left', 336, true)}
-                {renderTextCell('owner', row.owner, 'center', 200, false)}
-                {renderTextCell('budget', fmt(row.budget), 'center', 56, false)}
+                {renderTextCell('description', row.description, 'left', 315, true)}
+                {renderTextCell('owner', row.owner, 'center', 175, true)}
+                {renderTextCell('budget', fmt(row.budget), 'center', 52, true)}
                 {months.map((checked, mIdx) => (
                   <td
                     key={mIdx}
@@ -236,7 +236,7 @@ export default function AnnualActionPlanDocument({
                       textAlign: 'center',
                       padding: '2.5px 1px',
                       fontWeight: 700,
-                      fontSize: 10.6,
+                      fontSize: 12,
                       whiteSpace: 'nowrap',
                       cursor: canEdit && onToggleMonth ? 'pointer' : 'default',
                       userSelect: 'none'
@@ -245,7 +245,7 @@ export default function AnnualActionPlanDocument({
                     {checked ? 'x' : ''}
                   </td>
                 ))}
-                {renderTextCell('note', row.note, 'center', 56, false)}
+                {renderTextCell('note', row.note, 'center', 52, true)}
                 <InlineActionTd
                   show={canInline}
                   isEditing={isEditing}

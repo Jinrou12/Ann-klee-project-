@@ -3743,9 +3743,9 @@ ${workbookSheetsXml.join('\n')}
 
 /**
  * Export full 5-Sheet Dhamma-Vinaya Exam Application Workbook (.xlsx):
- * 1. ថ្នាក់ត្រី (Landscape)
- * 2. ថ្នាក់ទោ (Landscape)
- * 3. ថ្នាក់ឯក (Landscape)
+ * 1. ថ្នាក់ត្រី (Portrait)
+ * 2. ថ្នាក់ទោ (Portrait)
+ * 3. ថ្នាក់ឯក (Portrait)
  * 4. តារាងសង្ខេប (Portrait)
  * 5. ចំណូលលក់ពាក្យ (Portrait)
  */
@@ -3823,8 +3823,8 @@ export async function exportExamApplicationToExcel(examModel) {
 
   const sheets = [];
 
-  // Sheets 1-3: Class Candidate Lists (Landscape, 13 cols)
-  const classColWidths = [5.5, 22, 9.5, 5.5, 10, 7.5, 6.5, 18, 13, 12.5, 12, 12, 10];
+  // Sheets 1-3: Class Candidate Lists (Portrait, 13 cols, fitToWidth=1)
+  const classColWidths = [4.8, 18.5, 8.8, 6.2, 10.6, 8.8, 6.5, 13.8, 12.6, 12.0, 11.8, 12.6, 8.6];
   ['tri', 'tho', 'ek'].forEach((key) => {
     const cls = classes[key];
     const numCols = 13;
@@ -3840,10 +3840,8 @@ export async function exportExamApplicationToExcel(examModel) {
 
     const rSub = rows.length + 1;
     const subCells = new Array(numCols).fill(null).map(() => ({ v: '', s: 0 }));
-    subCells[0] = { v: header.districtLabel, s: 1 };
     subCells[10] = { v: cls.label, s: 1 };
     rows.push({ height: 22, cells: subCells });
-    merges.push(`${cellRef(rSub, 0)}:${cellRef(rSub, 3)}`);
     merges.push(`${cellRef(rSub, 10)}:${cellRef(rSub, 12)}`);
 
     // 2-row merged table header
@@ -3929,7 +3927,7 @@ export async function exportExamApplicationToExcel(examModel) {
       colWidths: classColWidths,
       rows,
       merges,
-      orientation: 'landscape',
+      orientation: 'portrait',
       extraImages
     });
   });

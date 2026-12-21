@@ -16,7 +16,10 @@
     { "source": "/leave", "destination": "/index.html" },
     { "source": "/leave/:year", "destination": "/index.html" },
     { "source": "/enroll", "destination": "/index.html" },
-    { "source": "/enroll/:year", "destination": "/index.html" }
+    { "source": "/enroll/:year", "destination": "/index.html" },
+    { "source": "/seating", "destination": "/index.html" },
+    { "source": "/seating/:year", "destination": "/index.html" },
+    { "source": "/seating/:year/:grade", "destination": "/index.html" }
   ]
 }
 

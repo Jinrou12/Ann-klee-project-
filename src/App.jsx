@@ -3994,10 +3994,8 @@ export default function App() {
     }
   }, []);
 
-  const syncDynamicPrintPageRule = useCallback(() => {
+  const applyDynamicPrintPageCssOnly = useCallback(() => {
     if (typeof document === 'undefined') return;
-    // Build discrete per-page sheets synchronously ONLY when printing from Mobile (.offscreen-print-container)
-    syncMobilePaginatedPrintStage();
 
     const isPrintableActive = (el) => {
       if (!el) return false;
@@ -4013,21 +4011,39 @@ export default function App() {
     const stageEl = document.getElementById('agy-unified-print-stage');
     const activeSheets = Array.from(document.querySelectorAll('.admin-a4-page-sheet')).filter(isPrintableActive);
     // Use @page { margin: 0 } universally so Edge/Chrome NEVER stamp Date/Title/URL headers & footers;
-    // real 14mm/12mm (Portrait) & 15mm (Landscape) repeating margins are supplied by .print-margin-frame in A4SheetScaler
+    // real 14mm/12mm (Portrait) & 15mm (Landscape) repeating margins are supplied by .print-margin-frame / print stage
     let pageCss = `@page { size: A4 portrait; margin: 0; ${hideBrowserMarginBoxes} }`;
+    let includeNamedPages = false;
 
-    if (stageEl && stageEl.classList.contains('is-landscape-stage')) {
+    if (stageEl && stageEl.classList.contains('is-mixed-stage')) {
+      includeNamedPages = true;
       pageCss = `@page { size: A4 landscape; margin: 0; ${hideBrowserMarginBoxes} }`;
+    } else if (stageEl && stageEl.classList.contains('is-landscape-stage')) {
+      pageCss = `@page { size: A4 landscape; margin: 0; ${hideBrowserMarginBoxes} }`;
+    } else if (stageEl && stageEl.classList.contains('is-portrait-stage')) {
+      pageCss = `@page { size: A4 portrait; margin: 0; ${hideBrowserMarginBoxes} }`;
     } else if (activeSheets.length > 0) {
+      const isLandscapeSheet = activeSheets.some(
+        el => el.dataset?.orientation === 'landscape' || el.classList.contains('printable-document-landscape')
+      );
       const isLetter = activeSheets.some(el => el.dataset?.pageFormat === 'letter');
-      pageCss = isLetter
-        ? `@page { size: letter portrait; margin: 0; ${hideBrowserMarginBoxes} }`
-        : `@page { size: A4 portrait; margin: 0; ${hideBrowserMarginBoxes} }`;
+      pageCss = isLandscapeSheet
+        ? `@page { size: A4 landscape; margin: 0; ${hideBrowserMarginBoxes} }`
+        : isLetter
+          ? `@page { size: letter portrait; margin: 0; ${hideBrowserMarginBoxes} }`
+          : `@page { size: A4 portrait; margin: 0; ${hideBrowserMarginBoxes} }`;
     } else {
       const activeLandscapes = Array.from(
         document.querySelectorAll('.printable-document-landscape, [data-orientation="landscape"]')
       ).filter(isPrintableActive);
       if (activeLandscapes.length > 0) {
+        const multiWrap = activeLandscapes[0]?.closest('[data-multi-printable-docs="true"]');
+        if (multiWrap) {
+          const hasPortraitSibling = Array.from(multiWrap.querySelectorAll('.printable-document')).some(
+            el => !el.classList.contains('printable-document-landscape') && el.dataset?.orientation !== 'landscape'
+          );
+          if (hasPortraitSibling) includeNamedPages = true;
+        }
         pageCss = `@page { size: A4 landscape; margin: 0; ${hideBrowserMarginBoxes} }`;
       }
     }
@@ -4038,12 +4054,23 @@ export default function App() {
       styleEl.id = 'dynamic-print-page-style';
       document.head.appendChild(styleEl);
     }
-    const namedPagesCss =
-      `@page agy-portrait { size: A4 portrait; margin: 0; ${hideBrowserMarginBoxes} } ` +
-      `@page agy-landscape { size: A4 landscape; margin: 0; ${hideBrowserMarginBoxes} } `;
-    // Top-level @page rules (CSS Paged Media standard — works across Chrome, Edge, Safari/iOS & Firefox)
-    styleEl.textContent = `${namedPagesCss}${pageCss}`;
+    const namedPagesCss = includeNamedPages
+      ? `@page agy-portrait { size: A4 portrait; margin: 0; ${hideBrowserMarginBoxes} } ` +
+        `@page agy-landscape { size: A4 landscape; margin: 0; ${hideBrowserMarginBoxes} } `
+      : '';
+    // Emit pure single-orientation @page for single-orientation docs (prevents Chrome/Edge jumping to Portrait on Landscape docs)
+    const nextCss = `${namedPagesCss}${pageCss}`;
+    if (styleEl.textContent !== nextCss) {
+      styleEl.textContent = nextCss;
+    }
   }, []);
+
+  const syncDynamicPrintPageRule = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    // Build discrete per-page sheets synchronously for unified PC & Mobile pagination
+    syncMobilePaginatedPrintStage();
+    applyDynamicPrintPageCssOnly();
+  }, [applyDynamicPrintPageCssOnly]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -4058,6 +4085,7 @@ export default function App() {
       clearTimeout(afterPrintTimer);
       afterPrintTimer = window.setTimeout(() => {
         clearMobilePaginatedPrintStage();
+        applyDynamicPrintPageCssOnly();
       }, 120);
     };
     window.addEventListener('beforeprint', syncDynamicPrintPageRule);
@@ -4068,11 +4096,39 @@ export default function App() {
       window.removeEventListener('afterprint', handleAfterPrint);
       clearMobilePaginatedPrintStage();
     };
-  }, [syncDynamicPrintPageRule]);
+  }, [syncDynamicPrintPageRule, applyDynamicPrintPageCssOnly]);
 
+  // Proactively keep @page orientation synced to the active visible sheet so Ctrl+P & Print always open in the right orientation
   useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return undefined;
     clearMobilePaginatedPrintStage();
-  }, [effectiveActiveTab, appMode, currentMonthKey, isMobile]);
+    let rafId = window.requestAnimationFrame(() => {
+      rafId = 0;
+      applyDynamicPrintPageCssOnly();
+    });
+    const scheduleSync = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        applyDynamicPrintPageCssOnly();
+      });
+    };
+    const rootNode = document.querySelector('.monastic-app');
+    let observer = null;
+    if (rootNode && typeof MutationObserver !== 'undefined') {
+      observer = new MutationObserver(scheduleSync);
+      observer.observe(rootNode, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'data-orientation', 'data-page-format']
+      });
+    }
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (observer) observer.disconnect();
+    };
+  }, [effectiveActiveTab, appMode, currentMonthKey, isMobile, applyDynamicPrintPageCssOnly]);
 
   const [mobilePrintSheet, setMobilePrintSheet] = useState(null);
   const mobilePrintUrlRef = useRef('');
@@ -4211,7 +4267,17 @@ export default function App() {
       return;
     }
     syncDynamicPrintPageRule();
-    window.print();
+    // Flush CSSOM/layout & yield 1 paint frame so Chrome/Edge locks the updated @page orientation before opening Print Preview
+    if (typeof document !== 'undefined' && document.documentElement) {
+      void document.documentElement.offsetHeight;
+    }
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => {
+        window.print();
+      });
+    } else {
+      window.print();
+    }
   }, [isMobile, handleMobilePdfPrint, syncDynamicPrintPageRule]);
 
   // Stable navigation & modal callbacks so memoized Header / MonthSelector never re-render needlessly

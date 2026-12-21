@@ -745,7 +745,7 @@ function OfficialNoticeDocument({
               style={{
                 display: 'flex',
                 justifyContent: 'flex-start',
-                marginLeft: -(padLeft - (isConstitution ? 14 : 10)),
+                marginLeft: -(padLeft - (isConstitution ? 34 : 38)),
                 marginTop: isConstitution ? -4 : -34,
                 marginBottom: isConstitution ? 2 : 4
               }}
@@ -1424,7 +1424,7 @@ function OfficialInvitationDocument({
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-start', marginLeft: -66, marginTop: -44, marginBottom: 0 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-start', marginLeft: -46, marginTop: -44, marginBottom: 0 }}>
             <div style={{ width: 294, textAlign: 'center', lineHeight: 1.54, color: INK }}>
               {inv.showLogo !== false && (
                 <img
@@ -1457,8 +1457,15 @@ function OfficialInvitationDocument({
                 {inv.docNo ? (
                   <>លេខ {inv.docNo} {inv.docSuffix || 'ព.ប.ហ.ណ'}</>
                 ) : (
-                  <span style={{ ...getDottedBlankStyle('meta'), color: INK }}>
-                    {inv.docNoLine || `លេខ........ ${inv.docSuffix || 'ព.ប.ហ.ណ'}`}
+                  <span style={{ ...getDottedBlankStyle('meta'), color: INK, whiteSpace: 'nowrap' }}>
+                    {(() => {
+                      const raw = String(inv.docNoLine || '').trim();
+                      if (!raw) return `លេខ...................... ${inv.docSuffix || 'ព.ប.ហ.ណ'}`;
+                      if (/^លេខ\s*\.{3,15}(\s|$)/.test(raw)) {
+                        return raw.replace(/^លេខ\s*\.{3,15}/, 'លេខ......................');
+                      }
+                      return raw;
+                    })()}
                   </span>
                 )}
               </div>
@@ -2188,7 +2195,16 @@ export default function NoticeInvitationView({
           leftHeaderLines: [
             liveInv.ministryLine,
             liveInv.schoolLine,
-            liveInv.docNo ? `លេខ ${liveInv.docNo} ${liveInv.docSuffix || 'ព.ប.ហ.ណ'}` : liveInv.docNoLine
+            liveInv.docNo
+              ? `លេខ ${liveInv.docNo} ${liveInv.docSuffix || 'ព.ប.ហ.ណ'}`
+              : (() => {
+                  const raw = String(liveInv.docNoLine || '').trim();
+                  if (!raw) return `លេខ...................... ${liveInv.docSuffix || 'ព.ប.ហ.ណ'}`;
+                  if (/^លេខ\s*\.{3,15}(\s|$)/.test(raw)) {
+                    return raw.replace(/^លេខ\s*\.{3,15}/, 'លេខ......................');
+                  }
+                  return raw;
+                })()
           ].filter(Boolean),
           titleBlocks: [
             {

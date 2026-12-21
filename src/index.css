@@ -319,6 +319,23 @@ html[data-theme="dark"] .admin-a4-page-sheet .inline-a4-cell-input {
   word-break: normal;
 }
 
+/* Windows 1x (96 DPI) Screen Crisp-Stroke Guard exclusively for new-module compact Khmer tables (Rule 18 isolated):
+   Prevents Khmer OS Muol Light (< 12.5px) & compact Siemreap hairlines from dropping sub-pixel strokes on screen
+   without altering Print/PDF glyph weight or cell widths. */
+@media screen {
+  .printable-document table.official-grid.official-grid-compact th:not(.official-subth):not(.no-print),
+  #printable-student-overall-stats thead th {
+    -webkit-text-stroke: 0.24px rgba(0, 0, 0, 0.42);
+  }
+  .printable-document:has(table.official-grid-compact) [style*="Khmer OS Muol"],
+  #printable-student-overall-stats [style*="Khmer OS Muol"] {
+    -webkit-text-stroke: 0.18px rgba(0, 0, 0, 0.3);
+  }
+  .printable-document table.official-grid.official-grid-compact td:not(.no-print) {
+    -webkit-text-stroke: 0.14px rgba(0, 0, 0, 0.22);
+  }
+}
+
 /* html2canvas PDF Guard for multi-row merged headers (.official-grid-compact — exclusively 7 new modules):
    keep table/row/cell backgrounds transparent during PDF capture so Row 2's <tr> never overpaints
    the bottom half & bottom border of rowSpan={2}/rowSpan={3} header cells from Row 1. */
@@ -350,6 +367,13 @@ html[data-theme="dark"] .admin-a4-page-sheet .inline-a4-cell-input {
 
 .printable-document table.official-grid tr {
   background: #ffffff !important;
+}
+
+/* Isolated Watermark Transparency Guard for new-module watermarked tables (Rule 18 safe — zero impact on legacy modules) */
+.printable-document.has-logo-watermark table.official-grid,
+.printable-document.has-logo-watermark table.official-grid :is(thead, tbody, tfoot, tr, th, td) {
+  background: transparent !important;
+  background-color: transparent !important;
 }
 
 /* ==========================================================================

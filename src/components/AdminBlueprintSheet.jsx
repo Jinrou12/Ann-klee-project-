@@ -474,18 +474,62 @@ function renderBlueprintBlock(block, key, defaultLineHeight, { highlightExternal
 
 function renderBlueprintHeader(header) {
   if (!header) return null;
+  const kingdomSize = header.kingdomPx ?? T.kingdom.screenPx;
+  const mottoSize = header.mottoPx ?? T.motto.screenPx;
+  const dividerHeight = kingdomSize >= 18 ? 9 : 8;
 
   if (header.layout === 'kingdom_center') {
     return (
       <div style={{ textAlign: 'center', lineHeight: T.kingdom.lineHeight, marginBottom: header.marginBottom ?? 8 }}>
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.kingdom.screenPx, whiteSpace: 'nowrap' }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: kingdomSize, whiteSpace: 'nowrap' }}>
           ព្រះរាជាណាចក្រកម្ពុជា
         </div>
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, whiteSpace: 'nowrap' }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: mottoSize, whiteSpace: 'nowrap' }}>
           ជាតិ{'\u00A0\u00A0\u00A0'}សាសនា{'\u00A0\u00A0\u00A0'}ព្រះមហាក្សត្រ
         </div>
         <div style={{ marginTop: 2 }}>
-          <KhmerRoyalDivider width={header.dividerWidth || 116} height={8} color="#000000" />
+          <KhmerRoyalDivider width={header.dividerWidth || 116} height={dividerHeight} color="#000000" />
+        </div>
+      </div>
+    );
+  }
+
+  if (header.layout === 'kingdom_center_org_left') {
+    return (
+      <div style={{ marginBottom: header.marginBottom ?? 10 }}>
+        <div style={{ textAlign: 'center', lineHeight: T.kingdom.lineHeight }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: kingdomSize, whiteSpace: 'nowrap' }}>
+            ព្រះរាជាណាចក្រកម្ពុជា
+          </div>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: mottoSize, whiteSpace: 'nowrap' }}>
+            ជាតិ{'\u00A0\u00A0\u00A0'}សាសនា{'\u00A0\u00A0\u00A0'}ព្រះមហាក្សត្រ
+          </div>
+          <div style={{ marginTop: 2 }}>
+            <KhmerRoyalDivider width={header.dividerWidth || 124} height={dividerHeight} color="#000000" />
+          </div>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-start', marginTop: header.orgMarginTop ?? 4 }}>
+          <div style={{ width: 'fit-content', maxWidth: '58%', textAlign: header.leftAlign || 'center', lineHeight: T.orgLeft.lineHeight }}>
+            {(header.leftLines || []).map((ln, idx) => (
+              <div
+                key={idx}
+                style={{
+                  fontFamily: MOUL_FONT,
+                  fontWeight: 400,
+                  ...getSingleLineAutoFitStyle(ln.text, {
+                    baseFontSize: ln.isMain ? T.orgLeft.screenPx : T.orgLeft.subLinePx,
+                    maxChars: ln.isMain ? 34 : 36,
+                    minFontSize: ln.isMain ? 12.2 : 12
+                  })
+                }}
+              >
+                {ln.text}
+              </div>
+            ))}
+            {header.docNoLine && (
+              <div style={{ ...getDottedBlankStyle('meta'), marginTop: 2 }}>{header.docNoLine}</div>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -496,18 +540,18 @@ function renderBlueprintHeader(header) {
     return (
       <>
         <div style={{ textAlign: 'center', lineHeight: T.kingdom.lineHeight, marginBottom: header.marginBottom ?? 8 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.kingdom.screenPx, whiteSpace: 'nowrap' }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: kingdomSize, whiteSpace: 'nowrap' }}>
             ព្រះរាជាណាចក្រកម្ពុជា
           </div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, whiteSpace: 'nowrap' }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: mottoSize, whiteSpace: 'nowrap' }}>
             ជាតិ{'\u00A0\u00A0\u00A0'}សាសនា{'\u00A0\u00A0\u00A0'}ព្រះមហាក្សត្រ
           </div>
           <div style={{ marginTop: 2 }}>
-            <KhmerRoyalDivider width={header.dividerWidth || 116} height={8} color="#000000" />
+            <KhmerRoyalDivider width={header.dividerWidth || 116} height={dividerHeight} color="#000000" />
           </div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-          <div style={{ lineHeight: T.orgLeft.lineHeight }}>
+          <div style={{ lineHeight: header.leftLineHeight ?? T.orgLeft.lineHeight, textAlign: header.leftAlign || 'left', paddingTop: header.leftPadTop || 0 }}>
             {(header.leftLines || []).map((ln, idx) => (
               <div
                 key={idx}
@@ -529,6 +573,7 @@ function renderBlueprintHeader(header) {
             style={{
               width: pBox.widthPx || 78,
               height: pBox.heightPx || 96,
+              marginRight: pBox.offsetRightPx || 0,
               border: '1px solid #475569',
               display: 'flex',
               alignItems: 'center',
@@ -581,14 +626,14 @@ function renderBlueprintHeader(header) {
           )}
         </div>
         <div style={{ width: '44%', textAlign: 'center', lineHeight: T.kingdom.lineHeight }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.kingdom.screenPx, whiteSpace: 'nowrap' }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: kingdomSize, whiteSpace: 'nowrap' }}>
             ព្រះរាជាណាចក្រកម្ពុជា
           </div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.motto.screenPx, whiteSpace: 'nowrap' }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: mottoSize, whiteSpace: 'nowrap' }}>
             ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
           </div>
           <div style={{ marginTop: 2 }}>
-            <KhmerRoyalDivider width={header.dividerWidth || 114} height={8} color="#000000" />
+            <KhmerRoyalDivider width={header.dividerWidth || 114} height={dividerHeight} color="#000000" />
           </div>
         </div>
       </div>

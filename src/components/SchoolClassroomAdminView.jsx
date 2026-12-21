@@ -226,8 +226,49 @@ function OfficialSchoolInventoryDoc({
     closeEdit();
   };
 
+  const invThStyle = {
+    ...thStyle,
+    fontSize: 13,
+    padding: '5px 3px'
+  };
+  const invThSubStyle = {
+    ...thSubStyle,
+    fontSize: 12,
+    padding: '4.5px 2px'
+  };
+  const invTdStyle = {
+    ...tdStyle,
+    fontSize: 13.2,
+    lineHeight: 1.48,
+    padding: '5px 3.5px'
+  };
+  const watermarkPageCount = Math.max(1, Math.ceil((items.length + 7) / 20));
+
   return (
-    <div id={id} className="printable-document printable-document-landscape" data-orientation="landscape" style={{ background: '#ffffff', color: '#000000' }}>
+    <div id={id} className="printable-document printable-document-landscape has-logo-watermark" data-orientation="landscape" style={{ background: '#ffffff', color: '#000000', position: 'relative', overflow: 'hidden' }}>
+      {/* Centered washed-out school emblem watermark behind table (visible on Screen, Print & PDF) */}
+      {Array.from({ length: watermarkPageCount }).map((_, pIdx) => (
+        <img
+          key={pIdx}
+          src="/logo-red-watermark.png"
+          alt=""
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            left: '50%',
+            top: pIdx * 740 + 510,
+            transform: 'translate(-50%, -50%)',
+            width: 700,
+            height: 700,
+            objectFit: 'contain',
+            opacity: 1,
+            pointerEvents: 'none',
+            userSelect: 'none',
+            zIndex: 0
+          }}
+        />
+      ))}
+      <div style={{ position: 'relative', zIndex: 1 }}>
         <OfficialSchoolLetterhead
           isLandscape
           leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ........................ព.ប.ហ.ណ']}
@@ -256,20 +297,20 @@ function OfficialSchoolInventoryDoc({
           </colgroup>
           <thead>
             <tr>
-              <th rowSpan={2} style={thStyle}>ល.រ</th>
-              <th rowSpan={2} style={thStyle}>តាមប្រភេទ</th>
-              <th rowSpan={2} style={thStyle}>បរិយាយ</th>
-              <th rowSpan={2} style={{ ...thStyle, whiteSpace: 'nowrap' }}>កាលបរិច្ឆេទ</th>
-              <th colSpan={3} style={thStyle}>អត្តសញ្ញាណកម្ម</th>
-              <th rowSpan={2} style={thStyle}>បរិមាណ</th>
-              <th rowSpan={2} style={thStyle}>តម្លៃសរុប</th>
-              <th rowSpan={2} style={thStyle}>ស្ថានភាព</th>
+              <th rowSpan={2} style={invThStyle}>ល.រ</th>
+              <th rowSpan={2} style={invThStyle}>តាមប្រភេទ</th>
+              <th rowSpan={2} style={invThStyle}>បរិយាយ</th>
+              <th rowSpan={2} style={{ ...invThStyle, whiteSpace: 'nowrap' }}>កាលបរិច្ឆេទ</th>
+              <th colSpan={3} style={invThStyle}>អត្តសញ្ញាណកម្ម</th>
+              <th rowSpan={2} style={invThStyle}>បរិមាណ</th>
+              <th rowSpan={2} style={invThStyle}>តម្លៃសរុប</th>
+              <th rowSpan={2} style={invThStyle}>ស្ថានភាព</th>
               <InlineActionTh show={canInline} rowSpan={2} width={30} />
             </tr>
             <tr>
-              <th className="official-subth" style={thSubStyle}>អ្នកប្រើ</th>
-              <th className="official-subth" style={thSubStyle}>លេខសម្គាល់</th>
-              <th className="official-subth" style={thSubStyle}>លេខតាមចំនួន</th>
+              <th className="official-subth" style={invThSubStyle}>អ្នកប្រើ</th>
+              <th className="official-subth" style={invThSubStyle}>លេខសម្គាល់</th>
+              <th className="official-subth" style={invThSubStyle}>លេខតាមចំនួន</th>
             </tr>
           </thead>
           <tbody>
@@ -298,10 +339,10 @@ function OfficialSchoolInventoryDoc({
                 setRowDraft((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
               const renderCell = (field, displayText, align = 'center', colPx = 100, allowWrapOverflow = false, extraStyle = undefined) => {
                 const fit = !isEditing
-                  ? getLandscapeCellAutoFitStyle(displayText, { colPx, allowWrapOverflow })
+                  ? getLandscapeCellAutoFitStyle(displayText, { colPx, baseFontSize: 13.2, minFontSize: 11.2, allowWrapOverflow })
                   : undefined;
                 return (
-                <td style={{ ...tdStyle, ...(fit || {}), textAlign: align, padding: isEditing ? '2px 2px' : tdStyle.padding, ...extraStyle }}>
+                <td style={{ ...invTdStyle, ...(fit || {}), textAlign: align, padding: isEditing ? '2px 2px' : invTdStyle.padding, ...extraStyle }}>
                   {isEditing && activeDraft ? (
                     <InlineCellInput
                       compact
@@ -335,16 +376,16 @@ function OfficialSchoolInventoryDoc({
                   title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
                   style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
                 >
-                  <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
-                  {renderCell('category', r.category, 'left', 128, false)}
+                  <td style={{ ...invTdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
+                  {renderCell('category', r.category, 'left', 128, true)}
                   {renderCell('description', r.description, 'left', 190, true)}
-                  {renderCell('date', fmt(r.date), 'center', 94, false, !isEditing ? { padding: '3.5px 2px' } : undefined)}
-                  {renderCell('location', r.location, 'center', 94, false)}
-                  {renderCell('assetCode', r.assetCode, 'center', 132, false)}
-                  {renderCell('serialCode', r.serialCode, 'center', 88, false)}
+                  {renderCell('date', fmt(r.date), 'center', 94, false, !isEditing ? { padding: '4.5px 2px' } : undefined)}
+                  {renderCell('location', r.location, 'center', 94, true)}
+                  {renderCell('assetCode', r.assetCode, 'center', 132, true)}
+                  {renderCell('serialCode', r.serialCode, 'center', 88, true)}
                   {renderCell('quantity', fmt(r.quantity), 'center', 68, false)}
                   {renderCell('priceText', fmt(r.priceText), 'right', 68, false)}
-                  {renderCell('condition', r.condition, 'center', 88, false)}
+                  {renderCell('condition', r.condition, 'center', 88, true)}
                   <InlineActionTd
                     show={canInline}
                     isEditing={isEditing}
@@ -355,13 +396,13 @@ function OfficialSchoolInventoryDoc({
               );
             })}
             <tr>
-              <td colSpan={8} className="official-subtotal-bold" style={{ ...tdStyle, fontWeight: 700, textAlign: 'center' }}>
+              <td colSpan={8} className="official-subtotal-bold" style={{ ...invTdStyle, fontWeight: 700, textAlign: 'center' }}>
                 សរុបសម្ភារៈ ({fmt(items.length)} មុខ)
               </td>
-              <td className="official-subtotal-bold" style={{ ...tdStyle, fontWeight: 700, textAlign: 'right' }}>
+              <td className="official-subtotal-bold" style={{ ...invTdStyle, fontWeight: 700, textAlign: 'right' }}>
                 {totalUsdText}
               </td>
-              <td style={tdStyle} />
+              <td style={invTdStyle} />
               <InlineActionBlankTd show={canInline} />
             </tr>
           </tbody>
@@ -378,6 +419,7 @@ function OfficialSchoolInventoryDoc({
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>អ្នកធ្វើតារាង</div>
           </div>
         </div>
+      </div>
     </div>
   );
 }
@@ -420,7 +462,27 @@ function OfficialClassInventoryDoc({
   };
 
   return (
-    <div id={id} className="printable-document" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000' }}>
+    <div id={id} className="printable-document has-logo-watermark" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000', position: 'relative', overflow: 'hidden' }}>
+      {/* Centered washed-out school emblem watermark behind table (visible on Screen, Print & PDF) */}
+      <img
+        src="/logo-red-watermark.png"
+        alt=""
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          left: '50%',
+          top: '46.5%',
+          transform: 'translate(-50%, -50%)',
+          width: 740,
+          height: 740,
+          objectFit: 'contain',
+          opacity: 1,
+          pointerEvents: 'none',
+          userSelect: 'none',
+          zIndex: 0
+        }}
+      />
+      <div style={{ position: 'relative', zIndex: 1 }}>
         <OfficialSchoolLetterhead
           isLandscape={false}
           leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ........................ព.ប.ហ.ណ']}
@@ -548,6 +610,7 @@ function OfficialClassInventoryDoc({
             <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>គ្រូបន្ទុកថ្នាក់</div>
           </div>
         </div>
+      </div>
     </div>
   );
 }
@@ -573,6 +636,8 @@ function OfficialPrimaryStatsDoc({
   const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v ?? ''));
   const yNum = parseInt(String(activeYear || '2026'), 10) || 2026;
   const beStr = fmt(getBuddhistEra(yNum));
+  const zodiac = getKhmerZodiac(yNum);
+  const sak = getKhmerSak(yNum);
   const kCount = (stats.students?.k || []).length;
   const g1Count = (stats.students?.g1 || []).length;
   const g2Count = (stats.students?.g2 || []).length;
@@ -1191,6 +1256,44 @@ function OfficialPrimaryStatsDoc({
           </>
           );
         })()}
+
+        {/* Official Dual Signature Block (Sheets 1-7: Director left with dates + Maker right with dates) */}
+        <div
+          className="signature-block avoid-break"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            marginTop: isSheetLandscape ? 14 : 18,
+            lineHeight: DOC_TYPOGRAPHY.signatureDate.lineHeight
+          }}
+        >
+          <div style={{ width: '48%', textAlign: 'center', paddingTop: 12 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.motto.screenPx, whiteSpace: 'nowrap' }}>
+              បានឃើញ និងឯកភាព
+            </div>
+            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+              ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}
+            </div>
+            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+              ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{fmt(yNum)}
+            </div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>
+              នាយកសាលា
+            </div>
+          </div>
+          <div style={{ width: '48%', textAlign: 'center' }}>
+            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+              ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}
+            </div>
+            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+              ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{fmt(yNum)}
+            </div>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>
+              អ្នកធ្វើតារាង
+            </div>
+          </div>
+        </div>
     </div>
   );
 }
@@ -1629,6 +1732,8 @@ export default function SchoolClassroomAdminView({
         fileName: `បញ្ជីសារពើភ័ណ្ឌសាលា_${activeYear}.docx`,
         orientation: 'landscape',
         mobileWysiwyg: isMobile,
+        watermarkLogoPath: '/logo-red-watermark.png',
+        watermarkSizePt: 580,
         customPageMargins: { top: 850, right: 850, bottom: 850, left: 850, header: 360, footer: 360 },
         headerColPercents: [40, 22, 38],
         kingdomSizePt: 10.8,
@@ -1641,8 +1746,8 @@ export default function SchoolClassroomAdminView({
           { text: `ឆ្នាំសិក្សា ${academicYearRange}`, sizePt: 9.5, moul: true, align: 'center', spaceBefore: 0, spaceAfter: 80 }
         ],
         table: {
-          fontSizePt: 8.6,
-          headerFontSizePt: 8.3,
+          fontSizePt: 10,
+          headerFontSizePt: 9.6,
           colPercents: [3.5, 12.5, 17, 10.5, 10, 13, 9, 7, 7.5, 10],
           headerRows: [
             [
@@ -1656,9 +1761,9 @@ export default function SchoolClassroomAdminView({
               { text: 'ស្ថានភាព', rowSpan: 2 }
             ],
             [
-              { text: 'អ្នកប្រើ', sub: true, sizePt: 8.1 },
-              { text: 'លេខសម្គាល់', sub: true, sizePt: 8.1 },
-              { text: 'លេខតាមចំនួន', sub: true, sizePt: 8.1 }
+              { text: 'អ្នកប្រើ', sub: true, sizePt: 9.2 },
+              { text: 'លេខសម្គាល់', sub: true, sizePt: 9.2 },
+              { text: 'លេខតាមចំនួន', sub: true, sizePt: 9.2 }
             ]
           ],
           rows: filteredSchoolInv.map((r, i) => [
@@ -1697,6 +1802,8 @@ export default function SchoolClassroomAdminView({
         fileName: `បញ្ជីសារពើភ័ណ្ឌ_${activeClassLabel}_${activeYear}.docx`,
         orientation: 'portrait',
         mobileWysiwyg: isMobile,
+        watermarkLogoPath: '/logo-red-watermark.png',
+        watermarkSizePt: 600,
         customPageMargins: { top: 794, right: 680, bottom: 794, left: 680, header: 360, footer: 360 },
         headerColPercents: [50, 5, 45],
         kingdomSizePt: 10.5,
@@ -1828,8 +1935,8 @@ export default function SchoolClassroomAdminView({
         centeredKingdomHeader: true,
         titleLines: [plan.title],
         table: {
-          fontSizePt: 9.2,
-          headerFontSizePt: 8.8,
+          fontSizePt: 10.2,
+          headerFontSizePt: 9.8,
           colPercents: [3.6, 27.4, 16.5, 6.5, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 3.25, 7],
           headerRows: [
             [
@@ -2073,11 +2180,16 @@ export default function SchoolClassroomAdminView({
                   ]]
                 },
         signatures: {
-          leftLines: [{ text: 'បានឃើញ និងឯកភាព', moul: true }, { text: 'នាយកសាលា', moul: true, spaceBefore: 50 }],
+          leftLines: [
+            { text: 'បានឃើញ និងឯកភាព', moul: true },
+            { text: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}` },
+            { text: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${fmtNum(yNum)}` },
+            { text: 'នាយកសាលា', moul: true, spaceBefore: 40 }
+          ],
           rightLines: [
             { text: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}` },
             { text: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${fmtNum(yNum)}` },
-            { text: 'អ្នកធ្វើតារាង', moul: true, spaceBefore: 50 }
+            { text: 'អ្នកធ្វើតារាង', moul: true, spaceBefore: 40 }
           ]
         }
       });
@@ -2205,6 +2317,15 @@ export default function SchoolClassroomAdminView({
       const totalStudCount = kCount + g1Count + g2Count + g3Count;
       const mgmtArr = s.managementStaff || [];
       const countMgmtType = (t) => mgmtArr.filter((m) => m.staffType === t).length;
+      const statsSignatures = {
+        leftSeen: 'បានឃើញ និងឯកភាព',
+        leftLunar: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}`,
+        leftSolar: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${fmtNum(yNum)}`,
+        leftTitle: 'នាយកសាលា',
+        rightLunar: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}`,
+        rightSolar: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${fmtNum(yNum)}`,
+        rightTitle: 'អ្នកធ្វើតារាង'
+      };
       const sheets = [
         {
           sheetName: 'ស្ថិតិសង្ខេបសាលា',
@@ -2267,7 +2388,8 @@ export default function SchoolClassroomAdminView({
             fmtNum(countMgmtType('កិច្ចសន្យា')),
             fmtNum(countMgmtType('ស្ម័គ្រចិត្ត')),
             fmtNum(mgmtArr.length)
-          ]]
+          ]],
+          signatures: statsSignatures
         },
         {
           sheetName: 'គណៈគ្រប់គ្រង+មន្ត្រី',
@@ -2308,7 +2430,8 @@ export default function SchoolClassroomAdminView({
             r.role,
             ...['ក្របខណ្ឌ', 'និច្ចភត្ត', 'កិច្ចសន្យា', 'ស្ម័គ្រចិត្ត'].map((tName) => (r.staffType === tName ? '✔' : '')),
             r.note || ''
-          ])
+          ]),
+          signatures: statsSignatures
         },
         {
           sheetName: 'ឈ្មោះគ្រូពុ.បឋម',
@@ -2350,7 +2473,8 @@ export default function SchoolClassroomAdminView({
             r.subject,
             ...['ក្របខណ្ឌ', 'កិច្ចសន្យា', 'ស្ម័គ្រចិត្ត'].map((tName) => (r.teacherType === tName ? '✔' : '')),
             r.note || ''
-          ])
+          ]),
+          signatures: statsSignatures
         },
         ...CLASS_KEYS.map((cls) => ({
           sheetName: `សមណសិស្ស_${cls.short}`,
@@ -2385,7 +2509,8 @@ export default function SchoolClassroomAdminView({
             r.district,
             r.province,
             r.note || ''
-          ])
+          ]),
+          signatures: statsSignatures
         }))
       ];
       await exportMultiSheetAdminExcel(sheets, `ស្ថិតិបឋមសិក្សា_${activeYear}.xlsx`);

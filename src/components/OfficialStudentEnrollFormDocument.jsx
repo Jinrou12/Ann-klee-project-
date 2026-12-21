@@ -1,5 +1,6 @@
 import React from 'react';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
+import KhmerJustifiedText from './KhmerJustifiedText';
 import { DOC_FONTS, DOC_TYPOGRAPHY } from '../utils/documentTypographyStandard';
 import { KHMER_SOLAR_MONTHS, getBuddhistEra, getKhmerZodiac, getKhmerSak } from '../utils/khmerCalendar';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
@@ -93,11 +94,10 @@ export function resolveEnrollFormTemplate(customTemplate = null) {
   };
 }
 
+/* Rule 23 Print/PDF-safe solid dotted underline (replaces radial-gradient for crisp html2canvas & print) */
 const DOTTED_LINE_BG = {
-  backgroundImage: 'radial-gradient(circle, #1f2937 0.72px, transparent 0.85px)',
-  backgroundSize: '4.5px 2px',
-  backgroundRepeat: 'repeat-x',
-  backgroundPosition: 'left bottom 3px'
+  borderBottom: '1px dotted #1f2937',
+  background: 'transparent'
 };
 
 function parseStudentDob(rawDob) {
@@ -295,8 +295,8 @@ export default function OfficialStudentEnrollFormDocument({
     width: '100%',
     gap: 2,
     fontFamily: SIEMREAP_FONT,
-    fontSize: 14.4,
-    lineHeight: 1.9,
+    fontSize: 14.6,
+    lineHeight: 1.86,
     color: '#000000'
   };
 
@@ -314,8 +314,8 @@ export default function OfficialStudentEnrollFormDocument({
         background: '#ffffff',
         color: '#000000',
         fontFamily: SIEMREAP_FONT,
-        fontSize: 14.5,
-        lineHeight: 1.78,
+        fontSize: T.body.screenPx,
+        lineHeight: T.body.lineHeight,
         padding: '32px 44px 30px'
       }}
     >
@@ -506,29 +506,39 @@ export default function OfficialStudentEnrollFormDocument({
         </div>
       )}
 
-      {/* Body Request Paragraphs */}
-      <div style={{ fontSize: 14.5, lineHeight: 1.82, textAlign: 'justify' }}>
+      {/* Body Request Paragraphs (Rule 12 & 22: 15px KhmerJustifiedText — never CSS text-align: justify) */}
+      <div style={{ fontSize: T.body.screenPx, lineHeight: T.body.lineHeight }}>
         {tpl.bodyParagraph1Prefix && (
-          <div style={{ textIndent: 34, marginBottom: 4 }}>
-            {tpl.bodyParagraph1Prefix}{' '}
-            {isBlankTemplate ? (
-              <span style={{ fontFamily: SIEMREAP_FONT, fontWeight: 400 }}>២០២...... ២០២......</span>
-            ) : (
-              <strong>
-                {yKh}-{yNextKh}
-              </strong>
-            )}
-            ។
+          <div style={{ marginBottom: 4 }}>
+            <KhmerJustifiedText
+              text={`${tpl.bodyParagraph1Prefix} ${isBlankTemplate ? '២០២...... ២០២......' : `**${yKh}-${yNextKh}**`}។`}
+              maxWidthPx={706}
+              firstLineIndent={T.body.firstLineIndentPx}
+              fontSize={T.body.screenPx}
+              lineHeight={T.body.lineHeight}
+            />
           </div>
         )}
         {tpl.bodyParagraph2 && (
-          <div style={{ textIndent: 34, marginBottom: 4 }}>
-            {tpl.bodyParagraph2}
+          <div style={{ marginBottom: 4 }}>
+            <KhmerJustifiedText
+              text={tpl.bodyParagraph2}
+              maxWidthPx={706}
+              firstLineIndent={T.body.firstLineIndentPx}
+              fontSize={T.body.screenPx}
+              lineHeight={T.body.lineHeight}
+            />
           </div>
         )}
         {tpl.bodyParagraph3 && (
-          <div style={{ textIndent: 34, marginBottom: 6 }}>
-            {tpl.bodyParagraph3}
+          <div style={{ marginBottom: 6 }}>
+            <KhmerJustifiedText
+              text={tpl.bodyParagraph3}
+              maxWidthPx={706}
+              firstLineIndent={T.body.firstLineIndentPx}
+              fontSize={T.body.screenPx}
+              lineHeight={T.body.lineHeight}
+            />
           </div>
         )}
       </div>
@@ -581,16 +591,16 @@ export default function OfficialStudentEnrollFormDocument({
         className="signature-block avoid-break"
         style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}
       >
-        <div style={{ width: '58%', textAlign: 'center', lineHeight: 1.72 }}>
-          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.8, whiteSpace: 'nowrap' }}>{lunarLine}</div>
-          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: 13.8, whiteSpace: 'nowrap' }}>{solarLine}</div>
+        <div style={{ width: '58%', textAlign: 'center', lineHeight: 1.7 }}>
+          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: T.dottedBlank.metaPx, whiteSpace: 'nowrap' }}>{lunarLine}</div>
+          <div style={{ fontFamily: SIEMREAP_FONT, fontSize: T.dottedBlank.metaPx, whiteSpace: 'nowrap' }}>{solarLine}</div>
           {tpl.signatureTitle && (
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.2, marginTop: 4 }}>
+            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.signatureTitle.screenPx, marginTop: 4 }}>
               {tpl.signatureTitle}
             </div>
           )}
           {!isBlankTemplate && (
-            <div style={{ marginTop: 42, fontFamily: SIEMREAP_FONT, fontWeight: 700, fontSize: 14.5 }}>
+            <div style={{ marginTop: 42, fontFamily: SIEMREAP_FONT, fontWeight: 700, fontSize: T.body.screenPx }}>
               {rec.name}
             </div>
           )}

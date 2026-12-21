@@ -194,7 +194,6 @@ export default function ExamApplicationView({
   const isAllTab = !isMobile && effectiveSubTab === 'all';
   const isBookmarkMode = !isMobile && (effectiveSubTab === 'summary' || effectiveSubTab === 'fee');
   const isClassTab = effectiveSubTab === 'tri' || effectiveSubTab === 'tho' || effectiveSubTab === 'ek';
-  const isLandscape = !isPaliTrack && isClassTab;
   const activeClass = isClassTab ? examModel.classes[effectiveSubTab] : null;
 
   const handleSelectTab = useCallback((nextTabId) => {
@@ -2364,13 +2363,11 @@ export default function ExamApplicationView({
           data-multi-printable-docs="true"
           style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
         >
-          {ALL_EXAM_DOC_TABS.map((tabId, idx) => {
-            const tabIsLandscape = tabId === 'tri' || tabId === 'tho' || tabId === 'ek';
-            return (
+          {ALL_EXAM_DOC_TABS.map((tabId, idx) => (
               <A4SheetScaler
                 key={tabId}
-                orientation={tabIsLandscape ? 'landscape' : 'portrait'}
-                desktopScale={tabIsLandscape ? 0.7071 : 1}
+                orientation="portrait"
+                desktopScale={1}
                 rightOverlay={idx === 0 ? renderRightHangingBookmarks() : null}
               >
                 <OfficialExamApplicationDocument
@@ -2388,13 +2385,12 @@ export default function ExamApplicationView({
                   onEditMeta={openMetaModal}
                 />
               </A4SheetScaler>
-            );
-          })}
+            ))}
         </div>
       ) : (
         <A4SheetScaler
-          orientation={isLandscape ? 'landscape' : 'portrait'}
-          desktopScale={isLandscape ? 0.7071 : 1}
+          orientation="portrait"
+          desktopScale={1}
           rightOverlay={renderRightHangingBookmarks()}
         >
           <OfficialExamApplicationDocument

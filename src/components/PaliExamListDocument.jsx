@@ -47,6 +47,7 @@ const tdStyle = {
   fontSize: 11.8,
   lineHeight: 1.48,
   padding: '4px 2.5px',
+  height: DOC_TYPOGRAPHY.tableCompact.minRowHeightPx,
   color: '#000000',
   background: 'transparent',
   verticalAlign: 'middle',
@@ -178,8 +179,8 @@ export default function PaliExamListDocument({
           <col style={{ width: '10.8%' }} />
           <col style={{ width: '10.8%' }} />
           <col style={{ width: '9.4%' }} />
-          <col style={{ width: '15.4%' }} />
-          <col style={{ width: '6%' }} />
+          <col style={{ width: '14.8%' }} />
+          <col style={{ width: '6.6%' }} />
           <InlineActionCol show={canInline} width={24} />
         </colgroup>
         <thead>
@@ -190,7 +191,7 @@ export default function PaliExamListDocument({
             <th colSpan={3} style={thStyle}>ថ្ងៃខែឆ្នាំកំណើត</th>
             <th colSpan={3} style={thStyle}>ទីកន្លែងកំណើត</th>
             <th rowSpan={2} style={thStyle}>គ្រឹស្ថានសិក្សា</th>
-            <th rowSpan={2} style={thStyle}>ផ្សេងៗ</th>
+            <th rowSpan={2} style={{ ...thStyle, whiteSpace: 'nowrap' }}>ផ្សេងៗ</th>
             <InlineActionTh show={canInline} rowSpan={2} width={24} />
           </tr>
           <tr>

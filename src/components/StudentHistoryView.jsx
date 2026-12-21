@@ -316,14 +316,15 @@ const thStyle = {
   textAlign: 'center',
   verticalAlign: 'middle',
   padding: '4.5px 2.5px',
+  height: DOC_TYPOGRAPHY.tableLandscapeCompact.minRowHeightPx,
   color: '#000000',
   background: 'transparent'
 };
 
 const thSubStyle = {
   ...thStyle,
-  fontFamily: SIEMREAP_FONT,
-  fontWeight: 700,
+  fontFamily: MOUL_FONT,
+  fontWeight: 400,
   fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.subHeaderPx,
   lineHeight: 1.4,
   padding: '4px 2px'
@@ -336,6 +337,7 @@ const tdStyle = {
   lineHeight: DOC_TYPOGRAPHY.tableLandscapeCompact.lineHeight,
   verticalAlign: 'middle',
   padding: DOC_TYPOGRAPHY.tableLandscapeCompact.padding,
+  height: DOC_TYPOGRAPHY.tableLandscapeCompact.minRowHeightPx,
   color: '#000000',
   background: 'transparent'
 };

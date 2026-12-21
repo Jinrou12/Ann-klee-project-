@@ -122,16 +122,16 @@ export const DOC_TYPOGRAPHY = Object.freeze({
    * on 1 crisp single line without awkward 2-line wrapping or mid-word Khmer breaks.
    */
   tableLandscapeCompact: Object.freeze({
-    headerPx: 11.2,
-    subHeaderPx: 10.6,
-    cellPx: 10.8,
-    minCellPx: 9,
-    lineHeight: 1.42,
-    padding: '3.5px 3.5px',
-    wordPt: 9,
-    excelPt: 9,
-    minRowHeightPx: 23,
-    excelMinRowHeightPt: 19
+    headerPx: 12.4,
+    subHeaderPx: 11.4,
+    cellPx: 11.8,
+    minCellPx: 9.8,
+    lineHeight: 1.44,
+    padding: '3.8px 3.5px',
+    wordPt: 9.5,
+    excelPt: 9.5,
+    minRowHeightPx: 25,
+    excelMinRowHeightPt: 21
   }),
   signatureDate: Object.freeze({
     screenPx: 14.5,

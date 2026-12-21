@@ -106,7 +106,11 @@ export function buildTeacherApplicationBlueprint(app, { activeYear = '2026', use
     lineHeight: DOC_TYPOGRAPHY.body.lineHeight,
     header: {
       layout: 'kingdom_center',
-      dividerWidth: 116,
+      kingdomPx: 18.7,
+      mottoPx: 16,
+      kingdomPt: 14,
+      mottoPt: 12,
+      dividerWidth: 132,
       marginBottom: 8
     },
     blocks: [
@@ -226,13 +230,21 @@ export function buildTeacherCvBlueprint(app, { activeYear = '2026', useKhmerNume
     lineHeight: 1.72,
     header: {
       layout: 'kingdom_center_org_left_photo',
-      dividerWidth: 116,
-      marginBottom: 8,
+      kingdomPx: 18.7,
+      mottoPx: 16,
+      kingdomPt: 14,
+      mottoPt: 12,
+      dividerWidth: 132,
+      marginBottom: 6,
+      leftAlign: 'center',
+      leftPadTop: 14,
+      leftLineHeight: 1.85,
       leftLines: [
-        { text: 'មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម', isMain: true },
-        { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', isMain: false }
+        { text: 'មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម', isMain: true },
+        { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', isMain: false },
+        { text: 'ក្រុងកំពង់ចាម', isMain: false }
       ],
-      photoBox: { label: 'រូបថត ៤×៦', widthPx: 78, heightPx: 96, photoDataUrl: app.photoDataUrl || '' }
+      photoBox: { label: 'រូបថត ៤×៦', widthPx: 78, heightPx: 96, offsetRightPx: 78, photoDataUrl: app.photoDataUrl || '' }
     },
     blocks: [
       {
@@ -369,7 +381,11 @@ export function buildTeacherContractBlueprint(app, { activeYear = '2026', useKhm
     lineHeight: DOC_TYPOGRAPHY.body.lineHeight,
     header: {
       layout: 'kingdom_center',
-      dividerWidth: 116,
+      kingdomPx: 18.7,
+      mottoPx: 16,
+      kingdomPt: 14,
+      mottoPt: 12,
+      dividerWidth: 132,
       marginBottom: 8
     },
     blocks: [
@@ -505,10 +521,15 @@ export function buildTeacherCertificateBlueprint(cert, { activeYear = '2026', us
     bodySizePt: DOC_TYPOGRAPHY.body.wordPt,
     lineHeight: DOC_TYPOGRAPHY.body.lineHeight,
     header: {
-      layout: 'two_col_official',
+      layout: 'kingdom_center_org_left',
       zone: { id: 'header', label: 'ក្បាល & លេខលិខិត' },
-      dividerWidth: 114,
-      marginBottom: 12,
+      kingdomPx: 18.7,
+      mottoPx: 16,
+      kingdomPt: 14,
+      mottoPt: 12,
+      dividerWidth: 132,
+      marginBottom: 8,
+      orgMarginTop: 4,
       leftLines: [
         { text: cert.ministryLine, isMain: true },
         { text: cert.schoolLine, isMain: false },
@@ -626,9 +647,14 @@ export function buildTeacherLeaveBlueprint(leave, { activeYear = '2026', useKhme
     bodySizePt: DOC_TYPOGRAPHY.body.wordPt,
     lineHeight: DOC_TYPOGRAPHY.body.lineHeight,
     header: {
-      layout: 'two_col_official',
-      dividerWidth: 114,
-      marginBottom: 14,
+      layout: 'kingdom_center_org_left',
+      kingdomPx: 18.7,
+      mottoPx: 16,
+      kingdomPt: 14,
+      mottoPt: 12,
+      dividerWidth: 132,
+      marginBottom: 10,
+      orgMarginTop: 4,
       leftLines: [
         { text: ministryLine, isMain: true },
         { text: schoolLine, isMain: false },

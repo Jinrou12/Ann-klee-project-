@@ -61,11 +61,13 @@ const A4_TBL_STYLE = {
 const A4_TH_STYLE = {
   borderRight: '0.55px solid #4b5563',
   borderBottom: '0.55px solid #4b5563',
-  padding: '5px 4px',
+  padding: '5px 3.5px',
+  height: T.tableCompact.minRowHeightPx,
   textAlign: 'center',
-  fontFamily: SIEMREAP_FONT,
-  fontSize: T.tableCompact.headerPx,
-  fontWeight: 700,
+  fontFamily: MOUL_FONT,
+  fontSize: 11.6,
+  fontWeight: 400,
+  lineHeight: 1.46,
   color: '#000000',
   background: 'transparent',
   verticalAlign: 'middle'
@@ -74,16 +76,34 @@ const A4_TH_STYLE = {
 const A4_TD_STYLE = {
   borderRight: '0.55px solid #4b5563',
   borderBottom: '0.55px solid #4b5563',
-  paddingTop: 4.2,
-  paddingBottom: 4.2,
+  paddingTop: 4.5,
+  paddingBottom: 4.5,
   paddingLeft: 5,
   paddingRight: 5,
+  height: T.tableCompact.minRowHeightPx,
   textAlign: 'center',
   fontFamily: SIEMREAP_FONT,
   fontSize: T.tableCompact.cellPx,
   color: '#000000',
   background: 'transparent',
   verticalAlign: 'middle'
+};
+
+const A4_TH_STD_STYLE = {
+  ...A4_TH_STYLE,
+  fontSize: T.tableStandard.headerPx,
+  height: T.tableStandard.minRowHeightPx,
+  padding: '6px 5px'
+};
+
+const A4_TD_STD_STYLE = {
+  ...A4_TD_STYLE,
+  fontSize: T.tableStandard.cellPx,
+  height: T.tableStandard.minRowHeightPx,
+  paddingTop: 5,
+  paddingBottom: 5,
+  paddingLeft: 6,
+  paddingRight: 6
 };
 
 export function getStatsPaperMeta(paperId, stats, useKhmerNumerals = true) {
@@ -362,14 +382,14 @@ export function OfficialStudentOverallStatsDocument({
   return (
     <div
       id={id}
-      className="printable-document admin-a4-page-sheet"
+      className="admin-a4-page-sheet"
       data-orientation="portrait"
       style={{
         width: `${A4_P.widthPx}px`,
         minHeight: `${A4_P.heightPx}px`,
         background: '#ffffff',
         color: '#000000',
-        padding: '38px 46px 42px',
+        padding: '34px 44px 36px',
         boxSizing: 'border-box',
         fontFamily: SIEMREAP_FONT,
         fontSize: T.body.screenPx,
@@ -583,21 +603,21 @@ export function OfficialStudentOverallStatsDocument({
           <table style={A4_TBL_STYLE}>
             <thead>
               <tr>
-                <th style={{ ...A4_TH_STYLE, width: '6%' }}>ល.រ</th>
-                <th style={{ ...A4_TH_STYLE, width: '28%' }}>ខ្លឹមសារសង្ខេប</th>
-                <th style={{ ...A4_TH_STYLE, width: '17%' }}>មាន / សកម្ម</th>
-                <th style={{ ...A4_TH_STYLE, width: '18%' }}>នៅខ្វះ / ឈប់</th>
-                <th style={{ ...A4_TH_STYLE, width: '31%' }}>កំណត់សម្គាល់</th>
+                <th style={{ ...A4_TH_STD_STYLE, width: '6%' }}>ល.រ</th>
+                <th style={{ ...A4_TH_STD_STYLE, width: '28%' }}>ខ្លឹមសារសង្ខេប</th>
+                <th style={{ ...A4_TH_STD_STYLE, width: '17%' }}>មាន / សកម្ម</th>
+                <th style={{ ...A4_TH_STD_STYLE, width: '18%' }}>នៅខ្វះ / ឈប់</th>
+                <th style={{ ...A4_TH_STD_STYLE, width: '31%' }}>កំណត់សម្គាល់</th>
               </tr>
             </thead>
             <tbody>
               {summaryRows.map((row, idx) => (
                 <tr key={`sec2-${idx}`}>
-                  <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
-                  <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 7, fontWeight: 700 }}>{row.label}</td>
-                  <td style={{ ...A4_TD_STYLE, fontWeight: 700, whiteSpace: 'nowrap' }}>{row.doneText}</td>
-                  <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>{row.missText}</td>
-                  <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 7 }}>{row.note}</td>
+                  <td style={{ ...A4_TD_STD_STYLE, whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
+                  <td style={{ ...A4_TD_STD_STYLE, textAlign: 'left', paddingLeft: 7, fontWeight: 700 }}>{row.label}</td>
+                  <td style={{ ...A4_TD_STD_STYLE, fontWeight: 700, whiteSpace: 'nowrap' }}>{row.doneText}</td>
+                  <td style={{ ...A4_TD_STD_STYLE, whiteSpace: 'nowrap' }}>{row.missText}</td>
+                  <td style={{ ...A4_TD_STD_STYLE, textAlign: 'left', paddingLeft: 7 }}>{row.note}</td>
                 </tr>
               ))}
             </tbody>
@@ -608,28 +628,28 @@ export function OfficialStudentOverallStatsDocument({
       {/* Section 3 & 4: Provinces & Age Brackets */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 14 }}>
         <div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8, lineHeight: 1.6, marginBottom: 4 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.sectionHeading.screenPx, lineHeight: 1.6, marginBottom: 4 }}>
             ៣. ស្ថិតិតាមរាជធានី / ខេត្ត (សំខាន់ៗ)
           </div>
           <table style={A4_TBL_STYLE}>
             <thead>
               <tr>
-                <th style={{ ...A4_TH_STYLE, width: '16%' }}>ល.រ</th>
-                <th style={A4_TH_STYLE}>រាជធានី / ខេត្ត</th>
-                <th style={{ ...A4_TH_STYLE, width: '28%' }}>ចំនួន</th>
+                <th style={{ ...A4_TH_STD_STYLE, width: '16%' }}>ល.រ</th>
+                <th style={A4_TH_STD_STYLE}>រាជធានី / ខេត្ត</th>
+                <th style={{ ...A4_TH_STD_STYLE, width: '28%' }}>ចំនួន</th>
               </tr>
             </thead>
             <tbody>
-              {stats.demographics.byProvince.slice(0, 8).map((p, idx) => (
+              {stats.demographics.byProvince.slice(0, 6).map((p, idx) => (
                 <tr key={p.label}>
-                  <td style={A4_TD_STYLE}>{fmt(idx + 1)}</td>
-                  <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 7 }}>{p.label}</td>
-                  <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(p.count)} អង្គ</td>
+                  <td style={A4_TD_STD_STYLE}>{fmt(idx + 1)}</td>
+                  <td style={{ ...A4_TD_STD_STYLE, textAlign: 'left', paddingLeft: 7 }}>{p.label}</td>
+                  <td style={{ ...A4_TD_STD_STYLE, fontWeight: 700 }}>{fmt(p.count)} អង្គ</td>
                 </tr>
               ))}
               {stats.demographics.byProvince.length === 0 && (
                 <tr>
-                  <td colSpan={3} style={A4_TD_STYLE}>— មិនទាន់មានទិន្នន័យ —</td>
+                  <td colSpan={3} style={A4_TD_STD_STYLE}>— មិនទាន់មានទិន្នន័យ —</td>
                 </tr>
               )}
             </tbody>
@@ -637,21 +657,21 @@ export function OfficialStudentOverallStatsDocument({
         </div>
 
         <div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8, lineHeight: 1.6, marginBottom: 4 }}>
+          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.sectionHeading.screenPx, lineHeight: 1.6, marginBottom: 4 }}>
             ៤. បែងចែកតាមចន្លោះអាយុ & វត្ត
           </div>
           <table style={A4_TBL_STYLE}>
             <thead>
               <tr>
-                <th style={A4_TH_STYLE}>ចន្លោះអាយុ</th>
-                <th style={{ ...A4_TH_STYLE, width: '32%' }}>ចំនួន (អង្គ/នាក់)</th>
+                <th style={A4_TH_STD_STYLE}>ចន្លោះអាយុ</th>
+                <th style={{ ...A4_TH_STD_STYLE, width: '40%', whiteSpace: 'nowrap' }}>ចំនួន (អង្គ/នាក់)</th>
               </tr>
             </thead>
             <tbody>
               {stats.demographics.byAge.map((a) => (
                 <tr key={a.id}>
-                  <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8 }}>{a.label}</td>
-                  <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(a.count)}</td>
+                  <td style={{ ...A4_TD_STD_STYLE, textAlign: 'left', paddingLeft: 8 }}>{a.label}</td>
+                  <td style={{ ...A4_TD_STD_STYLE, fontWeight: 700 }}>{fmt(a.count)}</td>
                 </tr>
               ))}
             </tbody>
@@ -675,7 +695,7 @@ export function OfficialStudentOverallStatsDocument({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
-          marginTop: 22,
+          marginTop: 14,
           paddingLeft: 10,
           paddingRight: 10
         }}
@@ -1606,7 +1626,6 @@ export function OfficialStudentStatsListDocument({
                     const rowNo = pg.startIdx + i + 1;
                     const gLabel = isPrevOnly ? stu.__prevGradeShort || stu.__gradeShort : stu.__gradeShort;
                     const cleanTel = toArabicDigits(String(stu.guardianPhone || '')).replace(/[^0-9+]/g, '');
-                    const phoneSlots = isMobile ? extractStudentPhoneSlots(stu) : null;
                     const mobileMissingItems = isMobile ? getMobileMissingItemsForRow(stu, paperMeta?.id) : [];
                     const statusText = buildStatsRowStatusNote(stu, paperMeta?.id);
                     const statusLines = statusText.includes('\n') ? statusText.split('\n') : null;
@@ -1747,53 +1766,7 @@ export function OfficialStudentStatsListDocument({
                         </td>
                         <td style={rowTdStyle}>{stu.province || '—'}</td>
                         <td style={{ ...rowTdStyle, paddingLeft: 3, paddingRight: 3, whiteSpace: 'nowrap' }}>
-                          {isMobile && phoneSlots ? (
-                            phoneSlots.parentPhone || phoneSlots.abbotPhone ? (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'center', lineHeight: 1.25 }}>
-                                {phoneSlots.parentPhone && (
-                                  <a
-                                    href={`tel:${toArabicDigits(phoneSlots.parentPhone).replace(/[^0-9+]/g, '')}`}
-                                    style={{ color: 'inherit', textDecoration: 'none', fontSize: 9.5, whiteSpace: 'nowrap' }}
-                                  >
-                                    (ម/ឪ) {fmt(phoneSlots.parentPhone)}
-                                  </a>
-                                )}
-                                {phoneSlots.abbotPhone && (
-                                  <a
-                                    href={`tel:${toArabicDigits(phoneSlots.abbotPhone).replace(/[^0-9+]/g, '')}`}
-                                    style={{ color: 'inherit', textDecoration: 'none', fontSize: 9.5, whiteSpace: 'nowrap' }}
-                                  >
-                                    (គ្រូ) {fmt(phoneSlots.abbotPhone)}
-                                  </a>
-                                )}
-                              </div>
-                            ) : enableMobileQuickFill ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="no-print"
-                                  onClick={() => onQuickFillMissing(stu, 'phone')}
-                                  title="ចុចដើម្បីបំពេញលេខទូរសព្ទ"
-                                  style={{
-                                    padding: '1px 7px',
-                                    borderRadius: 6,
-                                    border: '1px dashed #ef4444',
-                                    background: '#fef2f2',
-                                    color: '#b91c1c',
-                                    fontSize: 11.5,
-                                    fontWeight: 700,
-                                    fontFamily: 'inherit',
-                                    cursor: 'pointer'
-                                  }}
-                                >
-                                  + បំពេញ
-                                </button>
-                                <span className="stats-print-only-dash">—</span>
-                              </>
-                            ) : (
-                              '—'
-                            )
-                          ) : cleanTel ? (
+                          {cleanTel ? (
                             <a
                               href={`tel:${cleanTel}`}
                               style={{
@@ -1808,6 +1781,29 @@ export function OfficialStudentStatsListDocument({
                             >
                               {fmt(stu.guardianPhone)}
                             </a>
+                          ) : enableMobileQuickFill ? (
+                            <>
+                              <button
+                                type="button"
+                                className="no-print"
+                                onClick={() => onQuickFillMissing(stu, 'phone')}
+                                title="ចុចដើម្បីបំពេញលេខទូរសព្ទ"
+                                style={{
+                                  padding: '1px 7px',
+                                  borderRadius: 6,
+                                  border: '1px dashed #ef4444',
+                                  background: '#fef2f2',
+                                  color: '#b91c1c',
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  fontFamily: 'inherit',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                + បំពេញ
+                              </button>
+                              <span className="stats-print-only-dash">—</span>
+                            </>
                           ) : (
                             '—'
                           )}
@@ -1994,14 +1990,14 @@ export function OfficialStudentYearComparisonDocument({
   return (
     <div
       id={id}
-      className="printable-document admin-a4-page-sheet"
+      className="admin-a4-page-sheet"
       data-orientation="portrait"
       style={{
         width: `${A4_P.widthPx}px`,
         minHeight: `${A4_P.heightPx}px`,
         background: '#ffffff',
         color: '#000000',
-        padding: '38px 46px 42px',
+        padding: '34px 44px 36px',
         boxSizing: 'border-box',
         fontFamily: SIEMREAP_FONT,
         fontSize: T.body.screenPx,
@@ -2135,25 +2131,25 @@ export function OfficialStudentYearComparisonDocument({
       <table style={A4_TBL_STYLE}>
         <thead>
           <tr>
-            <th style={{ ...A4_TH_STYLE, width: '7%' }}>ល.រ</th>
-            <th style={{ ...A4_TH_STYLE, width: '43%' }}>សូចនាករប្រៀបធៀប</th>
-            <th style={{ ...A4_TH_STYLE, width: '16%' }}>ឆ្នាំ {yAKh}</th>
-            <th style={{ ...A4_TH_STYLE, width: '16%' }}>ឆ្នាំ {yBKh}</th>
-            <th style={{ ...A4_TH_STYLE, width: '18%' }}>កើន / ថយ</th>
+            <th style={{ ...A4_TH_STD_STYLE, width: '7%' }}>ល.រ</th>
+            <th style={{ ...A4_TH_STD_STYLE, width: '43%' }}>សូចនាករប្រៀបធៀប</th>
+            <th style={{ ...A4_TH_STD_STYLE, width: '16%' }}>ឆ្នាំ {yAKh}</th>
+            <th style={{ ...A4_TH_STD_STYLE, width: '16%' }}>ឆ្នាំ {yBKh}</th>
+            <th style={{ ...A4_TH_STD_STYLE, width: '18%' }}>កើន / ថយ</th>
           </tr>
         </thead>
         <tbody>
           {comparison.indicatorRows.map((ind, idx) => (
             <tr key={ind.id}>
-              <td style={A4_TD_STYLE}>{fmt(idx + 1)}</td>
-              <td style={{ ...A4_TD_STYLE, textAlign: 'left', paddingLeft: 8, fontWeight: 700 }}>{ind.label}</td>
-              <td style={{ ...A4_TD_STYLE, whiteSpace: 'nowrap' }}>
+              <td style={A4_TD_STD_STYLE}>{fmt(idx + 1)}</td>
+              <td style={{ ...A4_TD_STD_STYLE, textAlign: 'left', paddingLeft: 8, fontWeight: 700 }}>{ind.label}</td>
+              <td style={{ ...A4_TD_STD_STYLE, whiteSpace: 'nowrap' }}>
                 {ind.isCurrency ? formatKhrAmount(ind.valA, useKhmerNumerals) : fmt(ind.valA)} {ind.unit}
               </td>
-              <td style={{ ...A4_TD_STYLE, fontWeight: 700, whiteSpace: 'nowrap' }}>
+              <td style={{ ...A4_TD_STD_STYLE, fontWeight: 700, whiteSpace: 'nowrap' }}>
                 {ind.isCurrency ? formatKhrAmount(ind.valB, useKhmerNumerals) : fmt(ind.valB)} {ind.unit}
               </td>
-              <td style={{ ...A4_TD_STYLE, fontWeight: 700, whiteSpace: 'nowrap' }}>
+              <td style={{ ...A4_TD_STD_STYLE, fontWeight: 700, whiteSpace: 'nowrap' }}>
                 {formatDiff(ind.diff, ind.isCurrency)} {ind.unit}
               </td>
             </tr>
@@ -2178,18 +2174,18 @@ export function OfficialStudentYearComparisonDocument({
         <table style={A4_TBL_STYLE}>
           <thead>
             <tr>
-              <th style={{ ...A4_TH_STYLE, width: '25%' }}>បន្តការសិក្សា</th>
-              <th style={{ ...A4_TH_STYLE, width: '25%' }}>មិនទាន់មកចុះឈ្មោះ</th>
-              <th style={{ ...A4_TH_STYLE, width: '25%' }}>បញ្ចប់ថ្នាក់ទី៣</th>
-              <th style={{ ...A4_TH_STYLE, width: '25%' }}>ធ្លាប់លុប→ត្រឡប់វិញ</th>
+              <th style={{ ...A4_TH_STD_STYLE, width: '25%' }}>បន្តការសិក្សា</th>
+              <th style={{ ...A4_TH_STD_STYLE, width: '25%' }}>មិនទាន់មកចុះឈ្មោះ</th>
+              <th style={{ ...A4_TH_STD_STYLE, width: '25%' }}>បញ្ចប់ថ្នាក់ទី៣</th>
+              <th style={{ ...A4_TH_STD_STYLE, width: '25%' }}>ធ្លាប់លុប→ត្រឡប់វិញ</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.reEnrolledCount)} អង្គ</td>
-              <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.notYetEnrolledCount)} អង្គ</td>
-              <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.graduatedCount)} អង្គ</td>
-              <td style={{ ...A4_TD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.returnedAfterRemovalCount)} អង្គ</td>
+              <td style={{ ...A4_TD_STD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.reEnrolledCount)} អង្គ</td>
+              <td style={{ ...A4_TD_STD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.notYetEnrolledCount)} អង្គ</td>
+              <td style={{ ...A4_TD_STD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.graduatedCount)} អង្គ</td>
+              <td style={{ ...A4_TD_STD_STYLE, fontWeight: 700 }}>{fmt(comparison.flowSummary.returnedAfterRemovalCount)} អង្គ</td>
             </tr>
           </tbody>
         </table>

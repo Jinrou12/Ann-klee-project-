@@ -18,8 +18,11 @@ import {
   Phone,
   Users,
   Image as ImageIcon,
-  User
+  User,
+  LayoutGrid,
+  ExternalLink
 } from 'lucide-react';
+import { buildPublicSeatingUrl, publishSeatingStudentRoster } from '../utils/classroomSeating';
 import {
   parseStudentFile,
   normalizeStudentGrade,
@@ -42,6 +45,7 @@ import { exportElementToPdf } from '../utils/pdfExporter';
 import { getBuddhistEra, getKhmerZodiac, getKhmerSak } from '../utils/khmerCalendar';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
 import { triggerBlobDownload } from '../utils/openXmlZip';
+import { DOC_FONTS, DOC_TYPOGRAPHY, getSingleLineAutoFitStyle, getDottedBlankStyle } from '../utils/documentTypographyStandard';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import A4SheetScaler from './A4SheetScaler';
 import JoinedExportBar from './JoinedExportBar';
@@ -54,36 +58,39 @@ import {
 } from './InlineTableEditKit';
 import MobileCustomSelect from './mobile/MobileCustomSelect';
 
-const SIEMREAP_FONT = "'Khmer OS Siemreap', 'Siemreap', 'Battambang', sans-serif";
-const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
+const MOUL_FONT = DOC_FONTS.MOUL;
 const OFFICIAL_TH_STYLE = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 9.4,
-  lineHeight: 1.44,
+  fontSize: 11.4,
+  lineHeight: 1.48,
   textAlign: 'center',
   verticalAlign: 'middle',
   padding: '4.5px 2px',
+  height: DOC_TYPOGRAPHY.tableCompact.minRowHeightPx,
   color: '#000000',
-  background: '#ffffff'
+  background: 'transparent'
 };
 const OFFICIAL_TH_SUB_STYLE = {
   ...OFFICIAL_TH_STYLE,
-  fontFamily: SIEMREAP_FONT,
-  fontWeight: 700,
-  fontSize: 9.0,
-  lineHeight: 1.4,
-  padding: '3.5px 1.5px'
+  fontFamily: MOUL_FONT,
+  fontWeight: 400,
+  fontSize: 10.6,
+  lineHeight: 1.44,
+  padding: '4px 1.5px',
+  whiteSpace: 'nowrap'
 };
 const OFFICIAL_TD_STYLE = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 9.8,
-  lineHeight: 1.44,
+  fontSize: 12.2,
+  lineHeight: 1.48,
   verticalAlign: 'middle',
-  padding: '3.8px 2.5px',
+  padding: '4px 3px',
+  height: DOC_TYPOGRAPHY.tableCompact.minRowHeightPx,
   color: '#000000',
-  background: '#ffffff'
+  background: 'transparent'
 };
 const OFFICIAL_CLASS_SHEETS = [
   { grade: 'មត្តេយ្យ', key: 'k', tabLabel: 'សមណសិស្ស មត្តេយ្យ', classLabel: 'ថ្នាក់មត្តេយ្យ', sheetShort: 'មត្តេយ្យ' },
@@ -576,7 +583,18 @@ export default function StudentMasterModal({
     try {
       const yNum = parseInt(String(activeYear || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
       const beStr = toKhmerDigits(getBuddhistEra(yNum));
+      const zodiac = getKhmerZodiac(yNum);
+      const sak = getKhmerSak(yNum);
       const academicYearRange = `${toKhmerDigits(yNum)}-${toKhmerDigits(yNum + 1)}`;
+      const excelSignatures = {
+        leftSeen: 'បានឃើញ និងឯកភាព',
+        leftLunar: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}`,
+        leftSolar: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${toKhmerDigits(yNum)}`,
+        leftTitle: 'នាយកសាលា',
+        rightLunar: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}`,
+        rightSolar: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${toKhmerDigits(yNum)}`,
+        rightTitle: 'អ្នកធ្វើតារាង'
+      };
       const sheets = OFFICIAL_CLASS_SHEETS.map((cls) => {
         const classRows = sortedStudents.filter((s) => normalizeStudentGrade(s.grade) === cls.grade);
         return {
@@ -615,7 +633,8 @@ export default function StudentMasterModal({
             r.district || '',
             r.province || '',
             r.note || ''
-          ])
+          ]),
+          signatures: excelSignatures
         };
       });
       await exportMultiSheetAdminExcel(
@@ -679,11 +698,16 @@ export default function StudentMasterModal({
           ])
         },
         signatures: {
-          leftLines: [{ text: 'បានឃើញ និងឯកភាព', moul: true }, { text: 'នាយកសាលា', moul: true, spaceBefore: 50 }],
+          leftLines: [
+            { text: 'បានឃើញ និងឯកភាព', moul: true },
+            { text: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}` },
+            { text: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${toKhmerDigits(yNum)}` },
+            { text: 'នាយកសាលា', moul: true, spaceBefore: 40 }
+          ],
           rightLines: [
             { text: `ថ្ងៃ............... ខែ............. ឆ្នាំ${zodiac} ${sak} ព.ស.${beStr}` },
             { text: `ត្រូវនឹងថ្ងៃទី......... ខែ......... ឆ្នាំ${toKhmerDigits(yNum)}` },
-            { text: 'អ្នកធ្វើតារាង', moul: true, spaceBefore: 50 }
+            { text: 'អ្នកធ្វើតារាង', moul: true, spaceBefore: 40 }
           ]
         }
       });
@@ -1130,9 +1154,29 @@ export default function StudentMasterModal({
 
   const yNum = parseInt(String(activeYear || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
   const beStr = toKhmerDigits(getBuddhistEra(yNum));
+  const zodiac = getKhmerZodiac(yNum);
+  const sak = getKhmerSak(yNum);
   const academicYearRange = `${toKhmerDigits(yNum)}-${toKhmerDigits(yNum + 1)}`;
   const activeSheetMeta = OFFICIAL_CLASS_SHEETS.find((c) => c.grade === selectedGradeFilter);
   const activeClassRightLabel = activeSheetMeta ? activeSheetMeta.classLabel : 'ទាំង ៤ ថ្នាក់';
+
+  const handleOpenSeatingPlanPage = () => {
+    // Sync latest enriched students (names + 4x6 photos) to localStorage immediately & Cloud asynchronously
+    publishSeatingStudentRoster(activeYear, sortedStudents).catch(() => {});
+    const gradeKey =
+      selectedGradeFilter && selectedGradeFilter !== 'all'
+        ? masterGradeToProfileKey(selectedGradeFilter)
+        : '';
+    const targetUrl = buildPublicSeatingUrl(activeYear, { gradeKey });
+    if (isMobile) {
+      window.location.assign(targetUrl);
+      return;
+    }
+    const win = window.open(targetUrl, '_blank');
+    if (!win) {
+      window.location.assign(targetUrl);
+    }
+  };
 
   return (
     <div className="modal-overlay student-master-modal-overlay" onClick={handleRequestClose}>
@@ -1157,18 +1201,46 @@ export default function StudentMasterModal({
             flexShrink: 0
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <div style={{ background: '#fef3c7', color: '#b45309', padding: 8, borderRadius: 8, flexShrink: 0 }}>
-              <FileSpreadsheet size={20} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 10, minWidth: 0, flexWrap: 'wrap', flex: '1 1 auto' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+              <div style={{ background: '#fef3c7', color: '#b45309', padding: isMobile ? 6 : 8, borderRadius: 8, flexShrink: 0 }}>
+                <FileSpreadsheet size={isMobile ? 18 : 20} />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <h2 style={{ fontSize: isMobile ? 13.8 : 16, fontWeight: 700, margin: 0, lineHeight: 1.3 }}>
+                  បញ្ជីឈ្មោះសមណសិស្សមេ (Student Master List)
+                </h2>
+                <p style={{ fontSize: 11.2, color: '#64748b', margin: 0 }}>
+                  គ្រប់គ្រងឈ្មោះ ព័ត៌មានលម្អិត និងសម្រេចថ្នាក់ក្រោយ Test
+                </p>
+              </div>
             </div>
-            <div style={{ minWidth: 0 }}>
-              <h2 style={{ fontSize: isMobile ? 14.5 : 16, fontWeight: 700, margin: 0 }}>
-                បញ្ជីឈ្មោះសមណសិស្សមេ (Student Master List)
-              </h2>
-              <p style={{ fontSize: 11.5, color: '#64748b', margin: 0 }}>
-                គ្រប់គ្រងឈ្មោះ ព័ត៌មានលម្អិត និងសម្រេចថ្នាក់ក្រោយ Test
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={handleOpenSeatingPlanPage}
+              title="បើកទំព័រប្លង់អង្គុយសមណសិស្សពេញអេក្រង់ (/seating)"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: isMobile ? 4 : 6,
+                padding: isMobile ? '6px 10px' : '7px 13px',
+                borderRadius: 9,
+                border: '1.5px solid #0284c7',
+                background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                color: '#ffffff',
+                fontSize: isMobile ? 11.8 : 12.8,
+                fontWeight: 800,
+                fontFamily: 'inherit',
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(2, 132, 199, 0.24)',
+                whiteSpace: 'nowrap',
+                flexShrink: 0
+              }}
+            >
+              <LayoutGrid size={isMobile ? 14 : 15} />
+              <span>ប្លង់អង្គុយ</span>
+              {!isMobile && <ExternalLink size={12.5} style={{ opacity: 0.9 }} />}
+            </button>
           </div>
           <button
             type="button"
@@ -1653,7 +1725,7 @@ export default function StudentMasterModal({
           {/* ================================================================= */}
           {/* SHARED GRADE FILTER & SEARCH (Active + Placement Tabs)            */}
           {/* ================================================================= */}
-          {modeTab !== 'graduated' && (
+          {(modeTab === 'active' || modeTab === 'placement') && (
             <>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -1935,39 +2007,39 @@ export default function StudentMasterModal({
                   style={{ background: '#ffffff', color: '#000000' }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                    <div style={{ width: '50%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>ក្រសួងធម្មការនិងសាសនា</div>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម</div>
+                    <div style={{ width: '50%', textAlign: 'center', paddingTop: 14, lineHeight: DOC_TYPOGRAPHY.orgLeft.lineHeight }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle('ក្រសួងធម្មការនិងសាសនា', { baseFontSize: DOC_TYPOGRAPHY.orgLeft.screenPx, maxChars: 34, minFontSize: 12.2 }) }}>ក្រសួងធម្មការនិងសាសនា</div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle('មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម', { baseFontSize: DOC_TYPOGRAPHY.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម</div>
                     </div>
-                    <div style={{ width: '45%', textAlign: 'center', lineHeight: 1.5 }}>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8 }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
-                      <div style={{ marginTop: 2 }}><KhmerRoyalDivider width={108} height={8} color="#000000" /></div>
+                    <div style={{ width: '46%', textAlign: 'center', lineHeight: DOC_TYPOGRAPHY.kingdom.lineHeight }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.kingdom.screenPx, whiteSpace: 'nowrap' }}>ព្រះរាជាណាចក្រកម្ពុជា</div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.motto.screenPx, whiteSpace: 'nowrap' }}>ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ</div>
+                      <div style={{ marginTop: 2 }}><KhmerRoyalDivider width={116} height={9} color="#000000" /></div>
                     </div>
                   </div>
-                  <div style={{ textAlign: 'center', marginBottom: 8 }}>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>
+                  <div style={{ textAlign: 'center', marginBottom: 8, lineHeight: DOC_TYPOGRAPHY.titleMain.lineHeight }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle('បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { baseFontSize: DOC_TYPOGRAPHY.titleMain.screenPx, maxChars: 54, minFontSize: 13.4 }) }}>
                       បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
                     </div>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.6 }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSub.screenPx }}>
                       សម្រាប់ឆ្នាំសិក្សា ព.ស.{beStr} គ.ស.{academicYearRange}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4, marginBottom: 5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSchool.screenPx, marginBottom: 5 }}>
                     <span>ក្រុងកំពង់ចាម វត្តខេមវ័ន(បឹងស្នាយ)</span>
                     <span>{activeClassRightLabel}</span>
                   </div>
                   <table className="official-grid official-grid-compact" style={{ width: '100%', tableLayout: 'fixed' }}>
                     <colgroup>
                       <col style={{ width: '4.5%' }} />
-                      <col style={{ width: '20%' }} />
+                      <col style={{ width: '18.5%' }} />
                       <col style={{ width: '8%' }} />
-                      <col style={{ width: '12%' }} />
+                      <col style={{ width: '14.5%' }} />
                       <col style={{ width: '5.5%' }} />
                       <col style={{ width: '13.5%' }} />
                       <col style={{ width: '13.5%' }} />
                       <col style={{ width: '13.5%' }} />
-                      <col style={{ width: '9.5%' }} />
+                      <col style={{ width: '8.5%' }} />
                     </colgroup>
                     <thead>
                       <tr>
@@ -1991,7 +2063,7 @@ export default function StudentMasterModal({
                           <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{toKhmerDigits(i + 1)}</td>
                           <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'left' }}>{s.name}</td>
                           <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{s.officialGender || 'បព្វជិត'}</td>
-                          <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{toKhmerDigits(s.dob || '')}</td>
+                          <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center', whiteSpace: 'nowrap' }}>{toKhmerDigits(s.dob || '')}</td>
                           <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{toKhmerDigits(s.age || '')}</td>
                           <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{s.commune || ''}</td>
                           <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center' }}>{s.district || ''}</td>
@@ -2001,6 +2073,42 @@ export default function StudentMasterModal({
                       ))}
                     </tbody>
                   </table>
+                  <div
+                    className="signature-block avoid-break"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      marginTop: 18,
+                      lineHeight: DOC_TYPOGRAPHY.signatureDate.lineHeight
+                    }}
+                  >
+                    <div style={{ width: '48%', textAlign: 'center', paddingTop: 12 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.motto.screenPx, whiteSpace: 'nowrap' }}>
+                        បានឃើញ និងឯកភាព
+                      </div>
+                      <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+                        ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}
+                      </div>
+                      <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+                        ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{toKhmerDigits(yNum)}
+                      </div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>
+                        នាយកសាលា
+                      </div>
+                    </div>
+                    <div style={{ width: '48%', textAlign: 'center' }}>
+                      <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+                        ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}
+                      </div>
+                      <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+                        ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{toKhmerDigits(yNum)}
+                      </div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>
+                        អ្នកធ្វើតារាង
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
               </>
@@ -2015,39 +2123,39 @@ export default function StudentMasterModal({
                 >
                   {/* Official Ministry + Royal Letterhead */}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-                    <div style={{ width: '50%', textAlign: 'center', paddingTop: 14, lineHeight: 1.55 }}>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>
+                    <div style={{ width: '50%', textAlign: 'center', paddingTop: 14, lineHeight: DOC_TYPOGRAPHY.orgLeft.lineHeight }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle('ក្រសួងធម្មការនិងសាសនា', { baseFontSize: DOC_TYPOGRAPHY.orgLeft.screenPx, maxChars: 34, minFontSize: 12.2 }) }}>
                         ក្រសួងធម្មការនិងសាសនា
                       </div>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.8 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle('មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម', { baseFontSize: DOC_TYPOGRAPHY.orgLeft.subLinePx, maxChars: 36, minFontSize: 12 }) }}>
                         មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម
                       </div>
                     </div>
-                    <div style={{ width: '45%', textAlign: 'center', lineHeight: 1.5 }}>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 13.8 }}>
+                    <div style={{ width: '46%', textAlign: 'center', lineHeight: DOC_TYPOGRAPHY.kingdom.lineHeight }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.kingdom.screenPx, whiteSpace: 'nowrap' }}>
                         ព្រះរាជាណាចក្រកម្ពុជា
                       </div>
-                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.motto.screenPx, whiteSpace: 'nowrap' }}>
                         ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
                       </div>
                       <div style={{ marginTop: 2 }}>
-                        <KhmerRoyalDivider width={108} height={8} color="#000000" />
+                        <KhmerRoyalDivider width={116} height={9} color="#000000" />
                       </div>
                     </div>
                   </div>
 
                   {/* Centered Official Document Title */}
-                  <div style={{ textAlign: 'center', marginBottom: 8 }}>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 12.8 }}>
+                  <div style={{ textAlign: 'center', marginBottom: 8, lineHeight: DOC_TYPOGRAPHY.titleMain.lineHeight }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, ...getSingleLineAutoFitStyle('បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', { baseFontSize: DOC_TYPOGRAPHY.titleMain.screenPx, maxChars: 54, minFontSize: 13.4 }) }}>
                       បញ្ជីរាយព្រះនាម-នាមសមណសិស្ស/សិស្ស នៅសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
                     </div>
-                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.6 }}>
+                    <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSub.screenPx }}>
                       សម្រាប់ឆ្នាំសិក្សា ព.ស.{beStr} គ.ស.{academicYearRange}
                     </div>
                   </div>
 
                   {/* Pagoda Location & Class Sub-header */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 11.4, marginBottom: 5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSchool.screenPx, marginBottom: 5 }}>
                     <span>ក្រុងកំពង់ចាម វត្តខេមវ័ន(បឹងស្នាយ)</span>
                     <span>{activeClassRightLabel}</span>
                   </div>
@@ -2059,14 +2167,14 @@ export default function StudentMasterModal({
                   >
                     <colgroup>
                       <col style={{ width: '4.5%' }} />
-                      <col style={{ width: '20%' }} />
+                      <col style={{ width: '18.5%' }} />
                       <col style={{ width: '8%' }} />
-                      <col style={{ width: '12%' }} />
+                      <col style={{ width: '14.5%' }} />
                       <col style={{ width: '5.5%' }} />
                       <col style={{ width: '13.5%' }} />
                       <col style={{ width: '13.5%' }} />
                       <col style={{ width: '13.5%' }} />
-                      <col style={{ width: '9.5%' }} />
+                      <col style={{ width: '8.5%' }} />
                       <InlineActionCol show={canEdit && !isExportingPdf} width={28} />
                     </colgroup>
                     <thead>
@@ -2169,7 +2277,7 @@ export default function StudentMasterModal({
                                   s.officialGender || 'បព្វជិត'
                                 )}
                               </td>
-                              <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center', padding: isEditing ? '2px 2px' : OFFICIAL_TD_STYLE.padding }}>
+                              <td style={{ ...OFFICIAL_TD_STYLE, textAlign: 'center', whiteSpace: isEditing ? undefined : 'nowrap', padding: isEditing ? '2px 2px' : OFFICIAL_TD_STYLE.padding }}>
                                 {isEditing ? (
                                   <InlineCellInput
                                     compact
@@ -2271,6 +2379,42 @@ export default function StudentMasterModal({
                       )}
                     </tbody>
                   </table>
+                  <div
+                    className="signature-block avoid-break"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      marginTop: 18,
+                      lineHeight: DOC_TYPOGRAPHY.signatureDate.lineHeight
+                    }}
+                  >
+                    <div style={{ width: '48%', textAlign: 'center', paddingTop: 12 }}>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.motto.screenPx, whiteSpace: 'nowrap' }}>
+                        បានឃើញ និងឯកភាព
+                      </div>
+                      <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+                        ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}
+                      </div>
+                      <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+                        ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{toKhmerDigits(yNum)}
+                      </div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>
+                        នាយកសាលា
+                      </div>
+                    </div>
+                    <div style={{ width: '48%', textAlign: 'center' }}>
+                      <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+                        ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}
+                      </div>
+                      <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>
+                        ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{toKhmerDigits(yNum)}
+                      </div>
+                      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>
+                        អ្នកធ្វើតារាង
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </A4SheetScaler>
             )

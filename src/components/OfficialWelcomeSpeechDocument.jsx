@@ -216,7 +216,7 @@ const OfficialWelcomeSpeechDocument = React.memo(function OfficialWelcomeSpeechD
             style={{
               display: 'flex',
               flexDirection: 'column',
-              alignItems: 'flex-start',
+              alignItems: 'center',
               color: NAVY_HEADER_COLOR,
               width: 272,
               marginLeft: -12
@@ -235,11 +235,12 @@ const OfficialWelcomeSpeechDocument = React.memo(function OfficialWelcomeSpeechD
             </div>
             <div
               style={{
+                width: '100%',
                 fontFamily: MOUL_FONT,
                 fontSize: 13.6,
                 lineHeight: 1.75,
                 whiteSpace: 'nowrap',
-                textAlign: 'left',
+                textAlign: 'center',
                 marginBottom: 2
               }}
             >
@@ -247,11 +248,12 @@ const OfficialWelcomeSpeechDocument = React.memo(function OfficialWelcomeSpeechD
             </div>
             <div
               style={{
+                width: '100%',
                 fontFamily: MOUL_FONT,
                 fontSize: 13.6,
                 lineHeight: 1.75,
                 whiteSpace: 'nowrap',
-                textAlign: 'left',
+                textAlign: 'center',
                 marginBottom: 2
               }}
             >
