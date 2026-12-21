@@ -43,6 +43,7 @@ import StudentOverallStatsPanel, {
   buildStatsRowStatusNote
 } from './StudentOverallStatsPanel';
 import RightPaperBookmarkRail from './RightPaperBookmarkRail';
+import { filterAndRankKhmerSearch } from '../utils/khmerPhoneticSearch';
 import BirthCertificateScanPanel from './BirthCertificateScanPanel';
 import JoinedExportBar from './JoinedExportBar';
 import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
@@ -1754,34 +1755,30 @@ export default function StudentHistoryView({
   const activeGradeLabel = GRADE_TABS.find((t) => t.id === gradeTab)?.label || '';
 
   const filteredRows = useMemo(() => {
-    const q = String(searchQuery || '').trim().toLowerCase();
-    return activeRows.filter((r) => {
-      if (statusFilter !== 'all' && r.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        String(r.name || '').toLowerCase().includes(q) ||
-        String(r.village || '').toLowerCase().includes(q) ||
-        String(r.commune || '').toLowerCase().includes(q) ||
-        String(r.province || '').toLowerCase().includes(q) ||
-        String(r.studentId || '').toLowerCase().includes(q) ||
-        String(r.fatherName || '').toLowerCase().includes(q) ||
-        String(r.motherName || '').toLowerCase().includes(q) ||
-        String(r.abbotName || '').toLowerCase().includes(q) ||
-        String(r.guardianVillage || '').toLowerCase().includes(q) ||
-        String(r.guardianCommune || '').toLowerCase().includes(q) ||
-        String(r.guardianDistrict || '').toLowerCase().includes(q) ||
-        String(r.guardianProvince || '').toLowerCase().includes(q) ||
-        String(r.fatherVillage || '').toLowerCase().includes(q) ||
-        String(r.motherVillage || '').toLowerCase().includes(q) ||
-        String(r.templeVillage || '').toLowerCase().includes(q) ||
-        String(r.templeCommune || '').toLowerCase().includes(q) ||
-        String(r.templeDistrict || '').toLowerCase().includes(q) ||
-        String(r.templeProvince || '').toLowerCase().includes(q) ||
-        String(r.guardianPhone || '').toLowerCase().includes(q) ||
-        String(r.secondaryPhone || '').toLowerCase().includes(q) ||
-        String(r.thirdPhone || '').toLowerCase().includes(q)
-      );
-    });
+    const byStatus = activeRows.filter((r) => statusFilter === 'all' || r.status === statusFilter);
+    return filterAndRankKhmerSearch(byStatus, searchQuery, (r) => [
+      r.name,
+      r.studentId,
+      r.fatherName,
+      r.motherName,
+      r.abbotName,
+      r.village,
+      r.commune,
+      r.province,
+      r.guardianVillage,
+      r.guardianCommune,
+      r.guardianDistrict,
+      r.guardianProvince,
+      r.fatherVillage,
+      r.motherVillage,
+      r.templeVillage,
+      r.templeCommune,
+      r.templeDistrict,
+      r.templeProvince,
+      r.guardianPhone,
+      r.secondaryPhone,
+      r.thirdPhone
+    ]);
   }, [activeRows, searchQuery, statusFilter]);
 
   const commitGrades = useCallback(
@@ -1874,10 +1871,7 @@ export default function StudentHistoryView({
   }, [allGradeEnrollRows, enrollGradeScope]);
 
   const filteredEnrollRows = useMemo(() => {
-    const qRaw = String(searchQuery || '').trim();
-    const qAscii = toArabicDigits(qRaw).toLowerCase();
-    const qCompact = qAscii.replace(/\s+/g, '');
-    return allGradeEnrollRows.filter((r) => {
+    const byStatus = allGradeEnrollRows.filter((r) => {
       if (enrollGradeScope !== 'all' && r.__gradeKey !== enrollGradeScope) return false;
       const c = r.__checklist;
       if (enrollStatusFilter === 'missing_personal') {
@@ -1891,17 +1885,14 @@ export default function StudentHistoryView({
       if (enrollStatusFilter === 'unpaid' && c.paidDone) return false;
       if (enrollStatusFilter === 'paid' && !c.paidDone) return false;
       if (enrollStatusFilter === 'complete' && !c.allDone) return false;
-      if (!qAscii) return true;
-      const nm = String(r.name || '').toLowerCase();
-      const sid = toArabicDigits(String(r.studentId || '')).toLowerCase();
-      return (
-        nm.includes(qAscii) ||
-        nm.replace(/\s+/g, '').includes(qCompact) ||
-        (sid && sid.includes(qCompact)) ||
-        String(r.__gradeLabel || '').toLowerCase().includes(qAscii) ||
-        String(r.guardianPhone || '').toLowerCase().includes(qAscii)
-      );
+      return true;
     });
+    return filterAndRankKhmerSearch(byStatus, searchQuery, (r) => [
+      r.name,
+      r.studentId,
+      r.__gradeLabel,
+      r.guardianPhone
+    ]);
   }, [allGradeEnrollRows, enrollGradeScope, enrollStatusFilter, enrollSubFilter, searchQuery]);
 
   const selectedEnrollStudent = useMemo(() => {

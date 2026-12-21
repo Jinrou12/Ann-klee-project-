@@ -26,6 +26,7 @@ import {
   formatMonthKeyLabel
 } from '../../utils/summaryAnalytics';
 import { KHMER_SOLAR_MONTHS } from '../../utils/khmerCalendar';
+import { filterAndRankKhmerSearch } from '../../utils/khmerPhoneticSearch';
 import { exportLeaveToExcel, exportIdCardToExcel, exportFinanceDualExcel } from '../../utils/excelExporter';
 import { exportLeaveToWord, exportIdCardToWord, exportFinanceDualWord } from '../../utils/wordExporter';
 import { exportElementToPdf } from '../../utils/pdfExporter';
@@ -135,13 +136,13 @@ export default function SummaryMobileView({
       base = base.filter(s => String(s.grade || '').trim() === gradeFilter);
     }
 
-    const q = isMultiMonthPeriod ? searchTerm.trim().toLowerCase() : '';
+    const q = isMultiMonthPeriod ? searchTerm.trim() : '';
     if (q) {
-      base = base.filter(s =>
-        String(s.name || '').toLowerCase().includes(q) ||
-        String(s.grade || '').toLowerCase().includes(q) ||
-        (s.records || []).some(r => String(r.reason || '').toLowerCase().includes(q))
-      );
+      base = filterAndRankKhmerSearch(base, q, (s) => [
+        s.name,
+        s.grade,
+        ...(s.records || []).map((r) => r.reason)
+      ]);
     }
 
     return base;
@@ -166,14 +167,9 @@ export default function SummaryMobileView({
       list = list.filter(r => String(r.grade || '').trim() === idCardGradeFilter);
     }
 
-    const q = isMultiMonthPeriod ? idCardSearchTerm.trim().toLowerCase() : '';
+    const q = isMultiMonthPeriod ? idCardSearchTerm.trim() : '';
     if (q) {
-      list = list.filter(r =>
-        String(r.name || '').toLowerCase().includes(q) ||
-        String(r.item || '').toLowerCase().includes(q) ||
-        String(r.grade || '').toLowerCase().includes(q) ||
-        String(r.date || '').toLowerCase().includes(q)
-      );
+      list = filterAndRankKhmerSearch(list, q, (r) => [r.name, r.item, r.grade, r.date]);
     }
 
     return list;
@@ -192,12 +188,9 @@ export default function SummaryMobileView({
       items = summary.financeSummary.expenseItems || [];
     }
 
-    const q = isMultiMonthPeriod ? financeSearchTerm.trim().toLowerCase() : '';
+    const q = isMultiMonthPeriod ? financeSearchTerm.trim() : '';
     if (q) {
-      items = items.filter(item =>
-        String(item.desc || '').toLowerCase().includes(q) ||
-        String(item.qty || '').toLowerCase().includes(q)
-      );
+      items = filterAndRankKhmerSearch(items, q, (item) => [item.desc, item.qty]);
     }
 
     return items;
@@ -262,15 +255,10 @@ export default function SummaryMobileView({
           note: ''
         }));
       }
-      return (summary.allLeaveRecords || []).filter(r => {
-        if (gradeFilter !== 'all' && String(r.grade || '').trim() !== gradeFilter) return false;
-        if (q) {
-          const matchName = String(r.name || '').toLowerCase().includes(q);
-          const matchReason = String(r.reason || '').toLowerCase().includes(q);
-          if (!matchName && !matchReason) return false;
-        }
-        return true;
-      });
+      const byGrade = (summary.allLeaveRecords || []).filter(
+        (r) => gradeFilter === 'all' || String(r.grade || '').trim() === gradeFilter
+      );
+      return q ? filterAndRankKhmerSearch(byGrade, q, (r) => [r.name, r.reason]) : byGrade;
     }
     if (filterMode === 'no_leave') {
       return displayedStudents.map(s => ({

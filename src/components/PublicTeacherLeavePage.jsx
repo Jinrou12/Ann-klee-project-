@@ -19,7 +19,10 @@ import {
   fetchTeacherHrConfig,
   submitOnlineTeacherLeave,
   formatIsoDateToKhmerOfficial,
-  computeInclusiveDaysKhmer
+  computeInclusiveDaysKhmer,
+  computeToIsoFromStartAndDays,
+  normalizeLeaveDaysDisplay,
+  formatLeaveDaysPhrase
 } from '../utils/teacherOnlineIntake';
 import { getLiveTodayKhmerDates, getLocalIsoDateKey } from '../utils/khmerCalendar';
 import { toKhmerDigits } from '../utils/khmerNumerals';
@@ -31,6 +34,15 @@ const CLASS_CHIPS = [
   'បង្រៀនថ្នាក់ទី១',
   'បង្រៀនថ្នាក់ទី២',
   'បង្រៀនថ្នាក់ទី៣'
+];
+const DAYS_QUICK_CHIPS = [
+  { value: 'កន្លះថ្ងៃ', label: 'កន្លះថ្ងៃ' },
+  { value: '០១', label: '០១ ថ្ងៃ' },
+  { value: '១ថ្ងៃកន្លះ', label: '១ថ្ងៃកន្លះ' },
+  { value: '០២', label: '០២ ថ្ងៃ' },
+  { value: '០៣', label: '០៣ ថ្ងៃ' },
+  { value: '០៥', label: '០៥ ថ្ងៃ' },
+  { value: '០៧', label: '០៧ ថ្ងៃ' }
 ];
 const REASON_CHIPS = [
   'មានធុរៈផ្ទាល់ខ្លួន',
@@ -116,7 +128,8 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
 
   const [fromIso, setFromIso] = useState(todayIso);
   const [toIso, setToIso] = useState(todayIso);
-  const [daysManual, setDaysManual] = useState('');
+  // `null` = auto-computed from dates; string (including '') = user's free custom entry (never snaps back on backspace!)
+  const [daysManual, setDaysManual] = useState(null);
   const [reason, setReason] = useState('');
 
   const [errors, setErrors] = useState({});
@@ -149,7 +162,9 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
   }, [year, prefillCode]);
 
   const autoDaysKh = useMemo(() => computeInclusiveDaysKhmer(fromIso, toIso), [fromIso, toIso]);
-  const effectiveDays = daysManual.trim() || autoDaysKh;
+  const daysInputValue = daysManual !== null ? daysManual : autoDaysKh;
+  const effectiveDays = useMemo(() => normalizeLeaveDaysDisplay(daysInputValue), [daysInputValue]);
+  const effectiveDaysPhrase = useMemo(() => formatLeaveDaysPhrase(daysInputValue), [daysInputValue]);
   const fromDateKh = useMemo(() => formatIsoDateToKhmerOfficial(fromIso), [fromIso]);
   const toDateKh = useMemo(() => formatIsoDateToKhmerOfficial(toIso), [toIso]);
 
@@ -178,9 +193,13 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
       nextErr.subjectOrClass = 'សូមបញ្ចូលថ្នាក់ ឬមុខវិជ្ជាបង្រៀន';
       missing.push({ key: 'subjectOrClass', label: 'មុខវិជ្ជា / ថ្នាក់បង្រៀន', message: nextErr.subjectOrClass });
     }
-    if (!fromDateKh || !toDateKh || !effectiveDays) {
+    if (!fromDateKh || !toDateKh) {
       nextErr.dates = 'សូមជ្រើសរើសថ្ងៃចាប់ផ្ដើម និងថ្ងៃបញ្ចប់ឱ្យត្រឹមត្រូវ';
       missing.push({ key: 'dates', label: 'ថ្ងៃចាប់ផ្ដើម និងដល់ថ្ងៃឈប់សម្រាក', message: nextErr.dates });
+    }
+    if (!effectiveDays) {
+      nextErr.daysCount = 'សូមបញ្ចូលចំនួនថ្ងៃឈប់សម្រាក (ឧ. កន្លះថ្ងៃ, ១ថ្ងៃកន្លះ, 1.5 ឬ ០៣)';
+      missing.push({ key: 'daysCount', label: 'ចំនួនថ្ងៃឈប់សម្រាក', message: nextErr.daysCount });
     }
     if (!reason.trim()) {
       nextErr.reason = 'សូមបញ្ជាក់មូលហេតុសុំច្បាប់';
@@ -290,7 +309,7 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
     setPhone('');
     setFromIso(todayIso);
     setToIso(todayIso);
-    setDaysManual('');
+    setDaysManual(null);
     setReason('');
     setErrors({});
     setSubmitError('');
@@ -654,10 +673,18 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
                     onChange={(e) => {
                       const nextFrom = e.target.value;
                       setFromIso(nextFrom);
-                      if (nextFrom && toIso && toIso < nextFrom) {
+                      if (daysManual !== null) {
+                        const syncedTo = computeToIsoFromStartAndDays(nextFrom, daysManual);
+                        if (syncedTo) {
+                          setToIso(syncedTo);
+                        } else if (nextFrom && toIso && toIso < nextFrom) {
+                          setToIso(nextFrom);
+                        }
+                      } else if (nextFrom && toIso && toIso < nextFrom) {
                         setToIso(nextFrom);
                       }
                       if (errors.dates) setErrors((p) => ({ ...p, dates: '' }));
+                      if (errors.daysCount) setErrors((p) => ({ ...p, daysCount: '' }));
                     }}
                     style={{ ...fieldInputStyle(Boolean(errors.dates)), minWidth: 0, maxWidth: '100%' }}
                   />
@@ -672,27 +699,99 @@ export default function PublicTeacherLeavePage({ year = '2026', prefillCode = ''
                     value={toIso}
                     onChange={(e) => {
                       setToIso(e.target.value);
+                      setDaysManual(null);
                       if (errors.dates) setErrors((p) => ({ ...p, dates: '' }));
+                      if (errors.daysCount) setErrors((p) => ({ ...p, daysCount: '' }));
                     }}
                     style={{ ...fieldInputStyle(Boolean(errors.dates)), minWidth: 0, maxWidth: '100%' }}
                   />
                 </div>
               </div>
 
-              <div>
-                <label style={fieldLabelStyle}>ចំនួនថ្ងៃឈប់សម្រាក (គណនាស្វ័យប្រវត្តិ)</label>
+              <div data-field-key="daysCount">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                  <label style={{ ...fieldLabelStyle, marginBottom: 0 }}>
+                    ចំនួនថ្ងៃឈប់សម្រាក <span style={{ color: '#dc2626' }}>*</span>{' '}
+                    <span style={{ fontWeight: 500, color: '#64748b', fontSize: 12 }}>(វាយលេខ ឬអក្សរបានតាមចិត្ត)</span>
+                  </label>
+                  {daysManual !== null && autoDaysKh && effectiveDays !== autoDaysKh && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDaysManual(null);
+                        if (errors.daysCount) setErrors((p) => ({ ...p, daysCount: '' }));
+                      }}
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        border: '1px solid #cbd5e1',
+                        background: '#f8fafc',
+                        color: '#475569',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        fontFamily: 'inherit',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      គណនាស្វ័យប្រវត្តិ ({autoDaysKh})
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 7 }}>
+                  {DAYS_QUICK_CHIPS.map((chip) => {
+                    const active = effectiveDays === chip.value;
+                    return (
+                      <button
+                        key={chip.value}
+                        type="button"
+                        onClick={() => {
+                          setDaysManual(chip.value);
+                          const syncedTo = computeToIsoFromStartAndDays(fromIso, chip.value);
+                          if (syncedTo) {
+                            setToIso(syncedTo);
+                          }
+                          if (errors.daysCount) setErrors((p) => ({ ...p, daysCount: '' }));
+                          if (errors.dates) setErrors((p) => ({ ...p, dates: '' }));
+                        }}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: 999,
+                          border: `1.5px solid ${active ? '#be123c' : '#cbd5e1'}`,
+                          background: active ? '#fff1f2' : '#f8fafc',
+                          color: active ? '#be123c' : '#334155',
+                          fontSize: 12.2,
+                          fontWeight: 700,
+                          fontFamily: 'inherit',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
                 <input
                   type="text"
-                  placeholder="ឧ. ០២ ឬ កន្លះ"
-                  value={daysManual || autoDaysKh}
-                  onChange={(e) => setDaysManual(e.target.value)}
-                  style={fieldInputStyle(false)}
+                  placeholder="ឧ. កន្លះថ្ងៃ, ១ថ្ងៃកន្លះ, 0.5, 1.5, ០.១, ០៣..."
+                  value={daysInputValue}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setDaysManual(nextVal);
+                    const syncedTo = computeToIsoFromStartAndDays(fromIso, nextVal);
+                    if (syncedTo) {
+                      setToIso(syncedTo);
+                    }
+                    if (errors.daysCount) setErrors((p) => ({ ...p, daysCount: '' }));
+                    if (errors.dates) setErrors((p) => ({ ...p, dates: '' }));
+                  }}
+                  style={fieldInputStyle(Boolean(errors.daysCount))}
                 />
+                {errors.daysCount && <div style={{ fontSize: 12, color: '#dc2626', marginTop: 4 }}>{errors.daysCount}</div>}
               </div>
 
-              {fromDateKh && toDateKh && effectiveDays && (
+              {fromDateKh && toDateKh && effectiveDaysPhrase && (
                 <div style={{ fontSize: 12.8, color: '#065f46', background: '#ecfdf5', border: '1px solid #6ee7b7', borderRadius: 10, padding: '9px 12px', lineHeight: 1.6 }}>
-                  ✅ <strong>សង្ខេបលើក្រដាស៖</strong> ឈប់សម្រាកចំនួន <strong>{effectiveDays} ថ្ងៃ</strong>
+                  ✅ <strong>សង្ខេបលើក្រដាស៖</strong> ឈប់សម្រាកចំនួន <strong>{effectiveDaysPhrase}</strong>
                   <br />
                   គិតចាប់ពី {fromDateKh} ដល់ {toDateKh}
                 </div>

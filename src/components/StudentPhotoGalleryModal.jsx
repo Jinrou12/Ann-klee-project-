@@ -16,6 +16,7 @@ import {
   isValidPhotoSrc
 } from '../utils/photoStorageService';
 import { toKhmerDigits } from '../utils/khmerNumerals';
+import { filterAndRankKhmerSearch } from '../utils/khmerPhoneticSearch';
 
 /**
  * Reusable 4x6 Portrait Photo Modal for Students (PC + Mobile /mp):
@@ -45,13 +46,7 @@ export default function StudentPhotoGalleryModal({
 
   const filteredList = useMemo(() => {
     if (singleStudent) return [singleStudent];
-    const q = String(search || '').trim().toLowerCase();
-    if (!q) return students;
-    return students.filter(
-      (s) =>
-        String(s?.name || '').toLowerCase().includes(q) ||
-        String(s?.studentId || '').toLowerCase().includes(q)
-    );
+    return filterAndRankKhmerSearch(students, search, (s) => [s?.name, s?.studentId]);
   }, [singleStudent, students, search]);
 
   if (!isOpen) return null;

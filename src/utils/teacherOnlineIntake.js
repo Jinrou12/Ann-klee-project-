@@ -2,7 +2,7 @@
 // Strictly isolated rows in `app_state` (`teacher_apply_config_*` and `teacher_apply_sub_*`) — NEVER touches `id='current'`!
 import { supabase } from './supabaseClient';
 import { getLiveTodayKhmerDates, KHMER_SOLAR_MONTHS } from './khmerCalendar';
-import { toKhmerDigits } from './khmerNumerals';
+import { toKhmerDigits, toArabicDigits } from './khmerNumerals';
 import { DEFAULT_SUBSCRIBERS, sendTelegramHtmlMessage } from './telegramService';
 
 export const TEACHER_APPLY_CONFIG_PREFIX = 'teacher_apply_config_';
@@ -47,9 +47,9 @@ export function getTeacherHrReportKeyForYear(year) {
 
 /**
  * Detect whether current browser URL is one of the standalone public teacher online forms:
- * - `/apply/2026` (or `/apply`)          -> `application` (3 forms: Request + CV + Contract)
- * - `/cert/2026`  (or `/certificate/...`) -> `certificate` (វិញ្ញាបនបត្ររដ្ឋបាលគ្រូ)
- * - `/leave/2026` (or `/leave`)          -> `leave` (ពាក្យសុំច្បាប់ឈប់សម្រាកគ្រូ)
+ * - `/apply/2026`  (or `/apply`)          -> `application` (3 forms: Request + CV + Contract)
+ * - `/cert/2026`   (or `/certificate/...`) -> `certificate` (វិញ្ញាបនបត្ររដ្ឋបាលគ្រូ)
+ * - `/dayoff/2026` (or `/dayoff`, legacy `/leave`) -> `leave` (ពាក្យសុំច្បាប់ឈប់សម្រាកគ្រូ)
  * - Backward-compatible `?apply=teacher&year=2026`
  */
 export function parsePublicTeacherHrRoute() {
@@ -69,7 +69,7 @@ export function parsePublicTeacherHrRoute() {
       return { formType: 'certificate', year: normalizeIntakeYear(certMatch[1] || params.get('year')), prefillCode };
     }
 
-    const leaveMatch = pathname.match(/^\/leave(?:\/(\d{4}))?\/?$/i);
+    const leaveMatch = pathname.match(/^\/(?:dayoff|leave)(?:\/(\d{4}))?\/?$/i);
     if (leaveMatch) {
       return { formType: 'leave', year: normalizeIntakeYear(leaveMatch[1] || params.get('year')), prefillCode };
     }
@@ -81,7 +81,7 @@ export function parsePublicTeacherHrRoute() {
     if (mode === 'cert' || mode === 'certificate') {
       return { formType: 'certificate', year: normalizeIntakeYear(params.get('year')), prefillCode };
     }
-    if (mode === 'leave') {
+    if (mode === 'leave' || mode === 'dayoff') {
       return { formType: 'leave', year: normalizeIntakeYear(params.get('year')), prefillCode };
     }
     return null;
@@ -97,7 +97,7 @@ export function parsePublicTeacherApplyRoute() {
 export function buildPublicTeacherHrUrl(formType = 'application', year, { originOverride = '' } = {}) {
   const type = normalizeIntakeFormType(formType);
   const y = normalizeIntakeYear(year);
-  const slug = type === 'certificate' ? 'cert' : type === 'leave' ? 'leave' : 'apply';
+  const slug = type === 'certificate' ? 'cert' : type === 'leave' ? 'dayoff' : 'apply';
   const baseOrigin =
     originOverride ||
     (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '');
@@ -151,6 +151,102 @@ export function computeInclusiveDaysKhmer(fromIso, toIso) {
   const diffDays = Math.round((t2 - t1) / 86400000) + 1;
   if (diffDays <= 0 || diffDays > 366) return '';
   return toKhmerDigits(diffDays < 10 ? `0${diffDays}` : String(diffDays));
+}
+
+const KHMER_NUMBER_WORD_MAP = [
+  ['ប្រាំបួន', 9],
+  ['ប្រាំបី', 8],
+  ['ប្រាំពីរ', 7],
+  ['ប្រាំមួយ', 6],
+  ['ដប់', 10],
+  ['ប្រាំ', 5],
+  ['បួន', 4],
+  ['បី', 3],
+  ['ពីរ', 2],
+  ['មួយ', 1]
+];
+
+function extractKhmerNumberWord(text) {
+  for (const [word, val] of KHMER_NUMBER_WORD_MAP) {
+    if (text.includes(word)) return val;
+  }
+  return null;
+}
+
+/**
+ * Parse flexible Khmer/Latin leave duration strings into a positive numeric day count.
+ * Supports: "កន្លះ", "កន្លះថ្ងៃ", "១ថ្ងៃកន្លះ", "1ថ្ងៃកន្លះ", "មួយថ្ងៃកន្លះ", "០.1", "0.5", "1.5", "១.៥", "០៣", "3".
+ */
+export function parseLeaveDaysNumeric(rawInput) {
+  const s = toArabicDigits(String(rawInput ?? ''))
+    .trim()
+    .replace(/(\d)\s*,\s*(\d)/g, '$1.$2')
+    .replace(/\s+/g, ' ');
+  if (!s) return null;
+
+  if (s.includes('កន្លះ')) {
+    const beforeHalf = s.split('កន្លះ')[0] || '';
+    const numMatch = beforeHalf.match(/(\d+(?:\.\d+)?)/);
+    if (numMatch) {
+      const base = parseFloat(numMatch[1]);
+      if (Number.isFinite(base) && base >= 0) return base + 0.5;
+    }
+    const wordVal = extractKhmerNumberWord(beforeHalf);
+    if (wordVal !== null) return wordVal + 0.5;
+    return 0.5;
+  }
+
+  const numMatch = s.match(/(\d+(?:\.\d+)?)/);
+  if (numMatch) {
+    const n = parseFloat(numMatch[1]);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  const wordVal = extractKhmerNumberWord(s);
+  return wordVal !== null && wordVal > 0 ? wordVal : null;
+}
+
+/**
+ * Compute inclusive end ISO date (`YYYY-MM-DD`) from start ISO date and flexible leave duration text.
+ * - <= 1 day (e.g. កន្លះថ្ងៃ, 0.5, ០.1, ០១) -> same day (`fromIso`)
+ * - 1.5 / ១ថ្ងៃកន្លះ / ០២ -> `fromIso + 1 day`
+ * - 2.5 / ២ថ្ងៃកន្លះ / ០៣ -> `fromIso + 2 days`
+ */
+export function computeToIsoFromStartAndDays(fromIso, daysInput) {
+  const m = String(fromIso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  const numDays = parseLeaveDaysNumeric(daysInput);
+  if (!numDays || numDays <= 0 || numDays > 366) return '';
+  const spanCalendarDays = Math.max(1, Math.ceil(numDays));
+  const endUtc =
+    Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10)) +
+    (spanCalendarDays - 1) * 86400000;
+  const dt = new Date(endUtc);
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+/**
+ * Normalize leave duration text for Khmer administrative display (converts ASCII digits -> Khmer digits).
+ */
+export function normalizeLeaveDaysDisplay(rawInput) {
+  const s = String(rawInput ?? '')
+    .trim()
+    .replace(/\s+/g, ' ');
+  if (!s) return '';
+  return toKhmerDigits(s);
+}
+
+/**
+ * Format leave duration with unit "ថ្ងៃ" without ever duplicating "ថ្ងៃ"
+ * (e.g. "កន្លះថ្ងៃ" -> "កន្លះថ្ងៃ", "១ថ្ងៃកន្លះ" -> "១ថ្ងៃកន្លះ", "១.៥" -> "១.៥ ថ្ងៃ", "០៣" -> "០៣ ថ្ងៃ").
+ */
+export function formatLeaveDaysPhrase(rawInput) {
+  const clean = normalizeLeaveDaysDisplay(rawInput);
+  if (!clean) return '';
+  return /ថ្ងៃ/.test(clean) ? clean : `${clean} ថ្ងៃ`;
 }
 
 /**
@@ -514,12 +610,13 @@ async function notifyAdminsOnTelegram(record, year, formType = 'application', { 
         `🕒 ម៉ោងស្នើសុំ៖ ${escapeHtml(nowTime)}`
       ];
     } else if (type === 'leave') {
+      const leaveDaysPhrase = formatLeaveDaysPhrase(record.daysCount) || '—';
       lines = [
         '🗓️ <b>មានពាក្យសុំច្បាប់ឈប់សម្រាកគ្រូថ្មី (Online)</b>',
         '🏫 <b>ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង</b>',
         `👤 គ្រូសុំច្បាប់៖ <b>${escapeHtml(record.teacherName || '—')}</b> (${escapeHtml(record.gender || '—')})`,
         `📚 ថ្នាក់/មុខវិជ្ជា៖ ${escapeHtml(record.subjectOrClass || '—')}`,
-        `⏳ រយៈពេល៖ <b>${escapeHtml(record.daysCount || '—')} ថ្ងៃ</b> (${escapeHtml(record.fromDate || '—')} → ${escapeHtml(record.toDate || '—')})`,
+        `⏳ រយៈពេល៖ <b>${escapeHtml(leaveDaysPhrase)}</b> (${escapeHtml(record.fromDate || '—')} → ${escapeHtml(record.toDate || '—')})`,
         `📝 មូលហេតុ៖ ${escapeHtml(record.reason || '—')}`,
         ...(record.phone ? [`📞 ទូរស័ព្ទ៖ <code>${escapeHtml(record.phone)}</code>`] : []),
         `📄 ស្ថានភាព៖ <b>រត់ចូលក្រដាសពាក្យសុំច្បាប់គ្រូស្វ័យប្រវត្តិ (ឆ្នាំ ${escapeHtml(toKhmerDigits(year))})</b>`,

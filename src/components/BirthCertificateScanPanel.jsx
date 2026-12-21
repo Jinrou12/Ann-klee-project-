@@ -23,6 +23,7 @@ import {
 import { uploadDocumentPhotoToStorage } from '../utils/photoStorageService';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
 import MobileCustomSelect from './mobile/MobileCustomSelect';
+import FieldProofLoupe from './FieldProofLoupe';
 
 const GRADE_OPTIONS = [
   { id: 'k', label: 'ថ្នាក់មត្តេយ្យ', short: 'មត្តេយ្យ' },
@@ -199,6 +200,7 @@ function createPairRecord({
     fatherAddress: { village: '', commune: '', district: '', province: '' },
     motherAddress: { village: '', commune: '', district: '', province: '' },
     guardianAddressSource: '',
+    fieldBoxes: { birth: {}, enroll: {} },
     gradeKey,
     defaultStatus: 'ថ្មី',
     profile: createEmptyProfile()
@@ -289,6 +291,8 @@ export default function BirthCertificateScanPanel({
   const [organizingState, setOrganizingState] = useState(null); // { pct, stage, doneCount, totalCount, label, startedAt } | null
   const [lastSortBanner, setLastSortBanner] = useState('');
   const [highlightedCardId, setHighlightedCardId] = useState('');
+  const [activeProof, setActiveProof] = useState(null); // { itemId, fieldKey, anchorEl } | null
+  const proofBlurTimerRef = useRef(null);
 
   // Continuous Free-Order Live Camera Modal state (also supports 1-shot missing-slot capture!)
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -343,6 +347,7 @@ export default function BirthCertificateScanPanel({
       stopCameraStream();
       if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
       if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+      if (proofBlurTimerRef.current) clearTimeout(proofBlurTimerRef.current);
     };
   }, [stopCameraStream]);
 
@@ -558,6 +563,7 @@ export default function BirthCertificateScanPanel({
             fatherAddress: res.fatherAddress || { village: '', commune: '', district: '', province: '' },
             motherAddress: res.motherAddress || { village: '', commune: '', district: '', province: '' },
             guardianAddressSource: res.guardianAddressSource || '',
+            fieldBoxes: res.fieldBoxes || { birth: {}, enroll: {} },
             profile: nextProfile
           };
 
@@ -610,6 +616,14 @@ export default function BirthCertificateScanPanel({
                 motherName: mergedProfile.motherName || partner.motherName || updatedCard.motherName || '',
                 fatherAddress: incomingIsBirth ? updatedCard.fatherAddress : partner.fatherAddress,
                 motherAddress: incomingIsBirth ? updatedCard.motherAddress : partner.motherAddress,
+                fieldBoxes: {
+                  birth: incomingIsBirth
+                    ? (updatedCard.fieldBoxes?.birth || {})
+                    : (partner.fieldBoxes?.birth || {}),
+                  enroll: incomingIsBirth
+                    ? (partner.fieldBoxes?.enroll || {})
+                    : (updatedCard.fieldBoxes?.enroll || {})
+                },
                 profile: mergedProfile
               };
               return prev
@@ -1060,6 +1074,10 @@ export default function BirthCertificateScanPanel({
           isPair: true,
           enrollPhoto: nextEnroll,
           birthCertPhoto: nextBirth,
+          fieldBoxes: {
+            birth: it.fieldBoxes?.enroll || {},
+            enroll: it.fieldBoxes?.birth || {}
+          },
           docType: nextEnroll && nextBirth ? 'paired' : nextEnroll ? 'enroll_form' : 'birth_cert',
           docKind:
             nextEnroll && nextBirth
@@ -1106,7 +1124,16 @@ export default function BirthCertificateScanPanel({
     setQueue((prev) =>
       prev.map((it) =>
         it.id === item.id
-          ? { ...it, isPair: true, enrollPhoto: nextEnroll, birthCertPhoto: nextBirth }
+          ? {
+              ...it,
+              isPair: true,
+              enrollPhoto: nextEnroll,
+              birthCertPhoto: nextBirth,
+              fieldBoxes: {
+                birth: slot === 'birth' ? {} : (it.fieldBoxes?.birth || {}),
+                enroll: slot === 'enroll' ? {} : (it.fieldBoxes?.enroll || {})
+              }
+            }
           : it
       )
     );
@@ -1123,7 +1150,28 @@ export default function BirthCertificateScanPanel({
   const handleRemoveItem = (itemId) => {
     setQueue((prev) => prev.filter((it) => it.id !== itemId));
     if (zoomTarget?.itemId === itemId) setZoomTarget(null);
+    if (activeProof?.itemId === itemId) setActiveProof(null);
   };
+
+  const openFieldProof = useCallback((itemId, fieldKey, el) => {
+    if (proofBlurTimerRef.current) {
+      clearTimeout(proofBlurTimerRef.current);
+      proofBlurTimerRef.current = null;
+    }
+    setActiveProof({ itemId, fieldKey, anchorEl: el });
+  }, []);
+
+  const scheduleCloseFieldProof = useCallback(() => {
+    if (proofBlurTimerRef.current) clearTimeout(proofBlurTimerRef.current);
+    proofBlurTimerRef.current = setTimeout(() => {
+      if (mountedRef.current) setActiveProof(null);
+    }, 140);
+  }, []);
+
+  const proofProps = (itemId, fieldKey) => ({
+    onFocus: (e) => openFieldProof(itemId, fieldKey, e.currentTarget),
+    onBlur: scheduleCloseFieldProof
+  });
 
   const prepareCommitEntryWithPhotos = async (item) => {
     const trimmedName = String(item?.profile?.name || '').trim();
@@ -1250,6 +1298,9 @@ export default function BirthCertificateScanPanel({
   };
 
   const zoomItem = zoomTarget ? queue.find((it) => it.id === zoomTarget.itemId) : null;
+  const proofItem = activeProof && !zoomTarget && !cameraOpen
+    ? queue.find((it) => it.id === activeProof.itemId && !it.saved && it.status !== 'scanning')
+    : null;
   const zoomPhoto = zoomItem
     ? zoomTarget.slot === 'sheet'
       ? normalizePhotoEntry(zoomItem.photo)
@@ -2672,6 +2723,7 @@ export default function BirthCertificateScanPanel({
                                 type="text"
                                 value={item.profile.name || ''}
                                 disabled={isSaved}
+                                {...proofProps(item.id, 'name')}
                                 onChange={(e) => handleUpdateField(item.id, 'name', e.target.value)}
                                 placeholder="នាមត្រកូល នាមខ្លួន"
                                 style={compactField}
@@ -2696,6 +2748,7 @@ export default function BirthCertificateScanPanel({
                                 type="text"
                                 value={item.profile.age || ''}
                                 disabled={isSaved}
+                                {...proofProps(item.id, 'age')}
                                 onChange={(e) => handleUpdateField(item.id, 'age', e.target.value)}
                                 placeholder="១៣"
                                 style={{ ...compactField, textAlign: 'center', padding: '0 4px' }}
@@ -2709,6 +2762,7 @@ export default function BirthCertificateScanPanel({
                                 type="text"
                                 value={item.profile.dob || ''}
                                 disabled={isSaved}
+                                {...proofProps(item.id, 'dob')}
                                 onChange={(e) => handleUpdateField(item.id, 'dob', e.target.value)}
                                 placeholder="dd/mm/yyyy"
                                 style={compactField}
@@ -2721,6 +2775,7 @@ export default function BirthCertificateScanPanel({
                                   type="text"
                                   value={item.profile.nameLatin || ''}
                                   disabled={isSaved}
+                                  {...proofProps(item.id, 'nameLatin')}
                                   onChange={(e) => handleUpdateField(item.id, 'nameLatin', e.target.value.toUpperCase())}
                                   placeholder="RUOS NARANN"
                                   style={compactField}
@@ -2745,6 +2800,7 @@ export default function BirthCertificateScanPanel({
                               type="text"
                               value={item.profile.name || ''}
                               disabled={isSaved}
+                              {...proofProps(item.id, 'name')}
                               onChange={(e) => handleUpdateField(item.id, 'name', e.target.value)}
                               placeholder="នាមត្រកូល នាមខ្លួន"
                               style={compactField}
@@ -2757,6 +2813,7 @@ export default function BirthCertificateScanPanel({
                                 type="text"
                                 value={item.profile.nameLatin || ''}
                                 disabled={isSaved}
+                                {...proofProps(item.id, 'nameLatin')}
                                 onChange={(e) => handleUpdateField(item.id, 'nameLatin', e.target.value.toUpperCase())}
                                 placeholder="RUOS NARANN"
                                 style={compactField}
@@ -2794,6 +2851,7 @@ export default function BirthCertificateScanPanel({
                               type="text"
                               value={item.profile.dob || ''}
                               disabled={isSaved}
+                              {...proofProps(item.id, 'dob')}
                               onChange={(e) => handleUpdateField(item.id, 'dob', e.target.value)}
                               placeholder="dd/mm/yyyy"
                               style={{ ...compactField, textAlign: 'center' }}
@@ -2805,6 +2863,7 @@ export default function BirthCertificateScanPanel({
                               type="text"
                               value={item.profile.age || ''}
                               disabled={isSaved}
+                              {...proofProps(item.id, 'age')}
                               onChange={(e) => handleUpdateField(item.id, 'age', e.target.value)}
                               placeholder="១៣"
                               style={{ ...compactField, textAlign: 'center' }}
@@ -2820,6 +2879,7 @@ export default function BirthCertificateScanPanel({
                             type="text"
                             value={item.profile.village || ''}
                             disabled={isSaved}
+                            {...proofProps(item.id, 'village')}
                             onChange={(e) => handleUpdateField(item.id, 'village', e.target.value)}
                             style={compactField}
                           />
@@ -2830,6 +2890,7 @@ export default function BirthCertificateScanPanel({
                             type="text"
                             value={item.profile.commune || ''}
                             disabled={isSaved}
+                            {...proofProps(item.id, 'commune')}
                             onChange={(e) => handleUpdateField(item.id, 'commune', e.target.value)}
                             style={compactField}
                           />
@@ -2840,6 +2901,7 @@ export default function BirthCertificateScanPanel({
                             type="text"
                             value={item.profile.district || ''}
                             disabled={isSaved}
+                            {...proofProps(item.id, 'district')}
                             onChange={(e) => handleUpdateField(item.id, 'district', e.target.value)}
                             style={compactField}
                           />
@@ -2850,6 +2912,7 @@ export default function BirthCertificateScanPanel({
                             type="text"
                             value={item.profile.province || ''}
                             disabled={isSaved}
+                            {...proofProps(item.id, 'province')}
                             onChange={(e) => handleUpdateField(item.id, 'province', e.target.value)}
                             style={compactField}
                           />
@@ -2875,6 +2938,7 @@ export default function BirthCertificateScanPanel({
                                   type="text"
                                   value={item.profile.templeName || ''}
                                   disabled={isSaved}
+                                  {...proofProps(item.id, 'templeName')}
                                   onChange={(e) => handleUpdateField(item.id, 'templeName', e.target.value)}
                                   placeholder="ឈ្មោះវត្តដែលបួស"
                                   style={compactField}
@@ -2888,6 +2952,7 @@ export default function BirthCertificateScanPanel({
                                   type="tel"
                                   value={item.profile.guardianPhone || ''}
                                   disabled={isSaved}
+                                  {...proofProps(item.id, 'guardianPhone')}
                                   onChange={(e) => handleUpdateField(item.id, 'guardianPhone', e.target.value)}
                                   placeholder="097 / 012..."
                                   style={{
@@ -2903,6 +2968,7 @@ export default function BirthCertificateScanPanel({
                                     type="tel"
                                     value={item.profile.secondaryPhone || ''}
                                     disabled={isSaved}
+                                    {...proofProps(item.id, 'secondaryPhone')}
                                     onChange={(e) => handleUpdateField(item.id, 'secondaryPhone', e.target.value)}
                                     placeholder="012 / 097..."
                                     style={compactField}
@@ -2932,6 +2998,7 @@ export default function BirthCertificateScanPanel({
                                 type="text"
                                 value={item.profile.vassa || ''}
                                 disabled={isSaved}
+                                {...proofProps(item.id, 'vassa')}
                                 onChange={(e) => handleUpdateField(item.id, 'vassa', e.target.value)}
                                 style={{ ...compactField, textAlign: 'center' }}
                               />
@@ -2942,6 +3009,7 @@ export default function BirthCertificateScanPanel({
                                 type="text"
                                 value={item.profile.templeName || ''}
                                 disabled={isSaved}
+                                {...proofProps(item.id, 'templeName')}
                                 onChange={(e) => handleUpdateField(item.id, 'templeName', e.target.value)}
                                 placeholder="ឈ្មោះវត្តដែលបួស"
                                 style={compactField}
@@ -2953,6 +3021,7 @@ export default function BirthCertificateScanPanel({
                                 type="text"
                                 value={item.profile.monkDocNo || ''}
                                 disabled={isSaved}
+                                {...proofProps(item.id, 'monkDocNo')}
                                 onChange={(e) => handleUpdateField(item.id, 'monkDocNo', e.target.value)}
                                 style={compactField}
                               />
@@ -2963,6 +3032,7 @@ export default function BirthCertificateScanPanel({
                                 type="tel"
                                 value={item.profile.guardianPhone || ''}
                                 disabled={isSaved}
+                                {...proofProps(item.id, 'guardianPhone')}
                                 onChange={(e) => handleUpdateField(item.id, 'guardianPhone', e.target.value)}
                                 placeholder="097 / 012..."
                                 style={{
@@ -2977,6 +3047,7 @@ export default function BirthCertificateScanPanel({
                                 type="tel"
                                 value={item.profile.secondaryPhone || ''}
                                 disabled={isSaved}
+                                {...proofProps(item.id, 'secondaryPhone')}
                                 onChange={(e) => handleUpdateField(item.id, 'secondaryPhone', e.target.value)}
                                 placeholder="012 / 097..."
                                 style={compactField}
@@ -2991,6 +3062,7 @@ export default function BirthCertificateScanPanel({
                                 type="tel"
                                 value={item.profile.guardianPhone || ''}
                                 disabled={isSaved}
+                                {...proofProps(item.id, 'guardianPhone')}
                                 onChange={(e) => handleUpdateField(item.id, 'guardianPhone', e.target.value)}
                                 placeholder="097 / 012 / 088..."
                                 style={{
@@ -3055,6 +3127,7 @@ export default function BirthCertificateScanPanel({
                             type="text"
                             value={item.profile.fatherName ?? item.fatherName ?? ''}
                             disabled={isSaved}
+                            {...proofProps(item.id, 'fatherName')}
                             onChange={(e) => handleUpdateField(item.id, 'fatherName', e.target.value)}
                             placeholder="គោត្តនាម-នាម ឪពុក"
                             style={{ ...compactField, borderColor: '#bfdbfe' }}
@@ -3068,6 +3141,7 @@ export default function BirthCertificateScanPanel({
                               type="text"
                               value={item.profile.fatherVillage || ''}
                               disabled={isSaved}
+                              {...proofProps(item.id, 'fatherVillage')}
                               onChange={(e) => handleUpdateField(item.id, 'fatherVillage', e.target.value)}
                               placeholder="ភូមិឪពុក"
                               style={{ ...compactField, borderColor: '#bfdbfe' }}
@@ -3079,6 +3153,7 @@ export default function BirthCertificateScanPanel({
                               type="text"
                               value={item.profile.fatherCommune || ''}
                               disabled={isSaved}
+                              {...proofProps(item.id, 'fatherCommune')}
                               onChange={(e) => handleUpdateField(item.id, 'fatherCommune', e.target.value)}
                               placeholder="ឃុំ/សង្កាត់"
                               style={{ ...compactField, borderColor: '#bfdbfe' }}
@@ -3090,6 +3165,7 @@ export default function BirthCertificateScanPanel({
                               type="text"
                               value={item.profile.fatherDistrict || ''}
                               disabled={isSaved}
+                              {...proofProps(item.id, 'fatherDistrict')}
                               onChange={(e) => handleUpdateField(item.id, 'fatherDistrict', e.target.value)}
                               placeholder="ស្រុក/ខណ្ឌ"
                               style={{ ...compactField, borderColor: '#bfdbfe' }}
@@ -3101,6 +3177,7 @@ export default function BirthCertificateScanPanel({
                               type="text"
                               value={item.profile.fatherProvince || ''}
                               disabled={isSaved}
+                              {...proofProps(item.id, 'fatherProvince')}
                               onChange={(e) => handleUpdateField(item.id, 'fatherProvince', e.target.value)}
                               placeholder="ខេត្ត/រាជធានី"
                               style={{ ...compactField, borderColor: '#bfdbfe' }}
@@ -3161,6 +3238,7 @@ export default function BirthCertificateScanPanel({
                             type="text"
                             value={item.profile.motherName ?? item.motherName ?? ''}
                             disabled={isSaved}
+                            {...proofProps(item.id, 'motherName')}
                             onChange={(e) => handleUpdateField(item.id, 'motherName', e.target.value)}
                             placeholder="គោត្តនាម-នាម ម្ដាយ"
                             style={{ ...compactField, borderColor: '#fbcfe8' }}
@@ -3174,6 +3252,7 @@ export default function BirthCertificateScanPanel({
                               type="text"
                               value={item.profile.motherVillage || ''}
                               disabled={isSaved}
+                              {...proofProps(item.id, 'motherVillage')}
                               onChange={(e) => handleUpdateField(item.id, 'motherVillage', e.target.value)}
                               placeholder="ភូមិម្ដាយ"
                               style={{ ...compactField, borderColor: '#fbcfe8' }}
@@ -3185,6 +3264,7 @@ export default function BirthCertificateScanPanel({
                               type="text"
                               value={item.profile.motherCommune || ''}
                               disabled={isSaved}
+                              {...proofProps(item.id, 'motherCommune')}
                               onChange={(e) => handleUpdateField(item.id, 'motherCommune', e.target.value)}
                               placeholder="ឃុំ/សង្កាត់"
                               style={{ ...compactField, borderColor: '#fbcfe8' }}
@@ -3196,6 +3276,7 @@ export default function BirthCertificateScanPanel({
                               type="text"
                               value={item.profile.motherDistrict || ''}
                               disabled={isSaved}
+                              {...proofProps(item.id, 'motherDistrict')}
                               onChange={(e) => handleUpdateField(item.id, 'motherDistrict', e.target.value)}
                               placeholder="ស្រុក/ខណ្ឌ"
                               style={{ ...compactField, borderColor: '#fbcfe8' }}
@@ -3207,6 +3288,7 @@ export default function BirthCertificateScanPanel({
                               type="text"
                               value={item.profile.motherProvince || ''}
                               disabled={isSaved}
+                              {...proofProps(item.id, 'motherProvince')}
                               onChange={(e) => handleUpdateField(item.id, 'motherProvince', e.target.value)}
                               placeholder="ខេត្ត/រាជធានី"
                               style={{ ...compactField, borderColor: '#fbcfe8' }}
@@ -3763,6 +3845,20 @@ export default function BirthCertificateScanPanel({
           </div>
         </div>
       )}
+
+      {/* Field-Focused Live Source Proof Loupe (PC Popover + Mobile Top Bar above Keyboard) */}
+      <FieldProofLoupe
+        activeProof={proofItem ? activeProof : null}
+        birthPhotoUrl={getBirthPhoto(proofItem)?.previewUrl || ''}
+        enrollPhotoUrl={getEnrollPhoto(proofItem)?.previewUrl || ''}
+        fieldBoxes={proofItem?.fieldBoxes || null}
+        isMobile={isMobile}
+        onClose={() => setActiveProof(null)}
+        onOpenFullZoom={(id, slot) => {
+          setActiveProof(null);
+          setZoomTarget({ itemId: id, slot });
+        }}
+      />
     </div>
   );
 }

@@ -33,6 +33,7 @@ import {
 import { INITIAL_PRIMARY_STATS_2026 } from '../utils/schoolAdminData';
 import { INITIAL_STUDENT_PROFILES_2026, computeNextAvailableStudentId } from '../utils/studentHistoryData';
 import { isValidPhotoSrc } from '../utils/photoStorageService';
+import { filterAndRankKhmerSearch } from '../utils/khmerPhoneticSearch';
 import PhotoStorageAlertBanner from './PhotoStorageAlertBanner';
 import StudentPhotoGalleryModal from './StudentPhotoGalleryModal';
 import { exportMultiSheetAdminExcel } from '../utils/excelExporter';
@@ -429,42 +430,36 @@ export default function StudentMasterModal({
   }, [draftGrades, sortedStudents]);
 
   const filteredStudents = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    return sortedStudents.filter((s) => {
+    const byGrade = sortedStudents.filter((s) => {
       const normGrade = normalizeStudentGrade(s.grade);
-      if (selectedGradeFilter !== 'all' && normGrade !== selectedGradeFilter) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        String(s.name || '').toLowerCase().includes(q) ||
-        String(s.studentId || '').toLowerCase().includes(q) ||
-        String(s.grade || '').toLowerCase().includes(q) ||
-        normGrade.includes(q) ||
-        String(s.dob || '').toLowerCase().includes(q) ||
-        String(s.commune || '').toLowerCase().includes(q) ||
-        String(s.district || '').toLowerCase().includes(q) ||
-        String(s.province || '').toLowerCase().includes(q) ||
-        String(s.note || '').toLowerCase().includes(q) ||
-        String(s.fatherName || '').toLowerCase().includes(q) ||
-        String(s.motherName || '').toLowerCase().includes(q) ||
-        String(s.guardianPhone || '').toLowerCase().includes(q)
-      );
+      return selectedGradeFilter === 'all' || normGrade === selectedGradeFilter;
     });
+    return filterAndRankKhmerSearch(byGrade, searchTerm, (s) => [
+      s.name,
+      s.studentId,
+      s.grade,
+      normalizeStudentGrade(s.grade),
+      s.dob,
+      s.commune,
+      s.district,
+      s.province,
+      s.note,
+      s.fatherName,
+      s.motherName,
+      s.guardianPhone
+    ]);
   }, [sortedStudents, selectedGradeFilter, searchTerm]);
 
   const filteredGraduated = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return sortedGraduated;
-    return sortedGraduated.filter((s) =>
-      String(s.name || '').toLowerCase().includes(q) ||
-      String(s.studentId || s.archivedProfile?.studentId || '').toLowerCase().includes(q) ||
-      String(s.fatherName || '').toLowerCase().includes(q) ||
-      String(s.motherName || '').toLowerCase().includes(q) ||
-      String(s.guardianPhone || '').toLowerCase().includes(q) ||
-      String(s.graduatedYear || '').toLowerCase().includes(q) ||
-      String(s.graduationReason || '').toLowerCase().includes(q)
-    );
+    return filterAndRankKhmerSearch(sortedGraduated, searchTerm, (s) => [
+      s.name,
+      s.studentId || s.archivedProfile?.studentId,
+      s.fatherName,
+      s.motherName,
+      s.guardianPhone,
+      s.graduatedYear,
+      s.graduationReason
+    ]);
   }, [sortedGraduated, searchTerm]);
 
   const handleUpdateMasterStudentPhoto = (student, nextPhotoUrl) => {

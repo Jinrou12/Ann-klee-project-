@@ -52,6 +52,185 @@ function cleanText(raw = '') {
     .trim();
 }
 
+/**
+ * Calibrated fallback crop zones [ymin, xmin, ymax, xmax] (0..1000) for standard
+ * Cambodian Birth Certificates (both plain B&W and decorative-border official forms)
+ * and Hun Neng Enrollment Forms — used whenever AI scan errors or omits a coordinate.
+ */
+export const BIRTH_CERT_TEMPLATE_BOXES = {
+  name: [212, 375, 334, 888],
+  nameLatin: [296, 375, 394, 888],
+  dob: [392, 375, 478, 945],
+  birthplace: [440, 370, 558, 968],
+  fatherName: [530, 355, 632, 702],
+  fatherAddress: [692, 350, 842, 702],
+  motherName: [530, 655, 632, 970],
+  motherAddress: [692, 655, 842, 970]
+};
+
+/**
+ * Fallback crop zones for Landscape (horizontal / ផ្ដេក) Cambodian Birth Certificates
+ * where naturalWidth > naturalHeight * 1.05.
+ */
+export const BIRTH_CERT_LANDSCAPE_TEMPLATE_BOXES = {
+  name: [230, 275, 370, 865],
+  nameLatin: [328, 275, 434, 865],
+  dob: [422, 275, 520, 935],
+  birthplace: [488, 270, 608, 965],
+  fatherName: [570, 260, 675, 638],
+  fatherAddress: [718, 255, 875, 638],
+  motherName: [570, 612, 675, 968],
+  motherAddress: [718, 612, 875, 968]
+};
+
+export const ENROLL_FORM_TEMPLATE_BOXES = {
+  name: [234, 88, 286, 638],
+  nameLatin: [234, 512, 286, 956],
+  dob: [268, 198, 318, 748],
+  birthplace: [274, 24, 348, 958],
+  temple: [326, 170, 378, 948],
+  monkDocNo: [386, 255, 436, 956],
+  guardianPhone: [442, 24, 492, 956],
+  abbotPhone: [468, 24, 518, 956],
+  phones: [442, 24, 518, 956]
+};
+
+/**
+ * Maps any editable profile field key in BirthCertificateScanPanel to the exact
+ * proof strip zone key(s) on `birth` (សំបុត្រកំណើត) and/or `enroll` (ពាក្យសុំចូលរៀន).
+ */
+export function getFieldProofMapping(fieldKey) {
+  switch (fieldKey) {
+    case 'name':
+      return { label: 'គោត្តនាម-នាម', birthZone: 'name', enrollZone: 'name' };
+    case 'nameLatin':
+      return { label: 'អក្សរឡាតាំង', birthZone: 'nameLatin', enrollZone: 'nameLatin' };
+    case 'dob':
+    case 'age':
+      return { label: 'ថ្ងៃខែឆ្នាំកំណើត', birthZone: 'dob', enrollZone: 'dob' };
+    case 'village':
+    case 'commune':
+    case 'district':
+    case 'province':
+      return { label: 'ទីកំណើត សិស្ស', birthZone: 'birthplace', enrollZone: 'birthplace' };
+    case 'vassa':
+    case 'templeName':
+      return { label: 'វស្សា & វត្តបួស', birthZone: null, enrollZone: 'temple' };
+    case 'monkDocNo':
+      return { label: 'សង្ឃដីកា / ឆាយា', birthZone: null, enrollZone: 'monkDocNo' };
+    case 'guardianPhone':
+      return { label: 'ទូរសព្ទអាណាព្យាបាល', birthZone: null, enrollZone: 'guardianPhone', enrollFallbackZone: 'phones' };
+    case 'secondaryPhone':
+      return { label: 'ទូរសព្ទចៅអធិការ', birthZone: null, enrollZone: 'abbotPhone', enrollFallbackZone: 'phones' };
+    case 'fatherName':
+      return { label: 'ឈ្មោះឪពុក', birthZone: 'fatherName', enrollZone: null };
+    case 'fatherVillage':
+    case 'fatherCommune':
+    case 'fatherDistrict':
+    case 'fatherProvince':
+      return { label: 'ទីកំណើត ឪពុក', birthZone: 'fatherAddress', enrollZone: null };
+    case 'motherName':
+      return { label: 'ឈ្មោះម្ដាយ', birthZone: 'motherName', enrollZone: null };
+    case 'motherVillage':
+    case 'motherCommune':
+    case 'motherDistrict':
+    case 'motherProvince':
+      return { label: 'ទីកំណើត ម្ដាយ', birthZone: 'motherAddress', enrollZone: null };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Strictly validate and pad a Gemini [ymin, xmin, ymax, xmax] (0..1000) box.
+ * Returns null if malformed, too tiny, or unreasonably tall (so template fallback takes over cleanly).
+ */
+export function sanitizeNormalizedBox(rawBox, { padY = 20, padX = 20 } = {}) {
+  if (!Array.isArray(rawBox) || rawBox.length !== 4) return null;
+  const nums = rawBox.map((v) => Number(v));
+  if (nums.some((n) => !Number.isFinite(n))) return null;
+  let [y0, x0, y1, x1] = nums;
+  if (y1 < y0) [y0, y1] = [y1, y0];
+  if (x1 < x0) [x0, x1] = [x1, x0];
+  if (y0 < 0 || x0 < 0 || y1 > 1005 || x1 > 1005) return null;
+  const h = y1 - y0;
+  const w = x1 - x0;
+  if (h < 14 || w < 45 || h > 360) return null;
+  return [
+    Math.max(0, Math.round(y0 - padY)),
+    Math.max(0, Math.round(x0 - padX)),
+    Math.min(1000, Math.round(y1 + padY)),
+    Math.min(1000, Math.round(x1 + padX))
+  ];
+}
+
+const MULTILINE_ZONE_KEYS = new Set(['birthplace', 'fatherAddress', 'motherAddress', 'phones']);
+const SINGLE_LINE_ENROLL_KEYS = new Set(['name', 'nameLatin', 'dob', 'temple', 'monkDocNo', 'guardianPhone', 'abbotPhone']);
+
+function sanitizeZoneMap(rawMap, allowedKeys, { role = 'birth' } = {}) {
+  if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return {};
+  const out = {};
+  for (const key of allowedKeys) {
+    let raw = rawMap[key];
+    // Top-line anchor guard: if AI accidentally grabbed multi-line address/doc rows underneath a
+    // single-line enrollment field (e.g. `temple` grabbing temple address + monkDocNo), keep ONLY the top line!
+    if (role === 'enroll' && SINGLE_LINE_ENROLL_KEYS.has(key) && Array.isArray(raw) && raw.length === 4) {
+      const nums = raw.map((v) => Number(v));
+      if (nums.every((n) => Number.isFinite(n))) {
+        let [ry0, rx0, ry1, rx1] = nums;
+        if (ry1 < ry0) [ry0, ry1] = [ry1, ry0];
+        if (rx1 < rx0) [rx0, rx1] = [rx1, rx0];
+        if (ry1 - ry0 > 74) {
+          raw = [ry0, rx0, ry0 + 52, rx1];
+        }
+      }
+    }
+
+    const padY = MULTILINE_ZONE_KEYS.has(key) ? 28 : 18;
+    const padX = key === 'temple' ? 36 : MULTILINE_ZONE_KEYS.has(key) ? 18 : 20;
+    const clean = sanitizeNormalizedBox(raw, { padY, padX });
+    if (!clean) continue;
+
+    // Column guard for Birth Certificate Father vs Mother cells so one parent never bleeds across both columns
+    if (role === 'birth') {
+      if ((key === 'fatherName' || key === 'fatherAddress') && clean[1] < 540 && clean[3] > 780) {
+        clean[3] = 708;
+      } else if ((key === 'motherName' || key === 'motherAddress') && clean[3] > 720 && clean[1] < 480) {
+        clean[1] = 625;
+      }
+    }
+    out[key] = clean;
+  }
+  return out;
+}
+
+const BIRTH_BOX_KEYS = ['name', 'nameLatin', 'dob', 'birthplace', 'fatherName', 'fatherAddress', 'motherName', 'motherAddress'];
+const ENROLL_BOX_KEYS = ['name', 'nameLatin', 'dob', 'birthplace', 'temple', 'monkDocNo', 'guardianPhone', 'abbotPhone', 'phones'];
+
+export function sanitizeFieldBoxes(rawFieldBoxes, { defaultRole = 'birth', swappedOrder = false } = {}) {
+  if (!rawFieldBoxes || typeof rawFieldBoxes !== 'object') {
+    return { birth: {}, enroll: {} };
+  }
+  const hasNested =
+    (rawFieldBoxes.birth && typeof rawFieldBoxes.birth === 'object') ||
+    (rawFieldBoxes.enroll && typeof rawFieldBoxes.enroll === 'object');
+
+  if (hasNested) {
+    const rawBirth = swappedOrder ? rawFieldBoxes.enroll : rawFieldBoxes.birth;
+    const rawEnroll = swappedOrder ? rawFieldBoxes.birth : rawFieldBoxes.enroll;
+    return {
+      birth: sanitizeZoneMap(rawBirth, BIRTH_BOX_KEYS, { role: 'birth' }),
+      enroll: sanitizeZoneMap(rawEnroll, ENROLL_BOX_KEYS, { role: 'enroll' })
+    };
+  }
+
+  // Flat fallback if model returned { name: [...], dob: [...] } directly on a single-sheet scan
+  if (defaultRole === 'enroll') {
+    return { birth: {}, enroll: sanitizeZoneMap(rawFieldBoxes, ENROLL_BOX_KEYS, { role: 'enroll' }) };
+  }
+  return { birth: sanitizeZoneMap(rawFieldBoxes, BIRTH_BOX_KEYS, { role: 'birth' }), enroll: {} };
+}
+
 function stripAdminPrefix(raw = '', type = 'village') {
   let s = cleanText(raw).replace(/^[:៖\-–—.,\s]+/, '').trim();
   if (!s || /^[-–—.…_]+$/.test(s)) return '';
@@ -864,6 +1043,7 @@ function buildBirthCertPrompt(referenceYear = 2026) {
     '  "motherCommune": "ឃុំ/សង្កាត់របស់ម្ដាយ (គ្មានពាក្យ ឃុំ/សង្កាត់)",',
     '  "motherDistrict": "ស្រុក/ក្រុង/ខណ្ឌរបស់ម្ដាយ (គ្មានពាក្យ ស្រុក/ក្រុង/ខណ្ឌ)",',
     '  "motherProvince": "រាជធានី/ខេត្តរបស់ម្ដាយ (គ្មានពាក្យ ខេត្ត/រាជធានី)",',
+    '  "fieldBoxes": { "birth": { "name": [ymin,xmin,ymax,xmax], "dob": [ymin,xmin,ymax,xmax], "birthplace": [ymin,xmin,ymax,xmax], "fatherName": [ymin,xmin,ymax,xmax], "fatherAddress": [ymin,xmin,ymax,xmax], "motherName": [ymin,xmin,ymax,xmax], "motherAddress": [ymin,xmin,ymax,xmax] } },',
     '  "confidence": 0.95',
     '}',
     'ក្បួនដាច់ខាត៖',
@@ -871,7 +1051,7 @@ function buildBirthCertPrompt(referenceYear = 2026) {
     '២. ហាមច្រឡំកាលបរិច្ឆេទ៖ dob ត្រូវជា «ថ្ងៃ ខែ ឆ្នាំកំណើតរបស់ទារក» មិនមែនថ្ងៃកំណើតឪពុក/ម្ដាយ និងមិនមែនថ្ងៃចុះហត្ថលេខាឃុំ/សង្កាត់នៅខាងក្រោមក្រដាសទេ! បើសំបុត្រសរសេរជាអក្សរខ្មែរ (ឧ. "ថ្ងៃទីដប់ប្រាំ ខែមេសា ឆ្នាំពីរពាន់ដប់ប្រាំ") ត្រូវបម្លែងជាលេខអារ៉ាប់ DD/MM/YYYY ឱ្យត្រឹមត្រូវ ១០០% ("15/04/2015")។',
     '៣. ពិនិត្យតួអក្សរខ្មែរ ជើងអក្សរ (្) និងស្រៈ ក្នុងឈ្មោះ និងឈ្មោះភូមិ/ឃុំ/ស្រុក/ខេត្ត ឱ្យត្រឹមត្រូវបំផុតតាមអក្សរពិត (ផ្ទៀងផ្ទាត់រូបពេញ និងរូបពង្រីកទី ២)។',
     '៤. បើសំបុត្រកំណើតសរសេរតែ «ឃុំ/ស្រុក/ខេត្ត» ដោយគ្មាន «ភូមិ» ដាក់ village = "" (ហាមបង្កើតឈ្មោះភូមិខ្លួនឯង)។',
-    `៥. ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear} — ត្រូវប្រាកដថាឆ្នាំកំណើតរបស់ទារកសមហេតុផល (ជាទូទៅ ២០០០–២០២៣)។`
+    `៥. ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear} — ត្រូវប្រាកដថាឆ្នាំកំណើតរបស់ទារកសមហេតុផល (ជាទូទៅ ២០០០–២០២៣)។ សម្រាប់ fieldBoxes.birth ដាក់កូអរដោណេ [ymin,xmin,ymax,xmax] មាត្រដ្ឋាន 0-1000 លើ «រូបទី ១ (ឯកសារពេញសន្លឹក)» ឱ្យចំប្រឡោះអក្សរពិត (fatherName/fatherAddress គ្របតែជួរឈរឪពុកខាងឆ្វេង និងគ្របអស់ទាំង ២ បន្ទាត់ ភូមិ/ឃុំ/ស្រុក/ខេត្ត; motherName/motherAddress គ្របតែជួរឈរម្ដាយខាងស្ដាំ; ប្រឡោះណាគ្មានដាក់ null)។`
   ].join('\n');
 }
 
@@ -927,6 +1107,7 @@ function buildEnrollFormPrompt(referenceYear = 2026) {
     '  "studyPlace": "ឈ្មោះវត្តស្នាក់នៅសិក្សា (ឧ. វត្តខេមវ័ន (បឹងស្នាយ))",',
     '  "guardianPhone": "លេខទូរស័ព្ទអាណាព្យាបាល ជាលេខអារ៉ាប់ (បើមានច្រើនផ្តាច់ដោយ , ឬទទេបើគ្មាន)",',
     '  "abbotPhone": "លេខទូរស័ព្ទព្រះចៅអធិការវត្ត ជាលេខអារ៉ាប់គ្រប់ខ្ទង់ (បើមាន ២ លេខ ផ្តាច់ដោយ ,)",',
+    '  "fieldBoxes": { "enroll": { "name": [ymin,xmin,ymax,xmax], "dob": [ymin,xmin,ymax,xmax], "birthplace": [ymin,xmin,ymax,xmax], "temple": [ymin,xmin,ymax,xmax], "monkDocNo": [ymin,xmin,ymax,xmax], "guardianPhone": [ymin,xmin,ymax,xmax], "abbotPhone": [ymin,xmin,ymax,xmax] } },',
     '  "confidence": 0.95',
     '}',
     'ក្បួនដាច់ខាត៖',
@@ -934,7 +1115,7 @@ function buildEnrollFormPrompt(referenceYear = 2026) {
     '២. ប្រយ័ត្នបំបែកទីកន្លែងកំណើត (ជួរទី ២-៣ ក្រោយ ថ្ងៃខែឆ្នាំកំណើត) ឱ្យដាច់ពី អាសយដ្ឋានវត្តបួស (ជួរទី ៥-៦ ក្រោយ នៅវត្ត...)។',
     '៣. លេខទូរស័ព្ទ និងលេខសង្ឃដីកា ត្រូវរក្សាគ្រប់ខ្ទង់ឱ្យត្រឹមត្រូវ ១០០% (បម្លែងលេខខ្មែរ ០-៩ ទៅលេខអារ៉ាប់ 0-9) ហាមកាត់ខ្ទង់ចោល។',
     '៤. បើមានប្រអប់ធីក ☑ ភិក្ខុ ឬ សាមណេរ សូមដាក់ rawGender = "បព្វជិត"។',
-    `៥. ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear}។`
+    `៥. ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear}។ សម្រាប់ fieldBoxes.enroll ដាក់កូអរដោណេ [ymin,xmin,ymax,xmax] មាត្រដ្ឋាន 0-1000 លើ «រូបទី ១ (ឯកសារពេញសន្លឹក)» ជុំវិញជួរអក្សរនីមួយៗ (ប្រយ័ត្ន៖ temple យកតែ ១ បន្ទាត់ «បាន ... វស្សា នៅវត្ត...» ប៉ុណ្ណោះ ហាមគ្របជួរឃុំ/ស្រុក/សង្ឃដីកាខាងក្រោម; ប្រឡោះណាគ្មានដាក់ null)។`
   ].join('\n');
 }
 
@@ -983,13 +1164,14 @@ function buildAutoStudentDocPrompt(referenceYear = 2026) {
     '  "studyPlace": "វត្តស្នាក់នៅសិក្សា (បើមាន)",',
     '  "guardianPhone": "លេខទូរស័ព្ទអាណាព្យាបាល គ្រប់ខ្ទង់ (បើមាន)",',
     '  "abbotPhone": "លេខទូរស័ព្ទព្រះចៅអធិការវត្ត គ្រប់ខ្ទង់ (បើមានច្រើនផ្តាច់ដោយ ,)",',
+    '  "fieldBoxes": { "name": [ymin,xmin,ymax,xmax], "dob": [ymin,xmin,ymax,xmax], "birthplace": [ymin,xmin,ymax,xmax], "temple": [ymin,xmin,ymax,xmax], "phones": [ymin,xmin,ymax,xmax], "fatherName": [ymin,xmin,ymax,xmax], "fatherAddress": [ymin,xmin,ymax,xmax], "motherName": [ymin,xmin,ymax,xmax], "motherAddress": [ymin,xmin,ymax,xmax] },',
     '  "confidence": 0.95',
     '}',
     'ក្បួនដាច់ខាត៖',
     '១. សម្រាប់សំបុត្រកំណើត៖ ស្រង់តែព័ត៌មានទារក/សាមីខ្លួនខាងលើសម្រាប់ឈ្មោះ ថ្ងៃកំណើត និងទីកន្លែងកំណើត (កុំច្រឡំឪពុកម្ដាយ ឬថ្ងៃចុះហត្ថលេខា)។',
     '២. សម្រាប់ពាក្យសុំចុះឈ្មោះ៖ អានអក្សរដៃពិត បំបែកទីកន្លែងកំណើតឱ្យដាច់ពីអាសយដ្ឋានវត្តបួស និងរក្សាលេខទូរស័ព្ទ/លេខសង្ឃដីកាឱ្យគ្រប់ខ្ទង់ ១០០%។',
     '៣. ហាមបង្កើត ឬស្មានទិន្នន័យដែលគ្មានលើក្រដាស — បើទទេដាក់ ""។',
-    `៤. ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear}។`
+    `៤. ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear}។ សម្រាប់ fieldBoxes ដាក់កូអរដោណេ [ymin,xmin,ymax,xmax] មាត្រដ្ឋាន 0-1000 លើ «រូបទី ១ (ឯកសារពេញសន្លឹក)» ជុំវិញប្រឡោះអក្សរពិត។`
   ].join('\n');
 }
 
@@ -1041,6 +1223,10 @@ function buildPairedStudentDocsPrompt(referenceYear = 2026) {
     '  "studyPlace": "ឈ្មោះវត្តស្នាក់នៅសិក្សា (ត្រង់ «ជាសមណៈសិស្ស/និស្សិត នៅ ...»)",',
     '  "guardianPhone": "លេខទូរស័ព្ទអាណាព្យាបាល គ្រប់ខ្ទង់ជាលេខអារ៉ាប់ (បើទទេដាក់ \"\")",',
     '  "abbotPhone": "លេខទូរស័ព្ទព្រះចៅអធិការវត្ត គ្រប់ខ្ទង់ជាលេខអារ៉ាប់ (បើទទេដាក់ \"\")",',
+    '  "fieldBoxes": {',
+    '    "enroll": { "name": [ymin,xmin,ymax,xmax], "dob": [ymin,xmin,ymax,xmax], "birthplace": [ymin,xmin,ymax,xmax], "temple": [ymin,xmin,ymax,xmax], "monkDocNo": [ymin,xmin,ymax,xmax], "guardianPhone": [ymin,xmin,ymax,xmax], "abbotPhone": [ymin,xmin,ymax,xmax] },',
+    '    "birth": { "name": [ymin,xmin,ymax,xmax], "dob": [ymin,xmin,ymax,xmax], "birthplace": [ymin,xmin,ymax,xmax], "fatherName": [ymin,xmin,ymax,xmax], "fatherAddress": [ymin,xmin,ymax,xmax], "motherName": [ymin,xmin,ymax,xmax], "motherAddress": [ymin,xmin,ymax,xmax] }',
+    '  },',
     '  "confidence": 0.96',
     '}',
     'ក្បួនដាច់ខាត ៧ ចំណុច (ត្រូវគោរព ១០០%)៖',
@@ -1051,7 +1237,8 @@ function buildPairedStudentDocsPrompt(referenceYear = 2026) {
     '៥. **អានព្យញ្ជនៈខ្មែរ ទឹកប៊ិចខៀវ និងឈ្មោះវត្តឱ្យច្បាស់តាមរូបពង្រីក**៖ ពិនិត្យអក្សរព្រីនលើសំបុត្រកំណើត និងផ្ទៀងនឹងទឹកប៊ិចដៃលើពាក្យចូលរៀនឱ្យច្បាស់លាស់ (ប្រយ័ត្នអក្សរស្រដៀងគ្នា៖ ម vs ធ, ស vs ន, ឡ vs ញ, ធ vs ដ vs ទ, ក vs គ, ឆ vs ថ) — លើពាក្យចូលរៀនសូមផ្ដោតលើទឹកប៊ិចសរសេរដៃ កុំឱ្យចុចៗខ្មៅក្រោមបន្ទាត់រំខានការអានឈ្មោះសិស្ស ឈ្មោះវត្តបួស (templeName) និងវត្តស្នាក់នៅ (studyPlace)។',
     '៦. **បំបែកអាសយដ្ឋាន ៣ ផ្នែកឱ្យដាច់ពីគ្នា**៖ (ក) ទីកន្លែងកំណើតទារកខាងលើសំបុត្រកំណើត → village/commune/district/province; (ខ) ទីកន្លែងកំណើតឪពុក (ប្រឡោះក្រោមឆ្វេងសំបុត្រកំណើត — មើលលើរូបពង្រីកផ្នែកឪពុកម្ដាយ) → fatherVillage/fatherCommune/fatherDistrict/fatherProvince និងទីកន្លែងកំណើតម្ដាយ (ប្រឡោះក្រោមស្ដាំសំបុត្រកំណើត — អានយ៉ាងហ្មត់ចត់លើរូបពង្រីកផ្នែកឪពុកម្ដាយ ដោយប្រៀបធៀបនឹងខេត្ត/ស្រុក/ឃុំលើពាក្យសុំចូលរៀនបើរាងព្រិល) → motherVillage/motherCommune/motherDistrict/motherProvince; (គ) អាសយដ្ឋានវត្តបួសលើពាក្យចូលរៀន → templeVillage/templeCommune/templeDistrict/templeProvince។ ប្រឡោះណាគ្មានលើក្រដាសដាក់ "" ហាមស្មាន។',
     '៧. ប្រាប់ image1Role និង image2Role តាមការពិត (enroll_form ឬ birth_cert)។',
-    `៨. **ផ្ទៀងទិសរូបជាន់ទី ២ (image1RotateDeg / image2RotateDeg)**៖ បើរូបណាមួយឈរត្រង់ហើយដាក់ 0។ បើឃើញរូបណាមួយនៅផ្ដេក (90°/270°) ឬបញ្ច្រាសក្បាល 180° (ត្រាមូលនៅលើឆ្វេង ព្រះសង្ហារនៅក្រោម) ត្រូវដាក់មុំត្រូវបង្វិលតាមទ្រនិចនាឡិកា (90, 180, ឬ 270) ឱ្យច្បាស់! ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear}។`
+    `៨. **ផ្ទៀងទិសរូបជាន់ទី ២ (image1RotateDeg / image2RotateDeg)**៖ បើរូបណាមួយឈរត្រង់ហើយដាក់ 0។ បើឃើញរូបណាមួយនៅផ្ដេក (90°/270°) ឬបញ្ច្រាសក្បាល 180° (ត្រាមូលនៅលើឆ្វេង ព្រះសង្ហារនៅក្រោម) ត្រូវដាក់មុំត្រូវបង្វិលតាមទ្រនិចនាឡិកា (90, 180, ឬ 270) ឱ្យច្បាស់! ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear}។`,
+    '៩. **កូអរដោណេផ្ទៀងផ្ទាត់ (fieldBoxes)**៖ ដាក់ [ymin,xmin,ymax,xmax] មាត្រដ្ឋាន 0-1000 លើរូបពេញសន្លឹកនីមួយៗ (មិនមែនរូបពង្រីកទេ) — `fieldBoxes.enroll` យោងលើ «រូបទី ១ (ពាក្យសុំចុះឈ្មោះពេញសន្លឹក)» ដោយ `temple` យក **តែ ១ បន្ទាត់ «បាន ... វស្សា នៅវត្ត...»** (ហាមយកជួរឃុំ/ស្រុក/សង្ឃដីកាខាងក្រោម!) និង `fieldBoxes.birth` យោងលើ «រូបទី ២ (សំបុត្រកំណើតពេញសន្លឹក)» ដោយ `fatherAddress`/`motherAddress` គ្របអស់ទាំង ២ បន្ទាត់ (ភូមិ ឃុំ ស្រុក ខេត្ត) ហើយញែកជួរឈរឪពុក (ឆ្វេង) ដាច់ពីជួរឈរម្ដាយ (ស្ដាំ)។'
   ].join('\n');
 }
 
@@ -1150,6 +1337,10 @@ function normalizeParsedStudentScan(parsed, { referenceYear = 2026, monkMaleDefa
   const image1Role = cleanText(obj.image1Role || '').toLowerCase();
   const image2Role = cleanText(obj.image2Role || '').toLowerCase();
   const swappedOrder = image1Role === 'birth_cert' && image2Role === 'enroll_form';
+  const fieldBoxes = sanitizeFieldBoxes(obj.fieldBoxes, {
+    defaultRole: resolvedDocType === 'enroll_form' ? 'enroll' : 'birth',
+    swappedOrder
+  });
 
   return {
     docType: resolvedDocType,
@@ -1161,6 +1352,7 @@ function normalizeParsedStudentScan(parsed, { referenceYear = 2026, monkMaleDefa
           ? 'ពាក្យសុំចុះឈ្មោះ'
           : 'សំបុត្រកំណើត'),
     swappedOrder,
+    fieldBoxes,
     detectedGradeKey,
     rawGender,
     fatherName,

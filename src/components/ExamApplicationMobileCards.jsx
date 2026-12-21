@@ -1,6 +1,7 @@
 import React from 'react';
 import { Edit3, Trash2, Search, Plus, Users, Coins, CheckCircle2 } from 'lucide-react';
 import { EXAM_GENDERS } from '../utils/examApplicationBuilder';
+import { filterAndRankKhmerSearch } from '../utils/khmerPhoneticSearch';
 
 const GENDER_BADGE_STYLES = {
   'បព្វជិត': { bg: '#fef3c7', border: '#fcd34d', color: '#92400e' },
@@ -27,19 +28,17 @@ export default function ExamApplicationMobileCards({
   const activeClass = isClassTab ? examModel.classes[activeSubTab] : null;
   const { summary, feeIncome } = examModel;
 
-  const q = String(searchQuery || '').trim().toLowerCase();
+  const byGender = isClassTab
+    ? (activeClass?.rows || []).filter((r) => genderFilter === 'all' || r.gender === genderFilter)
+    : [];
   const filteredRows = isClassTab
-    ? (activeClass?.rows || []).filter((r) => {
-        if (genderFilter !== 'all' && r.gender !== genderFilter) return false;
-        if (!q) return true;
-        return (
-          String(r.name || '').toLowerCase().includes(q) ||
-          String(r.monkTitle || '').toLowerCase().includes(q) ||
-          String(r.pagoda || '').toLowerCase().includes(q) ||
-          String(r.commune || '').toLowerCase().includes(q) ||
-          String(r.note || '').toLowerCase().includes(q)
-        );
-      })
+    ? filterAndRankKhmerSearch(byGender, searchQuery, (r) => [
+        r.name,
+        r.monkTitle,
+        r.pagoda,
+        r.commune,
+        r.note
+      ])
     : [];
 
   return (

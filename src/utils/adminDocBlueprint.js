@@ -599,8 +599,10 @@ export function buildTeacherLeaveBlueprint(leave, { activeYear = '2026', useKhme
   const fGender = displayFillable(leave.gender, '...........');
   const fPosition = displayFillable(leave.position, '..................');
   const fSubject = displayFillable(leave.subjectOrClass, '...........................');
-  const rawDaysClean = cleanFillableInput(leave.daysCount).replace(/\s*ថ្ងៃ\s*$/, '').trim();
+  const rawDaysStr = cleanFillableInput(leave.daysCount).replace(/\s+/g, ' ').trim();
+  const rawDaysClean = useKhmerNumerals ? toKhmerDigits(rawDaysStr) : rawDaysStr;
   const isDaysBlank = !rawDaysClean;
+  const hasDaysUnit = !isDaysBlank && /ថ្ងៃ/.test(rawDaysClean);
   const cleanDays = rawDaysClean || '..........................';
   const fFromDate = displayFillable(leave.fromDate, 'ថ្ងៃទី................. ខែ.............. ឆ្នាំ២០..........');
   const fToDate = displayFillable(leave.toDate, 'ថ្ងៃទី......... ខែ............. ឆ្នាំ២០..............');
@@ -608,7 +610,12 @@ export function buildTeacherLeaveBlueprint(leave, { activeYear = '2026', useKhme
     leave.reason,
     '.....................................................................................................................។'
   );
-  const fApprovedDays = displayFillable(leave.approvedDaysText, '.........');
+  const rawApprovedClean = cleanFillableInput(leave.approvedDaysText).replace(/\s+/g, ' ').trim();
+  const fApprovedDays = displayFillable(
+    rawApprovedClean ? (useKhmerNumerals ? toKhmerDigits(rawApprovedClean) : rawApprovedClean) : '',
+    '.........'
+  );
+  const approvedHasDayUnit = Boolean(rawApprovedClean) && /ថ្ងៃ/.test(fApprovedDays);
   const fLunar = displayFillable(leave.lunarDate, blankLunar);
   const fSolar = displayFillable(leave.solarDate, blankSolarPlace);
   const isLeaveLunarDotted = isBlankOrDotPlaceholder(leave.lunarDate);
@@ -664,7 +671,7 @@ export function buildTeacherLeaveBlueprint(leave, { activeYear = '2026', useKhme
           isDaysBlank
             ? { text: cleanDays, kind: 'dotted' }
             : { text: cleanDays, kind: 'bold' },
-          { text: ` ថ្ងៃ គិតចាប់ពី ${fFromDate} ដល់ ${fToDate} ។`, kind: 'normal' }
+          { text: `${hasDaysUnit ? '' : ' ថ្ងៃ'} គិតចាប់ពី ${fFromDate} ដល់ ${fToDate} ។`, kind: 'normal' }
         ]
       },
       {
@@ -707,7 +714,7 @@ export function buildTeacherLeaveBlueprint(leave, { activeYear = '2026', useKhme
               { text: '................', kind: 'dottedMeta' }
             ]
           },
-          { text: `អនុញ្ញាតច្បាប់ចំនួន${fApprovedDays}ថ្ងៃ`, kind: 'dottedMeta', marginTop: 2 },
+          { text: `អនុញ្ញាតច្បាប់ចំនួន${fApprovedDays}${approvedHasDayUnit ? '' : 'ថ្ងៃ'}`, kind: 'dottedMeta', marginTop: 2 },
           { text: 'នាយកសាលា', kind: 'sigTitle', marginTop: 6 }
         ],
         rightLines: [

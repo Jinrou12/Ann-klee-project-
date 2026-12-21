@@ -27,6 +27,7 @@ import ReportSectionDrawer, { ReportEditModeBar } from './ReportSectionDrawer';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
 import { normalizeStudentNameKey } from '../utils/studentMaster';
+import { filterAndRankKhmerSearch } from '../utils/khmerPhoneticSearch';
 import {
   EXAM_CLASS_META,
   EXAM_GENDERS,
@@ -930,17 +931,10 @@ export default function ExamApplicationView({
   // PC filtered search matches (quick lookup above A4 sheet)
   const pcQuickMatches = useMemo(() => {
     if (!isClassTab || !activeClass) return [];
-    const q = String(searchQuery || '').trim().toLowerCase();
+    const q = String(searchQuery || '').trim();
     if (!q && genderFilter === 'all') return [];
-    return activeClass.rows.filter((r) => {
-      if (genderFilter !== 'all' && r.gender !== genderFilter) return false;
-      if (!q) return true;
-      return (
-        String(r.name || '').toLowerCase().includes(q) ||
-        String(r.monkTitle || '').toLowerCase().includes(q) ||
-        String(r.pagoda || '').toLowerCase().includes(q)
-      );
-    });
+    const byGender = activeClass.rows.filter((r) => genderFilter === 'all' || r.gender === genderFilter);
+    return filterAndRankKhmerSearch(byGender, q, (r) => [r.name, r.monkTitle, r.pagoda]);
   }, [isClassTab, activeClass, searchQuery, genderFilter]);
 
   const showMobileCards = isMobile && !mobilePreviewA4;

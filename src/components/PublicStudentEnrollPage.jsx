@@ -30,6 +30,7 @@ import {
 import A4SheetScaler from './A4SheetScaler';
 import OfficialStudentEnrollFormDocument from './OfficialStudentEnrollFormDocument';
 import PublicFormValidationPopup, { scrollAndFocusPublicField } from './PublicFormValidationPopup';
+import { filterAndRankKhmerSearch } from '../utils/khmerPhoneticSearch';
 import {
   fetchStudentEnrollConfig,
   fetchReturningStudentDirectory,
@@ -739,10 +740,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
   }, [unifiedRoster]);
 
   const filteredRoster = useMemo(() => {
-    const qRaw = String(rosterSearch || '').trim();
-    const qAscii = toArabicDigits(qRaw).toLowerCase();
-    const qCompact = qAscii.replace(/\s+/g, '');
-    return unifiedRoster.filter((s) => {
+    const byStatus = unifiedRoster.filter((s) => {
       if (rosterGradeFilter !== 'all' && s.gradeKey !== rosterGradeFilter) return false;
       if (rosterStatusFilter === 'mine' && !s.isOwnedByMe) return false;
       if (rosterStatusFilter === 'missing_personal' && s.checklist.personalDone) return false;
@@ -750,13 +748,13 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
       if (rosterStatusFilter === 'unpaid' && s.checklist.paidDone) return false;
       if (rosterStatusFilter === 'paid' && !s.checklist.paidDone) return false;
       if (rosterStatusFilter === 'complete' && !s.checklist.allDone) return false;
-      if (!qAscii) return true;
-      const nm = String(s.name || '').toLowerCase();
-      const nmCompact = nm.replace(/\s+/g, '');
-      const sid = toArabicDigits(String(s.studentId || '')).toLowerCase();
-      const gl = String(s.gradeLabel || '').toLowerCase();
-      return nm.includes(qAscii) || nmCompact.includes(qCompact) || (sid && sid.includes(qCompact)) || gl.includes(qAscii);
+      return true;
     });
+    return filterAndRankKhmerSearch(byStatus, rosterSearch, (s) => [
+      s.name,
+      s.studentId,
+      s.gradeLabel
+    ]);
   }, [unifiedRoster, rosterSearch, rosterGradeFilter, rosterStatusFilter]);
 
   const computedDobAge = useMemo(
@@ -768,20 +766,7 @@ export default function PublicStudentEnrollPage({ year = '2026', prefillCode = '
     if (matchedReturning || dismissedAutoMatch) return [];
     const qRaw = String(name || '').trim();
     if (qRaw.length < 2) return [];
-    const qAscii = toArabicDigits(qRaw).toLowerCase();
-    const qCompact = qAscii.replace(/\s+/g, '');
-    return unifiedRoster
-      .filter((s) => {
-        const sid = toArabicDigits(String(s.studentId || '')).toLowerCase();
-        const sName = String(s.name || '').toLowerCase();
-        const sCompact = sName.replace(/\s+/g, '');
-        return (
-          (sid && sid.includes(qCompact)) ||
-          sName.includes(qAscii) ||
-          sCompact.includes(qCompact)
-        );
-      })
-      .slice(0, 6);
+    return filterAndRankKhmerSearch(unifiedRoster, qRaw, (s) => [s.name, s.studentId]).slice(0, 6);
   }, [name, unifiedRoster, matchedReturning, dismissedAutoMatch]);
 
   const applyReturningStudentAutoFill = (stu, { preserveDraft = false } = {}) => {

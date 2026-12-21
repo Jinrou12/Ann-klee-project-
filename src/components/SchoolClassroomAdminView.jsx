@@ -22,6 +22,7 @@ import InternalRulesDocument from './InternalRulesDocument';
 import AnnualActionPlanDocument from './AnnualActionPlanDocument';
 import { computePcDockedLayout } from '../utils/pcDockedLayout';
 import { useDockedEditViewport } from '../utils/useDockedEditViewport';
+import { filterAndRankKhmerSearch } from '../utils/khmerPhoneticSearch';
 import {
   DOC_FONTS,
   DOC_TYPOGRAPHY,
@@ -1271,17 +1272,15 @@ export default function SchoolClassroomAdminView({
   );
 
   const filteredSchoolInv = useMemo(() => {
-    const q = String(searchQuery || '').trim().toLowerCase();
-    return (data.schoolInventory || []).filter((item) => {
-      if (roomFilter !== 'all' && item.location !== roomFilter) return false;
-      if (!q) return true;
-      return (
-        String(item.description || '').toLowerCase().includes(q) ||
-        String(item.category || '').toLowerCase().includes(q) ||
-        String(item.assetCode || '').toLowerCase().includes(q) ||
-        String(item.location || '').toLowerCase().includes(q)
-      );
-    });
+    const byRoom = (data.schoolInventory || []).filter(
+      (item) => roomFilter === 'all' || item.location === roomFilter
+    );
+    return filterAndRankKhmerSearch(byRoom, searchQuery, (item) => [
+      item.description,
+      item.category,
+      item.assetCode,
+      item.location
+    ]);
   }, [data.schoolInventory, roomFilter, searchQuery]);
 
   const totalSchoolUsd = useMemo(
@@ -1295,17 +1294,15 @@ export default function SchoolClassroomAdminView({
   );
 
   const filteredActionPlanActivities = useMemo(() => {
-    const q = String(searchQuery || '').trim().toLowerCase();
-    return (data.actionPlan?.activities || []).filter((item) => {
-      if (ownerFilter !== 'all' && String(item.owner || '').trim() !== ownerFilter) return false;
-      if (!q) return true;
-      return (
-        String(item.description || '').toLowerCase().includes(q) ||
-        String(item.owner || '').toLowerCase().includes(q) ||
-        String(item.note || '').toLowerCase().includes(q) ||
-        String(item.no || '').toLowerCase().includes(q)
-      );
-    });
+    const byOwner = (data.actionPlan?.activities || []).filter(
+      (item) => ownerFilter === 'all' || String(item.owner || '').trim() === ownerFilter
+    );
+    return filterAndRankKhmerSearch(byOwner, searchQuery, (item) => [
+      item.description,
+      item.owner,
+      item.note,
+      item.no
+    ]);
   }, [data.actionPlan, ownerFilter, searchQuery]);
 
   const activeClassInvItems = data.classInventories?.[classInvKey] || [];

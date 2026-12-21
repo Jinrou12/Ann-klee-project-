@@ -11,6 +11,8 @@
     { "source": "/cert/:year", "destination": "/index.html" },
     { "source": "/certificate", "destination": "/index.html" },
     { "source": "/certificate/:year", "destination": "/index.html" },
+    { "source": "/dayoff", "destination": "/index.html" },
+    { "source": "/dayoff/:year", "destination": "/index.html" },
     { "source": "/leave", "destination": "/index.html" },
     { "source": "/leave/:year", "destination": "/index.html" },
     { "source": "/enroll", "destination": "/index.html" },

@@ -51,7 +51,8 @@ import {
   buildPublicTeacherHrUrl,
   fetchTeacherHrConfig,
   saveTeacherHrConfig,
-  deleteOnlineTeacherSubmission
+  deleteOnlineTeacherSubmission,
+  formatLeaveDaysPhrase
 } from '../utils/teacherOnlineIntake';
 import {
   uploadPortrait4x6ToStorage,
@@ -1460,7 +1461,7 @@ export default function TeacherHrLeaveView({
             )}
             {editor?.type === 'leave' && activeEditSection === 'leave_detail' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div><label style={labelStyle}>ចំនួនថ្ងៃ</label><input type="text" placeholder="ឧ. ២" value={editor.form.daysCount || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, daysCount: e.target.value } }))} style={inputStyle} /></div>
+                <div><label style={labelStyle}>ចំនួនថ្ងៃ</label><input type="text" placeholder="ឧ. ០២, ១.៥, កន្លះថ្ងៃ, ១ថ្ងៃកន្លះ" value={editor.form.daysCount || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, daysCount: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>ចាប់ពីថ្ងៃ</label><input type="text" placeholder="ឧ. ថ្ងៃទី១៥ ខែសីហា ឆ្នាំ២០២៦" value={editor.form.fromDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, fromDate: e.target.value } }))} style={inputStyle} /></div>
                 <div><label style={labelStyle}>ដល់ថ្ងៃ</label><input type="text" placeholder="ឧ. ថ្ងៃទី១៦ ខែសីហា ឆ្នាំ២០២៦" value={editor.form.toDate || ''} onChange={(e) => setEditor((p) => ({ ...p, form: { ...p.form, toDate: e.target.value } }))} style={inputStyle} /></div>
                 <div>
@@ -1591,7 +1592,7 @@ export default function TeacherHrLeaveView({
                 </ReportEditableZone>
                 <ReportEditableZone editMode={canEdit && isEditing} canEdit={canEdit} sectionId="leave_detail" label="រយៈពេល & មូលហេតុ" activeSectionId={activeEditSection} onSelectSection={selectEditSection} isMobile>
                   <div style={{ fontSize: 13, color: '#1e293b', lineHeight: 1.75 }}>
-                    <div><strong>រយៈពេល៖</strong> {displayFillable(liveLeave.daysCount, '—')} ({displayFillable(liveLeave.fromDate, '—')} → {displayFillable(liveLeave.toDate, '—')})</div>
+                    <div><strong>រយៈពេល៖</strong> {formatLeaveDaysPhrase(liveLeave.daysCount) || displayFillable(liveLeave.daysCount, '—')} ({displayFillable(liveLeave.fromDate, '—')} → {displayFillable(liveLeave.toDate, '—')})</div>
                     <div><strong>មូលហេតុ៖</strong> <KhmerInlineFormatted text={displayFillable(liveLeave.reason, '—')} /></div>
                   </div>
                 </ReportEditableZone>

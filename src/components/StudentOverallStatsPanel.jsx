@@ -33,6 +33,7 @@ import {
 } from '../utils/documentTypographyStandard';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
 import { getLiveTodayKhmerDates } from '../utils/khmerCalendar';
+import { filterAndRankKhmerSearch } from '../utils/khmerPhoneticSearch';
 import { STATS_GRADES } from '../utils/studentOverallStatsEngine';
 
 const SIEMREAP_FONT = DOC_FONTS.SIEMREAP;
@@ -2409,24 +2410,16 @@ export default function StudentOverallStatsPanel({
   const filteredPaperRows = useMemo(() => {
     if (activePaper === 'summary' || activePaper === 'comparison') return [];
     const raw = stats.lists[activePaper] || [];
-    const q = toArabicDigits(String(searchText || '').trim()).toLowerCase();
-    const qCompact = q.replace(/\s+/g, '');
-    return raw.filter((s) => {
+    const byGrade = raw.filter((s) => {
       const gKey = paperMeta.isPrevYearList ? s.__prevGradeKey || s.__gradeKey : s.__gradeKey;
-      if (gradeFilter !== 'all' && gKey !== gradeFilter) return false;
-      if (!q) return true;
-      const nm = String(s.name || '').toLowerCase();
-      const sid = toArabicDigits(String(s.studentId || '')).toLowerCase();
-      const phone = toArabicDigits(String(s.guardianPhone || '')).toLowerCase();
-      const prov = String(s.province || '').toLowerCase();
-      return (
-        nm.includes(q) ||
-        nm.replace(/\s+/g, '').includes(qCompact) ||
-        (sid && sid.includes(qCompact)) ||
-        (phone && phone.includes(qCompact)) ||
-        prov.includes(q)
-      );
+      return gradeFilter === 'all' || gKey === gradeFilter;
     });
+    return filterAndRankKhmerSearch(byGrade, searchText, (s) => [
+      s.name,
+      s.studentId,
+      s.guardianPhone,
+      s.province
+    ]);
   }, [activePaper, stats.lists, paperMeta, gradeFilter, searchText]);
 
   const gradeFilterLabel =
