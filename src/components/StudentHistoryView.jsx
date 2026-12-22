@@ -28,7 +28,8 @@ import {
   RotateCcw,
   ChevronRight,
   ChevronDown,
-  Eye
+  Eye,
+  Scissors
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
 import MobileCustomSelect from './mobile/MobileCustomSelect';
@@ -77,6 +78,7 @@ import {
 } from '../utils/photoStorageService';
 import PhotoStorageAlertBanner from './PhotoStorageAlertBanner';
 import StudentPhotoGalleryModal from './StudentPhotoGalleryModal';
+import PortraitCropModal from './PortraitCropModal';
 import { normalizeStudentNameKey } from '../utils/studentMaster';
 import { buildSchoolHistoryModel, SCHOOL_HISTORY_STORAGE_KEY } from '../utils/schoolHistoryBuilder';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
@@ -1494,6 +1496,7 @@ export default function StudentHistoryView({
   const [photoGalleryOpen, setPhotoGalleryOpen] = useState(false);
   const [singlePhotoStudent, setSinglePhotoStudent] = useState(null);
   const [drawerPhotoBusy, setDrawerPhotoBusy] = useState(false);
+  const [drawerCropOpen, setDrawerCropOpen] = useState(false);
   const [drawerDocBusySlot, setDrawerDocBusySlot] = useState(null); // null | 'enrollForm' | 'birthCert'
   const [docLightbox, setDocLightbox] = useState(null); // { url, title, studentName } | null
   const drawerPhotoUploadRef = useRef(null);
@@ -1755,6 +1758,17 @@ export default function StudentHistoryView({
     [gradesData, gradeTab]
   );
   const activeGradeLabel = GRADE_TABS.find((t) => t.id === gradeTab)?.label || '';
+
+  const photoGalleryClassTabs = useMemo(
+    () =>
+      GRADE_TABS.map((gt) => ({
+        id: gt.id,
+        label: gt.label,
+        short: gt.short,
+        students: (gradesData[gt.id] || []).map((r) => ({ ...r, __gradeKey: gt.id }))
+      })),
+    [gradesData]
+  );
 
   const filteredRows = useMemo(() => {
     const byStatus = activeRows.filter((r) => statusFilter === 'all' || r.status === statusFilter);
@@ -2120,7 +2134,11 @@ export default function StudentHistoryView({
   const handleUpdateStudentPhoto = useCallback(
     (student, nextPhotoUrl) => {
       if (!student) return;
-      const gKey = gradeTab;
+      const gKey =
+        (student.__gradeKey && gradesData[student.__gradeKey] ? student.__gradeKey : null) ||
+        (student.__galleryClassId && gradesData[student.__galleryClassId] ? student.__galleryClassId : null) ||
+        GRADE_TABS.find((gt) => (gradesData[gt.id] || []).some((r) => r.id === student.id))?.id ||
+        gradeTab;
       const list = (gradesData[gKey] || []).map((r) =>
         r.id === student.id ? { ...r, photoUrl: nextPhotoUrl || '' } : r
       );
@@ -2135,6 +2153,28 @@ export default function StudentHistoryView({
       publishReturningStudentDirectory(activeYear, nextGrades).catch(() => {});
     },
     [gradeTab, gradesData, commitGrades, singlePhotoStudent, activeYear]
+  );
+
+  const handleUpdateStudentDocPhoto = useCallback(
+    (student, docField, nextPhotoUrl) => {
+      if (!student || (docField !== 'birthCertPhotoUrl' && docField !== 'enrollFormPhotoUrl')) return;
+      const gKey =
+        (student.__gradeKey && gradesData[student.__gradeKey] ? student.__gradeKey : null) ||
+        (student.__galleryClassId && gradesData[student.__galleryClassId] ? student.__galleryClassId : null) ||
+        GRADE_TABS.find((gt) => (gradesData[gt.id] || []).some((r) => r.id === student.id))?.id ||
+        gradeTab;
+      const list = (gradesData[gKey] || []).map((r) =>
+        r.id === student.id ? { ...r, [docField]: nextPhotoUrl || '' } : r
+      );
+      const nextGrades = { ...gradesData, [gKey]: list };
+      const label = docField === 'enrollFormPhotoUrl' ? 'ពាក្យសុំចុះឈ្មោះ' : 'សំបុត្រកំណើត';
+      commitGrades(
+        nextGrades,
+        nextPhotoUrl ? `បានរក្សាទុករូប${label} របស់ ${student.name}` : `បានលុបរូប${label} របស់ ${student.name}`
+      );
+      publishReturningStudentDirectory(activeYear, nextGrades).catch(() => {});
+    },
+    [gradeTab, gradesData, commitGrades, activeYear]
   );
 
   const handleDrawerPhotoPick = async (file) => {
@@ -2664,6 +2704,7 @@ export default function StudentHistoryView({
           secondaryPhoneOwner: p.secondaryPhoneOwner === 'parents' ? 'parents' : 'abbot',
           thirdPhone: toArabicDigits(String(p.thirdPhone || '')).trim(),
           thirdPhoneOwner: p.thirdPhoneOwner === 'parents' ? 'parents' : 'abbot',
+          photoUrl: String(p.photoUrl || '').trim(),
           enrollFormPhotoUrl: String(p.enrollFormPhotoUrl || '').trim(),
           birthCertPhotoUrl: String(p.birthCertPhotoUrl || '').trim()
         };
@@ -2721,6 +2762,7 @@ export default function StudentHistoryView({
             secondaryPhoneOwner: cur.secondaryPhone ? cur.secondaryPhoneOwner || 'abbot' : cleanPatch.secondaryPhoneOwner,
             thirdPhone: cur.thirdPhone || cleanPatch.thirdPhone || '',
             thirdPhoneOwner: cur.thirdPhone ? cur.thirdPhoneOwner || 'abbot' : cleanPatch.thirdPhoneOwner,
+            photoUrl: cur.photoUrl || cleanPatch.photoUrl || '',
             enrollFormPhotoUrl: cleanPatch.enrollFormPhotoUrl || cur.enrollFormPhotoUrl || '',
             birthCertPhotoUrl: cleanPatch.birthCertPhotoUrl || cur.birthCertPhotoUrl || ''
           };
@@ -6278,7 +6320,7 @@ export default function StudentHistoryView({
                         style={{ width: '100%', height: 62, padding: 0, borderRadius: 7, border: isValidPhotoSrc(form.photoUrl) ? '1.5px solid #0f766e' : '1px dashed #fb923c', background: '#ffffff', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9a3412', fontSize: 10.2, fontWeight: 700, cursor: 'pointer' }}
                       >
                         {isValidPhotoSrc(form.photoUrl) ? (
-                          <img src={form.photoUrl} alt="៤×៦" crossOrigin="anonymous" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                          <img src={form.photoUrl} alt="៤×៦" crossOrigin="anonymous" style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#f8fafc', display: 'block' }} />
                         ) : (
                           'គ្មានរូប ៤×៦'
                         )}
@@ -6308,6 +6350,38 @@ export default function StudentHistoryView({
                           </button>
                         )}
                       </div>
+                      {isValidPhotoSrc(form.enrollFormPhotoUrl) && (
+                        <button
+                          type="button"
+                          disabled={drawerPhotoBusy}
+                          onClick={() => setDrawerCropOpen(true)}
+                          title="កាត់យករូប ៤×៦ ចេញពីក្រដាសពាក្យសុំចុះឈ្មោះ"
+                          style={{
+                            width: '100%',
+                            height: 25,
+                            padding: '0 4px',
+                            borderRadius: 6,
+                            border: isValidPhotoSrc(form.photoUrl) ? '1px solid #5eead4' : 'none',
+                            background: isValidPhotoSrc(form.photoUrl)
+                              ? '#ffffff'
+                              : 'linear-gradient(135deg, #0d9488 0%, #059669 100%)',
+                            color: isValidPhotoSrc(form.photoUrl) ? '#0f766e' : '#ffffff',
+                            fontSize: 10.2,
+                            fontWeight: 800,
+                            fontFamily: 'inherit',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 3,
+                            cursor: drawerPhotoBusy ? 'wait' : 'pointer',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis'
+                          }}
+                        >
+                          <Scissors size={10.5} style={{ flexShrink: 0 }} /> កាត់ពីពាក្យ
+                        </button>
+                      )}
                     </div>
 
                     {/* Enroll Form & Birth Cert Slots */}
@@ -7537,16 +7611,34 @@ export default function StudentHistoryView({
           setPhotoGalleryOpen(false);
           setSinglePhotoStudent(null);
         }}
+        baseTitle="រូបថត ៤×៦ សមណសិស្ស"
         title={`រូបថត ៤×៦ សមណសិស្ស — ${activeGradeLabel}`}
         singleStudent={singlePhotoStudent}
         students={activeRows}
+        classTabs={photoGalleryClassTabs}
+        initialClassId={gradeTab}
         canEdit={canEdit}
         isMobile={isMobile}
         useKhmerNumerals={useKhmerNumerals}
         onUpdatePhoto={handleUpdateStudentPhoto}
+        onUpdateDocPhoto={handleUpdateStudentDocPhoto}
       />
 
       {/* Fullscreen Document Photo Lightbox (Enrollment Form / Birth Certificate) */}
+      {/* Interactive 4x6 Portrait Cropper from Saved Enrollment Form */}
+      <PortraitCropModal
+        isOpen={Boolean(drawerCropOpen && rowModal && isValidPhotoSrc(rowModal.form?.enrollFormPhotoUrl))}
+        sourceUrl={rowModal?.form?.enrollFormPhotoUrl || ''}
+        studentName={rowModal?.form?.name || ''}
+        isMobile={isMobile}
+        busy={drawerPhotoBusy}
+        onClose={() => setDrawerCropOpen(false)}
+        onConfirm={async ({ dataUrl }) => {
+          await handleDrawerPhotoPick(dataUrl);
+          setDrawerCropOpen(false);
+        }}
+      />
+
       {docLightbox && (
         <div
           className="no-print"

@@ -1178,11 +1178,11 @@ export default function App() {
                           : cur.thirdPhoneOwner || 'abbot',
                       photoUrl: rec.photoUrl || cur.photoUrl || '',
                       enrollFormPhotoUrl:
-                        typeof rec.enrollFormPhotoUrl === 'string'
+                        typeof rec.enrollFormPhotoUrl === 'string' && rec.enrollFormPhotoUrl.trim()
                           ? rec.enrollFormPhotoUrl
                           : cur.enrollFormPhotoUrl || '',
                       birthCertPhotoUrl:
-                        typeof rec.birthCertPhotoUrl === 'string'
+                        typeof rec.birthCertPhotoUrl === 'string' && rec.birthCertPhotoUrl.trim()
                           ? rec.birthCertPhotoUrl
                           : cur.birthCertPhotoUrl || '',
                       enrollFeePaid: Boolean(cur.enrollFeePaid),
@@ -2555,6 +2555,7 @@ export default function App() {
         };
 
         const makeProfileRow = (student, targetBKey, baseRow = null, markAsOld = false) => ({
+          ...(baseRow || {}),
           id: baseRow?.id || `prof-${targetBKey}-sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           name: student.name,
           gender: student.officialGender || (student.gender && student.gender !== 'សមណសិស្ស' ? student.gender : (baseRow?.gender || 'បព្វជិត')),
@@ -2587,6 +2588,14 @@ export default function App() {
           studentId: student.studentId !== undefined && student.studentId !== '' ? student.studentId : (baseRow?.studentId || ''),
           guardianPhone: student.guardianPhone !== undefined ? student.guardianPhone : (baseRow?.guardianPhone || ''),
           photoUrl: student.photoUrl !== undefined ? student.photoUrl : (baseRow?.photoUrl || ''),
+          enrollFormPhotoUrl:
+            student.enrollFormPhotoUrl !== undefined
+              ? student.enrollFormPhotoUrl
+              : (baseRow?.enrollFormPhotoUrl || ''),
+          birthCertPhotoUrl:
+            student.birthCertPhotoUrl !== undefined
+              ? student.birthCertPhotoUrl
+              : (baseRow?.birthCertPhotoUrl || ''),
           ...(baseRow?.onlineSubmissionId ? { onlineSubmissionId: baseRow.onlineSubmissionId, submittedVia: baseRow.submittedVia } : {}),
           ...(baseRow?.reEnrolledOnlineYear ? { reEnrolledOnlineYear: baseRow.reEnrolledOnlineYear, lastReturningSubId: baseRow.lastReturningSubId } : {}),
           ...(Array.isArray(baseRow?.mergedOnlineSubIds) && baseRow.mergedOnlineSubIds.length > 0 ? { mergedOnlineSubIds: baseRow.mergedOnlineSubIds } : {}),

@@ -12,7 +12,8 @@ import {
   Lock,
   ArrowLeftRight,
   Undo2,
-  SwitchCamera
+  SwitchCamera,
+  Scissors
 } from 'lucide-react';
 import { fileToBase64, rotateImageDataUrl } from '../utils/ocrCore';
 import {
@@ -20,10 +21,15 @@ import {
   organizeAndPairStagedSheets,
   calculateAgeFromDob
 } from '../utils/birthCertOcrEngine';
-import { uploadDocumentPhotoToStorage } from '../utils/photoStorageService';
+import {
+  uploadDocumentPhotoToStorage,
+  uploadPortrait4x6ToStorage
+} from '../utils/photoStorageService';
+import { processPortraitPhoto4x6 } from '../utils/teacherOnlineIntake';
 import { toKhmerDigits, toArabicDigits } from '../utils/khmerNumerals';
 import MobileCustomSelect from './mobile/MobileCustomSelect';
 import FieldProofLoupe from './FieldProofLoupe';
+import PortraitCropModal from './PortraitCropModal';
 
 const GRADE_OPTIONS = [
   { id: 'k', label: 'ថ្នាក់មត្តេយ្យ', short: 'មត្តេយ្យ' },
@@ -187,6 +193,7 @@ function createPairRecord({
     fromLiveCamera,
     enrollPhoto,
     birthCertPhoto,
+    portraitPhoto: null,
     docType: enrollPhoto && birthCertPhoto ? 'paired' : enrollPhoto ? 'enroll_form' : 'birth_cert',
     docKind:
       enrollPhoto && birthCertPhoto
@@ -292,6 +299,7 @@ export default function BirthCertificateScanPanel({
   const [lastSortBanner, setLastSortBanner] = useState('');
   const [highlightedCardId, setHighlightedCardId] = useState('');
   const [activeProof, setActiveProof] = useState(null); // { itemId, fieldKey, anchorEl } | null
+  const [cropTarget, setCropTarget] = useState(null); // { itemId } | null
   const proofBlurTimerRef = useRef(null);
 
   // Continuous Free-Order Live Camera Modal state (also supports 1-shot missing-slot capture!)
@@ -308,6 +316,8 @@ export default function BirthCertificateScanPanel({
   const slotFileInputRef = useRef(null);
   const slotCameraInputRef = useRef(null);
   const slotUploadTargetRef = useRef(null);
+  const portraitFileInputRef = useRef(null);
+  const portraitUploadTargetIdRef = useRef(null);
   const nativeCameraFallbackRef = useRef(null);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -538,6 +548,19 @@ export default function BirthCertificateScanPanel({
             status: curItem.defaultStatus || 'ថ្មី'
           };
 
+          const keepManualPortrait =
+            curItem.portraitPhoto &&
+            (curItem.portraitPhoto.source === 'upload' || curItem.portraitPhoto.source === 'manual_crop');
+          const nextPortrait = keepManualPortrait
+            ? curItem.portraitPhoto
+            : res.portraitPhotoDataUrl
+              ? {
+                  previewUrl: res.portraitPhotoDataUrl,
+                  source: 'auto_crop',
+                  box: res.portraitPhotoBox || null
+                }
+              : null;
+
           const updatedCard = {
             ...curItem,
             isPair: true,
@@ -548,6 +571,7 @@ export default function BirthCertificateScanPanel({
             error: '',
             enrollPhoto: nextEnroll,
             birthCertPhoto: nextBirth,
+            portraitPhoto: nextPortrait,
             docType: res.docType || (nextEnroll && nextBirth ? 'paired' : nextEnroll ? 'enroll_form' : 'birth_cert'),
             docKind:
               res.docKind ||
@@ -599,6 +623,12 @@ export default function BirthCertificateScanPanel({
               const mergedProfile = mergeTwoStudentProfiles(partner.profile, nextProfile, incomingIsBirth);
               const mergedEnroll = nextEnroll || getEnrollPhoto(partner);
               const mergedBirth = nextBirth || getBirthPhoto(partner);
+              const mergedPortrait =
+                (updatedCard.portraitPhoto?.source === 'upload' && updatedCard.portraitPhoto) ||
+                (partner.portraitPhoto?.source === 'upload' && partner.portraitPhoto) ||
+                updatedCard.portraitPhoto ||
+                partner.portraitPhoto ||
+                null;
               const mergedCard = {
                 ...partner,
                 isPair: true,
@@ -609,6 +639,7 @@ export default function BirthCertificateScanPanel({
                 error: '',
                 enrollPhoto: mergedEnroll,
                 birthCertPhoto: mergedBirth,
+                portraitPhoto: mergedPortrait,
                 docType: 'paired',
                 docKind: 'ពាក្យចូលរៀន + សំបុត្រកំណើត',
                 gradeKey: incomingIsBirth ? (partner.gradeKey || updatedCard.gradeKey) : (updatedCard.gradeKey || partner.gradeKey),
@@ -1074,6 +1105,7 @@ export default function BirthCertificateScanPanel({
           isPair: true,
           enrollPhoto: nextEnroll,
           birthCertPhoto: nextBirth,
+          portraitPhoto: it.portraitPhoto?.source === 'auto_crop' ? null : (it.portraitPhoto || null),
           fieldBoxes: {
             birth: it.fieldBoxes?.enroll || {},
             enroll: it.fieldBoxes?.birth || {}
@@ -1112,7 +1144,7 @@ export default function BirthCertificateScanPanel({
     const targetPhoto = slot === 'enroll' ? curEnroll : curBirth;
     if (!targetPhoto?.previewUrl) return;
 
-    const rot = await rotateImageDataUrl(targetPhoto.previewUrl, 90, 1600);
+    const rot = await rotateImageDataUrl(targetPhoto.previewUrl, 90, 2000);
     const updatedPhoto = {
       ...targetPhoto,
       previewUrl: rot?.dataUrl || targetPhoto.previewUrl,
@@ -1151,6 +1183,63 @@ export default function BirthCertificateScanPanel({
     setQueue((prev) => prev.filter((it) => it.id !== itemId));
     if (zoomTarget?.itemId === itemId) setZoomTarget(null);
     if (activeProof?.itemId === itemId) setActiveProof(null);
+    if (cropTarget?.itemId === itemId) setCropTarget(null);
+  };
+
+  const handlePickPortraitDigitalFile = async (rawFiles) => {
+    const targetId = portraitUploadTargetIdRef.current;
+    portraitUploadTargetIdRef.current = null;
+    if (!targetId || !canEdit) return;
+    const file = Array.from(rawFiles || []).find((f) => f && /^image\//i.test(f.type || 'image/jpeg'));
+    if (!file) return;
+    try {
+      const dataUrl = await processPortraitPhoto4x6(file, {
+        targetWidth: 390,
+        targetHeight: 480,
+        quality: 0.9
+      });
+      if (!dataUrl || !mountedRef.current) return;
+      setQueue((prev) =>
+        prev.map((it) =>
+          it.id === targetId
+            ? {
+                ...it,
+                portraitPhoto: {
+                  previewUrl: dataUrl,
+                  source: 'upload',
+                  box: null
+                }
+              }
+            : it
+        )
+      );
+    } catch {
+      // ignore invalid image
+    }
+  };
+
+  const handleClearPortraitPhoto = (itemId) => {
+    setQueue((prev) => prev.map((it) => (it.id === itemId ? { ...it, portraitPhoto: null } : it)));
+  };
+
+  const handleConfirmPortraitCrop = ({ dataUrl, box }) => {
+    if (!cropTarget?.itemId || !dataUrl) return;
+    const targetId = cropTarget.itemId;
+    setQueue((prev) =>
+      prev.map((it) =>
+        it.id === targetId
+          ? {
+              ...it,
+              portraitPhoto: {
+                previewUrl: dataUrl,
+                source: 'manual_crop',
+                box: box || null
+              }
+            }
+          : it
+      )
+    );
+    setCropTarget(null);
   };
 
   const openFieldProof = useCallback((itemId, fieldKey, el) => {
@@ -1177,6 +1266,7 @@ export default function BirthCertificateScanPanel({
     const trimmedName = String(item?.profile?.name || '').trim();
     const enrollPhoto = getEnrollPhoto(item);
     const birthPhoto = getBirthPhoto(item);
+    const portraitPhoto = normalizePhotoEntry(item?.portraitPhoto);
 
     const uploadSafe = async (dataUrl, suffix) => {
       if (!dataUrl) return '';
@@ -1191,9 +1281,23 @@ export default function BirthCertificateScanPanel({
       }
     };
 
-    const [enrollFormPhotoUrl, birthCertPhotoUrl] = await Promise.all([
+    const uploadPortraitSafe = async (dataUrl) => {
+      if (!dataUrl) return '';
+      try {
+        const res = await uploadPortrait4x6ToStorage(dataUrl, {
+          category: 'students',
+          entityHint: 'scan_portrait'
+        });
+        return res?.publicUrl || '';
+      } catch {
+        return '';
+      }
+    };
+
+    const [enrollFormPhotoUrl, birthCertPhotoUrl, photoUrl] = await Promise.all([
       uploadSafe(enrollPhoto?.previewUrl, 'enroll'),
-      uploadSafe(birthPhoto?.previewUrl, 'birthcert')
+      uploadSafe(birthPhoto?.previewUrl, 'birthcert'),
+      uploadPortraitSafe(portraitPhoto?.previewUrl)
     ]);
 
     return {
@@ -1231,6 +1335,7 @@ export default function BirthCertificateScanPanel({
         guardianPhone: toArabicDigits(String(item.profile.guardianPhone || '')).trim(),
         secondaryPhone: toArabicDigits(String(item.profile.secondaryPhone || '')).trim(),
         thirdPhone: toArabicDigits(String(item.profile.thirdPhone || '')).trim(),
+        ...(photoUrl ? { photoUrl } : {}),
         ...(enrollFormPhotoUrl ? { enrollFormPhotoUrl } : {}),
         ...(birthCertPhotoUrl ? { birthCertPhotoUrl } : {})
       }
@@ -1298,15 +1403,18 @@ export default function BirthCertificateScanPanel({
   };
 
   const zoomItem = zoomTarget ? queue.find((it) => it.id === zoomTarget.itemId) : null;
-  const proofItem = activeProof && !zoomTarget && !cameraOpen
+  const cropItem = cropTarget ? queue.find((it) => it.id === cropTarget.itemId) : null;
+  const proofItem = activeProof && !zoomTarget && !cameraOpen && !cropTarget
     ? queue.find((it) => it.id === activeProof.itemId && !it.saved && it.status !== 'scanning')
     : null;
   const zoomPhoto = zoomItem
     ? zoomTarget.slot === 'sheet'
       ? normalizePhotoEntry(zoomItem.photo)
-      : zoomTarget.slot === 'enroll'
-        ? getEnrollPhoto(zoomItem)
-        : getBirthPhoto(zoomItem)
+      : zoomTarget.slot === 'portrait'
+        ? normalizePhotoEntry(zoomItem.portraitPhoto)
+        : zoomTarget.slot === 'enroll'
+          ? getEnrollPhoto(zoomItem)
+          : getBirthPhoto(zoomItem)
     : null;
   const scanningCount = queue.filter((it) => it.status === 'scanning').length;
 
@@ -1436,6 +1544,16 @@ export default function BirthCertificateScanPanel({
         capture="environment"
         onChange={(e) => {
           handleReplaceSlotFile(e.target.files);
+          e.target.value = '';
+        }}
+        style={{ display: 'none' }}
+      />
+      <input
+        ref={portraitFileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={(e) => {
+          handlePickPortraitDigitalFile(e.target.files);
           e.target.value = '';
         }}
         style={{ display: 'none' }}
@@ -2486,6 +2604,170 @@ export default function BirthCertificateScanPanel({
                     )}
                   </div>
                 ))}
+
+                {/* 3rd Slot: Auto-Extracted or Digital 4x6 Portrait Preview */}
+                {(() => {
+                  const portraitPhoto = normalizePhotoEntry(item.portraitPhoto);
+                  const hasPortrait = Boolean(portraitPhoto?.previewUrl);
+                  const sourceBadge =
+                    portraitPhoto?.source === 'upload'
+                      ? 'រូប Digital'
+                      : portraitPhoto?.source === 'manual_crop'
+                        ? 'កែស៊ុម ✓'
+                        : isMobile
+                          ? 'កាត់ពីពាក្យចូលរៀន ✓'
+                          : 'កាត់ពីពាក្យ ✓';
+                  return (
+                    <div
+                      style={{
+                        gridColumn: isMobile ? '1 / -1' : undefined,
+                        borderRadius: 12,
+                        border: `1.5px solid ${hasPortrait ? '#6ee7b7' : '#e2e8f0'}`,
+                        background: hasPortrait ? '#ecfdf5' : '#f8fafc',
+                        padding: 7,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8
+                      }}
+                    >
+                      <button
+                        type="button"
+                        disabled={!hasPortrait}
+                        onClick={() => hasPortrait && setZoomTarget({ itemId: item.id, slot: 'portrait' })}
+                        style={{
+                          width: 52,
+                          height: 64,
+                          padding: 0,
+                          borderRadius: 8,
+                          border: hasPortrait ? '1.5px solid #059669' : '1.5px dashed #cbd5e1',
+                          background: '#ffffff',
+                          overflow: 'hidden',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: '#94a3b8',
+                          fontSize: 10,
+                          fontWeight: 700,
+                          cursor: hasPortrait ? 'zoom-in' : 'default',
+                          flexShrink: 0
+                        }}
+                      >
+                        {hasPortrait ? (
+                          <img
+                            src={portraitPhoto.previewUrl}
+                            alt="រូប ៤×៦"
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          />
+                        ) : (
+                          '៤×៦'
+                        )}
+                      </button>
+
+                      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                          <span style={{ fontSize: 11.2, fontWeight: 800, color: hasPortrait ? '#065f46' : '#475569' }}>
+                            រូបថត ៤×៦
+                          </span>
+                          <span
+                            style={{
+                              fontSize: 9.8,
+                              fontWeight: 800,
+                              padding: '1px 6px',
+                              borderRadius: 999,
+                              background: hasPortrait ? '#d1fae5' : '#f1f5f9',
+                              color: hasPortrait ? '#047857' : '#64748b',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            {isScanning ? 'កំពុងកាត់...' : hasPortrait ? sourceBadge : 'គ្មានរូប'}
+                          </span>
+                        </div>
+
+                        {!isSaved && !isScanning && (
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                            {enrollPhoto && (
+                              <button
+                                type="button"
+                                onClick={() => setCropTarget({ itemId: item.id })}
+                                style={{
+                                  flex: 1,
+                                  minWidth: 68,
+                                  height: 26,
+                                  padding: '0 7px',
+                                  borderRadius: 7,
+                                  border: hasPortrait ? '1px solid #059669' : 'none',
+                                  background: hasPortrait ? '#ffffff' : '#0f766e',
+                                  color: hasPortrait ? '#047857' : '#ffffff',
+                                  fontSize: 10.6,
+                                  fontWeight: 800,
+                                  fontFamily: 'inherit',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: 3,
+                                  cursor: 'pointer',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                <Scissors size={11} />
+                                {hasPortrait ? 'កែស៊ុម' : 'កាត់ពីពាក្យ'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                portraitUploadTargetIdRef.current = item.id;
+                                portraitFileInputRef.current?.click();
+                              }}
+                              title="ដាក់រូប Digital ៤×៦ ពីម៉ាស៊ីន"
+                              style={{
+                                height: 26,
+                                padding: '0 7px',
+                                borderRadius: 7,
+                                border: '1px solid #cbd5e1',
+                                background: '#ffffff',
+                                color: '#334155',
+                                fontSize: 10.6,
+                                fontWeight: 700,
+                                fontFamily: 'inherit',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 3,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              <Upload size={10.5} /> ដូរ
+                            </button>
+                            {hasPortrait && (
+                              <button
+                                type="button"
+                                onClick={() => handleClearPortraitPhoto(item.id)}
+                                title="លុបរូប ៤×៦ នេះ"
+                                style={{
+                                  width: 26,
+                                  height: 26,
+                                  borderRadius: 7,
+                                  border: '1px solid #fecaca',
+                                  background: '#fef2f2',
+                                  color: '#dc2626',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  cursor: 'pointer',
+                                  flexShrink: 0
+                                }}
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Right/Bottom: Unified Editable Student Profile Form */}
@@ -3300,7 +3582,13 @@ export default function BirthCertificateScanPanel({
 
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 }}>
                       <div style={{ fontSize: 11.4, color: '#0369a1', fontWeight: 600 }}>
-                        💡 រក្សាទុកនឹងភ្ជាប់រូបឯកសារទាំង {fmtNum((enrollPhoto ? 1 : 0) + (birthPhoto ? 1 : 0))} សន្លឹកចូលសិស្សនេះ (មិនស្ទួន)
+                        {(() => {
+                          const hasP = Boolean(normalizePhotoEntry(item.portraitPhoto)?.previewUrl);
+                          const totalFiles = (enrollPhoto ? 1 : 0) + (birthPhoto ? 1 : 0) + (hasP ? 1 : 0);
+                          return hasP
+                            ? `💡 រក្សាទុកនឹងភ្ជាប់គ្រប់ទាំង ${fmtNum(totalFiles)} (រូប ៤×៦ + ឯកសារស្កេន) ចូលសិស្សនេះ`
+                            : `💡 រក្សាទុកនឹងភ្ជាប់រូបឯកសារទាំង ${fmtNum(totalFiles)} សន្លឹកចូលសិស្សនេះ (មិនស្ទួន)`;
+                        })()}
                       </div>
 
                       {isSaved ? (
@@ -3781,9 +4069,11 @@ export default function BirthCertificateScanPanel({
                     background:
                       zoomTarget.slot === 'sheet'
                         ? '#0284c7'
-                        : zoomTarget.slot === 'enroll'
-                          ? '#0f766e'
-                          : '#d97706',
+                        : zoomTarget.slot === 'portrait'
+                          ? '#059669'
+                          : zoomTarget.slot === 'enroll'
+                            ? '#0f766e'
+                            : '#d97706',
                     color: '#ffffff',
                     fontSize: 12.4,
                     fontWeight: 800
@@ -3791,30 +4081,34 @@ export default function BirthCertificateScanPanel({
                 >
                   {zoomTarget.slot === 'sheet'
                     ? 'រូបឯកសាររង់ចាំ Scan'
-                    : zoomTarget.slot === 'enroll'
-                      ? 'ពាក្យសុំចូលរៀន'
-                      : 'សំបុត្រកំណើត'}
+                    : zoomTarget.slot === 'portrait'
+                      ? 'រូបថត ៤×៦'
+                      : zoomTarget.slot === 'enroll'
+                        ? 'ពាក្យសុំចូលរៀន'
+                        : 'សំបុត្រកំណើត'}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => handleRotateSlotPhoto(zoomItem, zoomTarget.slot, false)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '7px 13px',
-                    borderRadius: 9,
-                    border: '1px solid rgba(255,255,255,0.28)',
-                    background: 'rgba(255,255,255,0.14)',
-                    color: '#ffffff',
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <RotateCw size={14} /> បង្វិលរូប 90°
-                </button>
+                {zoomTarget.slot !== 'portrait' && (
+                  <button
+                    type="button"
+                    onClick={() => handleRotateSlotPhoto(zoomItem, zoomTarget.slot, false)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '7px 13px',
+                      borderRadius: 9,
+                      border: '1px solid rgba(255,255,255,0.28)',
+                      background: 'rgba(255,255,255,0.14)',
+                      color: '#ffffff',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <RotateCw size={14} /> បង្វិលរូប 90°
+                  </button>
+                )}
               </div>
               <button
                 type="button"
@@ -3845,6 +4139,17 @@ export default function BirthCertificateScanPanel({
           </div>
         </div>
       )}
+
+      {/* Interactive 4x6 Portrait Crop & Tilt Adjust Modal */}
+      <PortraitCropModal
+        isOpen={Boolean(cropItem && getEnrollPhoto(cropItem)?.previewUrl)}
+        sourceUrl={getEnrollPhoto(cropItem)?.previewUrl || ''}
+        initialBox={cropItem?.portraitPhoto?.box || null}
+        studentName={cropItem?.profile?.name || ''}
+        isMobile={isMobile}
+        onClose={() => setCropTarget(null)}
+        onConfirm={handleConfirmPortraitCrop}
+      />
 
       {/* Field-Focused Live Source Proof Loupe (PC Popover + Mobile Top Bar above Keyboard) */}
       <FieldProofLoupe

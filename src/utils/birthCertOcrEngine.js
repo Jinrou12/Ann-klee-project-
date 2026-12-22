@@ -13,6 +13,11 @@ import {
 import { getStoredApiKey } from './storage';
 import { setScanInProgress } from './geminiKeyMonitor';
 import { toArabicDigits } from './khmerNumerals';
+import {
+  sanitizePortraitPhotoBox,
+  extractAutoPortrait4x6FromEnrollDoc,
+  loadCorsSafeImage
+} from './portraitCropUtils';
 
 // Dedicated model routing for Cambodian Birth Cert + Enrollment Form OCR:
 // - Main & orientation OCR strictly prefer full Flash models (never downgrades
@@ -827,7 +832,7 @@ export async function organizeAndPairStagedSheets(sheets = [], { apiKey = '', on
             studentNameHint = info.studentNameHint || '';
             dobHint = info.dobHint || '';
             if ([90, 180, 270].includes(info.degrees)) {
-              const rot = await rotateImageDataUrl(rawUrl, info.degrees, 1600);
+              const rot = await rotateImageDataUrl(rawUrl, info.degrees, 2000);
               if (rot?.dataUrl) {
                 uprightUrl = rot.dataUrl;
                 rotatedDegrees = (rotatedDegrees + info.degrees) % 360;
@@ -1108,6 +1113,7 @@ function buildEnrollFormPrompt(referenceYear = 2026) {
     '  "guardianPhone": "លេខទូរស័ព្ទអាណាព្យាបាល ជាលេខអារ៉ាប់ (បើមានច្រើនផ្តាច់ដោយ , ឬទទេបើគ្មាន)",',
     '  "abbotPhone": "លេខទូរស័ព្ទព្រះចៅអធិការវត្ត ជាលេខអារ៉ាប់គ្រប់ខ្ទង់ (បើមាន ២ លេខ ផ្តាច់ដោយ ,)",',
     '  "fieldBoxes": { "enroll": { "name": [ymin,xmin,ymax,xmax], "dob": [ymin,xmin,ymax,xmax], "birthplace": [ymin,xmin,ymax,xmax], "temple": [ymin,xmin,ymax,xmax], "monkDocNo": [ymin,xmin,ymax,xmax], "guardianPhone": [ymin,xmin,ymax,xmax], "abbotPhone": [ymin,xmin,ymax,xmax] } },',
+    '  "portraitPhotoBox": [ymin,xmin,ymax,xmax] ឬ null (កូអរដោណេ 0-1000 លើរូបទី ១ ជុំវិញរូបថត ៤×៦ ពិតដែលបិទនៅជ្រុងស្ដាំខាងលើ — បើប្រឡោះរូបថតទទេគ្មានមនុស្ស ត្រូវដាក់ null ដាច់ខាត!),',
     '  "confidence": 0.95',
     '}',
     'ក្បួនដាច់ខាត៖',
@@ -1115,7 +1121,8 @@ function buildEnrollFormPrompt(referenceYear = 2026) {
     '២. ប្រយ័ត្នបំបែកទីកន្លែងកំណើត (ជួរទី ២-៣ ក្រោយ ថ្ងៃខែឆ្នាំកំណើត) ឱ្យដាច់ពី អាសយដ្ឋានវត្តបួស (ជួរទី ៥-៦ ក្រោយ នៅវត្ត...)។',
     '៣. លេខទូរស័ព្ទ និងលេខសង្ឃដីកា ត្រូវរក្សាគ្រប់ខ្ទង់ឱ្យត្រឹមត្រូវ ១០០% (បម្លែងលេខខ្មែរ ០-៩ ទៅលេខអារ៉ាប់ 0-9) ហាមកាត់ខ្ទង់ចោល។',
     '៤. បើមានប្រអប់ធីក ☑ ភិក្ខុ ឬ សាមណេរ សូមដាក់ rawGender = "បព្វជិត"។',
-    `៥. ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear}។ សម្រាប់ fieldBoxes.enroll ដាក់កូអរដោណេ [ymin,xmin,ymax,xmax] មាត្រដ្ឋាន 0-1000 លើ «រូបទី ១ (ឯកសារពេញសន្លឹក)» ជុំវិញជួរអក្សរនីមួយៗ (ប្រយ័ត្ន៖ temple យកតែ ១ បន្ទាត់ «បាន ... វស្សា នៅវត្ត...» ប៉ុណ្ណោះ ហាមគ្របជួរឃុំ/ស្រុក/សង្ឃដីកាខាងក្រោម; ប្រឡោះណាគ្មានដាក់ null)។`
+    `៥. ឆ្នាំសិក្សាបច្ចុប្បន្នគឺ ${referenceYear}។ សម្រាប់ fieldBoxes.enroll ដាក់កូអរដោណេ [ymin,xmin,ymax,xmax] មាត្រដ្ឋាន 0-1000 លើ «រូបទី ១ (ឯកសារពេញសន្លឹក)» ជុំវិញជួរអក្សរនីមួយៗ (ប្រយ័ត្ន៖ temple យកតែ ១ បន្ទាត់ «បាន ... វស្សា នៅវត្ត...» ប៉ុណ្ណោះ ហាមគ្របជួរឃុំ/ស្រុក/សង្ឃដីកាខាងក្រោម; ប្រឡោះណាគ្មានដាក់ null)។`,
+    '៦. សម្រាប់ portraitPhotoBox៖ បើមានរូបថត ៤×៦ បិទលើជ្រុងស្ដាំខាងលើពិតប្រាកដ សូមដាក់ [ymin,xmin,ymax,xmax] (0-1000) រឹតជាប់គែមរូបថតពិត (មិនយកគែមក្រដាសសខាងក្រៅ) — បើប្រឡោះទទេដាក់ null។'
   ].join('\n');
 }
 
@@ -1165,6 +1172,7 @@ function buildAutoStudentDocPrompt(referenceYear = 2026) {
     '  "guardianPhone": "លេខទូរស័ព្ទអាណាព្យាបាល គ្រប់ខ្ទង់ (បើមាន)",',
     '  "abbotPhone": "លេខទូរស័ព្ទព្រះចៅអធិការវត្ត គ្រប់ខ្ទង់ (បើមានច្រើនផ្តាច់ដោយ ,)",',
     '  "fieldBoxes": { "name": [ymin,xmin,ymax,xmax], "dob": [ymin,xmin,ymax,xmax], "birthplace": [ymin,xmin,ymax,xmax], "temple": [ymin,xmin,ymax,xmax], "phones": [ymin,xmin,ymax,xmax], "fatherName": [ymin,xmin,ymax,xmax], "fatherAddress": [ymin,xmin,ymax,xmax], "motherName": [ymin,xmin,ymax,xmax], "motherAddress": [ymin,xmin,ymax,xmax] },',
+    '  "portraitPhotoBox": [ymin,xmin,ymax,xmax] ឬ null (តែសម្រាប់ពាក្យសុំចុះឈ្មោះដែលមានបិទរូបថត ៤×៦ ពិតនៅជ្រុងស្ដាំខាងលើ — បើជាសំបុត្រកំណើត ឬប្រឡោះទទេគ្មានរូបមនុស្ស ដាក់ null),',
     '  "confidence": 0.95',
     '}',
     'ក្បួនដាច់ខាត៖',
@@ -1227,6 +1235,7 @@ function buildPairedStudentDocsPrompt(referenceYear = 2026) {
     '    "enroll": { "name": [ymin,xmin,ymax,xmax], "dob": [ymin,xmin,ymax,xmax], "birthplace": [ymin,xmin,ymax,xmax], "temple": [ymin,xmin,ymax,xmax], "monkDocNo": [ymin,xmin,ymax,xmax], "guardianPhone": [ymin,xmin,ymax,xmax], "abbotPhone": [ymin,xmin,ymax,xmax] },',
     '    "birth": { "name": [ymin,xmin,ymax,xmax], "dob": [ymin,xmin,ymax,xmax], "birthplace": [ymin,xmin,ymax,xmax], "fatherName": [ymin,xmin,ymax,xmax], "fatherAddress": [ymin,xmin,ymax,xmax], "motherName": [ymin,xmin,ymax,xmax], "motherAddress": [ymin,xmin,ymax,xmax] }',
     '  },',
+    '  "portraitPhotoBox": [ymin,xmin,ymax,xmax] ឬ null (កូអរដោណេ 0-1000 លើ «ពាក្យសុំចុះឈ្មោះពេញសន្លឹក» រឹតជាប់គែមរូបថត ៤×៦ ពិតដែលបិទនៅជ្រុងស្ដាំខាងលើ — បើប្រឡោះទទេគ្មានមនុស្ស ត្រូវដាក់ null ដាច់ខាត!),',
     '  "confidence": 0.96',
     '}',
     'ក្បួនដាច់ខាត ៧ ចំណុច (ត្រូវគោរព ១០០%)៖',
@@ -1341,6 +1350,12 @@ function normalizeParsedStudentScan(parsed, { referenceYear = 2026, monkMaleDefa
     defaultRole: resolvedDocType === 'enroll_form' ? 'enroll' : 'birth',
     swappedOrder
   });
+  const hasExplicitPortraitKey = Object.prototype.hasOwnProperty.call(obj, 'portraitPhotoBox');
+  const portraitPhotoBox = hasExplicitPortraitKey
+    ? obj.portraitPhotoBox === null
+      ? null
+      : sanitizePortraitPhotoBox(obj.portraitPhotoBox)
+    : undefined;
 
   return {
     docType: resolvedDocType,
@@ -1353,6 +1368,7 @@ function normalizeParsedStudentScan(parsed, { referenceYear = 2026, monkMaleDefa
           : 'សំបុត្រកំណើត'),
     swappedOrder,
     fieldBoxes,
+    portraitPhotoBox,
     detectedGradeKey,
     rawGender,
     fatherName,
@@ -1453,7 +1469,7 @@ export async function scanStudentDocumentImage({
           detectedRole = orientRes.docRole;
         }
         if (!skipAutoOrient && orientRes && [90, 180, 270].includes(orientRes.degrees)) {
-          const rot = await rotateImageDataUrl(workingDataUrl, orientRes.degrees, 1600);
+          const rot = await rotateImageDataUrl(workingDataUrl, orientRes.degrees, 2000);
           if (rot?.dataUrl) {
             workingDataUrl = rot.dataUrl;
             rotatedDegrees = orientRes.degrees;
@@ -1520,11 +1536,26 @@ export async function scanStudentDocumentImage({
 
     onProgress?.({ pct: 97, stage: 'parsing', label: 'ទទួលលទ្ធផល — កំពុងបំពេញទិន្នន័យ...' });
     const normalized = normalizeParsedStudentScan(parsed, { referenceYear, monkMaleDefault, scanMode: effectiveMode });
+
+    let autoPortrait = null;
+    if (normalized.docType === 'enroll_form') {
+      try {
+        autoPortrait = await extractAutoPortrait4x6FromEnrollDoc(workingDataUrl, {
+          aiPortraitBox: normalized.portraitPhotoBox,
+          allowLocalFallback: true
+        });
+      } catch {
+        autoPortrait = null;
+      }
+    }
+
     onProgress?.({ pct: 100, stage: 'done', label: 'រួចរាល់!' });
     return {
       rotatedDataUrl: workingDataUrl,
       rotatedDegrees,
-      ...normalized
+      ...normalized,
+      portraitPhotoDataUrl: autoPortrait?.dataUrl || '',
+      portraitPhotoBox: autoPortrait?.box || normalized.portraitPhotoBox || null
     };
   } catch (err) {
     throw new Error(formatKhmerScanError(err));
@@ -1618,7 +1649,7 @@ export async function scanStudentDocumentPair({
           const res = await detectStudentDocOrientationAndRole(url, effectiveKey);
           let finalUrl = url;
           if (!skipAutoOrient && res && [90, 180, 270].includes(res.degrees)) {
-            const rot = await rotateImageDataUrl(url, res.degrees, 1600);
+            const rot = await rotateImageDataUrl(url, res.degrees, 2000);
             if (rot?.dataUrl) finalUrl = rot.dataUrl;
           }
           onFinishedOne?.();
@@ -1749,8 +1780,8 @@ export async function scanStudentDocumentPair({
           label: 'រកឃើញរូបផ្ដេក/បញ្ច្រាស — កំពុងបង្វិលឈរត្រង់ និងអានជុំទី ២...'
         });
         const [fixedEnroll, fixedBirth] = await Promise.all([
-          rot1 ? rotateImageDataUrl(curEnrollUrl, rot1, 1600).then((r) => r?.dataUrl || curEnrollUrl) : Promise.resolve(curEnrollUrl),
-          rot2 ? rotateImageDataUrl(curBirthUrl, rot2, 1600).then((r) => r?.dataUrl || curBirthUrl) : Promise.resolve(curBirthUrl)
+          rot1 ? rotateImageDataUrl(curEnrollUrl, rot1, 2000).then((r) => r?.dataUrl || curEnrollUrl) : Promise.resolve(curEnrollUrl),
+          rot2 ? rotateImageDataUrl(curBirthUrl, rot2, 2000).then((r) => r?.dataUrl || curBirthUrl) : Promise.resolve(curBirthUrl)
         ]);
         return runPairedOcrPass(fixedEnroll, fixedBirth, { allowOrientRetry: false });
       }
@@ -1777,18 +1808,85 @@ export async function scanStudentDocumentPair({
     const finalBirthUrl = postSwap ? finalWorkingEnroll : finalWorkingBirth;
     const totalSwapped = Boolean(preSwapped) !== postSwap;
 
+    let autoPortrait = null;
+    if (finalEnrollUrl) {
+      try {
+        autoPortrait = await extractAutoPortrait4x6FromEnrollDoc(finalEnrollUrl, {
+          aiPortraitBox: normalized.portraitPhotoBox,
+          allowLocalFallback: true
+        });
+      } catch {
+        autoPortrait = null;
+      }
+    }
+
     onProgress?.({ pct: 100, stage: 'done', label: 'ស្កេនរួចរាល់ ១០០%!' });
 
     return {
       ...normalized,
       swappedOrder: totalSwapped,
       enrollDataUrl: finalEnrollUrl,
-      birthCertDataUrl: finalBirthUrl
+      birthCertDataUrl: finalBirthUrl,
+      portraitPhotoDataUrl: autoPortrait?.dataUrl || '',
+      portraitPhotoBox: autoPortrait?.box || normalized.portraitPhotoBox || null
     };
   } catch (err) {
     throw new Error(formatKhmerScanError(err));
   } finally {
     setScanInProgress(false);
+  }
+}
+
+/**
+ * Lightweight 1-click AI portrait locator for an already-saved Enrollment Form
+ * (used by the optional "✨ AI រករូប" button inside PortraitCropModal if local detection misses a white-bg/B&W photo).
+ */
+export async function detectEnrollPortraitBoxWithAi(src, apiKey = '') {
+  const loaded = await loadCorsSafeImage(src);
+  if (!loaded) return null;
+  try {
+    const { img, width, height } = loaded;
+    const scale = Math.min(1, 1024 / Math.max(width, height));
+    const tw = Math.max(1, Math.round(width * scale));
+    const th = Math.max(1, Math.round(height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = tw;
+    canvas.height = th;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, tw, th);
+    ctx.drawImage(img, 0, 0, tw, th);
+    const b64 = canvas.toDataURL('image/jpeg', 0.82).split(',')[1] || '';
+    canvas.width = 0;
+    canvas.height = 0;
+    if (!b64) return null;
+
+    const effectiveKey = apiKey || getStoredApiKey() || '';
+    const prompt = [
+      'Locate the physical 4x6 portrait photograph of the student/monk pasted onto this Cambodian enrollment form.',
+      'Return ONLY JSON: {"portraitPhotoBox":[ymin,xmin,ymax,xmax]} in 0..1000 normalized coordinates tightly wrapping ONLY the photo edges (excluding white paper margin).',
+      'If the photo box is completely empty/blank with NO human face/photo, return {"portraitPhotoBox":null}.'
+    ].join('\n');
+
+    const parsed = await callGeminiJsonWithResilience({
+      parts: [
+        { text: prompt },
+        { inlineData: { mimeType: 'image/jpeg', data: b64 } }
+      ],
+      apiKey: effectiveKey,
+      thinkingBudget: 256,
+      thinkingLevel: 'LOW',
+      preferQuality: true,
+      timeoutMs: 14000,
+      hedgeDelayMs: 5000,
+      models: STUDENT_DOC_QUALITY_MODELS
+    });
+    const obj = Array.isArray(parsed) ? (parsed[0] || {}) : (parsed || {});
+    return obj.portraitPhotoBox === null ? null : sanitizePortraitPhotoBox(obj.portraitPhotoBox);
+  } catch {
+    return null;
+  } finally {
+    loaded.cleanup();
   }
 }
 

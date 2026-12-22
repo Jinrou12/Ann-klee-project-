@@ -299,7 +299,9 @@ export default function StudentMasterModal({
             motherName: pickStr(overrideExisting ? row.motherName : prev.motherName, overrideExisting ? prev.motherName : row.motherName),
             studentId: pickStr(overrideExisting ? row.studentId : prev.studentId, overrideExisting ? prev.studentId : row.studentId),
             guardianPhone: pickStr(overrideExisting ? row.guardianPhone : prev.guardianPhone, overrideExisting ? prev.guardianPhone : row.guardianPhone),
-            photoUrl: pickStr(overrideExisting ? row.photoUrl : prev.photoUrl, overrideExisting ? prev.photoUrl : row.photoUrl)
+            photoUrl: pickStr(overrideExisting ? row.photoUrl : prev.photoUrl, overrideExisting ? prev.photoUrl : row.photoUrl),
+            enrollFormPhotoUrl: pickStr(overrideExisting ? row.enrollFormPhotoUrl : prev.enrollFormPhotoUrl, overrideExisting ? prev.enrollFormPhotoUrl : row.enrollFormPhotoUrl),
+            birthCertPhotoUrl: pickStr(overrideExisting ? row.birthCertPhotoUrl : prev.birthCertPhotoUrl, overrideExisting ? prev.birthCertPhotoUrl : row.birthCertPhotoUrl)
           });
         });
       });
@@ -387,7 +389,9 @@ export default function StudentMasterModal({
         motherName: nonEmpty(s.motherName, ref?.motherName),
         studentId: nonEmpty(s.studentId, ref?.studentId),
         guardianPhone: nonEmpty(s.guardianPhone, ref?.guardianPhone),
-        photoUrl: nonEmpty(s.photoUrl, ref?.photoUrl)
+        photoUrl: nonEmpty(s.photoUrl, ref?.photoUrl),
+        enrollFormPhotoUrl: nonEmpty(s.enrollFormPhotoUrl, ref?.enrollFormPhotoUrl),
+        birthCertPhotoUrl: nonEmpty(s.birthCertPhotoUrl, ref?.birthCertPhotoUrl)
       };
     });
   }, [isOpen, students, studentDetailLookup]);
@@ -469,17 +473,38 @@ export default function StudentMasterModal({
     ]);
   }, [sortedGraduated, searchTerm]);
 
+  const photoGalleryClassTabs = useMemo(() => {
+    const knownGrades = new Set(OFFICIAL_CLASS_SHEETS.map((c) => c.grade));
+    const tabs = OFFICIAL_CLASS_SHEETS.map((cls) => ({
+      id: cls.key,
+      label: cls.classLabel,
+      short: cls.sheetShort,
+      students: sortedStudents.filter((s) => normalizeStudentGrade(s.grade) === cls.grade)
+    }));
+    const otherStudents = sortedStudents.filter((s) => !knownGrades.has(normalizeStudentGrade(s.grade)));
+    if (otherStudents.length > 0) {
+      tabs.push({
+        id: 'other',
+        label: 'ថ្នាក់ផ្សេងៗ',
+        short: 'ផ្សេងៗ',
+        students: otherStudents
+      });
+    }
+    return tabs;
+  }, [sortedStudents]);
+
   const handleUpdateMasterStudentPhoto = (student, nextPhotoUrl) => {
     if (!student) return;
+    const baseStudent = students.find((s) => s.id === student.id) || student;
     const updatedList = students.map((s) =>
       s.id === student.id ? { ...s, photoUrl: nextPhotoUrl || '' } : s
     );
-    const updatedStudent = { ...student, photoUrl: nextPhotoUrl || '' };
+    const updatedStudent = { ...baseStudent, photoUrl: nextPhotoUrl || '' };
     onUpdateStudents(updatedList, {
       syncChanges: [
         {
           type: 'update',
-          previousName: student.name,
+          previousName: baseStudent.name,
           student: updatedStudent
         }
       ]
@@ -490,8 +515,33 @@ export default function StudentMasterModal({
     setUploadStatus({
       type: 'success',
       msg: nextPhotoUrl
-        ? `បានរក្សាទុករូបថត ៤×៦ របស់ «${student.name}» រួចរាល់!`
-        : `បានលុបរូបថតរបស់ «${student.name}» រួចរាល់!`
+        ? `បានរក្សាទុករូបថត ៤×៦ របស់ «${baseStudent.name}» រួចរាល់!`
+        : `បានលុបរូបថតរបស់ «${baseStudent.name}» រួចរាល់!`
+    });
+  };
+
+  const handleUpdateMasterStudentDocPhoto = (student, docField, nextPhotoUrl) => {
+    if (!student || (docField !== 'birthCertPhotoUrl' && docField !== 'enrollFormPhotoUrl')) return;
+    const baseStudent = students.find((s) => s.id === student.id) || student;
+    const updatedList = students.map((s) =>
+      s.id === student.id ? { ...s, [docField]: nextPhotoUrl || '' } : s
+    );
+    const updatedStudent = { ...baseStudent, [docField]: nextPhotoUrl || '' };
+    onUpdateStudents(updatedList, {
+      syncChanges: [
+        {
+          type: 'update',
+          previousName: baseStudent.name,
+          student: updatedStudent
+        }
+      ]
+    });
+    const label = docField === 'enrollFormPhotoUrl' ? 'ពាក្យសុំចុះឈ្មោះ' : 'សំបុត្រកំណើត';
+    setUploadStatus({
+      type: 'success',
+      msg: nextPhotoUrl
+        ? `បានរក្សាទុករូប${label} របស់ «${baseStudent.name}» រួចរាល់!`
+        : `បានលុបរូប${label} របស់ «${baseStudent.name}» រួចរាល់!`
     });
   };
 
@@ -3019,13 +3069,17 @@ export default function StudentMasterModal({
           setPhotoGalleryOpen(false);
           setSinglePhotoStudent(null);
         }}
+        baseTitle="រូបថត ៤×៦ សមណសិស្ស"
         title={`រូបថត ៤×៦ សមណសិស្ស — ${activeClassRightLabel}`}
         singleStudent={singlePhotoStudent}
         students={filteredStudents}
+        classTabs={photoGalleryClassTabs}
+        initialClassId={selectedGradeFilter === 'all' ? 'all' : (activeSheetMeta?.key || 'all')}
         canEdit={canEdit}
         isMobile={isMobile}
         useKhmerNumerals
         onUpdatePhoto={handleUpdateMasterStudentPhoto}
+        onUpdateDocPhoto={handleUpdateMasterStudentDocPhoto}
       />
     </div>
   );

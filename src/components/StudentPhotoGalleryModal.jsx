@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Camera,
@@ -11,10 +11,14 @@ import {
   AlertCircle,
   ZoomIn,
   Image as ImageIcon,
-  Printer
+  Printer,
+  Filter,
+  ChevronDown,
+  Check
 } from 'lucide-react';
 import {
   uploadPortrait4x6ToStorage,
+  uploadDocumentPhotoToStorage,
   deletePhotoFromStorageByUrl,
   isValidPhotoSrc
 } from '../utils/photoStorageService';
@@ -33,6 +37,33 @@ const GALLERY_STYLES = [
 ];
 
 const PUSHPIN_COLORS = ['#dc2626', '#eab308', '#2563eb', '#16a34a'];
+
+const MISSING_FILTER_OPTIONS = [
+  { id: 'all', label: 'បង្ហាញទាំងអស់', short: 'ទាំងអស់', badge: '', emptyMsg: '' },
+  {
+    id: 'missing_photo',
+    label: 'ខ្វះរូប ៤×៦',
+    short: 'ខ្វះរូប',
+    badge: 'ខ្វះរូប ៤×៦',
+    emptyMsg: 'គ្រប់សមណសិស្សមានរូបថត ៤×៦ គ្រប់អង្គហើយ!'
+  },
+  {
+    id: 'missing_birth_cert',
+    label: 'ខ្វះសំបុត្រកំណើត',
+    short: 'ខ្វះសំបុត្រកំណើត',
+    badge: 'ខ្វះសំបុត្រកំណើត',
+    docField: 'birthCertPhotoUrl',
+    emptyMsg: 'គ្រប់សមណសិស្សមានរូបសំបុត្រកំណើតគ្រប់អង្គហើយ!'
+  },
+  {
+    id: 'missing_enroll_form',
+    label: 'ខ្វះសុំចូលរៀន',
+    short: 'ខ្វះសុំចូលរៀន',
+    badge: 'ខ្វះសុំចូលរៀន',
+    docField: 'enrollFormPhotoUrl',
+    emptyMsg: 'គ្រប់សមណសិស្សមានរូបពាក្យសុំចូលរៀនគ្រប់អង្គហើយ!'
+  }
+];
 
 function readSavedGalleryStyle() {
   try {
@@ -63,13 +94,17 @@ function chunkList(arr, size) {
 export default function StudentPhotoGalleryModal({
   isOpen,
   onClose,
+  baseTitle = 'រូបថត ៤×៦ សមណសិស្ស',
   title = 'រូបថត ៤×៦ សមណសិស្ស',
   singleStudent = null,
   students = [],
+  classTabs = null,
+  initialClassId = 'all',
   canEdit = true,
   isMobile = false,
   useKhmerNumerals = true,
-  onUpdatePhoto // (student, nextPhotoUrl) => void
+  onUpdatePhoto, // (student, nextPhotoUrl) => void
+  onUpdateDocPhoto // (student, docField, nextPhotoUrl) => void
 }) {
   const [search, setSearch] = useState('');
   const [zoomedStudent, setZoomedStudent] = useState(null);
@@ -77,12 +112,55 @@ export default function StudentPhotoGalleryModal({
   const [uploadError, setUploadError] = useState('');
   const [galleryStyle, setGalleryStyle] = useState(() => readSavedGalleryStyle());
   const [exportBusy, setExportBusy] = useState('');
+  const [activeClassId, setActiveClassId] = useState(() => initialClassId || 'all');
+  const [missingFilter, setMissingFilter] = useState('all'); // 'all' | 'missing_photo' | 'missing_birth_cert' | 'missing_enroll_form'
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const prevOpenRef = useRef(false);
   const activeTargetRef = useRef(null);
+  const activeUploadModeRef = useRef('portrait'); // 'portrait' | 'birthCertPhotoUrl' | 'enrollFormPhotoUrl'
   const uploadInputRef = useRef(null);
   const cameraInputRef = useRef(null);
   const boardExportRef = useRef(null);
+  const filterMenuWrapRef = useRef(null);
+
+  useEffect(() => {
+    if (isOpen && !prevOpenRef.current) {
+      setActiveClassId(initialClassId || 'all');
+      setMissingFilter('all');
+      setFilterMenuOpen(false);
+      setSearch('');
+      setUploadError('');
+      setZoomedStudent(null);
+    } else if (!isOpen && prevOpenRef.current) {
+      setZoomedStudent(null);
+      setFilterMenuOpen(false);
+    }
+    prevOpenRef.current = isOpen;
+  }, [isOpen, initialClassId]);
+
+  useEffect(() => {
+    if (!filterMenuOpen) return undefined;
+    const handleOutside = (e) => {
+      if (filterMenuWrapRef.current && !filterMenuWrapRef.current.contains(e.target)) {
+        setFilterMenuOpen(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setFilterMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [filterMenuOpen]);
 
   const fmtNum = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
+  const getStudentKey = (s) => `${s?.__galleryClassId || ''}:${s?.id || s?.name || ''}`;
+  const currentStyleMeta = GALLERY_STYLES.find((s) => s.id === galleryStyle) || GALLERY_STYLES[0];
 
   const handleSelectGalleryStyle = (styleId) => {
     setGalleryStyle(styleId);
@@ -93,26 +171,192 @@ export default function StudentPhotoGalleryModal({
     }
   };
 
-  const filteredList = useMemo(() => {
+  const hasClassTabs = !singleStudent && Array.isArray(classTabs) && classTabs.length > 0;
+
+  const normalizedClassTabs = useMemo(() => {
+    if (!hasClassTabs) return [];
+    return classTabs.map((tab) => ({
+      id: tab.id,
+      label: tab.label,
+      short: tab.short || tab.label,
+      students: (tab.students || []).map((s) => ({
+        ...s,
+        __galleryClassId: tab.id,
+        __galleryClassLabel: tab.label,
+        __galleryClassShort: tab.short || tab.label
+      }))
+    }));
+  }, [hasClassTabs, classTabs]);
+
+  const allTabStudents = useMemo(() => {
+    if (!hasClassTabs) return students;
+    return normalizedClassTabs.flatMap((t) => t.students);
+  }, [hasClassTabs, normalizedClassTabs, students]);
+
+  const effectiveClassId = useMemo(() => {
+    if (!hasClassTabs) return 'single';
+    if (activeClassId === 'all') return 'all';
+    return normalizedClassTabs.some((t) => t.id === activeClassId) ? activeClassId : 'all';
+  }, [hasClassTabs, activeClassId, normalizedClassTabs]);
+
+  const activeClassTabObj = useMemo(
+    () => normalizedClassTabs.find((t) => t.id === effectiveClassId) || null,
+    [normalizedClassTabs, effectiveClassId]
+  );
+
+  const activeStudents = useMemo(() => {
     if (singleStudent) return [singleStudent];
-    return filterAndRankKhmerSearch(students, search, (s) => [s?.name, s?.studentId]);
-  }, [singleStudent, students, search]);
+    if (!hasClassTabs) return students;
+    if (effectiveClassId === 'all') return allTabStudents;
+    return activeClassTabObj ? activeClassTabObj.students : allTabStudents;
+  }, [singleStudent, hasClassTabs, students, effectiveClassId, allTabStudents, activeClassTabObj]);
+
+  const activeMissingOption = useMemo(
+    () => MISSING_FILTER_OPTIONS.find((o) => o.id === missingFilter) || MISSING_FILTER_OPTIONS[0],
+    [missingFilter]
+  );
+
+  const missingFilterCounts = useMemo(() => {
+    let missingPhoto = 0;
+    let missingBirthCert = 0;
+    let missingEnrollForm = 0;
+    activeStudents.forEach((s) => {
+      if (!isValidPhotoSrc(s?.photoUrl)) missingPhoto += 1;
+      if (!isValidPhotoSrc(s?.birthCertPhotoUrl)) missingBirthCert += 1;
+      if (!isValidPhotoSrc(s?.enrollFormPhotoUrl)) missingEnrollForm += 1;
+    });
+    return {
+      all: activeStudents.length,
+      missing_photo: missingPhoto,
+      missing_birth_cert: missingBirthCert,
+      missing_enroll_form: missingEnrollForm
+    };
+  }, [activeStudents]);
+
+  const resolvedTitle = useMemo(() => {
+    const base = !hasClassTabs
+      ? title
+      : (() => {
+          const prefix = baseTitle || 'រូបថត ៤×៦ សមណសិស្ស';
+          if (effectiveClassId === 'all') return `${prefix} — ទាំងអស់`;
+          return activeClassTabObj ? `${prefix} — ${activeClassTabObj.label}` : title;
+        })();
+    if (missingFilter !== 'all' && activeMissingOption?.label) {
+      return `${base} (${activeMissingOption.label})`;
+    }
+    return base;
+  }, [hasClassTabs, title, baseTitle, effectiveClassId, activeClassTabObj, missingFilter, activeMissingOption]);
+
+  const isViewingAllClasses = hasClassTabs && effectiveClassId === 'all';
 
   const rowChunkSize = isMobile ? 2 : 5;
-  const studentRows = useMemo(
-    () => chunkList(filteredList, rowChunkSize),
-    [filteredList, rowChunkSize]
+
+  const displaySections = useMemo(() => {
+    const matchesMissing = (s) => {
+      if (missingFilter === 'missing_photo') return !isValidPhotoSrc(s?.photoUrl);
+      if (missingFilter === 'missing_birth_cert') return !isValidPhotoSrc(s?.birthCertPhotoUrl);
+      if (missingFilter === 'missing_enroll_form') return !isValidPhotoSrc(s?.enrollFormPhotoUrl);
+      return true;
+    };
+
+    if (singleStudent) {
+      return [
+        {
+          id: 'single',
+          label: '',
+          short: '',
+          students: [singleStudent],
+          withPhotoCount: isValidPhotoSrc(singleStudent?.photoUrl) ? 1 : 0,
+          rows: [[singleStudent]]
+        }
+      ];
+    }
+    if (isViewingAllClasses) {
+      return normalizedClassTabs
+        .map((tab) => {
+          const filteredByMissing = tab.students.filter(matchesMissing);
+          const matched = filterAndRankKhmerSearch(filteredByMissing, search, (s) => [
+            s?.name,
+            s?.studentId,
+            s?.__galleryClassLabel,
+            s?.__galleryClassShort
+          ]);
+          return {
+            id: tab.id,
+            label: tab.label,
+            short: tab.short,
+            students: matched,
+            withPhotoCount: matched.filter((s) => isValidPhotoSrc(s?.photoUrl)).length,
+            rows: chunkList(matched, rowChunkSize)
+          };
+        })
+        .filter((sec) => sec.students.length > 0);
+    }
+    const filteredByMissing = activeStudents.filter(matchesMissing);
+    const matched = filterAndRankKhmerSearch(filteredByMissing, search, (s) => [
+      s?.name,
+      s?.studentId,
+      s?.__galleryClassLabel,
+      s?.__galleryClassShort
+    ]);
+    return [
+      {
+        id: effectiveClassId,
+        label: activeClassTabObj?.label || '',
+        short: activeClassTabObj?.short || '',
+        students: matched,
+        withPhotoCount: matched.filter((s) => isValidPhotoSrc(s?.photoUrl)).length,
+        rows: chunkList(matched, rowChunkSize)
+      }
+    ];
+  }, [
+    singleStudent,
+    isViewingAllClasses,
+    normalizedClassTabs,
+    missingFilter,
+    search,
+    rowChunkSize,
+    activeStudents,
+    effectiveClassId,
+    activeClassTabObj
+  ]);
+
+  const filteredList = useMemo(
+    () => displaySections.flatMap((sec) => sec.students),
+    [displaySections]
   );
+
+  const classBarItems = useMemo(() => {
+    if (!hasClassTabs) return [];
+    const allPhotoCount = allTabStudents.filter((s) => isValidPhotoSrc(s?.photoUrl)).length;
+    return [
+      {
+        id: 'all',
+        label: 'ទាំងអស់',
+        short: 'ទាំងអស់',
+        count: allTabStudents.length,
+        photoCount: allPhotoCount
+      },
+      ...normalizedClassTabs.map((tab) => ({
+        id: tab.id,
+        label: tab.label,
+        short: tab.short,
+        count: tab.students.length,
+        photoCount: tab.students.filter((s) => isValidPhotoSrc(s?.photoUrl)).length
+      }))
+    ];
+  }, [hasClassTabs, allTabStudents, normalizedClassTabs]);
 
   if (!isOpen) return null;
 
   const focusStudent = singleStudent || zoomedStudent;
-  const withPhotoCount = students.filter((s) => isValidPhotoSrc(s?.photoUrl)).length;
+  const withPhotoCount = activeStudents.filter((s) => isValidPhotoSrc(s?.photoUrl)).length;
 
-  const triggerPick = (student, useCamera = false) => {
+  const triggerPick = (student, useCamera = false, mode = 'portrait') => {
     if (!canEdit || uploadingId) return;
     setUploadError('');
     activeTargetRef.current = student;
+    activeUploadModeRef.current = mode || 'portrait';
     if (useCamera) {
       cameraInputRef.current?.click();
     } else {
@@ -122,30 +366,52 @@ export default function StudentPhotoGalleryModal({
 
   const handleFileChange = async (file) => {
     const target = activeTargetRef.current;
+    const uploadMode = activeUploadModeRef.current || 'portrait';
     if (!file || !target) return;
-    const targetKey = target.id || target.name;
+    const targetKey = getStudentKey(target);
     setUploadingId(targetKey);
     setUploadError('');
     try {
-      const oldUrl = target.photoUrl || '';
-      const { publicUrl } = await uploadPortrait4x6ToStorage(file, {
-        category: 'students',
-        entityHint: target.studentId || target.id || 'student'
-      });
-      if (typeof onUpdatePhoto === 'function') {
-        onUpdatePhoto(target, publicUrl);
-      }
-      if (zoomedStudent && (zoomedStudent.id === target.id || zoomedStudent.name === target.name)) {
-        setZoomedStudent({ ...zoomedStudent, photoUrl: publicUrl });
-      }
-      if (oldUrl && oldUrl !== publicUrl) {
-        deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+      const isDocUpload =
+        (uploadMode === 'birthCertPhotoUrl' || uploadMode === 'enrollFormPhotoUrl') &&
+        typeof onUpdateDocPhoto === 'function';
+
+      if (isDocUpload) {
+        const oldUrl = target[uploadMode] || '';
+        const isEnroll = uploadMode === 'enrollFormPhotoUrl';
+        const { publicUrl } = await uploadDocumentPhotoToStorage(file, {
+          category: 'students',
+          entityHint: `${target.studentId || target.id || 'student'}_${isEnroll ? 'enroll' : 'birthcert'}`
+        });
+        onUpdateDocPhoto(target, uploadMode, publicUrl);
+        if (zoomedStudent && getStudentKey(zoomedStudent) === targetKey) {
+          setZoomedStudent({ ...zoomedStudent, [uploadMode]: publicUrl });
+        }
+        if (oldUrl && oldUrl !== publicUrl) {
+          deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+        }
+      } else {
+        const oldUrl = target.photoUrl || '';
+        const { publicUrl } = await uploadPortrait4x6ToStorage(file, {
+          category: 'students',
+          entityHint: target.studentId || target.id || 'student'
+        });
+        if (typeof onUpdatePhoto === 'function') {
+          onUpdatePhoto(target, publicUrl);
+        }
+        if (zoomedStudent && getStudentKey(zoomedStudent) === targetKey) {
+          setZoomedStudent({ ...zoomedStudent, photoUrl: publicUrl });
+        }
+        if (oldUrl && oldUrl !== publicUrl) {
+          deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
+        }
       }
     } catch (err) {
       setUploadError(err?.message || '⚠️ មិនអាច Upload រូបថតបានទេ សូមសាកម្ដងទៀត!');
     } finally {
       setUploadingId(null);
       activeTargetRef.current = null;
+      activeUploadModeRef.current = 'portrait';
     }
   };
 
@@ -156,7 +422,7 @@ export default function StudentPhotoGalleryModal({
     if (typeof onUpdatePhoto === 'function') {
       onUpdatePhoto(student, '');
     }
-    if (zoomedStudent && (zoomedStudent.id === student.id || zoomedStudent.name === student.name)) {
+    if (zoomedStudent && getStudentKey(zoomedStudent) === getStudentKey(student)) {
       setZoomedStudent({ ...zoomedStudent, photoUrl: '' });
     }
     deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
@@ -206,7 +472,7 @@ export default function StudentPhotoGalleryModal({
     centerTitle.innerHTML = `
       <div style="font-family:${MOUL_FONT};font-size:14px;color:${
         galleryStyle === 'monastic_rows' ? '#9a3412' : galleryStyle === 'corkboard' ? '#78350f' : '#0f766e'
-      };">${title}</div>
+      };">${resolvedTitle}</div>
       <div style="font-size:11px;font-weight:700;color:#475569;">សរុប៖ ${fmtNum(filteredList.length)} អង្គ/នាក់</div>
     `;
 
@@ -216,7 +482,10 @@ export default function StudentPhotoGalleryModal({
     rightSpacer.style.fontSize = '10.5px';
     rightSpacer.style.fontWeight = '700';
     rightSpacer.style.color = '#64748b';
-    rightSpacer.textContent = `មានរូប៖ ${fmtNum(withPhotoCount)} / ${fmtNum(students.length)}`;
+    rightSpacer.textContent =
+      missingFilter === 'all'
+        ? `មានរូប៖ ${fmtNum(withPhotoCount)} / ${fmtNum(activeStudents.length)}`
+        : `${activeMissingOption.short}៖ ${fmtNum(missingFilterCounts[missingFilter] ?? 0)} / ${fmtNum(activeStudents.length)}`;
 
     hdr.appendChild(leftBrand);
     hdr.appendChild(centerTitle);
@@ -256,10 +525,15 @@ export default function StudentPhotoGalleryModal({
       document.body.appendChild(host);
       await new Promise((r) => setTimeout(r, 90));
 
+      const estHeight = Math.max(wrapper.scrollHeight || 1000, 1000);
+      const baseScale = isMobile ? 1.7 : 2;
+      const maxPixels = isMobile ? 13500000 : 45000000;
+      const safeScale = Math.min(baseScale, Math.max(1, Math.sqrt(maxPixels / (980 * estHeight))));
+
       const mod = await import('html2canvas');
       const html2canvas = mod.default || mod;
       const canvas = await html2canvas(wrapper, {
-        scale: isMobile ? 1.7 : 2,
+        scale: safeScale,
         useCORS: true,
         allowTaint: false,
         backgroundColor: '#ffffff',
@@ -272,7 +546,7 @@ export default function StudentPhotoGalleryModal({
           : galleryStyle === 'monastic_rows'
             ? '_ជួរឈើសាលាវត្ត'
             : '';
-      const filename = `${String(title || 'រូបថតសមណសិស្ស').replace(/[\\/:*?"<>|]/g, '_')}${styleSuffix}.png`;
+      const filename = `${String(resolvedTitle || 'រូបថតសមណសិស្ស').replace(/[\\/:*?"<>|]/g, '_')}${styleSuffix}.png`;
 
       await new Promise((resolve, reject) => {
         canvas.toBlob(
@@ -332,6 +606,8 @@ export default function StudentPhotoGalleryModal({
           padding: 0 !important;
         }
         #student-photo-board-print-portal .no-print { display: none !important; }
+        #student-photo-board-print-portal .photo-board-row { break-inside: avoid; page-break-inside: avoid; }
+        #student-photo-board-print-portal .photo-board-section-hdr { break-after: avoid; page-break-after: avoid; }
       }
     `;
 
@@ -352,19 +628,51 @@ export default function StudentPhotoGalleryModal({
     });
   };
 
-  const renderEditActionRow = (stu) =>
-    canEdit ? (
+  const activeDocUploadMode =
+    activeMissingOption?.docField && typeof onUpdateDocPhoto === 'function'
+      ? activeMissingOption.docField
+      : 'portrait';
+
+  const renderMissingDocPill = () =>
+    missingFilter !== 'all' && activeMissingOption?.badge ? (
+      <span
+        style={{
+          fontSize: 9.6,
+          fontWeight: 800,
+          color: '#b91c1c',
+          background: '#fef2f2',
+          border: '1px solid #fecaca',
+          borderRadius: 999,
+          padding: '1px 7px',
+          lineHeight: 1.45,
+          whiteSpace: 'nowrap'
+        }}
+      >
+        {activeMissingOption.badge}
+      </span>
+    ) : null;
+
+  const renderEditActionRow = (stu) => {
+    if (!canEdit) return null;
+    const isDocMode = activeDocUploadMode !== 'portrait';
+    const docLabel =
+      activeDocUploadMode === 'birthCertPhotoUrl'
+        ? 'សំបុត្រកំណើត'
+        : activeDocUploadMode === 'enrollFormPhotoUrl'
+          ? 'សុំចូលរៀន'
+          : 'រូប ៤×៦';
+    return (
       <div className="no-print" style={{ display: 'flex', gap: 4, width: '100%' }}>
         <button
           type="button"
           disabled={Boolean(uploadingId)}
-          onClick={() => triggerPick(stu, true)}
+          onClick={() => triggerPick(stu, true, activeDocUploadMode)}
           style={{
             flex: 1,
             height: 27,
             borderRadius: 7,
             border: 'none',
-            background: '#0f766e',
+            background: isDocMode ? '#b45309' : '#0f766e',
             color: '#ffffff',
             fontSize: 10.8,
             fontWeight: 700,
@@ -375,21 +683,21 @@ export default function StudentPhotoGalleryModal({
             gap: 3,
             cursor: 'pointer'
           }}
-          title="ថតរូបភ្លាម"
+          title={`ថត${docLabel}ភ្លាម`}
         >
           <Camera size={11.5} /> ថត
         </button>
         <button
           type="button"
           disabled={Boolean(uploadingId)}
-          onClick={() => triggerPick(stu, false)}
+          onClick={() => triggerPick(stu, false, activeDocUploadMode)}
           style={{
             flex: 1,
             height: 27,
             borderRadius: 7,
-            border: '1px solid #cbd5e1',
+            border: isDocMode ? '1px solid #f59e0b' : '1px solid #cbd5e1',
             background: '#ffffff',
-            color: '#0f172a',
+            color: isDocMode ? '#92400e' : '#0f172a',
             fontSize: 10.8,
             fontWeight: 700,
             fontFamily: 'inherit',
@@ -399,15 +707,193 @@ export default function StudentPhotoGalleryModal({
             gap: 3,
             cursor: 'pointer'
           }}
-          title="Upload រូប"
+          title={`Upload ${docLabel}`}
         >
           <Upload size={11.5} /> Upload
         </button>
       </div>
-    ) : null;
+    );
+  };
+
+  const renderFilterDropdown = () => {
+    const isFiltered = missingFilter !== 'all';
+    const activeCount = missingFilterCounts[missingFilter] ?? 0;
+    return (
+      <div
+        ref={filterMenuWrapRef}
+        className="no-print"
+        style={{ position: 'relative', flexShrink: 0 }}
+      >
+        <button
+          type="button"
+          onClick={() => setFilterMenuOpen((prev) => !prev)}
+          aria-expanded={filterMenuOpen}
+          aria-haspopup="listbox"
+          style={{
+            height: isMobile ? 36 : 33,
+            padding: isMobile ? '0 9px' : '0 11px',
+            borderRadius: isMobile ? 9 : 8,
+            border: isFiltered ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+            background: isFiltered ? '#fef2f2' : '#ffffff',
+            color: isFiltered ? '#b91c1c' : '#334155',
+            fontSize: isMobile ? 11.4 : 12,
+            fontWeight: 700,
+            fontFamily: 'inherit',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            boxShadow: isFiltered ? '0 1px 4px rgba(220, 38, 38, 0.14)' : 'none'
+          }}
+          title="ត្រងសិស្សខ្វះឯកសារ (រូប / សំបុត្រកំណើត / សុំចូលរៀន)"
+        >
+          <Filter size={13} color={isFiltered ? '#dc2626' : '#64748b'} />
+          <span>{isFiltered ? activeMissingOption.short : 'ត្រងខ្វះ'}</span>
+          {isFiltered && (
+            <span
+              style={{
+                fontSize: 10.2,
+                fontWeight: 800,
+                padding: '1px 5.5px',
+                borderRadius: 999,
+                background: '#dc2626',
+                color: '#ffffff'
+              }}
+            >
+              {fmtNum(activeCount)}
+            </span>
+          )}
+          <ChevronDown
+            size={13.5}
+            style={{
+              transform: filterMenuOpen ? 'rotate(180deg)' : 'none',
+              transition: 'transform 0.15s ease'
+            }}
+          />
+        </button>
+
+        {filterMenuOpen && (
+          <div
+            role="listbox"
+            style={{
+              position: 'absolute',
+              top: 'calc(100% + 6px)',
+              right: 0,
+              minWidth: isMobile ? 220 : 238,
+              background: '#ffffff',
+              border: '1px solid #cbd5e1',
+              borderRadius: 12,
+              boxShadow: '0 14px 36px rgba(15, 23, 42, 0.18)',
+              padding: 5,
+              zIndex: 80,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 3
+            }}
+          >
+            <div
+              style={{
+                fontSize: 10.6,
+                fontWeight: 800,
+                color: '#64748b',
+                padding: '4px 9px 5px',
+                borderBottom: '1px solid #f1f5f9',
+                marginBottom: 2
+              }}
+            >
+              ត្រងសមណសិស្សខ្វះឯកសារ
+            </div>
+            {MISSING_FILTER_OPTIONS.map((opt) => {
+              const selected = missingFilter === opt.id;
+              const cnt = missingFilterCounts[opt.id] ?? 0;
+              const isMissingOpt = opt.id !== 'all';
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  onClick={() => {
+                    setMissingFilter(opt.id);
+                    setFilterMenuOpen(false);
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '7px 9px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: selected
+                      ? isMissingOpt
+                        ? '#fef2f2'
+                        : '#f0fdfa'
+                      : 'transparent',
+                    color: selected
+                      ? isMissingOpt
+                        ? '#b91c1c'
+                        : '#0f766e'
+                      : '#1e293b',
+                    fontSize: 12.2,
+                    fontWeight: selected ? 800 : 600,
+                    fontFamily: 'inherit',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    cursor: 'pointer',
+                    textAlign: 'left'
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <span
+                      style={{
+                        width: 15,
+                        height: 15,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0
+                      }}
+                    >
+                      {selected ? <Check size={13.5} /> : null}
+                    </span>
+                    <span style={{ whiteSpace: 'nowrap' }}>{opt.label}</span>
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 10.8,
+                      fontWeight: 800,
+                      padding: '1px 7px',
+                      borderRadius: 999,
+                      background: isMissingOpt
+                        ? cnt > 0
+                          ? selected
+                            ? '#dc2626'
+                            : '#fee2e2'
+                          : '#dcfce7'
+                        : '#f1f5f9',
+                      color: isMissingOpt
+                        ? cnt > 0
+                          ? selected
+                            ? '#ffffff'
+                            : '#b91c1c'
+                          : '#15803d'
+                        : '#475569'
+                    }}
+                  >
+                    {fmtNum(cnt)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const renderPhotoBox = (stu, { width = 86, height = 106, borderRadius = 9, borderColor = '#0f766e' } = {}) => {
-    const stuKey = stu.id || stu.name;
+    const stuKey = getStudentKey(stu);
     const isBusy = uploadingId === stuKey;
     const hasPhoto = isValidPhotoSrc(stu.photoUrl);
     return (
@@ -542,6 +1028,7 @@ export default function StudentPhotoGalleryModal({
                 {focusStudent.name}
               </div>
               <div style={{ fontSize: 12, color: '#64748b' }}>
+                {focusStudent.__galleryClassLabel ? `${focusStudent.__galleryClassLabel} • ` : ''}
                 {focusStudent.studentId ? `ID: ${focusStudent.studentId}` : 'មិនទាន់មាន ID'}
                 {focusStudent.dob ? ` • កើត ${fmtNum(focusStudent.dob)}` : ''}
               </div>
@@ -577,7 +1064,7 @@ export default function StudentPhotoGalleryModal({
               color: '#94a3b8'
             }}
           >
-            {uploadingId === (focusStudent.id || focusStudent.name) ? (
+            {uploadingId === getStudentKey(focusStudent) ? (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, color: '#0f766e' }}>
                 <RefreshCw size={28} />
                 <span style={{ fontSize: 12.5, fontWeight: 700 }}>កំពុង Upload រូប...</span>
@@ -690,9 +1177,18 @@ export default function StudentPhotoGalleryModal({
           {/* Top Header Row + PNG / Print + Close */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: isMobile ? 14.8 : 16, fontWeight: 800, color: '#0f172a' }}>{title}</div>
+              <div style={{ fontSize: isMobile ? 14.8 : 16, fontWeight: 800, color: '#0f172a' }}>{resolvedTitle}</div>
               <div style={{ fontSize: 12, color: '#64748b' }}>
-                មានរូបថត៖ <strong style={{ color: '#0f766e' }}>{fmtNum(withPhotoCount)} / {fmtNum(students.length)}</strong> អង្គ/នាក់ • ផ្ទុកលើ Supabase Storage
+                {missingFilter === 'all' ? (
+                  <>
+                    មានរូបថត៖ <strong style={{ color: '#0f766e' }}>{fmtNum(withPhotoCount)} / {fmtNum(activeStudents.length)}</strong> អង្គ/នាក់ • ផ្ទុកលើ Supabase Storage
+                  </>
+                ) : (
+                  <>
+                    {activeMissingOption.label}៖{' '}
+                    <strong style={{ color: '#dc2626' }}>{fmtNum(missingFilterCounts[missingFilter] ?? 0)} / {fmtNum(activeStudents.length)}</strong> អង្គ/នាក់ • ផ្ទុកលើ Supabase Storage
+                  </>
+                )}
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -760,17 +1256,97 @@ export default function StudentPhotoGalleryModal({
             </div>
           )}
 
-          {/* Search Bar + 3-Style Switcher (`ស្ដង់ដារ`, `#09 ក្ដារស្នោ Polaroid`, `#05 ជួរឈើសាលាវត្ត`) */}
+          {/* Class Tabs Bar (ទាំងអស់ / All + Each Class) + PC Missing Filter List Dropdown */}
+          {hasClassTabs && (
+            <div
+              className="no-print"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: isMobile ? 0 : 8,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: 11,
+                padding: isMobile ? '3px' : '5px 6px',
+                flexShrink: 0
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: isMobile ? 3 : 6,
+                  overflowX: 'auto',
+                  WebkitOverflowScrolling: 'touch',
+                  scrollbarWidth: 'none',
+                  flex: '1 1 auto',
+                  minWidth: 0
+                }}
+              >
+                {classBarItems.map((tab) => {
+                  const isActive = effectiveClassId === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveClassId(tab.id)}
+                      title={`${tab.label} • មានរូប ${fmtNum(tab.photoCount)} / ${fmtNum(tab.count)}`}
+                      style={{
+                        flexShrink: 0,
+                        height: isMobile ? 30 : 33,
+                        padding: isMobile ? '0 6px' : '0 12px',
+                        borderRadius: 8,
+                        border: isActive ? `1px solid ${currentStyleMeta.accent}` : '1px solid #e2e8f0',
+                        background: isActive ? currentStyleMeta.accent : '#ffffff',
+                        color: isActive ? '#ffffff' : '#334155',
+                        fontSize: isMobile ? 10.6 : 12.2,
+                        fontWeight: 700,
+                        fontFamily: 'inherit',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: isMobile ? 3.5 : 6,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        boxShadow: isActive ? '0 2px 6px rgba(15, 23, 42, 0.14)' : 'none',
+                        transition: 'background 0.15s ease, color 0.15s ease, border-color 0.15s ease'
+                      }}
+                    >
+                      <span>{isMobile ? tab.short : tab.label}</span>
+                      <span
+                        style={{
+                          fontSize: isMobile ? 9.4 : 10.6,
+                          fontWeight: 800,
+                          padding: isMobile ? '1px 4.5px' : '1px 6px',
+                          borderRadius: 999,
+                          background: isActive ? 'rgba(255,255,255,0.22)' : '#f1f5f9',
+                          color: isActive ? '#ffffff' : '#475569'
+                        }}
+                      >
+                        {fmtNum(tab.count)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {!isMobile && renderFilterDropdown()}
+            </div>
+          )}
+
+          {/* Search Bar + Mobile Filter List + 3-Style Switcher (`ស្ដង់ដារ`, `#09 ក្ដារស្នោ Polaroid`, `#05 ជួរឈើសាលាវត្ត`) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <div style={{ position: 'relative', flex: '1 1 210px', minWidth: 0 }}>
-              <Search size={15} color="#64748b" style={{ position: 'absolute', left: 11, top: 10, pointerEvents: 'none' }} />
-              <input
-                type="text"
-                placeholder="ស្វែងរកឈ្មោះ ឬ ID សម្គាល់..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{ width: '100%', height: 36, padding: '0 12px 0 34px', borderRadius: 9, border: '1.5px solid #cbd5e1', fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box', background: '#f8fafc', color: '#0f172a' }}
-              />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 210px', minWidth: 0 }}>
+              <div style={{ position: 'relative', flex: '1 1 auto', minWidth: 0 }}>
+                <Search size={15} color="#64748b" style={{ position: 'absolute', left: 11, top: 10, pointerEvents: 'none' }} />
+                <input
+                  type="text"
+                  placeholder="ស្វែងរកឈ្មោះ ឬ ID សម្គាល់..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  style={{ width: '100%', height: 36, padding: '0 12px 0 34px', borderRadius: 9, border: '1.5px solid #cbd5e1', fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box', background: '#f8fafc', color: '#0f172a' }}
+                />
+              </div>
+              {(isMobile || !hasClassTabs) && renderFilterDropdown()}
             </div>
 
             <div
@@ -816,7 +1392,26 @@ export default function StudentPhotoGalleryModal({
           {/* Scrollable Styled Board Viewport */}
           <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0, padding: '2px 2px 4px' }}>
             <div ref={boardExportRef}>
-              {galleryStyle === 'corkboard' ? (
+              {filteredList.length === 0 ? (
+                <div
+                  style={{
+                    padding: '44px 16px',
+                    textAlign: 'center',
+                    borderRadius: 12,
+                    border: missingFilter !== 'all' && !search.trim() ? '1.5px dashed #86efac' : '1.5px dashed #cbd5e1',
+                    background: missingFilter !== 'all' && !search.trim() ? '#f0fdf4' : '#f8fafc',
+                    color: missingFilter !== 'all' && !search.trim() ? '#15803d' : '#64748b',
+                    fontSize: 13.5,
+                    fontWeight: 700
+                  }}
+                >
+                  {search.trim()
+                    ? 'មិនមានសមណសិស្សត្រូវនឹងពាក្យស្វែងរកទេ'
+                    : missingFilter !== 'all' && activeMissingOption?.emptyMsg
+                      ? activeMissingOption.emptyMsg
+                      : 'មិនទាន់មានទិន្នន័យសមណសិស្សក្នុងថ្នាក់នេះទេ'}
+                </div>
+              ) : galleryStyle === 'corkboard' ? (
                 /* =============================================================
                    #09 ក្ដារស្នោ Polaroid (Wooden Corkboard + Pushpins + Wooden Shelves)
                    ============================================================= */
@@ -840,87 +1435,127 @@ export default function StudentPhotoGalleryModal({
                       padding: isMobile ? '14px 8px 12px' : '18px 14px 16px',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: isMobile ? 14 : 18
+                      gap: isMobile ? 16 : 20
                     }}
                   >
-                    {studentRows.map((rowStudents, rowIdx) => (
-                      <div key={rowIdx} style={{ display: 'flex', flexDirection: 'column' }}>
-                        <div
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: `repeat(${rowChunkSize}, minmax(0, 1fr))`,
-                            gap: isMobile ? 10 : 14,
-                            padding: isMobile ? '0 2px' : '0 8px'
-                          }}
-                        >
-                          {rowStudents.map((stu, cIdx) => {
-                            const globalIdx = rowIdx * rowChunkSize + cIdx;
-                            const stuKey = stu.id || stu.name;
-                            const tiltDeg = isMobile ? 0 : cIdx % 2 === 0 ? -1.1 : 1.1;
-                            const pinColor = PUSHPIN_COLORS[globalIdx % PUSHPIN_COLORS.length];
-                            return (
-                              <div
-                                key={stuKey}
-                                style={{
-                                  position: 'relative',
-                                  backgroundColor: '#ffffff',
-                                  padding: isMobile ? '9px 7px 8px' : '10px 8px 9px',
-                                  borderRadius: 4,
-                                  boxShadow: '0 6px 14px rgba(66, 40, 14, 0.28)',
-                                  transform: tiltDeg ? `rotate(${tiltDeg}deg)` : undefined,
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  alignItems: 'center',
-                                  gap: 6,
-                                  boxSizing: 'border-box'
-                                }}
-                              >
-                                {/* Pushpin at top center */}
-                                <span
-                                  aria-hidden="true"
-                                  style={{
-                                    position: 'absolute',
-                                    top: -6,
-                                    left: '50%',
-                                    transform: 'translateX(-50%)',
-                                    width: 12,
-                                    height: 12,
-                                    borderRadius: '50%',
-                                    backgroundColor: pinColor,
-                                    border: '1.5px solid rgba(0,0,0,0.3)',
-                                    boxShadow: '0 2px 4px rgba(0,0,0,0.32)'
-                                  }}
-                                />
-                                {renderPhotoBox(stu, {
-                                  width: isMobile ? 96 : 112,
-                                  height: isMobile ? 116 : 134,
-                                  borderRadius: 3,
-                                  borderColor: '#cbd5e1'
-                                })}
-                                <div style={{ textAlign: 'center', width: '100%', minWidth: 0 }}>
-                                  <div style={{ fontSize: 12.2, fontWeight: 800, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    {fmtNum(globalIdx + 1)}. {stu.name}
+                    {displaySections.map((section) => (
+                      <div key={section.id} style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 14 : 18 }}>
+                        {isViewingAllClasses && section.label && (
+                          <div
+                            className="photo-board-section-hdr"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 8,
+                              padding: '6px 12px',
+                              borderRadius: 7,
+                              background: 'linear-gradient(180deg, #6b3f17 0%, #4a2a0d 100%)',
+                              border: '1.5px solid #3b2009',
+                              boxShadow: '0 3px 6px rgba(66, 40, 14, 0.28)'
+                            }}
+                          >
+                            <span style={{ fontFamily: MOUL_FONT, fontSize: isMobile ? 11.4 : 12.2, color: '#fef3c7' }}>
+                              {section.label}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 800,
+                                color: '#fef3c7',
+                                background: 'rgba(255,255,255,0.16)',
+                                padding: '2px 9px',
+                                borderRadius: 999
+                              }}
+                            >
+                              {missingFilter === 'all'
+                                ? `មានរូប ${fmtNum(section.withPhotoCount)} / ${fmtNum(section.students.length)} អង្គ`
+                                : `${activeMissingOption.short} ${fmtNum(section.students.length)} អង្គ`}
+                            </span>
+                          </div>
+                        )}
+                        {section.rows.map((rowStudents, rowIdx) => (
+                          <div key={`${section.id}-r-${rowIdx}`} className="photo-board-row" style={{ display: 'flex', flexDirection: 'column' }}>
+                            <div
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: `repeat(${rowChunkSize}, minmax(0, 1fr))`,
+                                gap: isMobile ? 10 : 14,
+                                padding: isMobile ? '0 2px' : '0 8px'
+                              }}
+                            >
+                              {rowStudents.map((stu, cIdx) => {
+                                const globalIdx = rowIdx * rowChunkSize + cIdx;
+                                const stuKey = `${getStudentKey(stu)}:${globalIdx}`;
+                                const tiltDeg = isMobile ? 0 : cIdx % 2 === 0 ? -1.1 : 1.1;
+                                const pinColor = PUSHPIN_COLORS[globalIdx % PUSHPIN_COLORS.length];
+                                return (
+                                  <div
+                                    key={stuKey}
+                                    style={{
+                                      position: 'relative',
+                                      backgroundColor: '#ffffff',
+                                      padding: isMobile ? '9px 7px 8px' : '10px 8px 9px',
+                                      borderRadius: 4,
+                                      boxShadow: '0 6px 14px rgba(66, 40, 14, 0.28)',
+                                      transform: tiltDeg ? `rotate(${tiltDeg}deg)` : undefined,
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      alignItems: 'center',
+                                      gap: 6,
+                                      boxSizing: 'border-box'
+                                    }}
+                                  >
+                                    {/* Pushpin at top center */}
+                                    <span
+                                      aria-hidden="true"
+                                      style={{
+                                        position: 'absolute',
+                                        top: -6,
+                                        left: '50%',
+                                        transform: 'translateX(-50%)',
+                                        width: 12,
+                                        height: 12,
+                                        borderRadius: '50%',
+                                        backgroundColor: pinColor,
+                                        border: '1.5px solid rgba(0,0,0,0.3)',
+                                        boxShadow: '0 2px 4px rgba(0,0,0,0.32)'
+                                      }}
+                                    />
+                                    {renderPhotoBox(stu, {
+                                      width: isMobile ? 96 : 112,
+                                      height: isMobile ? 116 : 134,
+                                      borderRadius: 3,
+                                      borderColor: '#cbd5e1'
+                                    })}
+                                    <div style={{ textAlign: 'center', width: '100%', minWidth: 0 }}>
+                                      <div style={{ fontSize: 12.2, fontWeight: 800, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {fmtNum(globalIdx + 1)}. {stu.name}
+                                      </div>
+                                      <div style={{ fontSize: 10.2, fontWeight: 700, color: '#92400e', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                        {stu.studentId ? `ID: ${stu.studentId}` : 'គ្មាន ID'}
+                                        {isViewingAllClasses && stu.__galleryClassShort ? ` • ${stu.__galleryClassShort}` : ''}
+                                      </div>
+                                    </div>
+                                    {renderMissingDocPill()}
+                                    {renderEditActionRow(stu)}
                                   </div>
-                                  <div style={{ fontSize: 10.2, fontWeight: 700, color: '#92400e' }}>
-                                    {stu.studentId ? `ID: ${stu.studentId}` : 'គ្មាន ID'}
-                                  </div>
-                                </div>
-                                {renderEditActionRow(stu)}
-                              </div>
-                            );
-                          })}
-                        </div>
-                        {/* Wooden Display Shelf Ledge */}
-                        <div
-                          style={{
-                            height: 10,
-                            marginTop: 7,
-                            borderRadius: 3,
-                            background: 'linear-gradient(180deg, #b87b42 0%, #7c4a1d 100%)',
-                            border: '1px solid #5c3210',
-                            boxShadow: '0 4px 6px rgba(66, 40, 14, 0.25)'
-                          }}
-                        />
+                                );
+                              })}
+                            </div>
+                            {/* Wooden Display Shelf Ledge */}
+                            <div
+                              style={{
+                                height: 10,
+                                marginTop: 7,
+                                borderRadius: 3,
+                                background: 'linear-gradient(180deg, #b87b42 0%, #7c4a1d 100%)',
+                                border: '1px solid #5c3210',
+                                boxShadow: '0 4px 6px rgba(66, 40, 14, 0.25)'
+                              }}
+                            />
+                          </div>
+                        ))}
                       </div>
                     ))}
                   </div>
@@ -938,7 +1573,7 @@ export default function StudentPhotoGalleryModal({
                     padding: isMobile ? '12px 10px' : '16px 28px',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: isMobile ? 14 : 16,
+                    gap: isMobile ? 16 : 20,
                     boxSizing: 'border-box'
                   }}
                 >
@@ -975,88 +1610,129 @@ export default function StudentPhotoGalleryModal({
                       </React.Fragment>
                     ))}
 
-                  {studentRows.map((rowStudents, rowIdx) => (
-                    <div key={rowIdx} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {/* Continuous Polished Wooden Row Table Beam */}
-                      <div
-                        style={{
-                          height: 30,
-                          background: 'linear-gradient(180deg, #e9bc7d 0%, #c78942 74%, #9b6224 100%)',
-                          border: '1.6px solid #4a280d',
-                          borderRadius: 7,
-                          padding: '0 12px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          boxShadow: '0 3px 7px rgba(74, 40, 13, 0.16)'
-                        }}
-                      >
-                        <span style={{ fontFamily: MOUL_FONT, fontSize: 11.2, color: '#3d1d05' }}>
-                          ជួរទី {fmtNum(rowIdx + 1)}
-                        </span>
-                        <span
+                  {displaySections.map((section) => (
+                    <div key={section.id} style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 12 : 14 }}>
+                      {isViewingAllClasses && section.label && (
+                        <div
+                          className="photo-board-section-hdr"
                           style={{
-                            fontSize: 10,
-                            fontWeight: 800,
-                            color: '#fff7ed',
-                            backgroundColor: '#78350f',
-                            padding: '1px 9px',
-                            borderRadius: 999
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            background: 'linear-gradient(90deg, #9a3412 0%, #b45309 100%)',
+                            border: '1.5px solid #78350f',
+                            color: '#ffffff',
+                            boxShadow: '0 3px 7px rgba(120, 53, 15, 0.2)'
                           }}
                         >
-                          {fmtNum(rowStudents.length)} អង្គ
-                        </span>
-                      </div>
-
-                      {/* Monastic Student Cards Underneath Wooden Beam */}
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: `repeat(${rowChunkSize}, minmax(0, 1fr))`,
-                          gap: isMobile ? 8 : 11
-                        }}
-                      >
-                        {rowStudents.map((stu, cIdx) => {
-                          const globalIdx = rowIdx * rowChunkSize + cIdx;
-                          const stuKey = stu.id || stu.name;
-                          return (
-                            <div
-                              key={stuKey}
+                          <span style={{ fontFamily: MOUL_FONT, fontSize: isMobile ? 11.4 : 12.2 }}>
+                            {section.label}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: 10.4,
+                              fontWeight: 800,
+                              color: '#fff7ed',
+                              backgroundColor: 'rgba(255,255,255,0.2)',
+                              padding: '2px 9px',
+                              borderRadius: 999
+                            }}
+                          >
+                            {missingFilter === 'all'
+                              ? `មានរូប ${fmtNum(section.withPhotoCount)} / ${fmtNum(section.students.length)} អង្គ`
+                              : `${activeMissingOption.short} ${fmtNum(section.students.length)} អង្គ`}
+                          </span>
+                        </div>
+                      )}
+                      {section.rows.map((rowStudents, rowIdx) => (
+                        <div key={`${section.id}-r-${rowIdx}`} className="photo-board-row" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                          {/* Continuous Polished Wooden Row Table Beam */}
+                          <div
+                            style={{
+                              height: 30,
+                              background: 'linear-gradient(180deg, #e9bc7d 0%, #c78942 74%, #9b6224 100%)',
+                              border: '1.6px solid #4a280d',
+                              borderRadius: 7,
+                              padding: '0 12px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              boxShadow: '0 3px 7px rgba(74, 40, 13, 0.16)'
+                            }}
+                          >
+                            <span style={{ fontFamily: MOUL_FONT, fontSize: 11.2, color: '#3d1d05' }}>
+                              ជួរទី {fmtNum(rowIdx + 1)}
+                            </span>
+                            <span
                               style={{
-                                backgroundColor: '#ffffff',
-                                borderTop: '1.4px solid #c9a675',
-                                borderLeft: '1.4px solid #c9a675',
-                                borderRight: '1.4px solid #c9a675',
-                                borderBottom: '5px solid #ea580c',
-                                borderRadius: 9,
-                                padding: '9px 7px 8px',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                gap: 6,
-                                boxShadow: '0 2px 5px rgba(74, 40, 13, 0.08)',
-                                boxSizing: 'border-box'
+                                fontSize: 10,
+                                fontWeight: 800,
+                                color: '#fff7ed',
+                                backgroundColor: '#78350f',
+                                padding: '1px 9px',
+                                borderRadius: 999
                               }}
                             >
-                              {renderPhotoBox(stu, {
-                                width: isMobile ? 90 : 102,
-                                height: isMobile ? 110 : 124,
-                                borderRadius: 7,
-                                borderColor: '#d6c5a3'
-                              })}
-                              <div style={{ textAlign: 'center', width: '100%', minWidth: 0 }}>
-                                <div style={{ fontSize: 12.2, fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                  {fmtNum(globalIdx + 1)}. {stu.name}
+                              {fmtNum(rowStudents.length)} អង្គ
+                            </span>
+                          </div>
+
+                          {/* Monastic Student Cards Underneath Wooden Beam */}
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: `repeat(${rowChunkSize}, minmax(0, 1fr))`,
+                              gap: isMobile ? 8 : 11
+                            }}
+                          >
+                            {rowStudents.map((stu, cIdx) => {
+                              const globalIdx = rowIdx * rowChunkSize + cIdx;
+                              const stuKey = `${getStudentKey(stu)}:${globalIdx}`;
+                              return (
+                                <div
+                                  key={stuKey}
+                                  style={{
+                                    backgroundColor: '#ffffff',
+                                    borderTop: '1.4px solid #c9a675',
+                                    borderLeft: '1.4px solid #c9a675',
+                                    borderRight: '1.4px solid #c9a675',
+                                    borderBottom: '5px solid #ea580c',
+                                    borderRadius: 9,
+                                    padding: '9px 7px 8px',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    gap: 6,
+                                    boxShadow: '0 2px 5px rgba(74, 40, 13, 0.08)',
+                                    boxSizing: 'border-box'
+                                  }}
+                                >
+                                  {renderPhotoBox(stu, {
+                                    width: isMobile ? 90 : 102,
+                                    height: isMobile ? 110 : 124,
+                                    borderRadius: 7,
+                                    borderColor: '#d6c5a3'
+                                  })}
+                                  <div style={{ textAlign: 'center', width: '100%', minWidth: 0 }}>
+                                    <div style={{ fontSize: 12.2, fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                      {fmtNum(globalIdx + 1)}. {stu.name}
+                                    </div>
+                                    <div style={{ fontSize: 10.2, fontWeight: 700, color: '#9a3412', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                      {stu.studentId ? `ID: ${stu.studentId}` : `អង្គទី ${fmtNum(globalIdx + 1)}`}
+                                      {isViewingAllClasses && stu.__galleryClassShort ? ` • ${stu.__galleryClassShort}` : ''}
+                                    </div>
+                                  </div>
+                                  {renderMissingDocPill()}
+                                  {renderEditActionRow(stu)}
                                 </div>
-                                <div style={{ fontSize: 10.2, fontWeight: 700, color: '#9a3412' }}>
-                                  {stu.studentId ? `ID: ${stu.studentId}` : `អង្គទី ${fmtNum(globalIdx + 1)}`}
-                                </div>
-                              </div>
-                              {renderEditActionRow(stu)}
-                            </div>
-                          );
-                        })}
-                      </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   ))}
                 </div>
@@ -1064,43 +1740,86 @@ export default function StudentPhotoGalleryModal({
                 /* =============================================================
                    ស្ដង់ដារ (Original Clean Photo Grid)
                    ============================================================= */
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(150px, 1fr))',
-                    gap: 10
-                  }}
-                >
-                  {filteredList.map((stu, idx) => {
-                    const stuKey = stu.id || stu.name;
-                    const hasPhoto = isValidPhotoSrc(stu.photoUrl);
-                    return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  {displaySections.map((section) => (
+                    <div key={section.id} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {isViewingAllClasses && section.label && (
+                        <div
+                          className="photo-board-section-hdr"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            padding: '6px 12px',
+                            borderRadius: 9,
+                            background: '#f0fdfa',
+                            border: '1.5px solid #99f6e4',
+                            color: '#0f766e'
+                          }}
+                        >
+                          <span style={{ fontSize: isMobile ? 12.2 : 13, fontWeight: 800 }}>
+                            {section.label}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: 10.8,
+                              fontWeight: 800,
+                              color: '#0f766e',
+                              background: '#ccfbf1',
+                              padding: '2px 9px',
+                              borderRadius: 999
+                            }}
+                          >
+                            {missingFilter === 'all'
+                              ? `មានរូប ${fmtNum(section.withPhotoCount)} / ${fmtNum(section.students.length)} អង្គ/នាក់`
+                              : `${activeMissingOption.short} ${fmtNum(section.students.length)} អង្គ/នាក់`}
+                          </span>
+                        </div>
+                      )}
                       <div
-                        key={stuKey}
                         style={{
-                          background: '#f8fafc',
-                          border: hasPhoto ? '1.5px solid #99f6e4' : '1px solid #e2e8f0',
-                          borderRadius: 12,
-                          padding: 9,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          gap: 7
+                          display: 'grid',
+                          gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(150px, 1fr))',
+                          gap: 10
                         }}
                       >
-                        {renderPhotoBox(stu, { width: 86, height: 106, borderRadius: 9, borderColor: '#0f766e' })}
-                        <div style={{ textAlign: 'center', width: '100%', minWidth: 0 }}>
-                          <div style={{ fontSize: 12.3, fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {fmtNum(idx + 1)}. {stu.name}
-                          </div>
-                          <div style={{ fontSize: 10.8, color: '#64748b' }}>
-                            {stu.studentId ? `ID: ${stu.studentId}` : 'គ្មាន ID'}
-                          </div>
-                        </div>
-                        {renderEditActionRow(stu)}
+                        {section.students.map((stu, idx) => {
+                          const stuKey = `${getStudentKey(stu)}:${idx}`;
+                          const hasPhoto = isValidPhotoSrc(stu.photoUrl);
+                          return (
+                            <div
+                              key={stuKey}
+                              className="photo-board-row"
+                              style={{
+                                background: '#f8fafc',
+                                border: hasPhoto ? '1.5px solid #99f6e4' : '1px solid #e2e8f0',
+                                borderRadius: 12,
+                                padding: 9,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                gap: 7
+                              }}
+                            >
+                              {renderPhotoBox(stu, { width: 86, height: 106, borderRadius: 9, borderColor: '#0f766e' })}
+                              <div style={{ textAlign: 'center', width: '100%', minWidth: 0 }}>
+                                <div style={{ fontSize: 12.3, fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {fmtNum(idx + 1)}. {stu.name}
+                                </div>
+                                <div style={{ fontSize: 10.8, color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {stu.studentId ? `ID: ${stu.studentId}` : 'គ្មាន ID'}
+                                  {isViewingAllClasses && stu.__galleryClassShort ? ` • ${stu.__galleryClassShort}` : ''}
+                                </div>
+                              </div>
+                              {renderMissingDocPill()}
+                              {renderEditActionRow(stu)}
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
