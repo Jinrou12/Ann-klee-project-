@@ -1,4 +1,5 @@
 import React, { useState, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
   Upload,
@@ -8,7 +9,9 @@ import {
   Search,
   RefreshCw,
   AlertCircle,
-  ZoomIn
+  ZoomIn,
+  Image as ImageIcon,
+  Printer
 } from 'lucide-react';
 import {
   uploadPortrait4x6ToStorage,
@@ -17,11 +20,45 @@ import {
 } from '../utils/photoStorageService';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { filterAndRankKhmerSearch } from '../utils/khmerPhoneticSearch';
+import { triggerBlobDownload } from '../utils/openXmlZip';
+
+const GALLERY_STYLE_STORAGE_KEY = 'ann_klee_photo_gallery_style_v1';
+const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
+const SIEMREAP_FONT = "'Kantumruy Pro', 'Khmer OS Siemreap', 'Siemreap', sans-serif";
+
+const GALLERY_STYLES = [
+  { id: 'classic', label: 'ស្ដង់ដារ', accent: '#0f766e', softBg: '#f0fdfa' },
+  { id: 'corkboard', label: '#09 ក្ដារស្នោ Polaroid', accent: '#92400e', softBg: '#fef3c7' },
+  { id: 'monastic_rows', label: '#05 ជួរឈើសាលាវត្ត', accent: '#9a3412', softBg: '#ffedd5' }
+];
+
+const PUSHPIN_COLORS = ['#dc2626', '#eab308', '#2563eb', '#16a34a'];
+
+function readSavedGalleryStyle() {
+  try {
+    const saved = localStorage.getItem(GALLERY_STYLE_STORAGE_KEY);
+    if (GALLERY_STYLES.some((s) => s.id === saved)) return saved;
+  } catch {
+    // ignore
+  }
+  return 'classic';
+}
+
+function chunkList(arr, size) {
+  const safeSize = Math.max(1, size);
+  const out = [];
+  for (let i = 0; i < arr.length; i += safeSize) {
+    out.push(arr.slice(i, i + safeSize));
+  }
+  return out;
+}
 
 /**
  * Reusable 4x6 Portrait Photo Modal for Students (PC + Mobile /mp):
  * - Mode 1 (`singleStudent` provided): Focused 4x6 lightbox + quick Camera / Upload / Delete for 1 student.
- * - Mode 2 (`students` array provided): Full-grade 4x6 photo gallery grid with search, tap-to-zoom, and 1-tap Camera / Upload.
+ * - Mode 2 (`students` array provided): Full-grade 4x6 photo gallery grid with 3 visual styles
+ *   (`ស្ដង់ដារ`, `#09 ក្ដារស្នោ Polaroid`, `#05 ជួរឈើសាលាវត្ត`), search, tap-to-zoom,
+ *   1-tap Camera / Upload, plus clean HD PNG Download & A4 Print.
  */
 export default function StudentPhotoGalleryModal({
   isOpen,
@@ -38,16 +75,34 @@ export default function StudentPhotoGalleryModal({
   const [zoomedStudent, setZoomedStudent] = useState(null);
   const [uploadingId, setUploadingId] = useState(null);
   const [uploadError, setUploadError] = useState('');
+  const [galleryStyle, setGalleryStyle] = useState(() => readSavedGalleryStyle());
+  const [exportBusy, setExportBusy] = useState('');
   const activeTargetRef = useRef(null);
   const uploadInputRef = useRef(null);
   const cameraInputRef = useRef(null);
+  const boardExportRef = useRef(null);
 
   const fmtNum = (n) => (useKhmerNumerals ? toKhmerDigits(n) : String(n));
+
+  const handleSelectGalleryStyle = (styleId) => {
+    setGalleryStyle(styleId);
+    try {
+      localStorage.setItem(GALLERY_STYLE_STORAGE_KEY, styleId);
+    } catch {
+      // ignore
+    }
+  };
 
   const filteredList = useMemo(() => {
     if (singleStudent) return [singleStudent];
     return filterAndRankKhmerSearch(students, search, (s) => [s?.name, s?.studentId]);
   }, [singleStudent, students, search]);
+
+  const rowChunkSize = isMobile ? 2 : 5;
+  const studentRows = useMemo(
+    () => chunkList(filteredList, rowChunkSize),
+    [filteredList, rowChunkSize]
+  );
 
   if (!isOpen) return null;
 
@@ -107,10 +162,322 @@ export default function StudentPhotoGalleryModal({
     deletePhotoFromStorageByUrl(oldUrl).catch(() => {});
   };
 
-  return (
+  // Build clean offscreen printable/exportable poster clone (strips Camera/Upload controls & adds official header)
+  const buildCleanBoardClone = () => {
+    const src = boardExportRef.current;
+    if (!src) return null;
+
+    const wrapper = document.createElement('div');
+    wrapper.style.width = '980px';
+    wrapper.style.backgroundColor = '#ffffff';
+    wrapper.style.color = '#0f172a';
+    wrapper.style.padding = '18px 22px 22px';
+    wrapper.style.boxSizing = 'border-box';
+    wrapper.style.fontFamily = SIEMREAP_FONT;
+
+    const hdr = document.createElement('div');
+    hdr.style.display = 'flex';
+    hdr.style.alignItems = 'center';
+    hdr.style.justifyContent = 'space-between';
+    hdr.style.gap = '12px';
+    hdr.style.paddingBottom = '10px';
+    hdr.style.marginBottom = '12px';
+    hdr.style.borderBottom =
+      galleryStyle === 'monastic_rows'
+        ? '2px solid #9a3412'
+        : galleryStyle === 'corkboard'
+          ? '2px solid #92400e'
+          : '1.5px solid #cbd5e1';
+
+    const leftBrand = document.createElement('div');
+    leftBrand.style.display = 'flex';
+    leftBrand.style.alignItems = 'center';
+    leftBrand.style.gap = '9px';
+    leftBrand.innerHTML = `
+      <img src="/logo-header.png" alt="" width="40" height="40" style="border-radius:50%;border:1.5px solid #f59e0b;background:#ffffff;padding:2px;object-fit:contain;flex-shrink:0;" />
+      <div style="line-height:1.6;">
+        <div style="font-family:${MOUL_FONT};font-size:11px;color:#0f172a;">ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង</div>
+        <div style="font-family:${MOUL_FONT};font-size:10px;color:#92400e;">ក្រុងកំពង់ចាម</div>
+      </div>
+    `;
+
+    const centerTitle = document.createElement('div');
+    centerTitle.style.textAlign = 'center';
+    centerTitle.innerHTML = `
+      <div style="font-family:${MOUL_FONT};font-size:14px;color:${
+        galleryStyle === 'monastic_rows' ? '#9a3412' : galleryStyle === 'corkboard' ? '#78350f' : '#0f766e'
+      };">${title}</div>
+      <div style="font-size:11px;font-weight:700;color:#475569;">សរុប៖ ${fmtNum(filteredList.length)} អង្គ/នាក់</div>
+    `;
+
+    const rightSpacer = document.createElement('div');
+    rightSpacer.style.width = '180px';
+    rightSpacer.style.textAlign = 'right';
+    rightSpacer.style.fontSize = '10.5px';
+    rightSpacer.style.fontWeight = '700';
+    rightSpacer.style.color = '#64748b';
+    rightSpacer.textContent = `មានរូប៖ ${fmtNum(withPhotoCount)} / ${fmtNum(students.length)}`;
+
+    hdr.appendChild(leftBrand);
+    hdr.appendChild(centerTitle);
+    hdr.appendChild(rightSpacer);
+    wrapper.appendChild(hdr);
+
+    const clonedBoard = src.cloneNode(true);
+    clonedBoard.style.overflow = 'visible';
+    clonedBoard.style.maxHeight = 'none';
+    clonedBoard.style.height = 'auto';
+    clonedBoard.querySelectorAll('.no-print').forEach((n) => n.remove());
+    wrapper.appendChild(clonedBoard);
+
+    return wrapper;
+  };
+
+  const handleDownloadBoardPng = async () => {
+    if (exportBusy || !boardExportRef.current) return;
+    setExportBusy('png');
+    setUploadError('');
+    const host = document.createElement('div');
+    host.style.position = 'fixed';
+    host.style.left = '-10000px';
+    host.style.top = '0';
+    host.style.width = '980px';
+    host.style.backgroundColor = '#ffffff';
+    host.style.zIndex = '-9999';
+    host.style.pointerEvents = 'none';
+
+    try {
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+      const wrapper = buildCleanBoardClone();
+      if (!wrapper) throw new Error('រកមិនឃើញផ្ទាំងរូបថតសម្រាប់ទាញយកទេ');
+      host.appendChild(wrapper);
+      document.body.appendChild(host);
+      await new Promise((r) => setTimeout(r, 90));
+
+      const mod = await import('html2canvas');
+      const html2canvas = mod.default || mod;
+      const canvas = await html2canvas(wrapper, {
+        scale: isMobile ? 1.7 : 2,
+        useCORS: true,
+        allowTaint: false,
+        backgroundColor: '#ffffff',
+        logging: false
+      });
+
+      const styleSuffix =
+        galleryStyle === 'corkboard'
+          ? '_ក្ដារស្នោ'
+          : galleryStyle === 'monastic_rows'
+            ? '_ជួរឈើសាលាវត្ត'
+            : '';
+      const filename = `${String(title || 'រូបថតសមណសិស្ស').replace(/[\\/:*?"<>|]/g, '_')}${styleSuffix}.png`;
+
+      await new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error('មិនអាចបង្កើតរូបភាព PNG បានទេ'));
+              return;
+            }
+            triggerBlobDownload(blob, filename, 'image/png');
+            resolve();
+          },
+          'image/png',
+          1
+        );
+      });
+      canvas.width = 0;
+      canvas.height = 0;
+    } catch (err) {
+      setUploadError(err?.message || '⚠️ មិនអាចទាញយក PNG បានទេ');
+    } finally {
+      host.remove();
+      setExportBusy('');
+    }
+  };
+
+  const handlePrintBoard = () => {
+    if (!boardExportRef.current) return;
+    const wrapper = buildCleanBoardClone();
+    if (!wrapper) return;
+
+    const existingPortal = document.getElementById('student-photo-board-print-portal');
+    if (existingPortal) existingPortal.remove();
+    const existingStyle = document.getElementById('student-photo-board-print-style');
+    if (existingStyle) existingStyle.remove();
+
+    const styleEl = document.createElement('style');
+    styleEl.id = 'student-photo-board-print-style';
+    styleEl.textContent = `
+      @page { size: A4 portrait; margin: 10mm; }
+      @media screen { #student-photo-board-print-portal { display: none !important; } }
+      @media print {
+        html, body {
+          margin: 0 !important;
+          padding: 0 !important;
+          background: #ffffff !important;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+        body > *:not(#student-photo-board-print-portal) { display: none !important; }
+        #student-photo-board-print-portal {
+          display: block !important;
+          width: 100% !important;
+          background: #ffffff !important;
+        }
+        #student-photo-board-print-portal > div {
+          width: 100% !important;
+          padding: 0 !important;
+        }
+        #student-photo-board-print-portal .no-print { display: none !important; }
+      }
+    `;
+
+    const portal = document.createElement('div');
+    portal.id = 'student-photo-board-print-portal';
+    portal.appendChild(wrapper);
+    document.head.appendChild(styleEl);
+    document.body.appendChild(portal);
+
+    const cleanup = () => {
+      portal.remove();
+      styleEl.remove();
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => window.print());
+    });
+  };
+
+  const renderEditActionRow = (stu) =>
+    canEdit ? (
+      <div className="no-print" style={{ display: 'flex', gap: 4, width: '100%' }}>
+        <button
+          type="button"
+          disabled={Boolean(uploadingId)}
+          onClick={() => triggerPick(stu, true)}
+          style={{
+            flex: 1,
+            height: 27,
+            borderRadius: 7,
+            border: 'none',
+            background: '#0f766e',
+            color: '#ffffff',
+            fontSize: 10.8,
+            fontWeight: 700,
+            fontFamily: 'inherit',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 3,
+            cursor: 'pointer'
+          }}
+          title="ថតរូបភ្លាម"
+        >
+          <Camera size={11.5} /> ថត
+        </button>
+        <button
+          type="button"
+          disabled={Boolean(uploadingId)}
+          onClick={() => triggerPick(stu, false)}
+          style={{
+            flex: 1,
+            height: 27,
+            borderRadius: 7,
+            border: '1px solid #cbd5e1',
+            background: '#ffffff',
+            color: '#0f172a',
+            fontSize: 10.8,
+            fontWeight: 700,
+            fontFamily: 'inherit',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 3,
+            cursor: 'pointer'
+          }}
+          title="Upload រូប"
+        >
+          <Upload size={11.5} /> Upload
+        </button>
+      </div>
+    ) : null;
+
+  const renderPhotoBox = (stu, { width = 86, height = 106, borderRadius = 9, borderColor = '#0f766e' } = {}) => {
+    const stuKey = stu.id || stu.name;
+    const isBusy = uploadingId === stuKey;
+    const hasPhoto = isValidPhotoSrc(stu.photoUrl);
+    return (
+      <button
+        type="button"
+        onClick={() => setZoomedStudent(stu)}
+        style={{
+          width,
+          height,
+          borderRadius,
+          border: hasPhoto ? `1.5px solid ${borderColor}` : '1.5px dashed #cbd5e1',
+          background: '#ffffff',
+          overflow: 'hidden',
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+          position: 'relative',
+          color: '#94a3b8',
+          flexShrink: 0
+        }}
+        title="ចុចមើលធំ"
+      >
+        {isBusy ? (
+          <RefreshCw size={20} color="#0f766e" />
+        ) : hasPhoto ? (
+          <>
+            <img
+              src={stu.photoUrl}
+              alt={stu.name}
+              crossOrigin="anonymous"
+              loading="lazy"
+              style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top center', display: 'block' }}
+            />
+            <span
+              className="no-print"
+              style={{
+                position: 'absolute',
+                right: 4,
+                bottom: 4,
+                width: 20,
+                height: 20,
+                borderRadius: 6,
+                background: 'rgba(15,23,42,0.58)',
+                color: '#ffffff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <ZoomIn size={11} />
+            </span>
+          </>
+        ) : (
+          <>
+            <User size={26} />
+            <span style={{ fontSize: 10, fontWeight: 700, marginTop: 3 }}>៤×៦</span>
+          </>
+        )}
+      </button>
+    );
+  };
+
+  const modalNode = (
     <div
       className="no-print"
       onClick={(e) => {
+        e.stopPropagation();
         if (e.target === e.currentTarget) {
           if (zoomedStudent && !singleStudent) setZoomedStudent(null);
           else onClose?.();
@@ -304,164 +671,444 @@ export default function StudentPhotoGalleryModal({
           )}
         </div>
       ) : (
-        /* Full-Grade 4x6 Photo Gallery Grid */
+        /* Full-Grade 4x6 Photo Gallery Modal (Classic + #09 Corkboard Polaroid + #05 Monastic Wood Rows) */
         <div
           style={{
             width: '100%',
-            maxWidth: isMobile ? '100%' : 860,
-            maxHeight: '90dvh',
+            maxWidth: isMobile ? '100%' : 960,
+            maxHeight: '92dvh',
             background: '#ffffff',
             color: '#0f172a',
             borderRadius: isMobile ? '20px 20px 0 0' : 18,
-            padding: isMobile ? '16px 14px 22px' : '20px 22px',
+            padding: isMobile ? '14px 12px 20px' : '18px 22px',
             boxShadow: '0 24px 60px rgba(15, 23, 42, 0.4)',
             display: 'flex',
             flexDirection: 'column',
-            gap: 12
+            gap: 10
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a' }}>{title}</div>
-              <div style={{ fontSize: 12.2, color: '#64748b' }}>
+          {/* Top Header Row + PNG / Print + Close */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: isMobile ? 14.8 : 16, fontWeight: 800, color: '#0f172a' }}>{title}</div>
+              <div style={{ fontSize: 12, color: '#64748b' }}>
                 មានរូបថត៖ <strong style={{ color: '#0f766e' }}>{fmtNum(withPhotoCount)} / {fmtNum(students.length)}</strong> អង្គ/នាក់ • ផ្ទុកលើ Supabase Storage
               </div>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              style={{ width: 34, height: 34, borderRadius: 9, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-            >
-              <X size={18} />
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                disabled={Boolean(exportBusy)}
+                onClick={handleDownloadBoardPng}
+                title="ទាញយកផ្ទាំងរូបថតជា PNG"
+                style={{
+                  height: 32,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#0284c7',
+                  color: '#ffffff',
+                  fontSize: 11.8,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  cursor: exportBusy ? 'wait' : 'pointer'
+                }}
+              >
+                <ImageIcon size={13.5} />
+                <span>{exportBusy === 'png' ? 'កំពុងថត...' : 'PNG'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintBoard}
+                title="ព្រីនផ្ទាំងរូបថត A4"
+                style={{
+                  height: 32,
+                  padding: '0 10px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  fontSize: 11.8,
+                  fontWeight: 700,
+                  fontFamily: 'inherit',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  cursor: 'pointer'
+                }}
+              >
+                <Printer size={13.5} />
+                <span>Print</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                style={{ width: 32, height: 32, borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#334155', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+              >
+                <X size={17} />
+              </button>
+            </div>
           </div>
 
           {uploadError && (
-            <div style={{ background: '#fef2f2', border: '1.5px solid #f87171', color: '#b91c1c', borderRadius: 11, padding: '10px 12px', fontSize: 12.8, fontWeight: 700, display: 'flex', alignItems: 'flex-start', gap: 7 }}>
+            <div style={{ background: '#fef2f2', border: '1.5px solid #f87171', color: '#b91c1c', borderRadius: 11, padding: '9px 12px', fontSize: 12.6, fontWeight: 700, display: 'flex', alignItems: 'flex-start', gap: 7 }}>
               <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
               <span>{uploadError}</span>
             </div>
           )}
 
-          <div style={{ position: 'relative' }}>
-            <Search size={15} color="#64748b" style={{ position: 'absolute', left: 11, top: 11, pointerEvents: 'none' }} />
-            <input
-              type="text"
-              placeholder="ស្វែងរកឈ្មោះ ឬ ID សម្គាល់..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ width: '100%', height: 38, padding: '0 12px 0 34px', borderRadius: 10, border: '1.5px solid #cbd5e1', fontSize: 13.5, fontFamily: 'inherit', boxSizing: 'border-box', background: '#f8fafc', color: '#0f172a' }}
-            />
+          {/* Search Bar + 3-Style Switcher (`ស្ដង់ដារ`, `#09 ក្ដារស្នោ Polaroid`, `#05 ជួរឈើសាលាវត្ត`) */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ position: 'relative', flex: '1 1 210px', minWidth: 0 }}>
+              <Search size={15} color="#64748b" style={{ position: 'absolute', left: 11, top: 10, pointerEvents: 'none' }} />
+              <input
+                type="text"
+                placeholder="ស្វែងរកឈ្មោះ ឬ ID សម្គាល់..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                style={{ width: '100%', height: 36, padding: '0 12px 0 34px', borderRadius: 9, border: '1.5px solid #cbd5e1', fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box', background: '#f8fafc', color: '#0f172a' }}
+              />
+            </div>
+
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                background: '#f1f5f9',
+                border: '1px solid #e2e8f0',
+                borderRadius: 10,
+                padding: 3,
+                overflowX: 'auto',
+                maxWidth: '100%'
+              }}
+            >
+              {GALLERY_STYLES.map((st) => {
+                const active = galleryStyle === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => handleSelectGalleryStyle(st.id)}
+                    style={{
+                      padding: isMobile ? '5px 8px' : '5px 11px',
+                      borderRadius: 7,
+                      border: 'none',
+                      background: active ? st.accent : 'transparent',
+                      color: active ? '#ffffff' : '#334155',
+                      fontSize: isMobile ? 11 : 11.8,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {st.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div
-            style={{
-              overflowY: 'auto',
-              display: 'grid',
-              gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(150px, 1fr))',
-              gap: 10,
-              padding: '2px 2px 6px'
-            }}
-          >
-            {filteredList.map((stu, idx) => {
-              const stuKey = stu.id || stu.name;
-              const isBusy = uploadingId === stuKey;
-              const hasPhoto = isValidPhotoSrc(stu.photoUrl);
-              return (
+          {/* Scrollable Styled Board Viewport */}
+          <div style={{ overflowY: 'auto', flex: '1 1 auto', minHeight: 0, padding: '2px 2px 4px' }}>
+            <div ref={boardExportRef}>
+              {galleryStyle === 'corkboard' ? (
+                /* =============================================================
+                   #09 ក្ដារស្នោ Polaroid (Wooden Corkboard + Pushpins + Wooden Shelves)
+                   ============================================================= */
                 <div
-                  key={stuKey}
                   style={{
-                    background: '#f8fafc',
-                    border: hasPhoto ? '1.5px solid #99f6e4' : '1px solid #e2e8f0',
-                    borderRadius: 12,
-                    padding: 9,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 7
+                    background: 'linear-gradient(135deg, #8b5a2b 0%, #6b421f 100%)',
+                    padding: isMobile ? 8 : 12,
+                    borderRadius: 14,
+                    boxSizing: 'border-box'
                   }}
                 >
-                  <button
-                    type="button"
-                    onClick={() => setZoomedStudent(stu)}
+                  <div
                     style={{
-                      width: 86,
-                      height: 106,
-                      borderRadius: 9,
-                      border: hasPhoto ? '1.5px solid #0f766e' : '1.5px dashed #cbd5e1',
-                      background: '#ffffff',
-                      overflow: 'hidden',
-                      padding: 0,
+                      backgroundColor: '#d9b282',
+                      backgroundImage:
+                        'radial-gradient(rgba(120,72,28,0.22) 1.4px, transparent 1.4px), radial-gradient(rgba(160,104,48,0.16) 1px, transparent 1px)',
+                      backgroundSize: '18px 18px, 11px 11px',
+                      backgroundPosition: '0 0, 5px 5px',
+                      borderRadius: 7,
+                      border: '1.5px solid #5c3a1e',
+                      padding: isMobile ? '14px 8px 12px' : '18px 14px 16px',
                       display: 'flex',
                       flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                      position: 'relative',
-                      color: '#94a3b8'
+                      gap: isMobile ? 14 : 18
                     }}
-                    title="ចុចមើលធំ"
                   >
-                    {isBusy ? (
-                      <RefreshCw size={20} color="#0f766e" />
-                    ) : hasPhoto ? (
-                      <>
-                        <img
-                          src={stu.photoUrl}
-                          alt={stu.name}
-                          crossOrigin="anonymous"
-                          loading="lazy"
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    {studentRows.map((rowStudents, rowIdx) => (
+                      <div key={rowIdx} style={{ display: 'flex', flexDirection: 'column' }}>
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: `repeat(${rowChunkSize}, minmax(0, 1fr))`,
+                            gap: isMobile ? 10 : 14,
+                            padding: isMobile ? '0 2px' : '0 8px'
+                          }}
+                        >
+                          {rowStudents.map((stu, cIdx) => {
+                            const globalIdx = rowIdx * rowChunkSize + cIdx;
+                            const stuKey = stu.id || stu.name;
+                            const tiltDeg = isMobile ? 0 : cIdx % 2 === 0 ? -1.1 : 1.1;
+                            const pinColor = PUSHPIN_COLORS[globalIdx % PUSHPIN_COLORS.length];
+                            return (
+                              <div
+                                key={stuKey}
+                                style={{
+                                  position: 'relative',
+                                  backgroundColor: '#ffffff',
+                                  padding: isMobile ? '9px 7px 8px' : '10px 8px 9px',
+                                  borderRadius: 4,
+                                  boxShadow: '0 6px 14px rgba(66, 40, 14, 0.28)',
+                                  transform: tiltDeg ? `rotate(${tiltDeg}deg)` : undefined,
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  boxSizing: 'border-box'
+                                }}
+                              >
+                                {/* Pushpin at top center */}
+                                <span
+                                  aria-hidden="true"
+                                  style={{
+                                    position: 'absolute',
+                                    top: -6,
+                                    left: '50%',
+                                    transform: 'translateX(-50%)',
+                                    width: 12,
+                                    height: 12,
+                                    borderRadius: '50%',
+                                    backgroundColor: pinColor,
+                                    border: '1.5px solid rgba(0,0,0,0.3)',
+                                    boxShadow: '0 2px 4px rgba(0,0,0,0.32)'
+                                  }}
+                                />
+                                {renderPhotoBox(stu, {
+                                  width: isMobile ? 96 : 112,
+                                  height: isMobile ? 116 : 134,
+                                  borderRadius: 3,
+                                  borderColor: '#cbd5e1'
+                                })}
+                                <div style={{ textAlign: 'center', width: '100%', minWidth: 0 }}>
+                                  <div style={{ fontSize: 12.2, fontWeight: 800, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {fmtNum(globalIdx + 1)}. {stu.name}
+                                  </div>
+                                  <div style={{ fontSize: 10.2, fontWeight: 700, color: '#92400e' }}>
+                                    {stu.studentId ? `ID: ${stu.studentId}` : 'គ្មាន ID'}
+                                  </div>
+                                </div>
+                                {renderEditActionRow(stu)}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {/* Wooden Display Shelf Ledge */}
+                        <div
+                          style={{
+                            height: 10,
+                            marginTop: 7,
+                            borderRadius: 3,
+                            background: 'linear-gradient(180deg, #b87b42 0%, #7c4a1d 100%)',
+                            border: '1px solid #5c3210',
+                            boxShadow: '0 4px 6px rgba(66, 40, 14, 0.25)'
+                          }}
                         />
-                        <span style={{ position: 'absolute', right: 4, bottom: 4, width: 20, height: 20, borderRadius: 6, background: 'rgba(15,23,42,0.58)', color: '#ffffff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <ZoomIn size={11} />
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <User size={26} />
-                        <span style={{ fontSize: 10, fontWeight: 700, marginTop: 3 }}>៤×៦</span>
-                      </>
-                    )}
-                  </button>
-
-                  <div style={{ textAlign: 'center', width: '100%', minWidth: 0 }}>
-                    <div style={{ fontSize: 12.3, fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {fmtNum(idx + 1)}. {stu.name}
-                    </div>
-                    <div style={{ fontSize: 10.8, color: '#64748b' }}>
-                      {stu.studentId ? `ID: ${stu.studentId}` : 'គ្មាន ID'}
-                    </div>
+                      </div>
+                    ))}
                   </div>
-
-                  {canEdit && (
-                    <div style={{ display: 'flex', gap: 4, width: '100%' }}>
-                      <button
-                        type="button"
-                        disabled={Boolean(uploadingId)}
-                        onClick={() => triggerPick(stu, true)}
-                        style={{ flex: 1, height: 28, borderRadius: 7, border: 'none', background: '#0f766e', color: '#ffffff', fontSize: 11, fontWeight: 700, fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer' }}
-                        title="ថតរូបភ្លាម"
-                      >
-                        <Camera size={12} /> ថត
-                      </button>
-                      <button
-                        type="button"
-                        disabled={Boolean(uploadingId)}
-                        onClick={() => triggerPick(stu, false)}
-                        style={{ flex: 1, height: 28, borderRadius: 7, border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontSize: 11, fontWeight: 700, fontFamily: 'inherit', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3, cursor: 'pointer' }}
-                        title="Upload រូប"
-                      >
-                        <Upload size={12} /> Upload
-                      </button>
-                    </div>
-                  )}
                 </div>
-              );
-            })}
+              ) : galleryStyle === 'monastic_rows' ? (
+                /* =============================================================
+                   #05 ជួរឈើសាលាវត្ត (Monastic Wooden Row Tables + Pillars + Robe Base)
+                   ============================================================= */
+                <div
+                  style={{
+                    position: 'relative',
+                    backgroundColor: '#fcf7ed',
+                    border: '2.5px solid #78350f',
+                    borderRadius: 14,
+                    padding: isMobile ? '12px 10px' : '16px 28px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: isMobile ? 14 : 16,
+                    boxSizing: 'border-box'
+                  }}
+                >
+                  {/* Decorative Wooden Temple Hall Pillars (PC) */}
+                  {!isMobile &&
+                    [18, 50, 82].map((pct) => (
+                      <React.Fragment key={pct}>
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            position: 'absolute',
+                            left: 7,
+                            top: `${pct}%`,
+                            width: 14,
+                            height: 14,
+                            borderRadius: '50%',
+                            backgroundColor: '#92400e',
+                            border: '2px solid #451a03'
+                          }}
+                        />
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            position: 'absolute',
+                            right: 7,
+                            top: `${pct}%`,
+                            width: 14,
+                            height: 14,
+                            borderRadius: '50%',
+                            backgroundColor: '#92400e',
+                            border: '2px solid #451a03'
+                          }}
+                        />
+                      </React.Fragment>
+                    ))}
+
+                  {studentRows.map((rowStudents, rowIdx) => (
+                    <div key={rowIdx} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {/* Continuous Polished Wooden Row Table Beam */}
+                      <div
+                        style={{
+                          height: 30,
+                          background: 'linear-gradient(180deg, #e9bc7d 0%, #c78942 74%, #9b6224 100%)',
+                          border: '1.6px solid #4a280d',
+                          borderRadius: 7,
+                          padding: '0 12px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          boxShadow: '0 3px 7px rgba(74, 40, 13, 0.16)'
+                        }}
+                      >
+                        <span style={{ fontFamily: MOUL_FONT, fontSize: 11.2, color: '#3d1d05' }}>
+                          ជួរទី {fmtNum(rowIdx + 1)}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 800,
+                            color: '#fff7ed',
+                            backgroundColor: '#78350f',
+                            padding: '1px 9px',
+                            borderRadius: 999
+                          }}
+                        >
+                          {fmtNum(rowStudents.length)} អង្គ
+                        </span>
+                      </div>
+
+                      {/* Monastic Student Cards Underneath Wooden Beam */}
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: `repeat(${rowChunkSize}, minmax(0, 1fr))`,
+                          gap: isMobile ? 8 : 11
+                        }}
+                      >
+                        {rowStudents.map((stu, cIdx) => {
+                          const globalIdx = rowIdx * rowChunkSize + cIdx;
+                          const stuKey = stu.id || stu.name;
+                          return (
+                            <div
+                              key={stuKey}
+                              style={{
+                                backgroundColor: '#ffffff',
+                                borderTop: '1.4px solid #c9a675',
+                                borderLeft: '1.4px solid #c9a675',
+                                borderRight: '1.4px solid #c9a675',
+                                borderBottom: '5px solid #ea580c',
+                                borderRadius: 9,
+                                padding: '9px 7px 8px',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                gap: 6,
+                                boxShadow: '0 2px 5px rgba(74, 40, 13, 0.08)',
+                                boxSizing: 'border-box'
+                              }}
+                            >
+                              {renderPhotoBox(stu, {
+                                width: isMobile ? 90 : 102,
+                                height: isMobile ? 110 : 124,
+                                borderRadius: 7,
+                                borderColor: '#d6c5a3'
+                              })}
+                              <div style={{ textAlign: 'center', width: '100%', minWidth: 0 }}>
+                                <div style={{ fontSize: 12.2, fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {fmtNum(globalIdx + 1)}. {stu.name}
+                                </div>
+                                <div style={{ fontSize: 10.2, fontWeight: 700, color: '#9a3412' }}>
+                                  {stu.studentId ? `ID: ${stu.studentId}` : `អង្គទី ${fmtNum(globalIdx + 1)}`}
+                                </div>
+                              </div>
+                              {renderEditActionRow(stu)}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                /* =============================================================
+                   ស្ដង់ដារ (Original Clean Photo Grid)
+                   ============================================================= */
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(150px, 1fr))',
+                    gap: 10
+                  }}
+                >
+                  {filteredList.map((stu, idx) => {
+                    const stuKey = stu.id || stu.name;
+                    const hasPhoto = isValidPhotoSrc(stu.photoUrl);
+                    return (
+                      <div
+                        key={stuKey}
+                        style={{
+                          background: '#f8fafc',
+                          border: hasPhoto ? '1.5px solid #99f6e4' : '1px solid #e2e8f0',
+                          borderRadius: 12,
+                          padding: 9,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: 7
+                        }}
+                      >
+                        {renderPhotoBox(stu, { width: 86, height: 106, borderRadius: 9, borderColor: '#0f766e' })}
+                        <div style={{ textAlign: 'center', width: '100%', minWidth: 0 }}>
+                          <div style={{ fontSize: 12.3, fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {fmtNum(idx + 1)}. {stu.name}
+                          </div>
+                          <div style={{ fontSize: 10.8, color: '#64748b' }}>
+                            {stu.studentId ? `ID: ${stu.studentId}` : 'គ្មាន ID'}
+                          </div>
+                        </div>
+                        {renderEditActionRow(stu)}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }

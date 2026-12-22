@@ -323,7 +323,7 @@ export default function PublicClassroomSeatingPage({
                       }}
                     >
                       <Eye size={15} />
-                      <span>បិទផ្ទាំងកែ (មើលស្អាត)</span>
+                      <span>មើលស្អាត</span>
                     </button>
                   ) : (
                     <button

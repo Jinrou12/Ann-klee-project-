@@ -6,6 +6,7 @@ import { toKhmerDigits } from './khmerNumerals';
 import { normalizeStudentGrade, masterGradeToProfileKey } from './studentMaster';
 import { INITIAL_STUDENT_PROFILES_2026 } from './studentHistoryData';
 import { fetchReturningStudentDirectory } from './studentOnlineEnroll';
+import { SEATING_ROOM_STYLES } from './seatingRoomStyles';
 
 export const SEATING_CONFIG_PREFIX = 'classroom_seating_config_';
 export const SEATING_PLAN_PREFIX = 'classroom_seating_plan_';
@@ -62,7 +63,11 @@ export const FLOOR_THEMES = [
     bg: '#faf7f0',
     gridColor: 'rgba(166, 145, 114, 0.12)',
     wallColor: '#595043',
-    wallInner: '#d8ceb9'
+    wallInner: '#d8ceb9',
+    wallTop3d: '#fdf8ee',
+    wallBottom3d: '#efe2c8',
+    baseboardTop3d: '#b89468',
+    baseboardBottom3d: '#8c6940'
   },
   {
     id: 'cream_wood',
@@ -70,7 +75,11 @@ export const FLOOR_THEMES = [
     bg: '#f7efe1',
     gridColor: 'rgba(155, 116, 70, 0.14)',
     wallColor: '#5c4028',
-    wallInner: '#d7be9d'
+    wallInner: '#d7be9d',
+    wallTop3d: '#fdf4e3',
+    wallBottom3d: '#ebd5b3',
+    baseboardTop3d: '#b88a56',
+    baseboardBottom3d: '#8f5f2e'
   },
   {
     id: 'clean_white',
@@ -78,7 +87,11 @@ export const FLOOR_THEMES = [
     bg: '#ffffff',
     gridColor: 'rgba(148, 163, 184, 0.14)',
     wallColor: '#334155',
-    wallInner: '#cbd5e1'
+    wallInner: '#cbd5e1',
+    wallTop3d: '#ffffff',
+    wallBottom3d: '#f1f5f9',
+    baseboardTop3d: '#94a3b8',
+    baseboardBottom3d: '#64748b'
   },
   {
     id: 'mint_stone',
@@ -86,7 +99,11 @@ export const FLOOR_THEMES = [
     bg: '#f4fbf7',
     gridColor: 'rgba(15, 118, 110, 0.12)',
     wallColor: '#1f544f',
-    wallInner: '#b7ddd6'
+    wallInner: '#b7ddd6',
+    wallTop3d: '#f2fcf8',
+    wallBottom3d: '#d6f0e6',
+    baseboardTop3d: '#4d9087',
+    baseboardBottom3d: '#2c6b63'
   },
   {
     id: 'sky_grid',
@@ -94,9 +111,15 @@ export const FLOOR_THEMES = [
     bg: '#f4f8ff',
     gridColor: 'rgba(37, 99, 235, 0.12)',
     wallColor: '#2c4673',
-    wallInner: '#c3d6f5'
+    wallInner: '#c3d6f5',
+    wallTop3d: '#f2f7ff',
+    wallBottom3d: '#dae8fc',
+    baseboardTop3d: '#5c7fb8',
+    baseboardBottom3d: '#395a8f'
   }
 ];
+
+export const ROOM_STYLES = SEATING_ROOM_STYLES;
 
 export const ROOM_SIZE_PRESETS = [
   { id: 'small', label: 'តូច (៦ម × ៥ម)', widthM: 6, heightM: 5 },
@@ -122,7 +145,9 @@ export const FLOWER_VARIANTS = [
   { id: 'lotus', label: 'ផើងផ្កាឈូក' },
   { id: 'rose', label: 'ផើងផ្កាចម្រុះ' },
   { id: 'leaf', label: 'ដើមឈើស្លឹកបៃតង' },
-  { id: 'bonsai', label: 'ដើមបុនសៃ' }
+  { id: 'bonsai', label: 'ដើមបុនសៃ' },
+  { id: 'palm', label: 'ដើមត្នោតខ្មែរ' },
+  { id: 'rice', label: 'កួរស្រូវមាស' }
 ];
 
 export const DOOR_VARIANTS = [
@@ -182,7 +207,10 @@ export const PALETTE_ITEMS = [
   { type: 'flower', variant: 'lotus', label: 'ផើងផ្កាឈូក', shortLabel: 'ផ្កាឈូក', w: 52, h: 60, color: '#db2777', category: 'decor' },
   { type: 'flower', variant: 'rose', label: 'ផើងផ្កាចម្រុះ', shortLabel: 'ផ្កាចម្រុះ', w: 52, h: 60, color: '#e11d48', category: 'decor' },
   { type: 'flower', variant: 'bonsai', label: 'ដើមបុនសៃ', shortLabel: 'បុនសៃ', w: 58, h: 56, color: '#166534', category: 'decor' },
+  { type: 'flower', variant: 'palm', label: 'ដើមត្នោតខ្មែរ', shortLabel: 'ដើមត្នោត', w: 62, h: 78, color: '#15803d', category: 'decor' },
+  { type: 'flower', variant: 'rice', label: 'កួរស្រូវមាស', shortLabel: 'កួរស្រូវ', w: 56, h: 64, color: '#ca8a04', category: 'decor' },
   { type: 'door', variant: 'front', label: 'ទ្វារចេញ-ចូល', shortLabel: 'ទ្វារ', w: 54, h: 76, color: '#d9b07c', category: 'room' },
+  { type: 'door', variant: 'swing', label: 'ទ្វារចូល', shortLabel: 'ទ្វារបើក', w: 58, h: 54, rotation: 90, color: '#d9b07c', category: 'room' },
   { type: 'window', label: 'បង្អួច', shortLabel: 'បង្អួច', w: 22, h: 112, color: '#38bdf8', category: 'room' },
   { type: 'trash', label: 'ធុងសំរាម', shortLabel: 'ធុងសំរាម', w: 46, h: 56, color: '#94a3b8', category: 'room' },
   { type: 'bookshelf', label: 'ទូសៀវភៅ', shortLabel: 'ទូសៀវភៅ', w: 104, h: 62, color: '#c9975b', category: 'room' },
@@ -487,7 +515,7 @@ export function createPaletteItemInstance(template, { x = 120, y = 140, deskInde
     y: Math.round(y),
     w: template.w || 120,
     h: template.h || 60,
-    rotation: 0,
+    rotation: Number(template.rotation) || 0,
     label:
       template.type === 'desk'
         ? `តុទី ${toKhmerDigits(deskIndex)}`
@@ -711,6 +739,7 @@ export function createDefaultRoomLayout(gradeKey, studentsForClass = []) {
     paperOrientation: 'landscape',
     widthM,
     heightM,
+    roomStyle: 'classic',
     floorTheme: 'warm_tile',
     showGrid: true,
     snapToGrid: true,

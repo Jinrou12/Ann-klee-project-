@@ -32,15 +32,26 @@ import {
   ZoomIn,
   ZoomOut,
   Maximize2,
-  Monitor,
   SlidersHorizontal,
   ChevronLeft,
   ChevronRight,
-  CheckSquare
+  CheckSquare,
+  Palette
 } from 'lucide-react';
 import A4SheetScaler from './A4SheetScaler';
 import KhmerRoyalDivider from './KhmerRoyalDivider';
 import TelegramSendMenu from './TelegramSendMenu';
+import SeatingStylePicker, { StyleMiniThumbnail } from './SeatingStylePicker';
+import {
+  SEATING_ROOM_STYLES,
+  ROW_RAINBOW_PALETTE,
+  getSeatingStyleSpec
+} from '../utils/seatingRoomStyles';
+import {
+  buildFloorTileStyle,
+  getFloorTilePattern,
+  getFloorTileColor
+} from '../utils/seatingFloorTiles';
 import {
   SEATING_CLASSES,
   FLOOR_THEMES,
@@ -351,6 +362,55 @@ function FlowerSvg({ variant = 'leaf', color = '#db2777' }) {
       </svg>
     );
   }
+  if (variant === 'palm') {
+    // Iconic Cambodian Sugar Palm Tree (ដើមត្នោតខ្មែរ)
+    return (
+      <svg viewBox="0 0 72 90" width="100%" height="100%" style={{ display: 'block' }}>
+        <ellipse cx="36" cy="84" rx="18" ry="4" fill="rgba(71,60,51,0.16)" />
+        <path d="M35 83 Q37 58 38 33" stroke="#7c4a21" strokeWidth="6" strokeLinecap="round" fill="none" />
+        <path d="M33 72 L40 72 M34 61 L40 61 M35 50 L40 50 M36 40 L40 40" stroke="#4a280d" strokeWidth="1.2" opacity="0.55" />
+        <path d="M38 32 C22 25, 9 28, 5 40 C16 34, 27 33, 38 32 Z" fill="#15803d" stroke={INK} strokeWidth="1.2" />
+        <path d="M38 32 C24 16, 12 10, 8 18 C18 20, 28 25, 38 32 Z" fill="#16a34a" stroke={INK} strokeWidth="1.2" />
+        <path d="M38 32 C38 14, 36 4, 42 6 C42 14, 41 22, 38 32 Z" fill="#22c55e" stroke={INK} strokeWidth="1.2" />
+        <path d="M38 32 C52 16, 62 15, 66 24 C56 24, 46 27, 38 32 Z" fill="#16a34a" stroke={INK} strokeWidth="1.2" />
+        <path d="M38 32 C54 27, 64 34, 66 44 C56 38, 46 35, 38 32 Z" fill="#15803d" stroke={INK} strokeWidth="1.2" />
+        <circle cx="34" cy="35" r="3.4" fill="#451a03" />
+        <circle cx="40" cy="36" r="3.4" fill="#451a03" />
+      </svg>
+    );
+  }
+  if (variant === 'rice') {
+    // Golden Cambodian Harvest Rice Bundle (កួរស្រូវមាស)
+    return (
+      <svg viewBox="0 0 72 82" width="100%" height="100%" style={{ display: 'block' }}>
+        <ellipse cx="36" cy="76" rx="18" ry="4" fill="rgba(71,60,51,0.14)" />
+        <path d="M36 74 Q32 46 16 18" stroke="#ca8a04" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+        <path d="M36 74 Q36 44 36 10" stroke="#b45309" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+        <path d="M36 74 Q40 46 56 18" stroke="#ca8a04" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+        {[
+          { cx: 22, cy: 26, rot: -35 },
+          { cx: 18, cy: 19, rot: -42 },
+          { cx: 36, cy: 16, rot: 0 },
+          { cx: 36, cy: 25, rot: 0 },
+          { cx: 50, cy: 26, rot: 35 },
+          { cx: 54, cy: 19, rot: 42 }
+        ].map((g, i) => (
+          <ellipse
+            key={i}
+            cx={g.cx}
+            cy={g.cy}
+            rx="4.2"
+            ry="7.2"
+            transform={`rotate(${g.rot} ${g.cx} ${g.cy})`}
+            fill={i % 2 === 0 ? '#facc15' : '#eab308'}
+            stroke="#92400e"
+            strokeWidth="1.1"
+          />
+        ))}
+        <rect x="27" y="54" width="18" height="5" rx="2.5" fill="#b91c1c" stroke={INK} strokeWidth="1.2" />
+      </svg>
+    );
+  }
   // Default (`leaf`): Classic Front-Facing Terracotta Potted Plant (exact Image 2 style!)
   return (
     <svg viewBox="0 0 72 82" width="100%" height="100%" style={{ display: 'block' }}>
@@ -424,6 +484,24 @@ function PaletteMiniIcon({ item }) {
     );
   }
   if (item.type === 'flower') {
+    if (item.variant === 'palm') {
+      return (
+        <svg viewBox="0 0 22 22" width="16" height="16" style={{ flexShrink: 0 }}>
+          <line x1="11" y1="20" x2="11" y2="9" stroke="#7c4a21" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M11 9 C7 6, 4 7, 3 10 M11 9 C8 4, 11 2, 11 2 M11 9 C15 6, 18 7, 19 10" stroke="#15803d" strokeWidth="2" fill="none" strokeLinecap="round" />
+        </svg>
+      );
+    }
+    if (item.variant === 'rice') {
+      return (
+        <svg viewBox="0 0 22 22" width="16" height="16" style={{ flexShrink: 0 }}>
+          <path d="M11 20 Q11 11 7 4 M11 20 Q11 11 15 4" stroke="#ca8a04" strokeWidth="1.6" fill="none" />
+          <circle cx="7" cy="6" r="2.2" fill="#facc15" stroke="#92400e" strokeWidth="0.9" />
+          <circle cx="15" cy="6" r="2.2" fill="#eab308" stroke="#92400e" strokeWidth="0.9" />
+          <rect x="8.5" y="14" width="5" height="2" rx="1" fill="#b91c1c" />
+        </svg>
+      );
+    }
     return (
       <svg viewBox="0 0 22 22" width="16" height="16" style={{ flexShrink: 0 }}>
         <path d="M11 12 C7 8, 7 3, 11 2 C15 3, 15 8, 11 12 Z" fill={item.variant === 'lotus' ? '#db2777' : item.variant === 'rose' ? '#e11d48' : '#3e8050'} stroke={INK} strokeWidth="1.1" />
@@ -432,6 +510,21 @@ function PaletteMiniIcon({ item }) {
     );
   }
   if (item.type === 'door') {
+    if (item.variant === 'swing') {
+      return (
+        <svg viewBox="0 0 22 22" width="16" height="16" style={{ flexShrink: 0 }}>
+          <line x1="18" y1="3" x2="18" y2="19" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
+          <path
+            d="M 17 5 L 5 5 A 12 12 0 0 0 17 17 Z"
+            fill="rgba(216,174,120,0.24)"
+            stroke={INK}
+            strokeWidth="1.15"
+            strokeDasharray="2.2 1.8"
+          />
+          <rect x="4.5" y="3.5" width="13" height="2.8" rx="0.9" fill="#e2be8d" stroke={INK} strokeWidth="1.1" />
+        </svg>
+      );
+    }
     return (
       <svg viewBox="0 0 22 22" width="16" height="16" style={{ flexShrink: 0 }}>
         <rect x="4" y="2" width="14" height="18" rx="1.2" fill="#e2be8d" stroke={INK} strokeWidth="1.3" />
@@ -505,9 +598,349 @@ function PaletteMiniIcon({ item }) {
   );
 }
 
+// Decorative Room Overlay for Special Styles (Brass Corners, Angkor Kbach, Rainforest Ferns, Rice Stalks, Sugar Palms, Compass, CAD Badge)
+// Strictly pointerEvents: 'none' and toggleable ON/OFF via `showStyleDecor`!
+function RoomStyleDecorOverlay({ decor, accentColor = '#292524' }) {
+  if (!decor || decor === 'none') return null;
+
+  if (decor === 'brass-corners') {
+    const base = {
+      position: 'absolute',
+      width: 20,
+      height: 20,
+      backgroundColor: '#d4a64a',
+      backgroundImage: 'linear-gradient(135deg, #f6e2a1 0%, #b88936 100%)',
+      border: '1.4px solid #6b4714',
+      zIndex: 6,
+      pointerEvents: 'none',
+      boxShadow: '0 2px 4px rgba(0,0,0,0.22)'
+    };
+    return (
+      <>
+        <span style={{ ...base, top: -2, left: -2, borderRadius: '10px 0 6px 0' }} />
+        <span style={{ ...base, top: -2, right: -2, borderRadius: '0 10px 0 6px' }} />
+        <span style={{ ...base, bottom: -2, left: -2, borderRadius: '0 6px 0 10px' }} />
+        <span style={{ ...base, bottom: -2, right: -2, borderRadius: '6px 0 10px 0' }} />
+      </>
+    );
+  }
+
+  if (decor === 'kbach-gold' || decor === 'kbach-stone') {
+    const c = decor === 'kbach-stone' ? '#785a32' : '#ca8a04';
+    const corners = [
+      { key: 'tl', style: { top: 4, left: 4 } },
+      { key: 'tr', style: { top: 4, right: 4, transform: 'scaleX(-1)' } },
+      { key: 'bl', style: { bottom: 4, left: 4, transform: 'scaleY(-1)' } },
+      { key: 'br', style: { bottom: 4, right: 4, transform: 'scale(-1, -1)' } }
+    ];
+    return (
+      <>
+        {corners.map((co) => (
+          <svg
+            key={co.key}
+            viewBox="0 0 48 48"
+            width="36"
+            height="36"
+            style={{ position: 'absolute', zIndex: 4, pointerEvents: 'none', ...co.style }}
+          >
+            <path d="M3 45 L3 7 Q3 3 7 3 L45 3" stroke={c} strokeWidth="2.5" fill="none" />
+            <path d="M9 36 C9 18, 12 10, 26 9 C18 14, 15 20, 15 28" stroke={c} strokeWidth="2" fill="none" />
+            <path d="M12 12 C16 6, 22 6, 20 12 C18 16, 12 18, 10 12 Z" fill={c} opacity="0.86" />
+            <circle cx="8" cy="8" r="2.8" fill={c} />
+          </svg>
+        ))}
+      </>
+    );
+  }
+
+  if (decor === 'forest-ferns') {
+    const corners = [
+      { key: 'tl', style: { top: 0, left: 0 } },
+      { key: 'tr', style: { top: 0, right: 0, transform: 'scaleX(-1)' } },
+      { key: 'bl', style: { bottom: 0, left: 0, transform: 'scaleY(-1)' } },
+      { key: 'br', style: { bottom: 0, right: 0, transform: 'scale(-1, -1)' } }
+    ];
+    return (
+      <>
+        {corners.map((co) => (
+          <svg
+            key={co.key}
+            viewBox="0 0 70 70"
+            width="52"
+            height="52"
+            style={{ position: 'absolute', zIndex: 3, pointerEvents: 'none', opacity: 0.85, ...co.style }}
+          >
+            <path d="M0 0 C22 4, 42 16, 56 36 C36 32, 18 22, 0 0 Z" fill="#15803d" />
+            <path d="M0 10 C18 14, 30 28, 36 52 C20 44, 8 30, 0 10 Z" fill="#16a34a" />
+            <path d="M14 0 C32 2, 52 8, 66 20 C48 20, 30 14, 14 0 Z" fill="#22c55e" />
+          </svg>
+        ))}
+      </>
+    );
+  }
+
+  if (decor === 'rice-stalks') {
+    const corners = [
+      { key: 'tl', style: { top: 2, left: 4 } },
+      { key: 'tr', style: { top: 2, right: 4, transform: 'scaleX(-1)' } },
+      { key: 'bl', style: { bottom: 2, left: 4, transform: 'scaleY(-1)' } },
+      { key: 'br', style: { bottom: 2, right: 4, transform: 'scale(-1, -1)' } }
+    ];
+    return (
+      <>
+        {corners.map((co) => (
+          <svg
+            key={co.key}
+            viewBox="0 0 64 64"
+            width="46"
+            height="46"
+            style={{ position: 'absolute', zIndex: 3, pointerEvents: 'none', opacity: 0.85, ...co.style }}
+          >
+            <path d="M8 58 Q18 26 52 10" stroke="#ca8a04" strokeWidth="2.2" fill="none" />
+            <ellipse cx="24" cy="30" rx="6" ry="2.6" transform="rotate(-38 24 30)" fill="#eab308" />
+            <ellipse cx="32" cy="23" rx="6" ry="2.6" transform="rotate(-32 32 23)" fill="#facc15" />
+            <ellipse cx="41" cy="17" rx="6" ry="2.6" transform="rotate(-24 41 17)" fill="#eab308" />
+            <ellipse cx="50" cy="12" rx="5.5" ry="2.4" transform="rotate(-18 50 12)" fill="#facc15" />
+          </svg>
+        ))}
+      </>
+    );
+  }
+
+  if (decor === 'sugar-palms') {
+    return (
+      <>
+        <svg viewBox="0 0 64 82" width="46" height="58" style={{ position: 'absolute', top: 6, left: 10, zIndex: 2, pointerEvents: 'none', opacity: 0.9 }}>
+          <path d="M30 80 Q32 54 34 32" stroke="#7c4a21" strokeWidth="5" fill="none" strokeLinecap="round" />
+          <path d="M34 32 C20 26, 8 28, 4 38 C14 33, 24 33, 34 32 Z" fill="#15803d" />
+          <path d="M34 32 C22 18, 12 12, 8 18 C16 20, 25 25, 34 32 Z" fill="#16a34a" />
+          <path d="M34 32 C34 14, 32 4, 38 6 C38 14, 37 22, 34 32 Z" fill="#22c55e" />
+          <path d="M34 32 C46 18, 56 16, 60 24 C50 24, 42 27, 34 32 Z" fill="#16a34a" />
+          <path d="M34 32 C48 28, 58 34, 60 44 C50 38, 42 35, 34 32 Z" fill="#15803d" />
+          <circle cx="31" cy="34" r="3" fill="#451a03" />
+          <circle cx="36" cy="35" r="3" fill="#451a03" />
+        </svg>
+        <svg viewBox="0 0 64 82" width="46" height="58" style={{ position: 'absolute', top: 6, right: 10, zIndex: 2, pointerEvents: 'none', opacity: 0.9, transform: 'scaleX(-1)' }}>
+          <path d="M30 80 Q32 54 34 32" stroke="#7c4a21" strokeWidth="5" fill="none" strokeLinecap="round" />
+          <path d="M34 32 C20 26, 8 28, 4 38 C14 33, 24 33, 34 32 Z" fill="#15803d" />
+          <path d="M34 32 C22 18, 12 12, 8 18 C16 20, 25 25, 34 32 Z" fill="#16a34a" />
+          <path d="M34 32 C34 14, 32 4, 38 6 C38 14, 37 22, 34 32 Z" fill="#22c55e" />
+          <path d="M34 32 C46 18, 56 16, 60 24 C50 24, 42 27, 34 32 Z" fill="#16a34a" />
+          <path d="M34 32 C48 28, 58 34, 60 44 C50 38, 42 35, 34 32 Z" fill="#15803d" />
+          <circle cx="31" cy="34" r="3" fill="#451a03" />
+          <circle cx="36" cy="35" r="3" fill="#451a03" />
+        </svg>
+      </>
+    );
+  }
+
+  if (decor === 'compass') {
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          top: 8,
+          right: 12,
+          width: 38,
+          height: 38,
+          borderRadius: '50%',
+          border: `1.6px solid ${accentColor}`,
+          backgroundColor: '#ffffff',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 9.5,
+          fontWeight: 800,
+          color: accentColor,
+          lineHeight: 1.15,
+          zIndex: 3,
+          pointerEvents: 'none'
+        }}
+      >
+        <span>↑</span>
+        <span>ជើង</span>
+      </div>
+    );
+  }
+
+  if (decor === 'cad-badge') {
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          top: 8,
+          right: 12,
+          backgroundColor: '#ffffff',
+          border: '1.3px solid #3b82f6',
+          borderRadius: 4,
+          padding: '2px 8px',
+          fontSize: 9.2,
+          fontWeight: 800,
+          color: '#1d4ed8',
+          zIndex: 3,
+          pointerEvents: 'none'
+        }}
+      >
+        ប្លង់បន្ទប់ • A4
+      </div>
+    );
+  }
+
+  if (decor === 'dharma-badge') {
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          top: 8,
+          right: 14,
+          backgroundColor: '#fef3c7',
+          border: '1.3px solid #d97706',
+          borderRadius: 999,
+          padding: '2px 10px',
+          fontSize: 9.5,
+          fontWeight: 800,
+          color: '#78350f',
+          zIndex: 3,
+          pointerEvents: 'none'
+        }}
+      >
+        ☸ ពុទ្ធិកសិក្សា
+      </div>
+    );
+  }
+
+  if (decor === 'illust-stars') {
+    return (
+      <svg viewBox="0 0 60 28" width="54" height="24" style={{ position: 'absolute', top: 8, right: 14, zIndex: 3, pointerEvents: 'none' }}>
+        <path d="M14 2 L16.8 9 L24 9.6 L18.4 14.2 L20.2 21.4 L14 17.5 L7.8 21.4 L9.6 14.2 L4 9.6 L11.2 9 Z" fill="#facc15" stroke="#1e293b" strokeWidth="1.5" />
+        <path d="M44 6 L45.8 11 L51 11.4 L47 14.6 L48.3 19.6 L44 16.8 L39.7 19.6 L41 14.6 L37 11.4 L42.2 11 Z" fill="#fb923c" stroke="#1e293b" strokeWidth="1.4" />
+      </svg>
+    );
+  }
+
+  return null;
+}
+
+function getFloorPatternStyles(floorTex, floorBg, gridColor, stepX, stepY, showGrid) {
+  const gridLayer = showGrid
+    ? `linear-gradient(to right, ${gridColor} 1px, transparent 1px), linear-gradient(to bottom, ${gridColor} 1px, transparent 1px)`
+    : '';
+  const gridSize = `${stepX}px ${stepY}px`;
+
+  if (floorTex === 'cork') {
+    return {
+      backgroundColor: floorBg,
+      backgroundImage:
+        'radial-gradient(rgba(120,72,28,0.22) 1.4px, transparent 1.4px), radial-gradient(rgba(160,104,48,0.16) 1px, transparent 1px)',
+      backgroundSize: '18px 18px, 11px 11px',
+      backgroundPosition: '0 0, 5px 5px'
+    };
+  }
+  if (floorTex === 'blueprint') {
+    return {
+      backgroundColor: floorBg,
+      backgroundImage:
+        'linear-gradient(to right, rgba(37,99,235,0.17) 1px, transparent 1px), linear-gradient(to bottom, rgba(37,99,235,0.17) 1px, transparent 1px), linear-gradient(to right, rgba(37,99,235,0.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(37,99,235,0.07) 1px, transparent 1px)',
+      backgroundSize: '80px 80px, 80px 80px, 16px 16px, 16px 16px',
+      backgroundPosition: '-5px -5px'
+    };
+  }
+  if (floorTex === 'wood-planks') {
+    return {
+      backgroundColor: floorBg,
+      backgroundImage:
+        'repeating-linear-gradient(0deg, rgba(124,74,33,0.1) 0px, rgba(124,74,33,0.1) 2px, transparent 2px, transparent 30px), repeating-linear-gradient(90deg, rgba(124,74,33,0.05) 0px, rgba(124,74,33,0.05) 1px, transparent 1px, transparent 130px)',
+      backgroundSize: 'auto',
+      backgroundPosition: '0 0'
+    };
+  }
+  if (floorTex === 'wood-subtle' || floorTex === 'manuscript') {
+    return {
+      backgroundColor: floorBg,
+      backgroundImage:
+        'repeating-linear-gradient(0deg, rgba(140,94,50,0.07) 0px, rgba(140,94,50,0.07) 1px, transparent 1px, transparent 34px)',
+      backgroundSize: 'auto',
+      backgroundPosition: '0 0'
+    };
+  }
+  if (floorTex === 'wood-dark') {
+    return {
+      backgroundColor: floorBg,
+      backgroundImage:
+        'repeating-linear-gradient(0deg, rgba(255,220,170,0.06) 0px, rgba(255,220,170,0.06) 1px, transparent 1px, transparent 30px)',
+      backgroundSize: 'auto',
+      backgroundPosition: '0 0'
+    };
+  }
+  if (floorTex === 'anime-sun') {
+    return {
+      backgroundColor: floorBg,
+      backgroundImage:
+        'repeating-linear-gradient(115deg, rgba(254,240,138,0.34) 0px, rgba(254,240,138,0.34) 44px, transparent 44px, transparent 122px), repeating-linear-gradient(0deg, rgba(160,115,65,0.08) 0px, rgba(160,115,65,0.08) 1px, transparent 1px, transparent 28px)',
+      backgroundSize: 'auto',
+      backgroundPosition: '0 0'
+    };
+  }
+  if (floorTex === 'dot-soft' || floorTex === 'dot-pop') {
+    const dotC = floorTex === 'dot-pop' ? 'rgba(15,23,42,0.13)' : 'rgba(100,116,139,0.15)';
+    const sz = floorTex === 'dot-pop' ? '16px 16px' : '22px 22px';
+    return {
+      backgroundColor: floorBg,
+      backgroundImage: `radial-gradient(${dotC} 1.3px, transparent 1.3px)`,
+      backgroundSize: sz,
+      backgroundPosition: '0 0'
+    };
+  }
+  if (floorTex === 'sandstone') {
+    return {
+      backgroundColor: floorBg,
+      backgroundImage:
+        'radial-gradient(rgba(120,90,50,0.11) 1px, transparent 1px), linear-gradient(to right, rgba(140,109,70,0.08) 1px, transparent 1px)',
+      backgroundSize: '14px 14px, 64px 64px',
+      backgroundPosition: '0 0'
+    };
+  }
+  if (floorTex === 'watercolor') {
+    const wash = 'linear-gradient(135deg, rgba(254,240,138,0.18) 0%, rgba(255,255,255,0) 46%, rgba(187,247,208,0.16) 100%)';
+    return {
+      backgroundColor: floorBg,
+      backgroundImage: gridLayer ? `${wash}, ${gridLayer}` : wash,
+      backgroundSize: gridLayer ? `100% 100%, ${gridSize}, ${gridSize}` : '100% 100%',
+      backgroundPosition: gridLayer ? '0 0, -5px -5px, -5px -5px' : '0 0'
+    };
+  }
+  if (floorTex === 'sunlight-grid') {
+    const sun = 'linear-gradient(112deg, rgba(254,249,195,0.28) 0%, rgba(254,249,195,0.06) 38%, rgba(255,255,255,0) 64%)';
+    return {
+      backgroundColor: floorBg,
+      backgroundImage: gridLayer ? `${sun}, ${gridLayer}` : sun,
+      backgroundSize: gridLayer ? `100% 100%, ${gridSize}, ${gridSize}` : '100% 100%',
+      backgroundPosition: gridLayer ? '0 0, -5px -5px, -5px -5px' : '0 0'
+    };
+  }
+  if (floorTex === 'none') {
+    return {
+      backgroundColor: floorBg,
+      backgroundImage: 'none',
+      backgroundSize: 'auto',
+      backgroundPosition: '0 0'
+    };
+  }
+  return {
+    backgroundColor: floorBg,
+    backgroundImage: gridLayer || 'none',
+    backgroundSize: gridSize,
+    backgroundPosition: '-5px -5px'
+  };
+}
+
 function ClassroomObjectVisual({
   item,
   room,
+  styleSpec = null,
+  deskRowIdx = 0,
+  showAttendanceChecks = false,
   isSelected,
   activeSeatIdx = -1,
   canEdit,
@@ -518,11 +951,22 @@ function ClassroomObjectVisual({
 }) {
   const accent = item.color || '#d8ae78';
   const rot = Number(item.rotation) || 0;
+  const spec = styleSpec || getSeatingStyleSpec(room?.roomStyle || 'classic');
+  const dMode = spec.deskMode || 'classic';
+  const is3dStyle = dMode === 'cutaway3d';
+  const isSculpted3d = dMode === 'sculpted3d';
+  const isClay3d = dMode === 'clay3d';
+  const isSketchStyle = dMode === 'sketch';
+  const isPolaroid = dMode === 'polaroid';
+  const isIllust = dMode === 'illust';
+  const isFlatVector = dMode === 'flatVector';
+  const isKhmerPlaque = dMode === 'khmerPlaque';
+  const isBlueprint = dMode === 'blueprint';
+  const isRainbow = dMode === 'rainbow';
+  const isDarkCard = Boolean(spec.dark);
+  const showAttBar = Boolean(showAttendanceChecks);
 
   if (item.type === 'desk') {
-    // Exact Reference Image 1 Style:
-    // Rounded cream card -> Illustrated light-oak wooden bench with legs + bold `តុទី ១` on top,
-    // and individual rounded white student seat boxes neatly underneath!
     const seats = Array.isArray(item.seats) ? item.seats : createDeskSeats(item.seatCount || 2);
     const showPhotos = room.showPhotos !== false;
     const showStudentIds = room.showStudentIds !== false;
@@ -533,99 +977,203 @@ function ClassroomObjectVisual({
     const nameSizeSpec =
       STUDENT_NAME_SIZES.find((s) => s.id === (room.studentNameSize || 'large')) ||
       STUDENT_NAME_SIZES[1];
-    const deskHeaderH = item.h >= 108 ? 32 : 27;
+    const deskHeaderH = item.h >= 108 ? (is3dStyle ? 35 : 32) : (is3dStyle ? 30 : 27);
     const slotW = Math.max(44, (item.w - 10 - (seats.length - 1) * 4) / Math.max(1, seats.length));
     const slotH = Math.max(28, item.h - deskHeaderH - 12);
     const isVerticalSeatCard = showPhotos && slotH >= 74 && slotW <= 145;
     const isCompactDesk = slotH < 44 || slotW < 82;
     const photoH = isVerticalSeatCard
-      ? clamp(Math.round(slotH * (showStudentIds ? 0.48 : 0.54)), 34, 68)
-      : clamp(Math.round(Math.min(slotH - 8, slotW * 0.48)), 26, 66);
+      ? clamp(Math.round(slotH * (showStudentIds ? 0.46 : 0.52)), 32, 66)
+      : clamp(Math.round(Math.min(slotH - (showAttBar ? 16 : 8), slotW * 0.48)), 24, 66);
     const photoW = Math.round(photoH * 0.8);
     const avatarSize = isVerticalSeatCard
-      ? clamp(Math.round(slotH * 0.36), 26, 46)
-      : clamp(Math.round(slotH - 12), 22, 42);
+      ? clamp(Math.round(slotH * 0.34), 24, 44)
+      : clamp(Math.round(slotH - (showAttBar ? 18 : 12)), 20, 42);
     const rawBaseNameSize = isVerticalSeatCard
-      ? clamp(Number((slotW * 0.118).toFixed(1)), 10.2, 13.8)
+      ? clamp(Number((slotW * 0.118).toFixed(1)), 10, 13.6)
       : showPhotos
-        ? clamp(Number(Math.min(slotH * 0.235, Math.max(46, slotW - photoW) * 0.145).toFixed(1)), 9.6, 15.2)
-        : clamp(Number(Math.min(slotH * 0.27, slotW * 0.13).toFixed(1)), 10.5, 16);
+        ? clamp(Number(Math.min(slotH * 0.23, Math.max(46, slotW - photoW) * 0.145).toFixed(1)), 9.4, 15.2)
+        : clamp(Number(Math.min(slotH * 0.26, slotW * 0.13).toFixed(1)), 10.2, 16);
     const baseNameFontSize = clamp(
       Number((rawBaseNameSize * nameFontSpec.scaleFactor * nameSizeSpec.mult).toFixed(1)),
-      9.4,
-      isVerticalSeatCard ? 16.5 : 19
+      9.2,
+      isVerticalSeatCard ? 16 : 19
     );
-    const idFontSize = clamp(Number((baseNameFontSize * 0.64).toFixed(1)), 8.2, 11.4);
+    const idFontSize = clamp(Number((baseNameFontSize * 0.64).toFixed(1)), 8, 11.2);
     const deskTitleFontSize = clamp(Number((item.h * 0.098).toFixed(1)), 8.6, 11.4);
+
+    const rb = isRainbow ? ROW_RAINBOW_PALETTE[deskRowIdx % ROW_RAINBOW_PALETTE.length] : null;
     const useCustomWood = item.color && item.color !== '#d97706' && item.color !== '#d8ae78';
     const woodBg = useCustomWood
       ? `linear-gradient(180deg, ${accent}dd 0%, ${accent} 100%)`
-      : 'linear-gradient(180deg, #efd4a8 0%, #dfb680 65%, #d2a367 100%)';
-    const deskTextColor = useCustomWood && ['#1e293b', '#475569', '#4f46e5', '#2563eb', '#15803d', '#0f766e', '#92400e', '#be185d'].includes(accent)
-      ? '#ffffff'
-      : '#3b2612';
+      : rb
+        ? rb.topBg
+        : spec.deskTop;
+    const deskTextColor = useCustomWood
+      ? ['#1e293b', '#475569', '#4f46e5', '#2563eb', '#15803d', '#0f766e', '#92400e', '#be185d'].includes(accent)
+        ? '#ffffff'
+        : '#3b2612'
+      : rb
+        ? rb.text
+        : spec.deskText;
+    const frameBorderColor = rb ? rb.frame : spec.deskFrame;
+
+    // Outer desk box borders (explicit sides — zero React shorthand/longhand warnings!)
+    const outerSideBorder = isSelected
+      ? '2px solid #2563eb'
+      : isSculpted3d
+        ? `1.8px solid ${frameBorderColor}`
+        : isIllust
+          ? `2.2px solid ${frameBorderColor}`
+          : isFlatVector || isKhmerPlaque || isClay3d
+            ? `1.8px solid ${frameBorderColor}`
+            : isSketchStyle
+              ? '1.8px solid #292524'
+              : isBlueprint
+                ? '1.6px solid #1d4ed8'
+                : is3dStyle
+                  ? '1.5px solid #b8986b'
+                  : `1.4px solid ${frameBorderColor}`;
+    const outerBottomBorder =
+      !isSelected && isClay3d
+        ? `5px solid ${frameBorderColor}`
+        : outerSideBorder;
+
+    const outerShadow = isSelected
+      ? '0 0 0 3px rgba(37, 99, 235, 0.25), 0 4px 12px rgba(71, 60, 51, 0.14)'
+      : isSculpted3d
+        ? '0 6px 14px rgba(64, 38, 14, 0.2), 0 2px 4px rgba(64, 38, 14, 0.12)'
+        : is3dStyle
+          ? '0 5px 12px rgba(64, 40, 16, 0.15), 0 1px 3px rgba(64, 40, 16, 0.1)'
+          : isClay3d
+            ? '0 6px 14px rgba(15, 23, 42, 0.1)'
+            : isIllust
+              ? `3.5px 3.5px 0 ${frameBorderColor}`
+              : isFlatVector
+                ? '3.5px 3.5px 0 rgba(19, 78, 74, 0.22)'
+                : isSketchStyle
+                  ? '3px 3px 0 rgba(41, 37, 36, 0.16)'
+                  : isDarkCard
+                    ? '0 5px 14px rgba(0, 0, 0, 0.35)'
+                    : '0 2px 5px rgba(71, 60, 51, 0.08)';
 
     return (
       <div
         style={{
           width: '100%',
           height: '100%',
-          background: '#fffdf8',
-          border: isSelected ? '2px solid #2563eb' : '1.4px solid #c9bfae',
-          borderRadius: 10,
-          boxShadow: isSelected
-            ? '0 0 0 3px rgba(37, 99, 235, 0.25), 0 4px 12px rgba(71, 60, 51, 0.14)'
-            : '0 2px 5px rgba(71, 60, 51, 0.08)',
-          padding: '4px 5px 5px',
+          backgroundColor: spec.deskOuterBg,
+          borderTop: outerSideBorder,
+          borderLeft: outerSideBorder,
+          borderRight: outerSideBorder,
+          borderBottom: outerBottomBorder,
+          borderRadius: isSketchStyle
+            ? '11px 4px 10px 5px'
+            : isClay3d
+              ? 14
+              : isBlueprint
+                ? 4
+                : isSculpted3d
+                  ? 11
+                  : 10,
+          boxShadow: outerShadow,
+          padding: is3dStyle || isSculpted3d ? '3.5px 5px 4.5px' : '4px 5px 5px',
           display: 'flex',
           flexDirection: 'column',
           gap: 3,
           boxSizing: 'border-box',
-          overflow: 'hidden'
+          overflow: 'hidden',
+          position: 'relative'
         }}
       >
-        {/* Illustrated Wooden School Desk Plank with Visible Front Legs */}
-        <div style={{ position: 'relative', flexShrink: 0, paddingBottom: 4 }}>
-          {/* Left & Right Wooden Desk Legs peeking right underneath */}
-          <div
-            style={{
-              position: 'absolute',
-              left: 14,
-              bottom: 0,
-              width: 9,
-              height: 6,
-              background: '#b68952',
-              border: `1.2px solid ${INK}`,
-              borderTop: 'none',
-              borderRadius: '0 0 2px 2px'
-            }}
-          />
-          <div
-            style={{
-              position: 'absolute',
-              right: 14,
-              bottom: 0,
-              width: 9,
-              height: 6,
-              background: '#b68952',
-              border: `1.2px solid ${INK}`,
-              borderTop: 'none',
-              borderRadius: '0 0 2px 2px'
-            }}
-          />
-          {/* Main Wooden Desk Surface */}
+        {/* Subtle Brass Rivet Dots on Khmer Royal Plaque Style */}
+        {isKhmerPlaque && (
+          <>
+            <span style={{ position: 'absolute', top: 3, left: 3, width: 4, height: 4, borderRadius: '50%', backgroundColor: '#d97706', pointerEvents: 'none', zIndex: 2 }} />
+            <span style={{ position: 'absolute', top: 3, right: 3, width: 4, height: 4, borderRadius: '50%', backgroundColor: '#d97706', pointerEvents: 'none', zIndex: 2 }} />
+          </>
+        )}
+
+        {is3dStyle ? (
+          /* #05 Extruded 3D Wooden Desk Block (Top Surface + Thick Front Apron + Open Notebook Detail) */
+          <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
+            <div
+              style={{
+                position: 'relative',
+                background: woodBg,
+                border: '1.5px solid #5c3a1e',
+                borderRadius: '6px 6px 2px 2px',
+                padding: isCompactDesk ? '0.5px 22px' : '1px 24px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              {item.w >= 175 && (
+                <svg
+                  viewBox="0 0 24 18"
+                  width="16"
+                  height="12"
+                  style={{ position: 'absolute', left: 7, opacity: 0.88, pointerEvents: 'none' }}
+                >
+                  <rect x="1" y="2" width="10" height="14" rx="1" fill="#ffffff" stroke="#5c3a1e" strokeWidth="1.1" />
+                  <rect x="11" y="2" width="10" height="14" rx="1" fill="#fefce8" stroke="#5c3a1e" strokeWidth="1.1" />
+                  <line x1="3" y1="6" x2="9" y2="6" stroke="#94a3b8" strokeWidth="1" />
+                  <line x1="13" y1="6" x2="19" y2="6" stroke="#94a3b8" strokeWidth="1" />
+                </svg>
+              )}
+              <span
+                style={{
+                  fontFamily: MOUL_FONT,
+                  fontSize: deskTitleFontSize,
+                  color: deskTextColor,
+                  whiteSpace: 'nowrap',
+                  lineHeight: 1.56,
+                  padding: '0.5px 0'
+                }}
+              >
+                {item.label || 'តុសិស្ស'}
+              </span>
+              <span
+                style={{
+                  position: 'absolute',
+                  right: 5,
+                  fontFamily: SIEMREAP_FONT,
+                  fontSize: 7.4,
+                  fontWeight: 800,
+                  color: deskTextColor,
+                  opacity: 0.78,
+                  lineHeight: 1.5
+                }}
+              >
+                {toKhmerDigits(seats.filter((s) => s?.studentName).length)}/{toKhmerDigits(seats.length)}
+              </span>
+            </div>
+            <div
+              style={{
+                height: 4,
+                margin: '0 2px',
+                backgroundColor: useCustomWood ? accent : '#a46e38',
+                borderLeft: '1.3px solid #5c3a1e',
+                borderRight: '1.3px solid #5c3a1e',
+                borderBottom: '1.3px solid #5c3a1e',
+                borderRadius: '0 0 3px 3px'
+              }}
+            />
+          </div>
+        ) : isSketchStyle ? (
+          /* #18 Hand-Drawn Ink & Watercolor Wash Desk Header */
           <div
             style={{
               position: 'relative',
-              background: woodBg,
-              border: `1.5px solid ${INK}`,
-              borderBottomWidth: 2.4,
-              borderRadius: 5,
-              padding: isCompactDesk ? '1px 22px' : '1.5px 24px',
+              flexShrink: 0,
+              backgroundColor: useCustomWood ? accent : '#fef3c7',
+              borderBottom: '1.6px dashed #292524',
+              borderRadius: '7px 2px 0 0',
+              padding: isCompactDesk ? '1px 22px' : '2px 24px',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.45)'
+              justifyContent: 'center'
             }}
           >
             <span
@@ -634,7 +1182,125 @@ function ClassroomObjectVisual({
                 fontSize: deskTitleFontSize,
                 color: deskTextColor,
                 whiteSpace: 'nowrap',
-                lineHeight: 1.72,
+                lineHeight: 1.62,
+                padding: '0.5px 0'
+              }}
+            >
+              {item.label || 'តុសិស្ស'}
+            </span>
+            <span
+              style={{
+                position: 'absolute',
+                right: 5,
+                fontFamily: SIEMREAP_FONT,
+                fontSize: 7.5,
+                fontWeight: 800,
+                color: '#57534e',
+                lineHeight: 1.5
+              }}
+            >
+              ✎ {toKhmerDigits(seats.filter((s) => s?.studentName).length)}/{toKhmerDigits(seats.length)}
+            </span>
+          </div>
+        ) : dMode === 'classic' ? (
+          /* Classic Illustrated Wooden School Desk Plank with Visible Front Legs */
+          <div style={{ position: 'relative', flexShrink: 0, paddingBottom: 4 }}>
+            <div
+              style={{
+                position: 'absolute',
+                left: 14,
+                bottom: 0,
+                width: 9,
+                height: 6,
+                background: '#b68952',
+                borderLeft: `1.2px solid ${INK}`,
+                borderRight: `1.2px solid ${INK}`,
+                borderBottom: `1.2px solid ${INK}`,
+                borderRadius: '0 0 2px 2px'
+              }}
+            />
+            <div
+              style={{
+                position: 'absolute',
+                right: 14,
+                bottom: 0,
+                width: 9,
+                height: 6,
+                background: '#b68952',
+                borderLeft: `1.2px solid ${INK}`,
+                borderRight: `1.2px solid ${INK}`,
+                borderBottom: `1.2px solid ${INK}`,
+                borderRadius: '0 0 2px 2px'
+              }}
+            />
+            <div
+              style={{
+                position: 'relative',
+                background: woodBg,
+                borderTop: `1.5px solid ${INK}`,
+                borderLeft: `1.5px solid ${INK}`,
+                borderRight: `1.5px solid ${INK}`,
+                borderBottom: `2.4px solid ${INK}`,
+                borderRadius: 5,
+                padding: isCompactDesk ? '1px 22px' : '1.5px 24px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <span
+                style={{
+                  fontFamily: MOUL_FONT,
+                  fontSize: deskTitleFontSize,
+                  color: deskTextColor,
+                  whiteSpace: 'nowrap',
+                  lineHeight: 1.66,
+                  padding: '0.5px 0'
+                }}
+              >
+                {item.label || 'តុសិស្ស'}
+              </span>
+              <span
+                style={{
+                  position: 'absolute',
+                  right: 5,
+                  fontFamily: SIEMREAP_FONT,
+                  fontSize: 7.4,
+                  fontWeight: 800,
+                  color: deskTextColor,
+                  opacity: 0.72,
+                  lineHeight: 1.5
+                }}
+              >
+                {toKhmerDigits(seats.filter((s) => s?.studentName).length)}/{toKhmerDigits(seats.length)}
+              </span>
+            </div>
+          </div>
+        ) : (
+          /* Universal Styled Desk Header Bar (Sculpted 3D, Clay, Ribbon, Khmer Plaque, Polaroid Shelf, Blueprint, Illust, Rainbow, Dark) */
+          <div
+            style={{
+              position: 'relative',
+              flexShrink: 0,
+              background: woodBg,
+              borderTop: `1.3px solid ${frameBorderColor}`,
+              borderLeft: `1.3px solid ${frameBorderColor}`,
+              borderRight: `1.3px solid ${frameBorderColor}`,
+              borderBottom: `${isSculpted3d || isClay3d ? 2.4 : 1.5}px solid ${frameBorderColor}`,
+              borderRadius: isBlueprint ? 2 : isClay3d ? 8 : 5,
+              padding: isCompactDesk ? '1px 22px' : '1.5px 24px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          >
+            <span
+              style={{
+                fontFamily: MOUL_FONT,
+                fontSize: deskTitleFontSize,
+                color: deskTextColor,
+                whiteSpace: 'nowrap',
+                lineHeight: 1.62,
                 padding: '0.5px 0'
               }}
             >
@@ -648,21 +1314,22 @@ function ClassroomObjectVisual({
                 fontSize: 7.4,
                 fontWeight: 800,
                 color: deskTextColor,
-                opacity: 0.72,
+                opacity: 0.78,
                 lineHeight: 1.5
               }}
             >
               {toKhmerDigits(seats.filter((s) => s?.studentName).length)}/{toKhmerDigits(seats.length)}
             </span>
           </div>
-        </div>
+        )}
 
         {/* Student Seat Cards Underneath Wooden Desk */}
         <div
           style={{
-            flex: '1 1 auto',
+            flex: '1 1 0',
             display: 'grid',
             gridTemplateColumns: `repeat(${seats.length}, minmax(0, 1fr))`,
+            gridTemplateRows: 'minmax(0, 1fr)',
             gap: 4,
             minHeight: 0,
             alignItems: 'stretch'
@@ -685,6 +1352,22 @@ function ClassroomObjectVisual({
                 : studentLabel.length > 12
                   ? Math.max(9.6, Number((baseNameFontSize * 0.92).toFixed(1)))
                   : baseNameFontSize;
+
+            const seatBorderCol = rb ? rb.cardBorder : spec.seatBorder;
+            const seatBorderSide = isHighlighted
+              ? '2px solid #dc2626'
+              : isSeatTargeted
+                ? '2px solid #2563eb'
+                : hasStudent
+                  ? `1.3px solid ${seatBorderCol}`
+                  : `1.2px dashed ${seatBorderCol}`;
+            const seatBorderBottom =
+              !isHighlighted && !isSeatTargeted && is3dStyle
+                ? hasStudent
+                  ? '3px solid #a46e38'
+                  : '2.5px solid #c9a675'
+                : seatBorderSide;
+            const pinColor = ['#dc2626', '#eab308', '#2563eb', '#16a34a'][seatIdx % 4];
 
             return (
               <div
@@ -729,36 +1412,65 @@ function ClassroomObjectVisual({
                 style={{
                   position: 'relative',
                   display: 'flex',
-                  flexDirection: isVerticalSeatCard ? 'column' : 'row',
-                  alignItems: 'center',
-                  justifyContent: isVerticalSeatCard ? 'center' : (hasPhoto ? 'flex-start' : 'center'),
-                  gap: isVerticalSeatCard ? 2 : (isCompactDesk ? 3.5 : 5.5),
+                  flexDirection: 'column',
+                  justifyContent: 'center',
                   padding: isVerticalSeatCard ? '3px 4px 2px' : (isCompactDesk ? '2px 4px' : '2px 6px'),
-                  borderRadius: 6,
-                  border: isHighlighted
-                    ? '2px solid #dc2626'
-                    : isSeatTargeted
-                      ? '2px solid #2563eb'
-                      : hasStudent
-                        ? '1.2px solid #b8ae9e'
-                        : '1.2px dashed #cbc3b6',
+                  borderRadius: isSketchStyle
+                    ? '7px 3px 8px 4px'
+                    : isPolaroid || isBlueprint
+                      ? 3
+                      : is3dStyle || isSculpted3d
+                        ? 7
+                        : 6,
+                  borderTop: seatBorderSide,
+                  borderLeft: seatBorderSide,
+                  borderRight: seatBorderSide,
+                  borderBottom: seatBorderBottom,
                   background: isHighlighted
                     ? '#fef2f2'
                     : isSeatTargeted
                       ? '#eff6ff'
                       : hasStudent
-                        ? '#ffffff'
-                        : '#f9f6f0',
+                        ? spec.seatBg
+                        : isDarkCard
+                          ? '#261b15'
+                          : isSketchStyle
+                            ? '#faf6ee'
+                            : '#f9f6f0',
                   boxShadow: isHighlighted
                     ? '0 0 0 3px rgba(220,38,38,0.22)'
                     : isSeatTargeted
                       ? '0 0 0 2.5px rgba(37,99,235,0.22)'
-                      : 'none',
+                      : is3dStyle || isPolaroid
+                        ? '0 3px 6px rgba(64,40,16,0.14)'
+                        : 'none',
                   cursor: canEdit ? 'pointer' : 'default',
+                  boxSizing: 'border-box',
+                  height: '100%',
                   minWidth: 0,
-                  overflow: 'visible'
+                  minHeight: 0,
+                  overflow: 'hidden'
                 }}
               >
+                {/* Colorful Pushpin dot for #19 Corkboard Polaroid Style */}
+                {isPolaroid && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      top: 2,
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      width: 7,
+                      height: 7,
+                      borderRadius: '50%',
+                      backgroundColor: pinColor,
+                      border: '1px solid rgba(0,0,0,0.35)',
+                      pointerEvents: 'none'
+                    }}
+                  />
+                )}
+
                 {showSeatNumbers && (
                   <span
                     style={{
@@ -767,7 +1479,13 @@ function ClassroomObjectVisual({
                       right: 3.5,
                       fontSize: isVerticalSeatCard ? 8.2 : 7.5,
                       fontWeight: 800,
-                      color: isHighlighted ? '#dc2626' : isSeatTargeted ? '#2563eb' : '#9c9284',
+                      color: isHighlighted
+                        ? '#dc2626'
+                        : isSeatTargeted
+                          ? '#2563eb'
+                          : isDarkCard
+                            ? '#d6b48a'
+                            : '#9c9284',
                       lineHeight: 1.25
                     }}
                   >
@@ -775,110 +1493,152 @@ function ClassroomObjectVisual({
                   </span>
                 )}
 
-                {hasStudent ? (
-                  <>
-                    {showPhotos && (
-                      hasPhoto ? (
-                        <img
-                          src={seat.photoUrl}
-                          alt={seat.studentName}
-                          crossOrigin="anonymous"
-                          style={{
-                            width: photoW,
-                            height: photoH,
-                            borderRadius: 5,
-                            objectFit: 'cover',
-                            objectPosition: 'top center',
-                            border: '1.2px solid #d6cfc2',
-                            flexShrink: 0,
-                            background: '#f1f5f9'
-                          }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            width: avatarSize,
-                            height: avatarSize,
-                            borderRadius: '50%',
-                            background: '#fef3c7',
-                            color: '#92400e',
-                            border: '1.2px solid #e5b869',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontFamily: SIEMREAP_FONT,
-                            fontSize: Math.max(9.5, Math.round(avatarSize * 0.42)),
-                            fontWeight: 700,
-                            flexShrink: 0
-                          }}
-                        >
-                          {getStudentInitial(seat.studentName)}
-                        </div>
-                      )
-                    )}
-                    <div
-                      style={{
-                        flex: '1 1 auto',
-                        minWidth: 0,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'center',
-                        alignItems: isVerticalSeatCard || !showPhotos ? 'center' : 'flex-start'
-                      }}
-                    >
+                <div
+                  style={{
+                    flex: '1 1 0',
+                    minHeight: 0,
+                    display: 'flex',
+                    flexDirection: isVerticalSeatCard ? 'column' : 'row',
+                    alignItems: 'center',
+                    justifyContent: isVerticalSeatCard ? 'center' : (hasPhoto ? 'flex-start' : 'center'),
+                    gap: isVerticalSeatCard ? 2 : (isCompactDesk ? 3.5 : 5.5),
+                    width: '100%'
+                  }}
+                >
+                  {hasStudent ? (
+                    <>
+                      {showPhotos && (
+                        hasPhoto ? (
+                          <img
+                            src={seat.photoUrl}
+                            alt={seat.studentName}
+                            crossOrigin="anonymous"
+                            style={{
+                              width: photoW,
+                              height: photoH,
+                              borderRadius: isSketchStyle ? 4 : 5,
+                              objectFit: 'cover',
+                              objectPosition: 'top center',
+                              border: isSketchStyle
+                                ? '1.4px solid #292524'
+                                : isDarkCard
+                                  ? '1.2px solid #9a5b25'
+                                  : '1.2px solid #d6cfc2',
+                              flexShrink: 0,
+                              background: '#f1f5f9'
+                            }}
+                          />
+                        ) : (
+                          <div
+                            style={{
+                              width: avatarSize,
+                              height: avatarSize,
+                              borderRadius: '50%',
+                              background: isDarkCard ? '#3d2a1e' : '#fef3c7',
+                              color: isDarkCard ? '#fcd34d' : '#92400e',
+                              border: `1.2px solid ${isDarkCard ? '#b46f30' : '#e5b869'}`,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontFamily: SIEMREAP_FONT,
+                              fontSize: Math.max(9.5, Math.round(avatarSize * 0.42)),
+                              fontWeight: 700,
+                              flexShrink: 0
+                            }}
+                          >
+                            {getStudentInitial(seat.studentName)}
+                          </div>
+                        )
+                      )}
                       <div
                         style={{
-                          fontFamily: nameFontSpec.family,
-                          fontSize: nameFontSize,
-                          fontWeight: nameFontSpec.weight,
-                          color: isHighlighted ? '#991b1b' : '#0f172a',
-                          lineHeight:
-                            showStudentIds && studentCode
-                              ? Math.max(1.38, Number((nameFontSpec.lineHeight - 0.08).toFixed(2)))
-                              : nameFontSpec.lineHeight,
-                          padding: showStudentIds && studentCode ? '0' : '1px 0',
-                          textAlign: isVerticalSeatCard || !showPhotos ? 'center' : 'left',
-                          overflow: 'visible',
-                          overflowWrap: 'break-word',
-                          maxWidth: '100%'
+                          flex: '1 1 auto',
+                          minWidth: 0,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'center',
+                          alignItems: isVerticalSeatCard || !showPhotos ? 'center' : 'flex-start'
                         }}
                       >
-                        {studentLabel}
-                      </div>
-                      {showStudentIds && studentCode ? (
                         <div
                           style={{
-                            fontFamily: "'Plus Jakarta Sans', 'Kantumruy Pro', sans-serif",
-                            fontSize: idFontSize,
-                            fontWeight: 700,
-                            color: isHighlighted ? '#b91c1c' : '#475569',
-                            background: isHighlighted ? '#fee2e2' : '#f1f5f9',
-                            border: `1px solid ${isHighlighted ? '#fca5a5' : '#e2e8f0'}`,
-                            borderRadius: 4,
-                            padding: '0px 5px',
-                            lineHeight: 1.28,
-                            marginTop: 1,
-                            letterSpacing: 0.25,
-                            whiteSpace: 'nowrap'
+                            fontFamily: nameFontSpec.family,
+                            fontSize: nameFontSize,
+                            fontWeight: nameFontSpec.weight,
+                            color: isHighlighted ? '#991b1b' : isDarkCard ? '#fef3c7' : '#0f172a',
+                            lineHeight:
+                              showStudentIds && studentCode
+                                ? slotH < 56
+                                  ? Math.max(1.22, Number((nameFontSpec.lineHeight - 0.24).toFixed(2)))
+                                  : Math.max(1.34, Number((nameFontSpec.lineHeight - 0.12).toFixed(2)))
+                                : nameFontSpec.lineHeight,
+                            padding: showStudentIds && studentCode ? '0' : '1px 0',
+                            textAlign: isVerticalSeatCard || !showPhotos ? 'center' : 'left',
+                            overflow: 'visible',
+                            overflowWrap: 'break-word',
+                            maxWidth: '100%'
                           }}
                         >
-                          ID: {studentCode}
+                          {studentLabel}
                         </div>
-                      ) : null}
-                    </div>
-                  </>
-                ) : (
-                  <span
+                        {showStudentIds && studentCode ? (
+                          <div
+                            style={{
+                              fontFamily: "'Plus Jakarta Sans', 'Kantumruy Pro', sans-serif",
+                              fontSize: idFontSize,
+                              fontWeight: 700,
+                              color: isHighlighted ? '#b91c1c' : isDarkCard ? '#e2c49c' : '#475569',
+                              background: isHighlighted ? '#fee2e2' : isDarkCard ? '#2e2018' : '#f1f5f9',
+                              border: `1px solid ${isHighlighted ? '#fca5a5' : isDarkCard ? '#6e4c34' : '#e2e8f0'}`,
+                              borderRadius: 4,
+                              padding: '0px 5px',
+                              lineHeight: 1.26,
+                              marginTop: 1,
+                              letterSpacing: 0.25,
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            ID: {studentCode}
+                          </div>
+                        ) : null}
+                      </div>
+                    </>
+                  ) : (
+                    <span
+                      style={{
+                        fontFamily: SIEMREAP_FONT,
+                        fontSize: Math.max(9, Math.round(baseNameFontSize * 0.78)),
+                        color: isSeatTargeted ? '#1d4ed8' : isDarkCard ? '#b08968' : '#9c9284',
+                        fontWeight: isSeatTargeted ? 700 : 500,
+                        lineHeight: 1.65
+                      }}
+                    >
+                      {canEdit ? '+ ដាក់សិស្ស' : 'ទំនេរ'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Optional Teacher Attendance Checkboxes (`#33` or custom toggle ON) */}
+                {showAttBar && hasStudent && (
+                  <div
                     style={{
-                      fontFamily: SIEMREAP_FONT,
-                      fontSize: Math.max(9, Math.round(baseNameFontSize * 0.78)),
-                      color: isSeatTargeted ? '#1d4ed8' : '#9c9284',
-                      fontWeight: isSeatTargeted ? 700 : 500,
-                      lineHeight: 1.65
+                      display: 'flex',
+                      justifyContent: 'space-around',
+                      alignItems: 'center',
+                      borderTop: `1px dotted ${isDarkCard ? '#6e4c34' : '#94a3b8'}`,
+                      paddingTop: 1.5,
+                      marginTop: 1,
+                      fontSize: 7.8,
+                      fontWeight: 700,
+                      color: isDarkCard ? '#e2c49c' : '#334155',
+                      lineHeight: 1.2,
+                      flexShrink: 0
                     }}
                   >
-                    {canEdit ? '+ ដាក់សិស្ស' : 'ទំនេរ'}
-                  </span>
+                    <span>☐ មក</span>
+                    <span>☐ ច្បាប់</span>
+                    <span>☐ អត់</span>
+                  </div>
                 )}
               </div>
             );
@@ -977,8 +1737,9 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'whiteboard') {
-    // Exact Reference Image 1 & 2 Green Chalkboard with Light-Oak Wooden Frame, Chalk Tray & Eraser!
-    const boardFill = item.color && item.color !== '#15803d' ? accent : '#2c5942';
+    const useCustomBoardColor = item.color && item.color !== '#15803d' && item.color !== '#2d5a43';
+    const boardFill = useCustomBoardColor ? accent : spec.boardBg || '#2c5942';
+    const boardFrameColor = spec.boardFrame || '#d5a770';
     const isTall = item.h >= 44;
     return (
       <div
@@ -997,12 +1758,17 @@ function ClassroomObjectVisual({
           style={{
             flex: '1 1 auto',
             minHeight: 0,
-            backgroundColor: '#d5a770',
-            border: `1.8px solid ${INK}`,
-            borderRadius: 4,
-            padding: isTall ? 4 : 3,
+            backgroundColor: boardFrameColor,
+            border: isSketchStyle || isIllust ? '2px solid #1c1917' : is3dStyle || isSculpted3d ? '2px solid #5c3a1e' : `1.8px solid ${INK}`,
+            borderRadius: isSketchStyle ? '10px 4px 9px 5px' : 4,
+            padding: isTall ? (is3dStyle || isSculpted3d ? 5 : 4) : 3,
             display: 'flex',
-            boxSizing: 'border-box'
+            boxSizing: 'border-box',
+            boxShadow: is3dStyle || isSculpted3d
+              ? '0 6px 14px rgba(40, 24, 10, 0.24)'
+              : isSketchStyle || isIllust
+                ? '3px 3px 0 rgba(41, 37, 36, 0.2)'
+                : undefined
           }}
         >
         <div
@@ -1630,11 +2396,18 @@ export default function ClassroomSeatingPlanner({
   const [marqueeBox, setMarqueeBox] = useState(null); // { x, y, w, h } in room canvas coords
   const [alignGuides, setAlignGuides] = useState(EMPTY_ALIGN_GUIDES); // PC live row/col snap guide lines
   const [activeWallDragEdge, setActiveWallDragEdge] = useState(null); // 'left' | 'right' | 'top' | 'bottom' | null
+  const [draggingFrontWall, setDraggingFrontWall] = useState(false);
   const floorCanvasRef = useRef(null);
   const justFinishedMarqueeRef = useRef(false);
   const groupSliderUndoRef = useRef(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [localPhotoOverride, setLocalPhotoOverride] = useState(null); // null = follow room.showPhotos; boolean = mobile local toggle
+  const [localStyleOverride, setLocalStyleOverride] = useState(null); // null = follow room.roomStyle; string = viewer local toggle
+  const [localFloorTileOverride, setLocalFloorTileOverride] = useState(null); // null = follow room floorTilePattern/Color; { pattern, color } for viewer/mobile
+  const [hoveredStyleId, setHoveredStyleId] = useState(null); // PC live mouse-hover preview (never mutates Undo/Cloud)
+  const [hoveredFloorTile, setHoveredFloorTile] = useState(null); // PC live hover preview for floor tile pattern
+  const [hoveredFloorTileColor, setHoveredFloorTileColor] = useState(null); // PC live hover preview for floor tile color
+  const [styleDrawerOpen, setStyleDrawerOpen] = useState(false); // PC floating right preview drawer / Mobile bottom sheet
   const [seatPicker, setSeatPicker] = useState(null); // { deskId, seatIdx } | null
   const [seatPickerFilter, setSeatPickerFilter] = useState('unassigned'); // 'unassigned' | 'all'
   const [seatPickerQuery, setSeatPickerQuery] = useState('');
@@ -1653,6 +2426,8 @@ export default function ClassroomSeatingPlanner({
   const [manualZoom, setManualZoom] = useState('fit'); // 'fit' | number
   const [leftDockCollapsed, setLeftDockCollapsed] = useState(false);
   const [rightDockCollapsed, setRightDockCollapsed] = useState(false);
+  const [leftDockTab, setLeftDockTab] = useState('objects'); // 'objects' | 'students'
+  const [rightDockTab, setRightDockTab] = useState('style'); // 'style' | 'room' | 'display'
 
   // Export busy state
   const [exportBusy, setExportBusy] = useState(''); // '' | 'png' | 'pdf' | 'print'
@@ -1823,14 +2598,160 @@ export default function ClassroomSeatingPlanner({
   }, [planState, selectedGradeKey, classStudents]);
 
   const effectiveRoomForRender = useMemo(() => {
-    if (localPhotoOverride === null) return activeRoom;
-    return { ...activeRoom, showPhotos: localPhotoOverride };
-  }, [activeRoom, localPhotoOverride]);
+    let next = activeRoom;
+    if (localPhotoOverride !== null) {
+      next = { ...next, showPhotos: localPhotoOverride };
+    }
+    if (localStyleOverride !== null) {
+      next = { ...next, roomStyle: localStyleOverride };
+    }
+    if (localFloorTileOverride !== null) {
+      next = {
+        ...next,
+        floorTilePattern: localFloorTileOverride.pattern,
+        floorTileColor: localFloorTileOverride.color
+      };
+    }
+    return next;
+  }, [activeRoom, localPhotoOverride, localStyleOverride, localFloorTileOverride]);
+
+  const savedRoomStyleId = effectiveRoomForRender.roomStyle || 'classic';
+  const savedStyleSpec = useMemo(() => getSeatingStyleSpec(savedRoomStyleId), [savedRoomStyleId]);
+  const activeStyleIdForRender = !isMobile && hoveredStyleId ? hoveredStyleId : savedRoomStyleId;
+  const activeStyleSpec = useMemo(
+    () => getSeatingStyleSpec(activeStyleIdForRender),
+    [activeStyleIdForRender]
+  );
+  const isPreviewingHoverStyle = Boolean(
+    !isMobile && hoveredStyleId && hoveredStyleId !== savedRoomStyleId
+  );
+
+  const savedFloorTilePattern = effectiveRoomForRender.floorTilePattern || 'auto';
+  const savedFloorTileColor = effectiveRoomForRender.floorTileColor || 'ivory';
+  const activeFloorTilePattern =
+    !isMobile && hoveredFloorTile
+      ? hoveredFloorTile
+      : !isMobile && hoveredFloorTileColor && savedFloorTilePattern === 'auto'
+        ? savedStyleSpec.floorTex === 'none'
+          ? 'clean'
+          : 'square'
+        : savedFloorTilePattern;
+  const activeFloorTileColor =
+    !isMobile && hoveredFloorTileColor ? hoveredFloorTileColor : savedFloorTileColor;
+  const isPreviewingHoverFloor = Boolean(
+    !isMobile &&
+      !isPreviewingHoverStyle &&
+      ((hoveredFloorTile && hoveredFloorTile !== savedFloorTilePattern) ||
+        (hoveredFloorTileColor && hoveredFloorTileColor !== savedFloorTileColor))
+  );
+  const effectiveShowStyleDecor = isPreviewingHoverStyle
+    ? true
+    : effectiveRoomForRender.showStyleDecor !== false;
+  const effectiveShow3dFrontWall = isPreviewingHoverStyle
+    ? Boolean(activeStyleSpec.default3dWall)
+    : typeof effectiveRoomForRender.show3dFrontWall === 'boolean'
+      ? effectiveRoomForRender.show3dFrontWall
+      : Boolean(activeStyleSpec.default3dWall);
+  const effectiveShowAttendance = isPreviewingHoverStyle
+    ? Boolean(activeStyleSpec.defaultAttendance)
+    : typeof effectiveRoomForRender.showAttendanceChecks === 'boolean'
+      ? effectiveRoomForRender.showAttendanceChecks
+      : Boolean(activeStyleSpec.defaultAttendance);
+  const effectiveUseCustomFloor = isPreviewingHoverStyle
+    ? false
+    : effectiveRoomForRender.useCustomFloorColor === true ||
+      activeStyleSpec.id === 'classic' ||
+      (effectiveRoomForRender.useCustomFloorColor !== false &&
+        (activeStyleSpec.id === 'room_3d' || activeStyleSpec.id === 'sketch'));
+
+  const handleSelectRoomStyle = (styleId) => {
+    setHoveredStyleId(null);
+    if (canActuallyEdit) {
+      setLocalStyleOverride(null);
+      mutateActiveRoom((r) => ({
+        ...r,
+        roomStyle: styleId,
+        useCustomFloorColor: styleId === 'classic' ? r.useCustomFloorColor : false,
+        show3dFrontWall: undefined,
+        showAttendanceChecks: undefined
+      }));
+    } else {
+      setLocalStyleOverride(styleId);
+    }
+  };
+
+  const handleSelectFloorTilePattern = (patternId) => {
+    setHoveredFloorTile(null);
+    const nextColor = savedFloorTileColor || 'ivory';
+    if (canActuallyEdit) {
+      setLocalFloorTileOverride(null);
+      mutateActiveRoom((r) => ({
+        ...r,
+        floorTilePattern: patternId,
+        floorTileColor: r.floorTileColor || nextColor
+      }));
+    } else {
+      setLocalFloorTileOverride({ pattern: patternId, color: nextColor });
+    }
+  };
+
+  const handleSelectFloorTileColor = (colorId) => {
+    setHoveredFloorTileColor(null);
+    const fallbackPattern =
+      savedFloorTilePattern === 'auto'
+        ? savedStyleSpec.floorTex === 'none'
+          ? 'clean'
+          : 'square'
+        : savedFloorTilePattern;
+    if (canActuallyEdit) {
+      setLocalFloorTileOverride(null);
+      mutateActiveRoom((r) => ({
+        ...r,
+        floorTilePattern:
+          !r.floorTilePattern || r.floorTilePattern === 'auto'
+            ? fallbackPattern
+            : r.floorTilePattern,
+        floorTileColor: colorId
+      }));
+    } else {
+      setLocalFloorTileOverride({ pattern: fallbackPattern, color: colorId });
+    }
+  };
+
+  const handleToggleStyleDecor = (checked) => {
+    if (!canActuallyEdit) return;
+    mutateActiveRoom((r) => ({ ...r, showStyleDecor: Boolean(checked) }));
+  };
+
+  const handleToggle3dFrontWall = (checked) => {
+    if (!canActuallyEdit) return;
+    mutateActiveRoom((r) => ({ ...r, show3dFrontWall: Boolean(checked) }));
+  };
+
+  const handleToggleAttendanceChecks = (checked) => {
+    if (!canActuallyEdit) return;
+    mutateActiveRoom((r) => ({ ...r, showAttendanceChecks: Boolean(checked) }));
+  };
+
+  const handleResetCustomFloorColor = () => {
+    if (!canActuallyEdit) return;
+    mutateActiveRoom((r) => ({ ...r, useCustomFloorColor: false }));
+  };
+
+  const handleResetStyleToClassic = () => {
+    handleSelectRoomStyle('classic');
+  };
 
   const roomOrientation = activeRoom.paperOrientation === 'portrait' ? 'portrait' : 'landscape';
   const roomMetrics = useMemo(
     () => computeRoomCanvasMetrics(roomOrientation, activeRoom.wallInsets),
     [roomOrientation, activeRoom.wallInsets]
+  );
+  const maxFrontWallH = Math.max(140, Math.round(roomMetrics.canvasH * 0.55));
+  const activeFrontWallHeight = clamp(
+    Math.round(Number(effectiveRoomForRender.frontWallHeight) || 100),
+    36,
+    maxFrontWallH
   );
   const sheetW = roomMetrics.sheetW || A4_LANDSCAPE_W;
   const sheetH = roomMetrics.sheetH || A4_LANDSCAPE_H;
@@ -1897,10 +2818,13 @@ export default function ClassroomSeatingPlanner({
   const seatingStats = useMemo(() => {
     const seatedIds = new Set();
     const seatedNames = new Set();
+    let totalDesks = 0;
     let totalSeats = 0;
     let occupiedSeats = 0;
     (activeRoom.items || []).forEach((it) => {
-      if (it?.type !== 'desk' || !Array.isArray(it.seats)) return;
+      if (it?.type !== 'desk') return;
+      totalDesks += 1;
+      if (!Array.isArray(it.seats)) return;
       it.seats.forEach((seat) => {
         totalSeats += 1;
         const nm = String(seat?.studentName || '').trim();
@@ -1920,6 +2844,7 @@ export default function ClassroomSeatingPlanner({
 
     return {
       totalStudents: classStudents.length,
+      totalDesks,
       totalSeats,
       occupiedSeats,
       unassigned
@@ -2065,6 +2990,17 @@ export default function ClassroomSeatingPlanner({
 
   // Unified Selection Lookups (Single item, Marquee Multi-Select Group & All-Desks Grid)
   const deskGroupInfo = useMemo(() => analyzeDeskGrid(activeRoom), [activeRoom]);
+  const deskRowIndexMap = useMemo(() => {
+    const map = new Map();
+    if (deskGroupInfo?.rowBuckets?.length) {
+      deskGroupInfo.rowBuckets.forEach((bucket, rowIdx) => {
+        (bucket.desks || []).forEach((it) => {
+          if (it?.id) map.set(it.id, rowIdx);
+        });
+      });
+    }
+    return map;
+  }, [deskGroupInfo]);
   const allDeskIds = useMemo(
     () => (activeRoom.items || []).filter((it) => it && it.type === 'desk').map((it) => it.id),
     [activeRoom.items]
@@ -2288,6 +3224,15 @@ export default function ClassroomSeatingPlanner({
       ).length;
       x = rightWinCount <= leftWinCount ? roomMetrics.canvasW - (template.w || 22) + overhang : -overhang;
       y = clamp(Math.round(roomMetrics.canvasH * 0.35 + ((rightWinCount + leftWinCount) % 3) * 48), 24, Math.max(24, roomMetrics.canvasH - (template.h || 112) - 24));
+    } else if (template.type === 'door' && template.variant === 'swing') {
+      const doorW = template.w || 58;
+      const doorH = template.h || 54;
+      const overhang = getWallFlushOverhang({ type: 'door', variant: 'swing', w: doorW, h: doorH });
+      const swingDoorCount = (activeRoom.items || []).filter(
+        (it) => it.type === 'door' && (it.variant || 'swing') === 'swing'
+      ).length;
+      x = roomMetrics.canvasW - doorW + overhang;
+      y = clamp(12 + (swingDoorCount % 4) * 72, 8, Math.max(8, roomMetrics.canvasH - doorH - 12));
     }
     const inst = createPaletteItemInstance(template, { x, y, deskIndex: deskCount + 1 });
     mutateActiveRoom((room) => ({
@@ -3061,6 +4006,63 @@ export default function ClassroomSeatingPlanner({
     window.addEventListener('pointerup', onUp);
   };
 
+  // Manual vertical drag handle for the 3D front-wall dividing baseboard line (PC Edit Mode)
+  const startFrontWallDragAction = (e) => {
+    if (!canActuallyEdit || !effectiveShow3dFrontWall) return;
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    setSeatPicker(null);
+    setDraggingFrontWall(true);
+
+    const startClientY = e.clientY;
+    const scaleNow = activeScale || 1;
+    const snapshotBefore = activeRoom;
+    const startH = activeFrontWallHeight;
+    let moved = false;
+
+    const onMove = (ev) => {
+      const dy = (ev.clientY - startClientY) / scaleNow;
+      if (!moved && Math.abs(dy) < 1.5) return;
+      moved = true;
+      const nextH = clamp(Math.round(startH + dy), 36, maxFrontWallH);
+      setPlanState((prev) => {
+        if (!prev) return prev;
+        const curr = prev.rooms?.[selectedGradeKey] || activeRoom;
+        const nextPlan = {
+          ...prev,
+          rooms: {
+            ...prev.rooms,
+            [selectedGradeKey]: {
+              ...curr,
+              frontWallHeight: nextH
+            }
+          }
+        };
+        latestPlanRef.current = nextPlan;
+        return nextPlan;
+      });
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setDraggingFrontWall(false);
+      if (moved) {
+        setUndoStack((u) => [...u.slice(-28), { gradeKey: selectedGradeKey, room: snapshotBefore }]);
+        setRedoStack([]);
+        setSaveStatus('dirty');
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = setTimeout(() => {
+          persistPlanToCloud(latestPlanRef.current, { silent: true });
+        }, 650);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
   const applyWallFrameTarget = (nextInsets, toastMsg) => {
     if (!canActuallyEdit) return;
     const oldLeft = roomMetrics.wallInsets.left;
@@ -3781,179 +4783,608 @@ export default function ClassroomSeatingPlanner({
   const yNum = parseInt(String(activeYear || '2026').replace(/[^0-9]/g, ''), 10) || 2026;
   const academicYearLabel = `ព.ស.${toKhmerDigits(getBuddhistEra(yNum))} គ.ស.${toKhmerDigits(yNum)}-${toKhmerDigits(yNum + 1)}`;
 
-  const renderA4SeatingSheet = () => (
-    <div
-      ref={sheetRef}
-      className="seating-a4-sheet"
-      onClick={() => {
-        if (justFinishedMarqueeRef.current) {
-          justFinishedMarqueeRef.current = false;
-          return;
+  const renderA4SeatingSheet = () => {
+    const st = activeStyleSpec;
+    const hMode = st.headerMode || 'clean';
+    const wMode = st.wallMode || 'classic';
+    const isDarkHeader =
+      hMode === 'solidBanner' || hMode === 'khmerRoyal' || hMode === 'darkGold';
+    const isEmeraldRibbon = hMode === 'emeraldRibbon3d';
+    const isPlaque3d = hMode === 'plaque3d';
+    const isGoldFrame = hMode === 'goldFrame';
+    const isIllustBanner = hMode === 'illustBanner';
+    const isPillOrTint = hMode === 'pill' || hMode === 'tint';
+    const isSketchStyleNow = wMode === 'sketch';
+
+    const resolvedSheetBg =
+      effectiveUseCustomFloor && st.id === 'sketch'
+        ? activeFloorTheme.id === 'clean_white'
+          ? '#ffffff'
+          : activeFloorTheme.bg
+        : effectiveUseCustomFloor && activeFloorTheme.id === 'clean_white'
+          ? '#ffffff'
+          : st.sheetBg || '#ffffff';
+
+    const resolvedWallOuter = effectiveUseCustomFloor ? activeFloorTheme.wallColor : st.wallOuter;
+    const resolvedWallInner = effectiveUseCustomFloor ? activeFloorTheme.wallInner : st.wallInner;
+    const resolvedFloorBg = effectiveUseCustomFloor ? activeFloorTheme.bg : st.floorBg;
+    const resolvedGridColor = effectiveUseCustomFloor
+      ? activeFloorTheme.gridColor
+      : st.dark
+        ? 'rgba(255, 224, 178, 0.08)'
+        : st.floorTex === 'grid-mint'
+          ? 'rgba(21, 128, 61, 0.12)'
+          : st.floorTex === 'grid-warm'
+            ? 'rgba(146, 64, 14, 0.11)'
+            : 'rgba(100, 116, 139, 0.13)';
+    const resolvedFloorTex = effectiveUseCustomFloor
+      ? st.id === 'sketch'
+        ? activeFloorTheme.id === 'clean_white'
+          ? 'classic-grid'
+          : 'watercolor'
+        : st.id === 'room_3d'
+          ? activeFloorTheme.id === 'clean_white'
+            ? 'classic-grid'
+            : 'sunlight-grid'
+          : 'classic-grid'
+      : st.floorTex || 'classic-grid';
+
+    const wallPatternBgImage = isSketchStyleNow
+      ? 'repeating-linear-gradient(45deg, rgba(41,37,36,0.09) 0px, rgba(41,37,36,0.09) 3px, transparent 3px, transparent 8px)'
+      : effectiveUseCustomFloor
+        ? 'none'
+        : wMode === 'krama'
+          ? 'repeating-linear-gradient(45deg, rgba(185,28,28,0.86) 0px, rgba(185,28,28,0.86) 6px, rgba(255,255,255,0.94) 6px, rgba(255,255,255,0.94) 12px, rgba(21,128,61,0.86) 12px, rgba(21,128,61,0.86) 18px)'
+          : wMode === 'silkHol'
+            ? 'repeating-linear-gradient(45deg, #881337 0px, #881337 6px, #ca8a04 6px, #ca8a04 10px, #9f1239 10px, #9f1239 16px)'
+            : wMode === 'blueprint'
+              ? 'repeating-linear-gradient(135deg, rgba(29,78,216,0.22) 0px, rgba(29,78,216,0.22) 4px, rgba(147,197,253,0.4) 4px, rgba(147,197,253,0.4) 8px)'
+              : wMode === 'corkboard'
+                ? 'linear-gradient(135deg, #8b5a2b 0%, #6b421f 50%, #9c6a38 100%)'
+                : wMode === 'woodPlank'
+                  ? 'repeating-linear-gradient(90deg, rgba(92,51,18,0.2) 0px, rgba(92,51,18,0.2) 2px, transparent 2px, transparent 36px)'
+                  : wMode === 'bamboo'
+                    ? 'repeating-linear-gradient(90deg, #65a30d 0px, #65a30d 18px, #4d7c0f 18px, #4d7c0f 20px, #84cc16 20px, #84cc16 38px)'
+                    : wMode === 'khmerKbach'
+                      ? 'repeating-linear-gradient(45deg, rgba(217,119,6,0.18) 0px, rgba(217,119,6,0.18) 5px, transparent 5px, transparent 10px)'
+                      : wMode === 'darkGold'
+                        ? 'linear-gradient(180deg, #3a291f 0%, #241812 100%)'
+                        : 'none';
+
+    const innerWallInset =
+      wMode === 'thin'
+        ? 3
+        : isSketchStyleNow ||
+            wMode === 'krama' ||
+            wMode === 'silkHol' ||
+            wMode === 'corkboard' ||
+            wMode === 'bamboo' ||
+            wMode === 'brass3d' ||
+            wMode === 'khmerKbach' ||
+            wMode === 'illust'
+          ? 7
+          : 5;
+
+    const floorStepX = Math.round(roomMetrics.pxPerMeterX / 2);
+    const floorStepY = Math.round(roomMetrics.pxPerMeterY / 2);
+    const useCustomFloorTileNow =
+      !isPreviewingHoverStyle && activeFloorTilePattern && activeFloorTilePattern !== 'auto';
+    const floorPatternStyle = useCustomFloorTileNow
+      ? buildFloorTileStyle(activeFloorTilePattern, activeFloorTileColor, {
+          stepX: floorStepX,
+          stepY: floorStepY
+        })
+      : getFloorPatternStyles(
+          resolvedFloorTex,
+          resolvedFloorBg,
+          resolvedGridColor,
+          floorStepX,
+          floorStepY,
+          activeRoom.showGrid !== false
+        );
+
+    const wall3dTop = effectiveUseCustomFloor
+      ? activeFloorTheme.wallTop3d || '#fdf6e9'
+      : st.dark
+        ? '#3b291e'
+        : '#fdf6e9';
+    const wall3dBottom = effectiveUseCustomFloor
+      ? activeFloorTheme.wallBottom3d || '#f1e3c9'
+      : st.dark
+        ? '#2a1d15'
+        : '#f1e3c9';
+    const baseboard3dTop = effectiveUseCustomFloor
+      ? activeFloorTheme.baseboardTop3d || '#b88a56'
+      : st.dark
+        ? '#b46f30'
+        : '#b88a56';
+    const baseboard3dBottom = effectiveUseCustomFloor
+      ? activeFloorTheme.baseboardBottom3d || '#936535'
+      : st.dark
+        ? '#7c4516'
+        : '#936535';
+
+    const headerTitleColor = st.titleColor || activeClassMeta.accent;
+    const schoolLine1Color = isDarkHeader ? '#ffffff' : '#0f172a';
+    const schoolLine2Color = isDarkHeader ? '#fde68a' : '#92400e';
+    const mottoTextColor = isDarkHeader
+      ? '#fef9c3'
+      : isEmeraldRibbon
+        ? '#5b3915'
+        : '#0f172a';
+    const dividerColor = isDarkHeader ? '#facc15' : '#92400e';
+    const yearMetaColor = isDarkHeader ? '#e2e8f0' : '#475569';
+    const teacherMetaColor = isDarkHeader ? '#cbd5e1' : '#64748b';
+
+    const plaqueCardStyle = isEmeraldRibbon || isPlaque3d
+      ? {
+          background: '#fdfaf2',
+          border: `1.4px solid ${isEmeraldRibbon ? '#c6a271' : st.headerBorder}`,
+          borderRadius: 10,
+          padding: isPortraitSheet ? '5px 8px' : '6px 11px',
+          boxShadow: '0 3px 8px rgba(71, 48, 24, 0.12)'
         }
-        if (canActuallyEdit) {
-          setSelectedIds([]);
-          setSeatPicker(null);
-        }
-      }}
-      style={{
-        width: sheetW,
-        height: sheetH,
-        background: '#ffffff',
-        color: '#0f172a',
-        boxShadow: '0 8px 28px rgba(15, 23, 42, 0.14)',
-        border: '1px solid #e2e8f0',
-        borderRadius: 4,
-        padding: isPortraitSheet ? '14px 18px 14px' : '16px 24px 16px',
-        boxSizing: 'border-box',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        fontFamily: SIEMREAP_FONT,
-        fontSynthesis: 'weight style',
-        userSelect: 'none',
-        position: 'relative',
-        overflow: 'hidden'
-      }}
-    >
-      {/* Official Monastic School Header (Adapts cleanly between A4 Landscape & A4 Portrait) */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: isPortraitSheet ? '210px 1fr 158px' : '295px 1fr 250px',
-          alignItems: 'center',
-          gap: isPortraitSheet ? 6 : 10,
-          paddingBottom: 8,
-          borderBottom: '1.5px solid #cbd5e1',
-          flexShrink: 0
-        }}
-      >
-        {/* Left: Ministry & School */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: isPortraitSheet ? 6 : 9 }}>
-          <img
-            src="/logo-header.png"
-            alt=""
-            width={isPortraitSheet ? 38 : 44}
-            height={isPortraitSheet ? 38 : 44}
-            style={{
-              borderRadius: '50%',
-              objectFit: 'contain',
-              border: '1.5px solid #f59e0b',
-              background: '#ffffff',
-              padding: 2,
-              flexShrink: 0
-            }}
-          />
-          <div style={{ lineHeight: 1.72 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 8.4 : 9.8, color: '#0f172a' }}>
-              ក្រសួងធម្មការនិងសាសនា
-            </div>
-            <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 8.2 : 9.6, color: '#0f172a' }}>
-              មន្ទីរធម្មការនិងសាសនាខេត្តកំពង់ចាម
-            </div>
-            <div style={{ fontFamily: SIEMREAP_FONT, fontSize: isPortraitSheet ? 8.4 : 9.6, fontWeight: 700, color: '#92400e', lineHeight: 1.65 }}>
-              ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
-            </div>
-          </div>
-        </div>
+      : null;
 
-        {/* Center: Official Kingdom & Title */}
-        <div style={{ textAlign: 'center', lineHeight: 1.65 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 10.2 : 11.8, color: '#0f172a' }}>
-            ព្រះរាជាណាចក្រកម្ពុជា • ជាតិ សាសនា ព្រះមហាក្សត្រ
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'center', margin: '0 0 1px' }}>
-            <KhmerRoyalDivider size={isPortraitSheet ? 11 : 12} color="#92400e" />
-          </div>
-          <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 11.6 : 13.4, color: activeClassMeta.accent, lineHeight: 1.72 }}>
-            {activeRoom.roomTitle || `ប្លង់អង្គុយសមណសិស្ស — ${activeClassMeta.label}`}
-          </div>
-          <div style={{ fontSize: isPortraitSheet ? 8.8 : 10, color: '#475569', fontWeight: 600, lineHeight: 1.62 }}>
-            ឆ្នាំសិក្សា {academicYearLabel}
-            {activeRoom.roomCode ? `  •  ${activeRoom.roomCode}` : ''}
-            {activeRoom.teacherName ? `  •  គ្រូបន្ទុកថ្នាក់៖ ${activeRoom.teacherName}` : ''}
-          </div>
-        </div>
-
-        {/* Right: Clean Compact Room Summary Box */}
-        <div
-          style={{
-            background: activeClassMeta.softBg,
-            border: `1.2px solid ${activeClassMeta.accent}40`,
-            borderRadius: 8,
-            padding: isPortraitSheet ? '5px 8px' : '7px 12px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2.5,
-            fontSize: isPortraitSheet ? 8.8 : 10.2,
-            color: '#1e293b'
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-            <span>ថ្នាក់៖ <strong style={{ color: activeClassMeta.accent }}>{activeClassMeta.shortLabel}</strong></span>
-            <span>សរុប៖ <strong>{toKhmerDigits(seatingStats.totalStudents)}</strong> អង្គ</span>
-          </div>
-          <div>
-            អង្គុយរួច៖ <strong style={{ color: '#15803d' }}>{toKhmerDigits(seatingStats.occupiedSeats)}</strong>/{toKhmerDigits(seatingStats.totalSeats)} កៅអី
-          </div>
-        </div>
-      </div>
-
-      {/* Full-Sheet Single A4 Classroom Floorplan Area (Supports Draggable 4-Edge Walls!) */}
-      <div
-        style={{
-          flex: '1 1 auto',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          position: 'relative',
-          padding: '14px 4px 10px',
-          minHeight: 0,
-          cursor: marqueeBox ? 'crosshair' : 'default'
-        }}
-      >
-        <div
-          style={{
-            position: 'relative',
-            width: roomMetrics.maxCanvasW,
-            height: roomMetrics.maxCanvasH,
-            flexShrink: 0
-          }}
-        >
-        <div
-          ref={floorCanvasRef}
-          style={{
-            position: 'absolute',
-            left: roomMetrics.wallInsets.left,
-            top: roomMetrics.wallInsets.top,
-            width: roomMetrics.canvasW,
-            height: roomMetrics.canvasH,
-            backgroundColor: activeFloorTheme.wallInner,
-            border: `2.2px solid ${activeWallDragEdge ? '#2563eb' : activeFloorTheme.wallColor}`,
+    const headerWrapperStyle = {
+      display: 'grid',
+      gridTemplateColumns: isPortraitSheet ? '210px 1fr 210px' : '295px 1fr 295px',
+      alignItems: 'center',
+      gap: isPortraitSheet ? 6 : 10,
+      flexShrink: 0,
+      ...(isDarkHeader
+        ? {
+            background: st.headerBg,
             borderRadius: 10,
-            boxShadow: '0 4px 14px rgba(71,60,51,0.08)',
-            boxSizing: 'content-box'
-          }}
-        >
-          {/* Inner Classroom Wall + Floor Grid Layer (real nested DOM — avoids html2canvas inset box-shadow glitches) */}
+            padding: isPortraitSheet ? '7px 10px' : '8px 14px',
+            border: `1.8px solid ${st.headerBorder}`,
+            boxShadow: '0 3px 10px rgba(15, 23, 42, 0.14)'
+          }
+        : isIllustBanner
+          ? {
+              background: st.headerBg,
+              borderRadius: 11,
+              padding: isPortraitSheet ? '7px 10px' : '8px 14px',
+              border: `2.2px solid ${st.headerBorder}`,
+              boxShadow: `3px 3px 0 ${st.headerBorder}`
+            }
+          : isGoldFrame
+            ? {
+                background: st.headerBg,
+                borderRadius: 10,
+                padding: isPortraitSheet ? '7px 10px' : '8px 14px',
+                border: `2px solid ${st.headerBorder}`,
+                boxShadow: '0 2px 6px rgba(120, 90, 50, 0.1)'
+              }
+            : isPillOrTint
+              ? {
+                  background: st.headerBg,
+                  borderRadius: hMode === 'pill' ? 14 : 9,
+                  padding: isPortraitSheet ? '7px 10px' : '8px 14px',
+                  border: `1.5px solid ${st.headerBorder}`
+                }
+              : {
+                  paddingBottom: 6,
+                  borderBottom:
+                    hMode === 'dashed'
+                      ? `2px dashed ${resolvedWallOuter}`
+                      : isEmeraldRibbon || isPlaque3d
+                        ? 'none'
+                        : effectiveShow3dFrontWall
+                          ? `2px solid ${baseboard3dTop}`
+                          : `1.5px solid ${st.headerBorder || '#cbd5e1'}`
+                })
+    };
+
+    return (
+      <div
+        ref={sheetRef}
+        className="seating-a4-sheet"
+        onClick={() => {
+          if (justFinishedMarqueeRef.current) {
+            justFinishedMarqueeRef.current = false;
+            return;
+          }
+          if (canActuallyEdit) {
+            setSelectedIds([]);
+            setSeatPicker(null);
+          }
+        }}
+        style={{
+          width: sheetW,
+          height: sheetH,
+          background: resolvedSheetBg,
+          color: st.dark ? '#f8fafc' : '#0f172a',
+          boxShadow: '0 8px 28px rgba(15, 23, 42, 0.14)',
+          border: `1px solid ${st.dark ? '#475569' : '#e2e8f0'}`,
+          borderRadius: 4,
+          padding: isPortraitSheet ? '14px 18px 14px' : '16px 24px 16px',
+          boxSizing: 'border-box',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+          fontFamily: SIEMREAP_FONT,
+          fontSynthesis: 'weight style',
+          userSelect: 'none',
+          position: 'relative',
+          overflow: 'hidden'
+        }}
+      >
+        {/* Live Mouse-Hover Preview Pill (PC Only — Bottom-center so header stays 100% visible! Stripped on Print/PDF!) */}
+        {(isPreviewingHoverStyle || isPreviewingHoverFloor) && (
           <div
-            aria-hidden="true"
+            className="no-print"
             style={{
               position: 'absolute',
-              inset: 5,
-              borderRadius: 6,
-              border: `1.5px solid ${activeFloorTheme.wallColor}b0`,
-              backgroundColor: activeFloorTheme.bg,
-              backgroundImage:
-                activeRoom.showGrid !== false
-                  ? `linear-gradient(to right, ${activeFloorTheme.gridColor} 1px, transparent 1px), linear-gradient(to bottom, ${activeFloorTheme.gridColor} 1px, transparent 1px)`
-                  : 'none',
-              backgroundSize: `${Math.round(roomMetrics.pxPerMeterX / 2)}px ${Math.round(roomMetrics.pxPerMeterY / 2)}px`,
-              backgroundPosition: '-5px -5px',
+              bottom: 8,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 80,
+              background: 'rgba(15, 23, 42, 0.92)',
+              color: '#fef08a',
+              border: '1.5px solid #f59e0b',
+              borderRadius: 999,
+              padding: '3.5px 14px',
+              fontSize: 11.2,
+              fontWeight: 800,
+              boxShadow: '0 6px 18px rgba(15, 23, 42, 0.34)',
               pointerEvents: 'none',
-              boxSizing: 'border-box',
-              zIndex: 0
+              whiteSpace: 'nowrap'
             }}
-          />
+          >
+            {isPreviewingHoverStyle
+              ? `👁️ មើលសាកល្បង (Preview)៖ ${st.label} — ចុចដើម្បីប្រើ`
+              : activeFloorTilePattern === 'auto'
+                ? '👁️ មើលសាកល្បងឥដ្ឋការ៉ូ៖ តាមម៉ូតដើម — ចុចដើម្បីប្រើ'
+                : `👁️ មើលសាកល្បងឥដ្ឋការ៉ូ៖ ${getFloorTilePattern(activeFloorTilePattern).label} (${getFloorTileColor(activeFloorTileColor).label}) — ចុចដើម្បីប្រើ`}
+          </div>
+        )}
+
+        {/* Official Monastic School Header (Adapts cleanly across all 32 styles & A4 Landscape/Portrait) */}
+        <div style={headerWrapperStyle}>
+          {/* Left: School Name & Kampong Cham City (2 clean lines) */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: isPortraitSheet ? 6 : 9,
+              ...(plaqueCardStyle || {})
+            }}
+          >
+            <img
+              src="/logo-header.png"
+              alt=""
+              width={isPortraitSheet ? 38 : 44}
+              height={isPortraitSheet ? 38 : 44}
+              style={{
+                borderRadius: '50%',
+                objectFit: 'contain',
+                border: '1.5px solid #f59e0b',
+                background: '#ffffff',
+                padding: 2,
+                flexShrink: 0
+              }}
+            />
+            <div style={{ lineHeight: 1.72 }}>
+              <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 8.6 : 10.4, color: schoolLine1Color, whiteSpace: 'nowrap' }}>
+                ពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង
+              </div>
+              <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 8.2 : 9.8, color: schoolLine2Color, lineHeight: 1.65 }}>
+                ក្រុងកំពង់ចាម
+              </div>
+            </div>
+          </div>
+
+          {/* Center: Official Kingdom (2 Lines) & Title */}
+          <div style={{ textAlign: 'center', lineHeight: 1.56, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+            {isEmeraldRibbon ? (
+              <>
+                <div
+                  style={{
+                    background: '#fdfaf2',
+                    border: '1.4px solid #c6a271',
+                    borderRadius: 8,
+                    padding: '2px 14px',
+                    marginBottom: 4,
+                    boxShadow: '0 2px 5px rgba(71, 48, 24, 0.1)'
+                  }}
+                >
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 9.8 : 11.2, color: mottoTextColor, whiteSpace: 'nowrap' }}>
+                    ព្រះរាជាណាចក្រកម្ពុជា
+                  </div>
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 9.0 : 10.2, color: mottoTextColor, whiteSpace: 'nowrap' }}>
+                    ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+                  </div>
+                </div>
+                <div
+                  style={{
+                    background: 'linear-gradient(180deg, #246b4c 0%, #174a34 100%)',
+                    border: '2px solid #d4a64a',
+                    borderRadius: 10,
+                    padding: isPortraitSheet ? '3px 14px' : '4px 20px',
+                    boxShadow: '0 4px 10px rgba(20, 60, 40, 0.24)'
+                  }}
+                >
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 10.8 : 12.6, color: '#fef08a', lineHeight: 1.62, whiteSpace: 'nowrap' }}>
+                    {activeRoom.roomTitle || `ប្លង់អង្គុយសមណសិស្ស — ${activeClassMeta.label}`}
+                  </div>
+                </div>
+              </>
+            ) : isPlaque3d ? (
+              <div
+                style={{
+                  background: st.headerBg || '#fdfaf2',
+                  border: `1.5px solid ${st.headerBorder}`,
+                  borderRadius: 10,
+                  padding: isPortraitSheet ? '3px 12px' : '4px 18px',
+                  boxShadow: '0 3px 8px rgba(71, 48, 24, 0.12)'
+                }}
+              >
+                <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 10.0 : 11.4, color: mottoTextColor, whiteSpace: 'nowrap' }}>
+                  ព្រះរាជាណាចក្រកម្ពុជា
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 9.2 : 10.6, color: mottoTextColor, whiteSpace: 'nowrap' }}>
+                  ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'center', margin: '0 0 1px' }}>
+                  <KhmerRoyalDivider size={isPortraitSheet ? 10 : 11} color={dividerColor} />
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 11.0 : 12.8, color: headerTitleColor, lineHeight: 1.62 }}>
+                  {activeRoom.roomTitle || `ប្លង់អង្គុយសមណសិស្ស — ${activeClassMeta.label}`}
+                </div>
+              </div>
+            ) : (
+              <>
+                <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 10.4 : 11.8, color: mottoTextColor, whiteSpace: 'nowrap' }}>
+                  ព្រះរាជាណាចក្រកម្ពុជា
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 9.6 : 11, color: mottoTextColor, whiteSpace: 'nowrap' }}>
+                  ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'center', margin: '0 0 1px' }}>
+                  <KhmerRoyalDivider size={isPortraitSheet ? 11 : 12} color={dividerColor} />
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 11.2 : 13.2, color: headerTitleColor, lineHeight: 1.68 }}>
+                  {activeRoom.roomTitle || `ប្លង់អង្គុយសមណសិស្ស — ${activeClassMeta.label}`}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Right: Student Count, Total Desks & Academic Year */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'stretch' }}>
+            <div
+              style={{
+                background: isDarkHeader
+                  ? 'rgba(255, 255, 255, 0.14)'
+                  : isEmeraldRibbon || isPlaque3d
+                    ? '#fdfaf2'
+                    : isIllustBanner
+                      ? '#ffffff'
+                      : activeClassMeta.softBg,
+                border: isDarkHeader
+                  ? '1.2px solid rgba(254, 240, 138, 0.48)'
+                  : isEmeraldRibbon || isPlaque3d
+                    ? `1.4px solid ${isEmeraldRibbon ? '#c6a271' : st.headerBorder}`
+                    : isIllustBanner
+                      ? `1.6px solid ${st.headerBorder}`
+                      : `1.2px solid ${activeClassMeta.accent}40`,
+                borderRadius: 8,
+                padding: isPortraitSheet ? '5px 8px' : '6px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 6,
+                flexWrap: 'wrap',
+                fontSize: isPortraitSheet ? 8.6 : 10.2,
+                color: isDarkHeader ? '#ffffff' : '#1e293b',
+                boxShadow: isEmeraldRibbon || isPlaque3d ? '0 3px 8px rgba(71, 48, 24, 0.1)' : 'none'
+              }}
+            >
+              <span>
+                ចំនួនសិស្ស៖{' '}
+                <strong style={{ color: isDarkHeader ? '#fef08a' : activeClassMeta.accent }}>
+                  {toKhmerDigits(seatingStats.totalStudents)}
+                </strong>{' '}
+                អង្គ
+              </span>
+              <span>
+                តុសរុប៖{' '}
+                <strong style={{ color: isDarkHeader ? '#ffffff' : '#0f172a' }}>
+                  {toKhmerDigits(seatingStats.totalDesks)}
+                </strong>{' '}
+                តុ
+              </span>
+            </div>
+            <div
+              style={{
+                fontSize: isPortraitSheet ? 8.1 : 9.4,
+                color: yearMetaColor,
+                fontWeight: 600,
+                lineHeight: 1.5,
+                textAlign: 'right'
+              }}
+            >
+              <span>
+                ឆ្នាំសិក្សា {academicYearLabel}
+                {activeRoom.roomCode ? ` • ${activeRoom.roomCode}` : ''}
+              </span>
+              {activeRoom.teacherName && (
+                <div style={{ fontSize: isPortraitSheet ? 7.9 : 9.1, color: teacherMetaColor }}>
+                  គ្រូបន្ទុកថ្នាក់៖ {activeRoom.teacherName}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Full-Sheet Single A4 Classroom Floorplan Area (Supports Draggable 4-Edge Walls!) */}
+        <div
+          style={{
+            flex: '1 1 auto',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            position: 'relative',
+            padding: '14px 4px 10px',
+            minHeight: 0,
+            cursor: marqueeBox ? 'crosshair' : 'default'
+          }}
+        >
+          <div
+            style={{
+              position: 'relative',
+              width: roomMetrics.maxCanvasW,
+              height: roomMetrics.maxCanvasH,
+              flexShrink: 0
+            }}
+          >
+          <div
+            ref={floorCanvasRef}
+            style={{
+              position: 'absolute',
+              left: roomMetrics.wallInsets.left,
+              top: roomMetrics.wallInsets.top,
+              width: roomMetrics.canvasW,
+              height: roomMetrics.canvasH,
+              backgroundColor: resolvedWallInner,
+              backgroundImage: wallPatternBgImage,
+              border: `${isSketchStyleNow || wMode === 'illust' ? 2.5 : wMode === 'thin' ? 1.8 : 2.2}px solid ${
+                activeWallDragEdge ? '#2563eb' : resolvedWallOuter
+              }`,
+              borderRadius: isSketchStyleNow
+                ? '14px 8px 12px 9px'
+                : wMode === 'clay3d'
+                  ? 16
+                  : wMode === 'blueprint' || wMode === 'thin'
+                    ? 4
+                    : wMode === 'brass3d' || wMode === 'sculpted3d' || wMode === 'cutaway3d'
+                      ? 12
+                      : 10,
+              boxShadow:
+                wMode === 'brass3d' || wMode === 'sculpted3d' || wMode === 'cutaway3d'
+                  ? '0 7px 18px rgba(71, 48, 24, 0.16)'
+                  : wMode === 'illust'
+                    ? `4px 4px 0 ${resolvedWallOuter}`
+                    : isSketchStyleNow
+                      ? '4px 4px 0 rgba(41,37,36,0.12)'
+                      : st.dark
+                        ? '0 8px 22px rgba(0, 0, 0, 0.45)'
+                        : '0 4px 14px rgba(71,60,51,0.08)',
+              boxSizing: 'content-box'
+            }}
+          >
+            {/* Inner Classroom Wall + Floor Texture/Grid Layer (real nested DOM — html2canvas safe) */}
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                inset: innerWallInset,
+                borderRadius: isSketchStyleNow
+                  ? 7
+                  : wMode === 'clay3d'
+                    ? 11
+                    : wMode === 'blueprint' || wMode === 'thin'
+                      ? 2
+                      : 6,
+                border: isSketchStyleNow
+                  ? `1.6px solid ${resolvedWallOuter}`
+                  : wMode === 'thin'
+                    ? `1px solid ${resolvedWallOuter}88`
+                    : `1.5px solid ${resolvedWallOuter}b0`,
+                ...floorPatternStyle,
+                pointerEvents: 'none',
+                boxSizing: 'border-box',
+                overflow: 'hidden',
+                zIndex: 0
+              }}
+            >
+              {/* Toggleable 3D Cutaway Upright Front Wall (Theme-Synced + Draggable Height + Constant 7px Baseboard — html2canvas safe) */}
+              {effectiveShow3dFrontWall && (
+                <>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: Math.max(0, activeFrontWallHeight - 7),
+                      backgroundColor: wall3dTop,
+                      backgroundImage: `linear-gradient(180deg, ${wall3dTop} 0%, ${wall3dBottom} 100%)`
+                    }}
+                  />
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: Math.max(0, activeFrontWallHeight - 7),
+                      left: 0,
+                      right: 0,
+                      height: 7,
+                      backgroundColor: baseboard3dTop,
+                      backgroundImage: `linear-gradient(180deg, ${baseboard3dTop} 0%, ${baseboard3dBottom} 100%)`,
+                      borderBottom: `1.8px solid ${draggingFrontWall ? '#2563eb' : resolvedWallOuter}`,
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                </>
+              )}
+            </div>
+
+            {/* Toggleable Style Decorative Overlay (Brass Corners, Angkor Kbach, Rainforest Ferns, Rice Stalks, Sugar Palms, Compass, Badges) */}
+            {effectiveShowStyleDecor && (
+              <RoomStyleDecorOverlay decor={st.decor} accentColor={resolvedWallOuter} />
+            )}
+
+            {/* PC-Only 3D Front-Wall Baseboard Manual Vertical Drag Handle (Stripped on Print/PDF!) */}
+            {canActuallyEdit && effectiveShow3dFrontWall && (
+              <>
+                <div
+                  className="no-print"
+                  title="ចុចអូសឡើង-ចុះ ដើម្បីរំកិលបន្ទាត់ជញ្ជាំង 3D"
+                  onPointerDown={startFrontWallDragAction}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    position: 'absolute',
+                    left: 8,
+                    right: 8,
+                    top: innerWallInset + activeFrontWallHeight - 10,
+                    height: 18,
+                    cursor: 'ns-resize',
+                    zIndex: 5
+                  }}
+                />
+                <div
+                  className="no-print"
+                  title="ចុចអូសឡើង-ចុះ ដើម្បីរំកិលបន្ទាត់ជញ្ជាំង 3D"
+                  onPointerDown={startFrontWallDragAction}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    position: 'absolute',
+                    right: 18,
+                    top: innerWallInset + activeFrontWallHeight - 11,
+                    height: 18,
+                    padding: '0 8px',
+                    borderRadius: 999,
+                    background: draggingFrontWall ? '#2563eb' : resolvedWallOuter,
+                    color: '#ffffff',
+                    border: '1.5px solid #ffffff',
+                    boxShadow: '0 2px 6px rgba(15, 23, 42, 0.28)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    fontSize: 9.5,
+                    fontWeight: 700,
+                    cursor: 'ns-resize',
+                    zIndex: 28,
+                    userSelect: 'none'
+                  }}
+                >
+                  <span>↕</span>
+                  <span>អូសជញ្ជាំង</span>
+                </div>
+              </>
+            )}
+
           {/* PC-Only 4-Edge Perimeter Wall Drag Handles (Left / Right / Top / Bottom — Stripped on Print/PDF!) */}
           {canActuallyEdit && (
             <>
@@ -4130,6 +5561,9 @@ export default function ClassroomSeatingPlanner({
                   <ClassroomObjectVisual
                     item={item}
                     room={effectiveRoomForRender}
+                    styleSpec={activeStyleSpec}
+                    deskRowIdx={deskRowIndexMap.get(item.id) || 0}
+                    showAttendanceChecks={effectiveShowAttendance}
                     isSelected={isSelected || isInMultiGroup || isMarqueeHit}
                     activeSeatIdx={seatPicker && seatPicker.deskId === item.id ? seatPicker.seatIdx : -1}
                     canEdit={canActuallyEdit && !isGroupActive && !marqueeBox}
@@ -4553,7 +5987,8 @@ export default function ClassroomSeatingPlanner({
         </div>
       </div>
     </div>
-  );
+    );
+  };
 
   // Filtered students for Inline Right-Sidebar Student List (Default: UNASSIGNED students only!)
   const seatPickerStudents = useMemo(() => {
@@ -4665,302 +6100,118 @@ export default function ClassroomSeatingPlanner({
         </div>
       )}
 
-      {/* Top Toolbar: Class Tabs + Search + Export/Print + Link Controls */}
+      {/* Unified Studio Top Toolbar (Cleanly Grouped — Zero Duplicate Controls!) */}
       <div
         style={{
           display: 'flex',
           flexDirection: 'column',
-          gap: 8,
+          gap: isMobile ? 7 : 6,
           background: '#f8fafc',
           border: '1px solid #e2e8f0',
           borderRadius: 12,
-          padding: isMobile ? '10px' : compactHeader ? '10px 12px' : '10px 14px'
+          padding: isMobile ? '9px 10px' : '8px 12px'
         }}
       >
-        {/* Row 1: 4 Class Selector Pills + Mobile Notice or PC Save/Link Actions */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 8
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-            {SEATING_CLASSES.map((cls) => {
-              const active = selectedGradeKey === cls.gradeKey;
-              const cnt = (studentsByGrade[cls.gradeKey] || []).length;
-              return (
-                <button
-                  key={cls.gradeKey}
-                  type="button"
-                  onClick={() => {
-                    setSelectedGradeKey(cls.gradeKey);
-                    setSelectedIds([]);
-                    setSeatPicker(null);
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: isMobile ? '6px 10px' : '7px 12px',
-                    borderRadius: 9,
-                    border: `1.5px solid ${active ? cls.accent : '#cbd5e1'}`,
-                    background: active ? cls.accent : '#ffffff',
-                    color: active ? '#ffffff' : '#334155',
-                    fontSize: isMobile ? 12 : 12.6,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <span>{isMobile ? cls.shortLabel : cls.label}</span>
-                  <span
+        {isMobile ? (
+          <>
+            {/* Mobile Row 1: 4 Class Tabs */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 5 }}>
+              {SEATING_CLASSES.map((cls) => {
+                const active = selectedGradeKey === cls.gradeKey;
+                const cnt = (studentsByGrade[cls.gradeKey] || []).length;
+                return (
+                  <button
+                    key={cls.gradeKey}
+                    type="button"
+                    onClick={() => {
+                      setSelectedGradeKey(cls.gradeKey);
+                      setSelectedIds([]);
+                      setSeatPicker(null);
+                    }}
                     style={{
-                      background: active ? 'rgba(255,255,255,0.22)' : '#f1f5f9',
-                      color: active ? '#ffffff' : '#475569',
-                      padding: '0 6px',
-                      borderRadius: 999,
-                      fontSize: 10.6,
-                      fontWeight: 800
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 4,
+                      padding: '6px 4px',
+                      borderRadius: 9,
+                      border: `1.5px solid ${active ? cls.accent : '#cbd5e1'}`,
+                      background: active ? cls.accent : '#ffffff',
+                      color: active ? '#ffffff' : '#334155',
+                      fontSize: 11.6,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer'
                     }}
                   >
-                    {toKhmerDigits(cnt)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Right Controls: Export PNG / PDF / Telegram / Print + PC Link & Save */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            {showLinkManager && !hideInlineLinkButton && !isMobile && (
-              <button
-                type="button"
-                onClick={() => setLinkPanelOpen((v) => !v)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '7px 11px',
-                  borderRadius: 9,
-                  border: `1.5px solid ${linkPanelOpen ? '#0f766e' : '#0d9488'}`,
-                  background: linkPanelOpen ? '#0f766e' : '#f0fdfa',
-                  color: linkPanelOpen ? '#ffffff' : '#0f766e',
-                  fontSize: 12.2,
-                  fontWeight: 700,
-                  cursor: 'pointer'
-                }}
-              >
-                <Link2 size={14} />
-                <span>Link ប្លង់អង្គុយ Online</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleDownloadPng}
-              disabled={Boolean(exportBusy)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                padding: isMobile ? '7px 10px' : '7px 11px',
-                borderRadius: 9,
-                border: 'none',
-                background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
-                color: '#ffffff',
-                fontSize: 12.2,
-                fontWeight: 700,
-                cursor: exportBusy ? 'wait' : 'pointer'
-              }}
-            >
-              <ImageIcon size={14} />
-              <span>{exportBusy === 'png' ? 'កំពុងថត...' : 'PNG'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={Boolean(exportBusy)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                padding: isMobile ? '7px 10px' : '7px 11px',
-                borderRadius: 9,
-                border: 'none',
-                background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
-                color: '#ffffff',
-                fontSize: 12.2,
-                fontWeight: 700,
-                cursor: exportBusy ? 'wait' : 'pointer'
-              }}
-            >
-              <FileText size={14} />
-              <span>{exportBusy === 'pdf' ? 'កំពុងផលិត...' : 'PDF (A4)'}</span>
-            </button>
-
-            {showTelegramExport && (
-              <TelegramSendMenu
-                compact={isMobile}
-                onExportPdf={handleDownloadPdf}
-                reportTitle={`ប្លង់អង្គុយ ${activeClassMeta.label}`}
-                buttonStyle={{
-                  padding: isMobile ? '7px 10px' : '7px 11px',
-                  borderRadius: 9,
-                  fontSize: 12.2
-                }}
-              />
-            )}
-
-            <button
-              type="button"
-              onClick={handlePrintA4}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 5,
-                padding: isMobile ? '7px 10px' : '7px 11px',
-                borderRadius: 9,
-                border: 'none',
-                background: '#0f172a',
-                color: '#ffffff',
-                fontSize: 12.2,
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              <Printer size={14} />
-              <span>Print</span>
-            </button>
-
-            {canActuallyEdit && (
-              <button
-                type="button"
-                onClick={() => persistPlanToCloud(latestPlanRef.current || planState, { silent: false })}
-                disabled={saveStatus === 'saving'}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '7px 11px',
-                  borderRadius: 9,
-                  border: 'none',
-                  background: saveStatus === 'saved' ? '#15803d' : '#d97706',
-                  color: '#ffffff',
-                  fontSize: 12.2,
-                  fontWeight: 700,
-                  cursor: 'pointer'
-                }}
-              >
-                <Save size={14} />
-                <span>
-                  {saveStatus === 'saving'
-                    ? 'កំពុងរក្សា...'
-                    : saveStatus === 'saved'
-                      ? 'រក្សាទុករួច'
-                      : 'រក្សាទុក'}
-                </span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Row 2: Search Student + Mobile Read-Only Notice OR PC Undo/Redo/Zoom */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 8
-          }}
-        >
-          <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: isMobile ? '100%' : 340 }}>
-            <Search
-              size={14}
-              style={{
-                position: 'absolute',
-                left: 10,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: '#94a3b8'
-              }}
-            />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="ស្វែងរកឈ្មោះសិស្សលើប្លង់អង្គុយ..."
-              style={{
-                width: '100%',
-                padding: '7px 28px 7px 31px',
-                borderRadius: 9,
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                fontSize: 12.5,
-                fontFamily: 'inherit',
-                boxSizing: 'border-box'
-              }}
-            />
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                style={{
-                  position: 'absolute',
-                  right: 7,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#94a3b8',
-                  cursor: 'pointer',
-                  padding: 2
-                }}
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-
-          {searchMatchInfo.summary && (
-            <div
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: searchMatchInfo.count > 0 ? '#b91c1c' : '#64748b',
-                background: searchMatchInfo.count > 0 ? '#fef2f2' : '#f1f5f9',
-                border: `1px solid ${searchMatchInfo.count > 0 ? '#fecaca' : '#e2e8f0'}`,
-                padding: '4px 10px',
-                borderRadius: 999
-              }}
-            >
-              {searchMatchInfo.summary}
+                    <span>{cls.shortLabel}</span>
+                    <span
+                      style={{
+                        background: active ? 'rgba(255,255,255,0.22)' : '#f1f5f9',
+                        color: active ? '#ffffff' : '#475569',
+                        padding: '0 5px',
+                        borderRadius: 999,
+                        fontSize: 10,
+                        fontWeight: 800
+                      }}
+                    >
+                      {toKhmerDigits(cnt)}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          )}
 
-          {isMobile ? (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6, flexWrap: 'wrap' }}>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  fontSize: 11.2,
-                  fontWeight: 700,
-                  color: '#475569',
-                  background: '#eef2ff',
-                  border: '1px solid #c7d2fe',
-                  padding: '4px 9px',
-                  borderRadius: 8
-                }}
-              >
-                <Monitor size={13} color="#4338ca" />
-                <span>លើទូរសព្ទ៖ មើល ទាញយក និង Print • កែប្លង់នៅលើ PC</span>
-              </span>
+            {/* Mobile Row 2: Search + Photo Toggle + Single Style/Floor Picker */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ position: 'relative', flex: '1 1 110px', minWidth: 0 }}>
+                <Search
+                  size={13.5}
+                  style={{
+                    position: 'absolute',
+                    left: 9,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: '#94a3b8'
+                  }}
+                />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="ស្វែងរកសិស្ស..."
+                  style={{
+                    width: '100%',
+                    padding: '6px 24px 6px 28px',
+                    borderRadius: 9,
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    fontSize: 12,
+                    fontFamily: 'inherit',
+                    boxSizing: 'border-box'
+                  }}
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    style={{
+                      position: 'absolute',
+                      right: 6,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#94a3b8',
+                      cursor: 'pointer',
+                      padding: 2
+                    }}
+                  >
+                    <X size={12.5} />
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() =>
@@ -4972,24 +6223,322 @@ export default function ClassroomSeatingPlanner({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 4,
-                  fontSize: 11.4,
+                  fontSize: 11.2,
                   fontWeight: 700,
                   color: '#334155',
                   background: '#ffffff',
                   border: '1px solid #cbd5e1',
-                  padding: '4px 9px',
-                  borderRadius: 8,
-                  cursor: 'pointer'
+                  padding: '6px 9px',
+                  borderRadius: 9,
+                  cursor: 'pointer',
+                  flexShrink: 0
                 }}
               >
                 {effectiveRoomForRender.showPhotos !== false ? <Eye size={13} /> : <EyeOff size={13} />}
                 <span>{effectiveRoomForRender.showPhotos !== false ? 'លាក់រូប' : 'បង្ហាញរូប'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setStyleDrawerOpen((v) => !v)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  background: styleDrawerOpen ? '#0f172a' : '#ffffff',
+                  color: styleDrawerOpen ? '#ffffff' : '#0f172a',
+                  border: `1.4px solid ${styleDrawerOpen ? '#0f172a' : savedStyleSpec.accent}`,
+                  borderRadius: 9,
+                  padding: '3.5px 9px 3.5px 4px',
+                  fontSize: 11.2,
+                  fontWeight: 800,
+                  fontFamily: 'inherit',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                <StyleMiniThumbnail styleSpec={savedStyleSpec} width={24} height={18} />
+                <span>ម៉ូត &amp; ការ៉ូ</span>
+              </button>
             </div>
-          ) : (
+
+            {searchMatchInfo.summary && (
+              <div
+                style={{
+                  fontSize: 11.4,
+                  fontWeight: 700,
+                  color: searchMatchInfo.count > 0 ? '#b91c1c' : '#64748b',
+                  background: searchMatchInfo.count > 0 ? '#fef2f2' : '#f1f5f9',
+                  border: `1px solid ${searchMatchInfo.count > 0 ? '#fecaca' : '#e2e8f0'}`,
+                  padding: '3.5px 9px',
+                  borderRadius: 8
+                }}
+              >
+                {searchMatchInfo.summary}
+              </div>
+            )}
+
+            {/* Mobile Row 3: Compact Export Actions */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleDownloadPng}
+                disabled={Boolean(exportBusy)}
+                style={{
+                  flex: '1 1 0',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  padding: '6.5px 8px',
+                  borderRadius: 9,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                  color: '#ffffff',
+                  fontSize: 11.8,
+                  fontWeight: 700,
+                  cursor: exportBusy ? 'wait' : 'pointer'
+                }}
+              >
+                <ImageIcon size={13.5} />
+                <span>{exportBusy === 'png' ? 'ថត...' : 'PNG'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={Boolean(exportBusy)}
+                style={{
+                  flex: '1 1 0',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  padding: '6.5px 8px',
+                  borderRadius: 9,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
+                  color: '#ffffff',
+                  fontSize: 11.8,
+                  fontWeight: 700,
+                  cursor: exportBusy ? 'wait' : 'pointer'
+                }}
+              >
+                <FileText size={13.5} />
+                <span>{exportBusy === 'pdf' ? 'PDF...' : 'PDF'}</span>
+              </button>
+              {showTelegramExport && (
+                <TelegramSendMenu
+                  compact
+                  onExportPdf={handleDownloadPdf}
+                  reportTitle={`ប្លង់អង្គុយ ${activeClassMeta.label}`}
+                  buttonStyle={{
+                    padding: '6.5px 10px',
+                    borderRadius: 9,
+                    fontSize: 11.8
+                  }}
+                />
+              )}
+              <button
+                type="button"
+                onClick={handlePrintA4}
+                style={{
+                  flex: '1 1 0',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 5,
+                  padding: '6.5px 8px',
+                  borderRadius: 9,
+                  border: 'none',
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  fontSize: 11.8,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                <Printer size={13.5} />
+                <span>Print</span>
+              </button>
+            </div>
+          </>
+        ) : (
+          /* PC Unified Single-Row Studio Bar (Classes | Search | History+Zoom OR Style+Zoom | Export+Save) */
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 8
+            }}
+          >
+            {/* Group 1: Class Tabs + Compact Search */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: '1 1 auto', minWidth: 0 }}>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 3,
+                  background: '#e2e8f0',
+                  padding: 3,
+                  borderRadius: 10
+                }}
+              >
+                {SEATING_CLASSES.map((cls) => {
+                  const active = selectedGradeKey === cls.gradeKey;
+                  const cnt = (studentsByGrade[cls.gradeKey] || []).length;
+                  return (
+                    <button
+                      key={cls.gradeKey}
+                      type="button"
+                      onClick={() => {
+                        setSelectedGradeKey(cls.gradeKey);
+                        setSelectedIds([]);
+                        setSeatPicker(null);
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4.5,
+                        padding: '5px 9.5px',
+                        borderRadius: 7.5,
+                        border: 'none',
+                        background: active ? cls.accent : 'transparent',
+                        color: active ? '#ffffff' : '#334155',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        fontFamily: 'inherit',
+                        cursor: 'pointer',
+                        boxShadow: active ? '0 1px 4px rgba(15,23,42,0.18)' : 'none',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      <span>{cls.label}</span>
+                      <span
+                        style={{
+                          background: active ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.8)',
+                          color: active ? '#ffffff' : '#475569',
+                          padding: '0 5.5px',
+                          borderRadius: 999,
+                          fontSize: 10.2,
+                          fontWeight: 800
+                        }}
+                      >
+                        {toKhmerDigits(cnt)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div style={{ position: 'relative', width: 182, flexShrink: 0 }}>
+                <Search
+                  size={13.5}
+                  style={{
+                    position: 'absolute',
+                    left: 9,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: '#94a3b8'
+                  }}
+                />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="ស្វែងរកសិស្ស..."
+                  style={{
+                    width: '100%',
+                    padding: '5.5px 24px 5.5px 28px',
+                    borderRadius: 8,
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    fontSize: 12,
+                    fontFamily: 'inherit',
+                    boxSizing: 'border-box'
+                  }}
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    style={{
+                      position: 'absolute',
+                      right: 6,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#94a3b8',
+                      cursor: 'pointer',
+                      padding: 2
+                    }}
+                  >
+                    <X size={12.5} />
+                  </button>
+                )}
+              </div>
+
+              {searchMatchInfo.summary && (
+                <div
+                  style={{
+                    fontSize: 11.4,
+                    fontWeight: 700,
+                    color: searchMatchInfo.count > 0 ? '#b91c1c' : '#64748b',
+                    background: searchMatchInfo.count > 0 ? '#fef2f2' : '#f1f5f9',
+                    border: `1px solid ${searchMatchInfo.count > 0 ? '#fecaca' : '#e2e8f0'}`,
+                    padding: '3.5px 9px',
+                    borderRadius: 999,
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {searchMatchInfo.summary}
+                </div>
+              )}
+            </div>
+
+            {/* Group 2: Single Style Trigger (View Mode Only) + History (Edit Only) + Zoom + Export + Save */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              {/* View-Mode Only Style & Floor Trigger (Zero duplicate in Edit Mode since Right Sidebar owns 🎨 ម៉ូត!) */}
+              {!canActuallyEdit && (
+                <button
+                  type="button"
+                  onClick={() => setStyleDrawerOpen((v) => !v)}
+                  title="ជ្រើសម៉ូតប្លង់ ៣២ & ឥដ្ឋការ៉ូ ៣២×១២"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    background: styleDrawerOpen ? '#0f172a' : '#ffffff',
+                    color: styleDrawerOpen ? '#ffffff' : '#0f172a',
+                    border: `1.5px solid ${styleDrawerOpen ? '#0f172a' : savedStyleSpec.accent}`,
+                    borderRadius: 8.5,
+                    padding: '3px 9px 3px 4px',
+                    fontSize: 11.4,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <StyleMiniThumbnail styleSpec={savedStyleSpec} width={26} height={19} />
+                  <Palette size={12.5} color={styleDrawerOpen ? '#fde047' : savedStyleSpec.accent} />
+                  <span>ម៉ូត &amp; ការ៉ូ</span>
+                </button>
+              )}
+
+              {/* Undo / Redo Cluster (Edit Mode Only) */}
               {canActuallyEdit && (
-                <>
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    background: '#ffffff',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: 8,
+                    overflow: 'hidden'
+                  }}
+                >
                   <button
                     type="button"
                     onClick={handleUndo}
@@ -4998,13 +6547,13 @@ export default function ClassroomSeatingPlanner({
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 4,
-                      padding: '5px 9px',
-                      borderRadius: 8,
-                      border: '1px solid #cbd5e1',
-                      background: '#ffffff',
+                      gap: 3.5,
+                      padding: '5px 8px',
+                      border: 'none',
+                      borderRight: '1px solid #e2e8f0',
+                      background: 'transparent',
                       color: undoStack.length ? '#334155' : '#94a3b8',
-                      fontSize: 11.8,
+                      fontSize: 11.4,
                       fontWeight: 700,
                       cursor: undoStack.length ? 'pointer' : 'not-allowed'
                     }}
@@ -5020,20 +6569,16 @@ export default function ClassroomSeatingPlanner({
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 4,
-                      padding: '5px 9px',
-                      borderRadius: 8,
-                      border: '1px solid #cbd5e1',
-                      background: '#ffffff',
+                      padding: '5px 7px',
+                      border: 'none',
+                      background: 'transparent',
                       color: redoStack.length ? '#334155' : '#94a3b8',
-                      fontSize: 11.8,
-                      fontWeight: 700,
                       cursor: redoStack.length ? 'pointer' : 'not-allowed'
                     }}
                   >
                     <Redo2 size={13} />
                   </button>
-                </>
+                </div>
               )}
 
               {/* PC Canvas Zoom Controls */}
@@ -5056,7 +6601,7 @@ export default function ClassroomSeatingPlanner({
                       forEdit: canActuallyEdit
                     })
                   }
-                  style={{ padding: '5px 7px', border: 'none', background: 'transparent', cursor: 'pointer', color: '#334155' }}
+                  style={{ padding: '5px 6.5px', border: 'none', background: 'transparent', cursor: 'pointer', color: '#334155' }}
                 >
                   <ZoomOut size={13} />
                 </button>
@@ -5065,18 +6610,18 @@ export default function ClassroomSeatingPlanner({
                   title="សមនឹងអេក្រង់"
                   onClick={() => setManualZoom('fit')}
                   style={{
-                    padding: '4px 8px',
+                    padding: '4px 7px',
                     border: 'none',
                     borderLeft: '1px solid #e2e8f0',
                     borderRight: '1px solid #e2e8f0',
                     background: isFitZoom ? '#eff6ff' : 'transparent',
                     color: isFitZoom ? '#1d4ed8' : '#334155',
-                    fontSize: 11.5,
+                    fontSize: 11.2,
                     fontWeight: 700,
                     cursor: 'pointer'
                   }}
                 >
-                  {isFitZoom ? `សម (${Math.round(activeScale * 100)}%)` : `${Math.round(activeScale * 100)}%`}
+                  {Math.round(activeScale * 100)}%
                 </button>
                 <button
                   type="button"
@@ -5087,14 +6632,147 @@ export default function ClassroomSeatingPlanner({
                       forEdit: canActuallyEdit
                     })
                   }
-                  style={{ padding: '5px 7px', border: 'none', background: 'transparent', cursor: 'pointer', color: '#334155' }}
+                  style={{ padding: '5px 6.5px', border: 'none', background: 'transparent', cursor: 'pointer', color: '#334155' }}
                 >
                   <ZoomIn size={13} />
                 </button>
               </div>
+
+              <span style={{ width: 1, height: 22, background: '#cbd5e1', margin: '0 1px' }} />
+
+              {showLinkManager && !hideInlineLinkButton && (
+                <button
+                  type="button"
+                  onClick={() => setLinkPanelOpen((v) => !v)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4.5,
+                    padding: '5.5px 9px',
+                    borderRadius: 8,
+                    border: `1.5px solid ${linkPanelOpen ? '#0f766e' : '#0d9488'}`,
+                    background: linkPanelOpen ? '#0f766e' : '#f0fdfa',
+                    color: linkPanelOpen ? '#ffffff' : '#0f766e',
+                    fontSize: 11.6,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Link2 size={13.5} />
+                  <span>Link</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handleDownloadPng}
+                disabled={Boolean(exportBusy)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4.5,
+                  padding: '6px 9.5px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                  color: '#ffffff',
+                  fontSize: 11.8,
+                  fontWeight: 700,
+                  cursor: exportBusy ? 'wait' : 'pointer'
+                }}
+              >
+                <ImageIcon size={13.5} />
+                <span>{exportBusy === 'png' ? 'ថត...' : 'PNG'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={Boolean(exportBusy)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4.5,
+                  padding: '6px 9.5px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
+                  color: '#ffffff',
+                  fontSize: 11.8,
+                  fontWeight: 700,
+                  cursor: exportBusy ? 'wait' : 'pointer'
+                }}
+              >
+                <FileText size={13.5} />
+                <span>{exportBusy === 'pdf' ? 'PDF...' : 'PDF'}</span>
+              </button>
+
+              {showTelegramExport && (
+                <TelegramSendMenu
+                  compact
+                  onExportPdf={handleDownloadPdf}
+                  reportTitle={`ប្លង់អង្គុយ ${activeClassMeta.label}`}
+                  buttonStyle={{
+                    padding: '6px 9.5px',
+                    borderRadius: 8,
+                    fontSize: 11.8
+                  }}
+                />
+              )}
+
+              <button
+                type="button"
+                onClick={handlePrintA4}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4.5,
+                  padding: '6px 9.5px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#0f172a',
+                  color: '#ffffff',
+                  fontSize: 11.8,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                <Printer size={13.5} />
+                <span>Print</span>
+              </button>
+
+              {canActuallyEdit && (
+                <button
+                  type="button"
+                  onClick={() => persistPlanToCloud(latestPlanRef.current || planState, { silent: false })}
+                  disabled={saveStatus === 'saving'}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4.5,
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: saveStatus === 'saved' ? '#15803d' : '#d97706',
+                    color: '#ffffff',
+                    fontSize: 11.8,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Save size={13.5} />
+                  <span>
+                    {saveStatus === 'saving'
+                      ? 'រក្សា...'
+                      : saveStatus === 'saved'
+                        ? 'រក្សាទុករួច'
+                        : 'រក្សាទុក'}
+                  </span>
+                </button>
+              )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Admin Standalone Public Link Configuration Drawer (PC Only) */}
         {showLinkManager && !isMobile && linkPanelOpen && (
@@ -5443,336 +7121,428 @@ export default function ClassroomSeatingPlanner({
             </div>
           ) : (
           <div
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={handleDropStudentToUnassign}
             style={{
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              borderRadius: 10,
+              padding: 9,
               display: 'flex',
               flexDirection: 'column',
               gap: 8,
               height: '100%',
-              overflowY: 'auto',
-              paddingRight: 2
+              boxSizing: 'border-box',
+              overflow: 'hidden'
             }}
           >
-            {/* Quick Auto-Arrange Box */}
-            <div
-              style={{
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: 10,
-                padding: 9,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 6
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <Sparkles size={13.5} color="#b45309" />
-                  <span>រៀបប្លង់រហ័ស</span>
-                </div>
+            {/* Clean 2-Tab Header: ➕ វត្ថុ | 👥 សិស្ស */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+              <div
+                style={{
+                  flex: '1 1 auto',
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 3,
+                  background: '#f1f5f9',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 8,
+                  padding: 2.5
+                }}
+              >
                 <button
                   type="button"
-                  title="បត់លាក់ផ្ទាំងឆ្វេង"
-                  onClick={() => {
-                    setLeftDockCollapsed(true);
-                    setManualZoom('fit');
-                  }}
+                  onClick={() => setLeftDockTab('objects')}
                   style={{
-                    width: 22,
-                    height: 22,
+                    padding: '4.5px 4px',
                     borderRadius: 6,
-                    border: '1px solid #e2e8f0',
-                    background: '#f8fafc',
-                    color: '#64748b',
+                    border: 'none',
+                    background: leftDockTab === 'objects' ? '#0f766e' : 'transparent',
+                    color: leftDockTab === 'objects' ? '#ffffff' : '#334155',
+                    fontSize: 11.2,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    justifyContent: 'center'
+                    justifyContent: 'center',
+                    gap: 3.5
                   }}
                 >
-                  <ChevronLeft size={13} />
+                  <Plus size={12.5} />
+                  <span>វត្ថុ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeftDockTab('students')}
+                  style={{
+                    padding: '4.5px 4px',
+                    borderRadius: 6,
+                    border: 'none',
+                    background: leftDockTab === 'students' ? '#0f172a' : 'transparent',
+                    color: leftDockTab === 'students' ? '#ffffff' : '#334155',
+                    fontSize: 11.2,
+                    fontWeight: 800,
+                    fontFamily: 'inherit',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4
+                  }}
+                >
+                  <Users size={12} />
+                  <span>សិស្ស</span>
+                  {seatingStats.unassigned.length > 0 && (
+                    <span
+                      style={{
+                        fontSize: 9.6,
+                        fontWeight: 800,
+                        background: leftDockTab === 'students' ? '#f59e0b' : '#fef3c7',
+                        color: leftDockTab === 'students' ? '#0f172a' : '#b45309',
+                        padding: '0 5px',
+                        borderRadius: 999
+                      }}
+                    >
+                      {toKhmerDigits(seatingStats.unassigned.length)}
+                    </span>
+                  )}
                 </button>
               </div>
               <button
                 type="button"
-                onClick={handleToggleSelectAllDesks}
-                title="ជ្រើសតុសិស្សទាំងអស់ជាក្រុម ដើម្បីរំកិល ពង្រីក ឬចុច Fit ពេញបន្ទប់ (Ctrl+A)"
+                title="បត់ផ្ទាំងឆ្វេង"
+                onClick={() => {
+                  setLeftDockCollapsed(true);
+                  setManualZoom('fit');
+                }}
                 style={{
-                  width: '100%',
+                  width: 24,
+                  height: 24,
+                  borderRadius: 6,
+                  border: '1px solid #e2e8f0',
+                  background: '#f8fafc',
+                  color: '#64748b',
+                  cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 6,
-                  padding: '7.5px 8px',
-                  borderRadius: 8,
-                  border: `1.5px solid ${isAllDesksSelected ? '#1d4ed8' : '#0284c7'}`,
-                  background: isAllDesksSelected
-                    ? 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)'
-                    : 'linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%)',
-                  color: isAllDesksSelected ? '#ffffff' : '#0369a1',
-                  fontSize: 11.4,
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  boxShadow: isAllDesksSelected ? '0 2px 8px rgba(37,99,235,0.32)' : 'none'
+                  flexShrink: 0
                 }}
               >
-                <CheckSquare size={13.5} />
-                <span>
-                  {isAllDesksSelected
-                    ? `កំពុងជ្រើសតុទាំងអស់ (${toKhmerDigits(deskGroupInfo.count)})`
-                    : 'ជ្រើសតុទាំងអស់ (Fit បន្ទប់)'}
-                </span>
+                <ChevronLeft size={13.5} />
               </button>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
-                <button
-                  type="button"
-                  onClick={() => setShowAutoGridModal(true)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 4,
-                    padding: '6px 6px',
-                    borderRadius: 8,
-                    border: '1px solid #fcd34d',
-                    background: '#fffbeb',
-                    color: '#92400e',
-                    fontSize: 11.2,
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Grid size={13} />
-                  <span>រៀបជួរតុ</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleAutoFillStudents}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 4,
-                    padding: '6px 6px',
-                    borderRadius: 8,
-                    border: '1px solid #86efac',
-                    background: '#f0fdf4',
-                    color: '#15803d',
-                    fontSize: 11.2,
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Users size={13} />
-                  <span>ដាក់សិស្ស</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleShuffleSeats}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 4,
-                    padding: '6px 6px',
-                    borderRadius: 8,
-                    border: '1px solid #c7d2fe',
-                    background: '#eef2ff',
-                    color: '#4338ca',
-                    fontSize: 11.2,
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Shuffle size={13} />
-                  <span>ប្ដូរចៃដន្យ</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearAllStudentNames}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 4,
-                    padding: '6px 6px',
-                    borderRadius: 8,
-                    border: '1px solid #fecaca',
-                    background: '#fef2f2',
-                    color: '#b91c1c',
-                    fontSize: 11.2,
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Eraser size={13} />
-                  <span>សម្អាតឈ្មោះ</span>
-                </button>
-              </div>
             </div>
 
-            {/* Unassigned Students Drag-and-Drop List (Elevated right under Quick Tools — Drop here to unassign!) */}
-            <div
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={handleDropStudentToUnassign}
-              style={{
-                background: '#ffffff',
-                border: `1.5px solid ${seatingStats.unassigned.length > 0 ? '#f59e0b' : '#e2e8f0'}`,
-                borderRadius: 11,
-                padding: 9,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 6
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 11.8, fontWeight: 800, color: '#0f172a', lineHeight: 1.65 }}>
-                  សិស្សមិនទាន់មានកៅអី
-                </span>
-                <span
-                  style={{
-                    fontSize: 10.8,
-                    fontWeight: 800,
-                    background: seatingStats.unassigned.length > 0 ? '#fef3c7' : '#dcfce7',
-                    color: seatingStats.unassigned.length > 0 ? '#b45309' : '#15803d',
-                    padding: '1px 7px',
-                    borderRadius: 999
-                  }}
-                >
-                  {toKhmerDigits(seatingStats.unassigned.length)}
-                </span>
-              </div>
-              {seatingStats.unassigned.length === 0 ? (
-                <div style={{ fontSize: 10.8, color: '#15803d', fontWeight: 600, padding: '2px 2px', lineHeight: 1.6 }}>
-                  ✅ សិស្សទាំងអស់មានកៅអីរួចរាល់! (អូសសិស្សពីតុមកទម្លាក់ទីនេះដើម្បីដកចេញ)
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 230, overflowY: 'auto' }}>
-                  <div style={{ fontSize: 10.4, color: '#64748b', lineHeight: 1.5 }}>
-                    អូស (Drag) ឈ្មោះសិស្សទៅទម្លាក់លើកៅអីណាក៏បាន៖
-                  </div>
-                  {seatingStats.unassigned.map((stu) => (
-                    <div
-                      key={stu.id}
-                      draggable
-                      onDragStart={(e) =>
-                        handleSeatDragStart(e, {
-                          source: 'unassigned',
-                          studentId: stu.id,
-                          studentCode: stu.studentId || '',
-                          studentName: stu.name,
-                          photoUrl: stu.photoUrl || ''
-                        })
-                      }
-                      onClick={() => {
-                        if (seatPicker) {
-                          assignOrSwapStudentToSeat(seatPicker.deskId, seatPicker.seatIdx, stu, {
-                            swapIfAlreadySeated: true
-                          });
-                        }
-                      }}
-                      title="អូសទៅដាក់លើកៅអីណាក៏បាន (ឬចុចដើម្បីដាក់ចូលកៅអីដែលកំពុងជ្រើស)"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        padding: '4.5px 7px',
-                        borderRadius: 7,
-                        border: '1px solid #fcd34d',
-                        background: '#fffbeb',
-                        cursor: 'grab',
-                        fontSize: 11.6,
-                        fontWeight: 700,
-                        color: '#1e293b'
-                      }}
-                    >
-                      {isValidPhotoSrc(stu.photoUrl) ? (
-                        <img
-                          src={stu.photoUrl}
-                          alt=""
-                          style={{ width: 22, height: 26, borderRadius: 4, objectFit: 'cover', objectPosition: 'top center', flexShrink: 0 }}
-                        />
-                      ) : (
-                        <span
-                          style={{
-                            width: 22,
-                            height: 22,
-                            borderRadius: '50%',
-                            background: '#fde68a',
-                            color: '#92400e',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: 10,
-                            fontWeight: 800,
-                            flexShrink: 0
-                          }}
-                        >
-                          {getStudentInitial(stu.name)}
-                        </span>
-                      )}
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.65 }}>
-                          {stu.name}
-                        </div>
-                        {stu.studentId && (
-                          <div style={{ fontSize: 9.6, color: '#64748b', fontWeight: 700, lineHeight: 1.2 }}>
-                            ID: {stu.studentId}
-                          </div>
-                        )}
+            {leftDockTab === 'objects' ? (
+              /* Grouped Classroom Object Palette (4 Clean Categories!) */
+              <div style={{ flex: '1 1 0', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 9, paddingRight: 2 }}>
+                {[
+                  {
+                    id: 'desks',
+                    title: 'តុ & មុខថ្នាក់',
+                    types: ['desk', 'teacher_desk', 'whiteboard', 'altar', 'bookshelf']
+                  },
+                  {
+                    id: 'structure',
+                    title: 'ទ្វារ & សំណង់',
+                    types: ['door', 'window', 'pillar', 'label']
+                  },
+                  {
+                    id: 'plants',
+                    title: 'រុក្ខជាតិ & លម្អ',
+                    types: ['flower']
+                  },
+                  {
+                    id: 'equip',
+                    title: 'ឧបករណ៍ថ្នាក់',
+                    types: ['fan', 'ac', 'trash']
+                  }
+                ].map((grp) => {
+                  const grpItems = availablePaletteItems.filter((tpl) => grp.types.includes(tpl.type));
+                  if (grpItems.length === 0) return null;
+                  return (
+                    <div key={grp.id} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      <div
+                        style={{
+                          fontSize: 10.6,
+                          fontWeight: 800,
+                          color: '#64748b',
+                          paddingBottom: 2,
+                          borderBottom: '1px dashed #e2e8f0'
+                        }}
+                      >
+                        {grp.title}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4.5 }}>
+                        {grpItems.map((tpl, idx) => (
+                          <button
+                            key={`${tpl.type}-${tpl.seatCount || tpl.variant || idx}`}
+                            type="button"
+                            onClick={() => handleAddPaletteItem(tpl)}
+                            title={`បន្ថែម ${tpl.label}`}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              padding: '5px 6px',
+                              borderRadius: 7.5,
+                              border: '1px solid #e2e8f0',
+                              background: '#f8fafc',
+                              color: '#1e293b',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              fontFamily: 'inherit',
+                              cursor: 'pointer',
+                              textAlign: 'left'
+                            }}
+                          >
+                            <PaletteMiniIcon item={tpl} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.55 }}>
+                              {tpl.shortLabel}
+                            </span>
+                          </button>
+                        ))}
                       </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Object Palette */}
-            <div
-              style={{
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: 11,
-                padding: 10,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 7
-              }}
-            >
-              <div style={{ fontSize: 12.2, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 5, lineHeight: 1.65 }}>
-                <Plus size={14} color="#0f766e" />
-                <span>បន្ថែមវត្ថុក្នុងថ្នាក់ (ចុចដើម្បីដាក់)</span>
+                  );
+                })}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
-                {availablePaletteItems.map((tpl, idx) => (
+            ) : (
+              /* Tab 2: Quick Arrange Tools + Unassigned Students List */
+              <div style={{ flex: '1 1 0', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 9, paddingRight: 2 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div style={{ fontSize: 10.6, fontWeight: 800, color: '#64748b', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <Sparkles size={11.5} color="#b45309" />
+                    <span>រៀបប្លង់រហ័ស</span>
+                  </div>
                   <button
-                    key={`${tpl.type}-${tpl.seatCount || tpl.variant || idx}`}
                     type="button"
-                    onClick={() => handleAddPaletteItem(tpl)}
-                    title={`បន្ថែម ${tpl.label}`}
+                    onClick={handleToggleSelectAllDesks}
+                    title="ជ្រើសតុសិស្សទាំងអស់ (Ctrl+A)"
                     style={{
-                      display: 'flex',
+                      width: '100%',
+                      display: 'inline-flex',
                       alignItems: 'center',
+                      justifyContent: 'center',
                       gap: 5,
-                      padding: '5px 7px',
+                      padding: '6.5px 8px',
                       borderRadius: 8,
-                      border: '1px solid #e2e8f0',
-                      background: '#f8fafc',
-                      color: '#1e293b',
+                      border: `1.5px solid ${isAllDesksSelected ? '#1d4ed8' : '#0284c7'}`,
+                      background: isAllDesksSelected ? '#2563eb' : '#e0f2fe',
+                      color: isAllDesksSelected ? '#ffffff' : '#0369a1',
                       fontSize: 11.2,
-                      fontWeight: 700,
-                      fontFamily: 'inherit',
-                      cursor: 'pointer',
-                      textAlign: 'left'
+                      fontWeight: 800,
+                      cursor: 'pointer'
                     }}
                   >
-                    <PaletteMiniIcon item={tpl} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.68, padding: '1px 0' }}>
-                      {tpl.shortLabel}
+                    <CheckSquare size={13} />
+                    <span>
+                      {isAllDesksSelected
+                        ? `បានជ្រើស (${toKhmerDigits(deskGroupInfo.count)} តុ)`
+                        : 'ជ្រើសតុទាំងអស់'}
                     </span>
                   </button>
-                ))}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4.5 }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowAutoGridModal(true)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 4,
+                        padding: '5.5px 5px',
+                        borderRadius: 7.5,
+                        border: '1px solid #fcd34d',
+                        background: '#fffbeb',
+                        color: '#92400e',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Grid size={12.5} />
+                      <span>រៀបជួរតុ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAutoFillStudents}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 4,
+                        padding: '5.5px 5px',
+                        borderRadius: 7.5,
+                        border: '1px solid #86efac',
+                        background: '#f0fdf4',
+                        color: '#15803d',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Users size={12.5} />
+                      <span>ដាក់សិស្ស</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleShuffleSeats}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 4,
+                        padding: '5.5px 5px',
+                        borderRadius: 7.5,
+                        border: '1px solid #c7d2fe',
+                        background: '#eef2ff',
+                        color: '#4338ca',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Shuffle size={12.5} />
+                      <span>ប្ដូរចៃដន្យ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearAllStudentNames}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 4,
+                        padding: '5.5px 5px',
+                        borderRadius: 7.5,
+                        border: '1px solid #fecaca',
+                        background: '#fef2f2',
+                        color: '#b91c1c',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Eraser size={12.5} />
+                      <span>សម្អាត</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, borderTop: '1px dashed #e2e8f0', paddingTop: 7 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: 11.2, fontWeight: 800, color: '#0f172a' }}>
+                      សិស្សទំនេរ
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 10.4,
+                        fontWeight: 800,
+                        background: seatingStats.unassigned.length > 0 ? '#fef3c7' : '#dcfce7',
+                        color: seatingStats.unassigned.length > 0 ? '#b45309' : '#15803d',
+                        padding: '1px 7px',
+                        borderRadius: 999
+                      }}
+                    >
+                      {toKhmerDigits(seatingStats.unassigned.length)}
+                    </span>
+                  </div>
+                  {seatingStats.unassigned.length === 0 ? (
+                    <div
+                      title="អូសសិស្សពីតុមកទម្លាក់ទីនេះដើម្បីដកចេញ"
+                      style={{
+                        fontSize: 10.8,
+                        color: '#15803d',
+                        fontWeight: 700,
+                        background: '#f0fdf4',
+                        border: '1px solid #bbf7d0',
+                        borderRadius: 8,
+                        padding: '7px 8px'
+                      }}
+                    >
+                      ✅ មានកៅអីគ្រប់ហើយ
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {seatingStats.unassigned.map((stu) => (
+                        <div
+                          key={stu.id}
+                          draggable
+                          onDragStart={(e) =>
+                            handleSeatDragStart(e, {
+                              source: 'unassigned',
+                              studentId: stu.id,
+                              studentCode: stu.studentId || '',
+                              studentName: stu.name,
+                              photoUrl: stu.photoUrl || ''
+                            })
+                          }
+                          onClick={() => {
+                            if (seatPicker) {
+                              assignOrSwapStudentToSeat(seatPicker.deskId, seatPicker.seatIdx, stu, {
+                                swapIfAlreadySeated: true
+                              });
+                            }
+                          }}
+                          title="អូសទៅដាក់លើកៅអី"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '4.5px 7px',
+                            borderRadius: 7,
+                            border: '1px solid #fcd34d',
+                            background: '#fffbeb',
+                            cursor: 'grab',
+                            fontSize: 11.4,
+                            fontWeight: 700,
+                            color: '#1e293b'
+                          }}
+                        >
+                          {isValidPhotoSrc(stu.photoUrl) ? (
+                            <img
+                              src={stu.photoUrl}
+                              alt=""
+                              style={{ width: 22, height: 26, borderRadius: 4, objectFit: 'cover', objectPosition: 'top center', flexShrink: 0 }}
+                            />
+                          ) : (
+                            <span
+                              style={{
+                                width: 22,
+                                height: 22,
+                                borderRadius: '50%',
+                                background: '#fde68a',
+                                color: '#92400e',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: 10,
+                                fontWeight: 800,
+                                flexShrink: 0
+                              }}
+                            >
+                              {getStudentInitial(stu.name)}
+                            </span>
+                          )}
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.55 }}>
+                              {stu.name}
+                            </div>
+                            {stu.studentId && (
+                              <div style={{ fontSize: 9.5, color: '#64748b', fontWeight: 700, lineHeight: 1.2 }}>
+                                ID: {stu.studentId}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
           )}
 
@@ -5866,12 +7636,12 @@ export default function ClassroomSeatingPlanner({
               background: '#ffffff',
               border: '1px solid #e2e8f0',
               borderRadius: 10,
-              padding: 10,
+              padding: 9,
               display: 'flex',
               flexDirection: 'column',
-              gap: 9,
+              gap: 8,
               height: '100%',
-              overflowY: 'auto',
+              overflowY: !seatPicker && !isGroupActive && !selectedItem ? 'hidden' : 'auto',
               boxSizing: 'border-box'
             }}
           >
@@ -6882,21 +8652,65 @@ export default function ClassroomSeatingPlanner({
             ) : (
               /* ROOM SETTINGS PANEL (when no object selected) */
               <>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 12.2, fontWeight: 800, color: '#0f172a', borderBottom: '1px solid #e2e8f0', paddingBottom: 7 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Settings size={13.5} color="#b45309" />
-                    <span>កំណត់ព័ត៌មានថ្នាក់រៀន</span>
+                {/* Clean 3-Tab Studio Inspector Header: ម៉ូត | បន្ទប់ | បង្ហាញ */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                  <div
+                    style={{
+                      flex: '1 1 auto',
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr 1fr',
+                      gap: 2.5,
+                      background: '#f1f5f9',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 8,
+                      padding: 2.5
+                    }}
+                  >
+                    {[
+                      { id: 'style', label: 'ម៉ូត', Icon: Palette },
+                      { id: 'room', label: 'បន្ទប់', Icon: Settings },
+                      { id: 'display', label: 'បង្ហាញ', Icon: Eye }
+                    ].map((tab) => {
+                      const active = rightDockTab === tab.id;
+                      const TabIcon = tab.Icon;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setRightDockTab(tab.id)}
+                          style={{
+                            padding: '4.5px 3px',
+                            borderRadius: 6,
+                            border: 'none',
+                            background: active ? '#0f172a' : 'transparent',
+                            color: active ? '#ffffff' : '#334155',
+                            fontSize: 10.8,
+                            fontWeight: 800,
+                            fontFamily: 'inherit',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 3.5
+                          }}
+                        >
+                          <TabIcon size={11.5} />
+                          <span>{tab.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                   <button
                     type="button"
-                    title="បត់លាក់ផ្ទាំងស្ដាំ"
+                    title="បត់ផ្ទាំងស្ដាំ"
                     onClick={() => {
                       setRightDockCollapsed(true);
                       setManualZoom('fit');
                     }}
                     style={{
-                      width: 22,
-                      height: 22,
+                      width: 24,
+                      height: 24,
                       borderRadius: 6,
                       border: '1px solid #e2e8f0',
                       background: '#f8fafc',
@@ -6904,340 +8718,382 @@ export default function ClassroomSeatingPlanner({
                       cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      justifyContent: 'center'
+                      justifyContent: 'center',
+                      flexShrink: 0
                     }}
                   >
-                    <ChevronRight size={13} />
+                    <ChevronRight size={13.5} />
                   </button>
                 </div>
 
-                {/* Room Title, Code, Teacher */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11.2, fontWeight: 700, color: '#475569', marginBottom: 3 }}>
-                      ចំណងជើងប្លង់
-                    </label>
-                    <input
-                      type="text"
-                      value={activeRoom.roomTitle || ''}
-                      onChange={(e) => mutateActiveRoom((r) => ({ ...r, roomTitle: e.target.value }), { pushUndo: false })}
-                      style={{ width: '100%', padding: '6px 8px', borderRadius: 7, border: '1px solid #cbd5e1', fontSize: 12, boxSizing: 'border-box' }}
+                {rightDockTab === 'style' ? (
+                  /* TAB 1: Full-Height Style (32) + Floor Tile (32×12) + Compact Customize Toggles */
+                  <div style={{ flex: '1 1 0', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                    <SeatingStylePicker
+                      mode="sidebar"
+                      isMobile={false}
+                      canEdit={canActuallyEdit}
+                      activeStyleId={savedRoomStyleId}
+                      hoveredStyleId={hoveredStyleId}
+                      onHoverStyle={setHoveredStyleId}
+                      onSelectStyle={handleSelectRoomStyle}
+                      activeFloorTilePattern={savedFloorTilePattern}
+                      activeFloorTileColor={savedFloorTileColor}
+                      hoveredFloorTile={hoveredFloorTile}
+                      hoveredFloorTileColor={hoveredFloorTileColor}
+                      onHoverFloorTile={setHoveredFloorTile}
+                      onHoverFloorTileColor={setHoveredFloorTileColor}
+                      onSelectFloorTilePattern={handleSelectFloorTilePattern}
+                      onSelectFloorTileColor={handleSelectFloorTileColor}
+                      showStyleDecor={effectiveRoomForRender.showStyleDecor !== false}
+                      show3dFrontWall={
+                        typeof effectiveRoomForRender.show3dFrontWall === 'boolean'
+                          ? effectiveRoomForRender.show3dFrontWall
+                          : Boolean(savedStyleSpec.default3dWall)
+                      }
+                      showAttendanceChecks={
+                        typeof effectiveRoomForRender.showAttendanceChecks === 'boolean'
+                          ? effectiveRoomForRender.showAttendanceChecks
+                          : Boolean(savedStyleSpec.defaultAttendance)
+                      }
+                      useCustomFloorColor={effectiveUseCustomFloor}
+                      onToggleStyleDecor={handleToggleStyleDecor}
+                      onToggle3dFrontWall={handleToggle3dFrontWall}
+                      onToggleAttendanceChecks={handleToggleAttendanceChecks}
+                      onResetCustomFloorColor={handleResetCustomFloorColor}
+                      onResetToClassic={handleResetStyleToClassic}
                     />
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 3 }}>
-                        លេខបន្ទប់
-                      </label>
-                      <input
-                        type="text"
-                        value={activeRoom.roomCode || ''}
-                        onChange={(e) => mutateActiveRoom((r) => ({ ...r, roomCode: e.target.value }), { pushUndo: false })}
-                        placeholder="បន្ទប់លេខ ០១"
-                        style={{ width: '100%', padding: '5px 7px', borderRadius: 7, border: '1px solid #cbd5e1', fontSize: 11.8, boxSizing: 'border-box' }}
-                      />
+                ) : rightDockTab === 'room' ? (
+                  /* TAB 2: Room Info, A4 Orientation, Wall Frame & 5 Wall Color Presets */
+                  <div style={{ flex: '1 1 0', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingRight: 2 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 3 }}>
+                          ចំណងជើង
+                        </label>
+                        <input
+                          type="text"
+                          value={activeRoom.roomTitle || ''}
+                          onChange={(e) => mutateActiveRoom((r) => ({ ...r, roomTitle: e.target.value }), { pushUndo: false })}
+                          style={{ width: '100%', padding: '5.5px 8px', borderRadius: 7, border: '1px solid #cbd5e1', fontSize: 11.8, boxSizing: 'border-box' }}
+                        />
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: 10.8, fontWeight: 700, color: '#475569', marginBottom: 3 }}>
+                            លេខបន្ទប់
+                          </label>
+                          <input
+                            type="text"
+                            value={activeRoom.roomCode || ''}
+                            onChange={(e) => mutateActiveRoom((r) => ({ ...r, roomCode: e.target.value }), { pushUndo: false })}
+                            placeholder="បន្ទប់ ០១"
+                            style={{ width: '100%', padding: '5px 7px', borderRadius: 7, border: '1px solid #cbd5e1', fontSize: 11.6, boxSizing: 'border-box' }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: 10.8, fontWeight: 700, color: '#475569', marginBottom: 3 }}>
+                            គ្រូបន្ទុកថ្នាក់
+                          </label>
+                          <input
+                            type="text"
+                            value={activeRoom.teacherName || ''}
+                            onChange={(e) => mutateActiveRoom((r) => ({ ...r, teacherName: e.target.value }), { pushUndo: false })}
+                            placeholder="ឈ្មោះគ្រូ"
+                            style={{ width: '100%', padding: '5px 7px', borderRadius: 7, border: '1px solid #cbd5e1', fontSize: 11.6, boxSizing: 'border-box' }}
+                          />
+                        </div>
+                      </div>
                     </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 3 }}>
-                        គ្រូបន្ទុកថ្នាក់
-                      </label>
-                      <input
-                        type="text"
-                        value={activeRoom.teacherName || ''}
-                        onChange={(e) => mutateActiveRoom((r) => ({ ...r, teacherName: e.target.value }), { pushUndo: false })}
-                        placeholder="ព្រះនាម/ឈ្មោះគ្រូ"
-                        style={{ width: '100%', padding: '5px 7px', borderRadius: 7, border: '1px solid #cbd5e1', fontSize: 11.8, boxSizing: 'border-box' }}
-                      />
-                    </div>
-                  </div>
-                </div>
 
-                {/* Paper Orientation Switcher: A4 Landscape vs A4 Portrait */}
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.4, fontWeight: 800, color: '#0f172a', marginBottom: 5 }}>
-                    ទម្រង់ក្រដាស A4 (Print / PDF)
-                  </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
-                    {[
-                      { id: 'landscape', label: 'A4 ផ្ដេក' },
-                      { id: 'portrait', label: 'A4 បញ្ឈរ' }
-                    ].map((ori) => {
-                      const active = roomOrientation === ori.id;
-                      return (
+                    {/* A4 Orientation */}
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: '#0f172a', marginBottom: 5 }}>
+                        ក្រដាស A4
+                      </label>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+                        {[
+                          { id: 'landscape', label: 'A4 ផ្ដេក' },
+                          { id: 'portrait', label: 'A4 បញ្ឈរ' }
+                        ].map((ori) => {
+                          const active = roomOrientation === ori.id;
+                          return (
+                            <button
+                              key={ori.id}
+                              type="button"
+                              onClick={() => handleSwitchPaperOrientation(ori.id)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 5,
+                                padding: '6px 6px',
+                                borderRadius: 7,
+                                border: `1.5px solid ${active ? '#0284c7' : '#cbd5e1'}`,
+                                background: active ? '#e0f2fe' : '#ffffff',
+                                color: active ? '#0369a1' : '#334155',
+                                fontSize: 11.2,
+                                fontWeight: 800,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <span
+                                style={{
+                                  width: ori.id === 'landscape' ? 14 : 10,
+                                  height: ori.id === 'landscape' ? 10 : 14,
+                                  borderRadius: 2,
+                                  border: `1.5px solid ${active ? '#0369a1' : '#64748b'}`,
+                                  background: active ? '#ffffff' : '#f8fafc',
+                                  display: 'inline-block',
+                                  flexShrink: 0
+                                }}
+                              />
+                              <span>{ori.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Compact Room Frame */}
+                    <div
+                      title="អូសគែមជញ្ជាំងខៀវ ឆ្វេង-ស្ដាំ ឬ លើ-ក្រោម លើប្លង់ផ្ទាល់"
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 9,
+                        padding: '7px 9px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, fontWeight: 800, color: '#0f172a' }}>
+                        <span>ស៊ុមបន្ទប់</span>
+                        <span style={{ fontSize: 10.2, color: '#2563eb', fontWeight: 700 }}>
+                          {toKhmerDigits(roomMetrics.canvasW)} × {toKhmerDigits(roomMetrics.canvasH)}
+                        </span>
+                      </div>
+                      {!roomMetrics.isExpandedToEdge && (
                         <button
-                          key={ori.id}
                           type="button"
-                          onClick={() => handleSwitchPaperOrientation(ori.id)}
+                          onClick={handleExpandWallToPaperEdge}
                           style={{
+                            width: '100%',
                             display: 'inline-flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             gap: 5,
-                            padding: '6px 6px',
+                            padding: '5.5px 8px',
                             borderRadius: 7,
-                            border: `1.5px solid ${active ? '#0284c7' : '#cbd5e1'}`,
-                            background: active ? '#e0f2fe' : '#ffffff',
-                            color: active ? '#0369a1' : '#334155',
-                            fontSize: 11.4,
+                            border: '1.5px solid #0284c7',
+                            background: '#e0f2fe',
+                            color: '#0369a1',
+                            fontSize: 10.8,
                             fontWeight: 800,
                             cursor: 'pointer'
                           }}
                         >
-                          <span
-                            style={{
-                              width: ori.id === 'landscape' ? 14 : 10,
-                              height: ori.id === 'landscape' ? 10 : 14,
-                              borderRadius: 2,
-                              border: `1.5px solid ${active ? '#0369a1' : '#64748b'}`,
-                              background: active ? '#ffffff' : '#f8fafc',
-                              display: 'inline-block',
-                              flexShrink: 0
-                            }}
-                          />
-                          <span>{ori.label}</span>
+                          <Maximize2 size={12} />
+                          <span>ពង្រីកពេញក្រដាស</span>
                         </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                      )}
+                      {roomMetrics.isCustomWallFrame && (
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+                          <button
+                            type="button"
+                            onClick={handleCenterWallFrame}
+                            style={{
+                              padding: '5px 6px',
+                              borderRadius: 7,
+                              border: '1px solid #bfdbfe',
+                              background: '#eff6ff',
+                              color: '#1d4ed8',
+                              fontSize: 10.6,
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            តម្រឹមកណ្ដាល
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleResetWallFrame}
+                            style={{
+                              padding: '5px 6px',
+                              borderRadius: 7,
+                              border: '1px solid #cbd5e1',
+                              background: '#ffffff',
+                              color: '#334155',
+                              fontSize: 10.6,
+                              fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            ទំហំដើម
+                          </button>
+                        </div>
+                      )}
+                    </div>
 
-                {/* Perimeter Wall Frame Controls (Drag edges left/right/top/bottom on canvas!) */}
-                <div
-                  style={{
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 9,
-                    padding: '8px 9px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11.2, fontWeight: 800, color: '#0f172a' }}>
-                    <span>ស៊ុមជញ្ជាំងជុំវិញបន្ទប់</span>
-                    <span style={{ fontSize: 10.4, color: '#2563eb', fontWeight: 700 }}>
-                      {toKhmerDigits(roomMetrics.canvasW)} × {toKhmerDigits(roomMetrics.canvasH)}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 10.4, color: '#64748b', lineHeight: 1.45 }}>
-                    អូសគែមជញ្ជាំងខៀវ ឆ្វេង-ស្ដាំ ឬ លើ-ក្រោម លើប្លង់ផ្ទាល់ ដើម្បីពង្រីកដល់គែមក្រដាស ឬបង្រួមបន្ទប់។
-                  </div>
-                  {!roomMetrics.isExpandedToEdge && (
+                    {/* Compact 5 Wall Color Presets */}
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 800, color: '#0f172a', marginBottom: 5 }}>
+                        ពណ៌ស៊ុមជញ្ជាំង
+                      </label>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 5 }}>
+                        {FLOOR_THEMES.map((th) => {
+                          const active =
+                            savedFloorTilePattern === 'auto' &&
+                            effectiveUseCustomFloor &&
+                            (activeRoom.floorTheme || 'warm_tile') === th.id;
+                          return (
+                            <button
+                              key={th.id}
+                              type="button"
+                              title={th.label}
+                              onClick={() =>
+                                mutateActiveRoom((r) => ({
+                                  ...r,
+                                  floorTheme: th.id,
+                                  useCustomFloorColor: true,
+                                  floorTilePattern: 'auto'
+                                }))
+                              }
+                              style={{
+                                height: 28,
+                                borderRadius: 7,
+                                background: th.bg,
+                                border: `2.5px solid ${active ? '#2563eb' : th.wallColor}`,
+                                boxShadow: active ? '0 0 0 2px rgba(37,99,235,0.22)' : 'none',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: 0
+                              }}
+                            >
+                              {active && <Check size={12} color={th.wallColor} strokeWidth={3} />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     <button
                       type="button"
-                      onClick={handleExpandWallToPaperEdge}
+                      onClick={handleResetDefaultRoom}
                       style={{
-                        width: '100%',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 5,
+                        marginTop: 'auto',
                         padding: '6px 8px',
                         borderRadius: 7,
-                        border: '1.5px solid #0284c7',
-                        background: '#e0f2fe',
-                        color: '#0369a1',
+                        border: '1px solid #cbd5e1',
+                        background: '#f8fafc',
+                        color: '#64748b',
                         fontSize: 11,
-                        fontWeight: 800,
+                        fontWeight: 700,
                         cursor: 'pointer'
                       }}
                     >
-                      <Maximize2 size={12.5} />
-                      <span>ពង្រីកដល់គែមក្រដាស</span>
+                      ↺ កំណត់ប្លង់ដើម
                     </button>
-                  )}
-                  {roomMetrics.isCustomWallFrame && (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
-                      <button
-                        type="button"
-                        onClick={handleCenterWallFrame}
+                  </div>
+                ) : (
+                  /* TAB 3: Typography & Display Toggles */
+                  <div style={{ flex: '1 1 0', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingRight: 2 }}>
+                    <div
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: 9,
+                        padding: '8px 9px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6
+                      }}
+                    >
+                      <label style={{ fontSize: 11, fontWeight: 800, color: '#0f172a' }}>
+                        ពុម្ព &amp; ទំហំឈ្មោះសិស្ស
+                      </label>
+                      <select
+                        value={activeRoom.studentNameFont || 'kantumruy'}
+                        onChange={(e) => mutateActiveRoom((r) => ({ ...r, studentNameFont: e.target.value }))}
                         style={{
-                          padding: '5px 6px',
-                          borderRadius: 7,
-                          border: '1px solid #bfdbfe',
-                          background: '#eff6ff',
-                          color: '#1d4ed8',
-                          fontSize: 10.8,
-                          fontWeight: 700,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        តម្រឹមកណ្ដាល
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleResetWallFrame}
-                        style={{
-                          padding: '5px 6px',
+                          width: '100%',
+                          padding: '5px 7px',
                           borderRadius: 7,
                           border: '1px solid #cbd5e1',
                           background: '#ffffff',
-                          color: '#334155',
-                          fontSize: 10.8,
+                          fontSize: 11.4,
                           fontWeight: 700,
-                          cursor: 'pointer'
+                          color: '#0f172a',
+                          boxSizing: 'border-box'
                         }}
                       >
-                        ទំហំស្តង់ដារ
-                      </button>
+                        {STUDENT_NAME_FONTS.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </select>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
+                        {STUDENT_NAME_SIZES.map((sz) => {
+                          const active = (activeRoom.studentNameSize || 'large') === sz.id;
+                          return (
+                            <button
+                              key={sz.id}
+                              type="button"
+                              onClick={() => mutateActiveRoom((r) => ({ ...r, studentNameSize: sz.id }))}
+                              style={{
+                                padding: '5px 4px',
+                                borderRadius: 7,
+                                border: `1.5px solid ${active ? '#2563eb' : '#cbd5e1'}`,
+                                background: active ? '#eff6ff' : '#ffffff',
+                                color: active ? '#1d4ed8' : '#334155',
+                                fontSize: 11,
+                                fontWeight: 800,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {sz.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  )}
-                </div>
 
-                {/* Floor Theme */}
-                <div>
-                  <label style={{ display: 'block', fontSize: 11.4, fontWeight: 800, color: '#0f172a', marginBottom: 5 }}>
-                    ផ្ទៃឥដ្ឋ និងពណ៌ជញ្ជាំង
-                  </label>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {FLOOR_THEMES.map((th) => {
-                      const active = (activeRoom.floorTheme || 'warm_tile') === th.id;
-                      return (
-                        <button
-                          key={th.id}
-                          type="button"
-                          onClick={() => mutateActiveRoom((r) => ({ ...r, floorTheme: th.id }))}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: '2px 2px' }}>
+                      {[
+                        { key: 'showPhotos', label: 'រូបថតសិស្ស ៤×៦' },
+                        { key: 'showStudentIds', label: 'លេខ ID សិស្ស' },
+                        { key: 'showSeatNumbers', label: 'លេខកៅអី' },
+                        { key: 'showGrid', label: 'ក្រឡា Grid' },
+                        { key: 'snapToGrid', label: 'ទាញជាប់ក្រឡា' }
+                      ].map((opt) => (
+                        <label
+                          key={opt.key}
                           style={{
                             display: 'flex',
                             alignItems: 'center',
                             gap: 7,
-                            padding: '5px 8px',
-                            borderRadius: 7,
-                            border: `1.5px solid ${active ? th.wallColor : '#e2e8f0'}`,
-                            background: active ? th.wallInner : '#ffffff',
-                            color: '#1e293b',
                             fontSize: 11.4,
-                            fontWeight: 700,
+                            fontWeight: 600,
+                            color: '#334155',
                             cursor: 'pointer'
                           }}
                         >
-                          <span
-                            style={{
-                              width: 15,
-                              height: 15,
-                              borderRadius: 4,
-                              background: th.bg,
-                              border: `2.5px solid ${th.wallColor}`,
-                              flexShrink: 0
-                            }}
+                          <input
+                            type="checkbox"
+                            checked={activeRoom[opt.key] !== false}
+                            onChange={(e) => mutateActiveRoom((r) => ({ ...r, [opt.key]: e.target.checked }))}
                           />
-                          <span>{th.label}</span>
-                        </button>
-                      );
-                    })}
+                          <span>{opt.label}</span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
-                </div>
-
-                {/* Student Name Font & Size Picker (Makes names BIG, BOLD & super readable for A4 printing!) */}
-                <div
-                  style={{
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 9,
-                    padding: '8px 9px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6
-                  }}
-                >
-                  <label style={{ fontSize: 11.2, fontWeight: 800, color: '#0f172a' }}>
-                    ពុម្ពអក្សរ និងទំហំឈ្មោះសិស្ស
-                  </label>
-                  <select
-                    value={activeRoom.studentNameFont || 'kantumruy'}
-                    onChange={(e) => mutateActiveRoom((r) => ({ ...r, studentNameFont: e.target.value }))}
-                    style={{
-                      width: '100%',
-                      padding: '5px 7px',
-                      borderRadius: 7,
-                      border: '1px solid #cbd5e1',
-                      background: '#ffffff',
-                      fontSize: 11.4,
-                      fontWeight: 700,
-                      color: '#0f172a',
-                      boxSizing: 'border-box'
-                    }}
-                  >
-                    {STUDENT_NAME_FONTS.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </select>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
-                    {STUDENT_NAME_SIZES.map((sz) => {
-                      const active = (activeRoom.studentNameSize || 'large') === sz.id;
-                      return (
-                        <button
-                          key={sz.id}
-                          type="button"
-                          onClick={() => mutateActiveRoom((r) => ({ ...r, studentNameSize: sz.id }))}
-                          style={{
-                            padding: '5px 4px',
-                            borderRadius: 7,
-                            border: `1.5px solid ${active ? '#2563eb' : '#cbd5e1'}`,
-                            background: active ? '#eff6ff' : '#ffffff',
-                            color: active ? '#1d4ed8' : '#334155',
-                            fontSize: 11,
-                            fontWeight: 800,
-                            cursor: 'pointer'
-                          }}
-                        >
-                          {sz.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Display Checkboxes */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, paddingTop: 4, borderTop: '1px dashed #e2e8f0' }}>
-                  {[
-                    { key: 'showPhotos', label: 'បង្ហាញរូបថតសិស្ស ៤×៦' },
-                    { key: 'showStudentIds', label: 'បង្ហាញលេខ ID សិស្ស' },
-                    { key: 'showSeatNumbers', label: 'បង្ហាញលេខកៅអី' },
-                    { key: 'showGrid', label: 'បង្ហាញក្រឡា Grid' },
-                    { key: 'snapToGrid', label: 'ទាញជាប់ក្រឡាស្វ័យប្រវត្តិ' }
-                  ].map((opt) => (
-                    <label
-                      key={opt.key}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        fontSize: 11.6,
-                        fontWeight: 600,
-                        color: '#334155',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={activeRoom[opt.key] !== false}
-                        onChange={(e) => mutateActiveRoom((r) => ({ ...r, [opt.key]: e.target.checked }))}
-                      />
-                      <span>{opt.label}</span>
-                    </label>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleResetDefaultRoom}
-                  style={{
-                    marginTop: 4,
-                    padding: '6px 8px',
-                    borderRadius: 7,
-                    border: '1px solid #cbd5e1',
-                    background: '#f8fafc',
-                    color: '#64748b',
-                    fontSize: 11.2,
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  ↺ កំណត់ប្លង់ដើមឡើងវិញ
-                </button>
+                )}
               </>
             )}
           </div>
@@ -7396,6 +9252,52 @@ export default function ClassroomSeatingPlanner({
             </div>
           </div>
         </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* VISUAL STYLE & FLOOR DRAWER (PC View Mode / Mobile Sheet Only!)   */}
+      {/* ================================================================= */}
+      {styleDrawerOpen && !canActuallyEdit && (
+        <SeatingStylePicker
+          mode="drawer"
+          isMobile={isMobile}
+          canEdit={canActuallyEdit}
+          activeStyleId={savedRoomStyleId}
+          hoveredStyleId={hoveredStyleId}
+          onHoverStyle={setHoveredStyleId}
+          onSelectStyle={handleSelectRoomStyle}
+          activeFloorTilePattern={savedFloorTilePattern}
+          activeFloorTileColor={savedFloorTileColor}
+          hoveredFloorTile={hoveredFloorTile}
+          hoveredFloorTileColor={hoveredFloorTileColor}
+          onHoverFloorTile={setHoveredFloorTile}
+          onHoverFloorTileColor={setHoveredFloorTileColor}
+          onSelectFloorTilePattern={handleSelectFloorTilePattern}
+          onSelectFloorTileColor={handleSelectFloorTileColor}
+          onClose={() => {
+            setHoveredStyleId(null);
+            setHoveredFloorTile(null);
+            setHoveredFloorTileColor(null);
+            setStyleDrawerOpen(false);
+          }}
+          showStyleDecor={effectiveRoomForRender.showStyleDecor !== false}
+          show3dFrontWall={
+            typeof effectiveRoomForRender.show3dFrontWall === 'boolean'
+              ? effectiveRoomForRender.show3dFrontWall
+              : Boolean(savedStyleSpec.default3dWall)
+          }
+          showAttendanceChecks={
+            typeof effectiveRoomForRender.showAttendanceChecks === 'boolean'
+              ? effectiveRoomForRender.showAttendanceChecks
+              : Boolean(savedStyleSpec.defaultAttendance)
+          }
+          useCustomFloorColor={effectiveUseCustomFloor}
+          onToggleStyleDecor={handleToggleStyleDecor}
+          onToggle3dFrontWall={handleToggle3dFrontWall}
+          onToggleAttendanceChecks={handleToggleAttendanceChecks}
+          onResetCustomFloorColor={handleResetCustomFloorColor}
+          onResetToClassic={handleResetStyleToClassic}
+        />
       )}
     </div>
   );
