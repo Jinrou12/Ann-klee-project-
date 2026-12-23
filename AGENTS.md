@@ -156,6 +156,11 @@
 - **CSS សុវត្ថិភាពសម្រាប់ `html2canvas` (PNG/PDF) និង `@media print`**: លើសន្លឹក Export ហាមប្រើ `inset box-shadow` ស៊ុមក្រាស់, `outline`, ឬ `radial-gradient` អត់ `backgroundColor` រឹង (ប្រើ real nested `div` + `border` + `linear-gradient` + solid `backgroundColor` ជំនួស)។ ពេល Print សន្លឹកទំហំ px ថេរ (ដូចប្លង់អង្គុយ) ត្រូវដាក់ `@page { size: A4 ...; margin: 0 }` នៅកម្រិត Top-Level + បង្រួមសមាមាត្រស្មើ (`scale`) កណ្ដាលក្រដាស A4 ពិត និងរង់ចាំ 2 frames ក្រោយដកស៊ុម Select មុនចាប់រូប។
 - **ផ្ទៀងផ្ទាត់អក្សរលើសលើក្រដាសពិត**: មុនបញ្ចប់ ត្រូវពិនិត្យធាតុក្បាលតារាង និងអក្សរឆ្វេង-ស្ដាំលើរូប Print/PDF ពិត កុំឱ្យមានអក្សរលើស ឬជាន់គ្នា។
 
+### ២៤. ខែលការពារឯកសារមាន Logo/Background Watermark និង Modal Print Portal (`Discrete Watermark A4 & Modal Print Guard` — `/LEARN`)
+- **ហាមដាច់ខាតដាក់ Logo/BG Watermark លើក្រដាសវែង `.printable-document`**: ការដាក់ `<img watermark>` នៅក្រៅ `<div z-index:1>` ក្នុងក្រដាសវែង ១ ដុំ ធ្វើឱ្យម៉ាស៊ីន Print (`mobilePrintPaginator.js`) ចាប់ Logo ជាទំព័រទទេ/លុបក្បាលលិខិត និងម៉ាស៊ីន PDF (`pdfExporter.js`) កាត់ Logo ដាច់ពាក់កណ្ដាលឆ្លងទំព័រ។
+- **គ្រប់ឯកសារថ្មី/អនាគតដែលមាន Watermark ត្រូវប្រើ «១ ក្រដាស A4 ដាច់ដោយឡែក = ១ Logo Watermark ចំកណ្ដាល»**: ប្រើ `.admin-multi-page-wrapper` + `.admin-a4-page-sheet.has-logo-watermark` (គ្មាន `.printable-document`), គាំទ្រទាំង **បញ្ឈរ** (`794×1123px`, `data-orientation="portrait"`) និង **ផ្ដេក** (`1123×794px`, `data-orientation="landscape"`), បែងជួរតារាងដោយវាស់កម្ពស់ពិត (`.admin-a4-measure-probe`), បង្ហាញ `<thead>` ឡើងវិញលើទំព័រថ្មី, ដាក់ `<img loading="eager">` ចំកណ្ដាលសន្លឹក (`50% / 50%`) និងរក្សាគែមសុវត្ថិភាព `≥ 12mm` ទាំង ៤ ជ្រុង → **App === Download PDF === Print ១:១ ទាំង PC និង Mobile**។
+- **ខែលការពារ Modal Print Portal មិនឱ្យចេញក្រដាសសទទេ**: រាល់ Modal ដែលបង្កើត Print Portal ផ្ទាល់ខ្លួនត្រូវចុះឈ្មោះ bubble-phase `beforeprint` listener ដើម្បីដក `body.has-unified-print-stage` / `#agy-unified-print-stage` របស់ `App.jsx` + ប្រើ CSS specificity ខ្ពស់ជាង `(1,1,1)` និង named `@page` រួចសម្អាតវិញក្នុង `afterprint`។
+
 ---
 
 ## កិច្ចព្រមព្រៀងពាក្យបញ្ជាកាត់ (Slash Commands Agreement)
@@ -182,7 +187,7 @@
 
 ## ស្ថានភាពបច្ចុប្បន្ន និងកិច្ចការត្រូវបន្ត (Active Session Milestone)
 * **គោលការណ៍ Rolling Snapshot**: ផ្នែកនេះត្រូវតែប្រើប្រព័ន្ធ **In-Place Overwrite** រក្សាត្រឹមតែ ៣-៤ បន្ទាត់សង្ខេបចុងក្រោយ (ហាម append logs នាំឱ្យឯកសាររីកធំ)។
-* **កាលបរិច្ឆេទ**: 2026-12-16
+* **កាលបរិច្ឆេទ**: 2026-12-23
 * **គម្រោង**: Ann Klee Project (ប្រព័ន្ធគ្រប់គ្រងច្បាប់សមណសិស្ស និងចំណូលចំណាយ)
-* **ស្ថានភាព**: បានចាក់សោ **`🔒 ៣. វត្តមានប្រជុំ/កំណត់ហេតុ`** (`/finish` • រក្សា Auto ថ្ងៃនេះតែលើ `កំណត់ហេតុប្រជុំ`) និងដាក់ **ស្តង់ដារចុចៗ `dottedBlank`** (`15px` Body / `14px` លេខលិខិត-ថ្ងៃខែ, ពុម្ព Siemreap `400` មិន Bold/Muol លើចុចៗ) លើគ្រប់ឯកសារថ្មីទាំង ៧ (`/mp`, ០ ឯកសារចាស់ត្រូវបានប៉ះពាល់)។
-* **ការងារបន្ទាប់**: បន្តពិនិត្យ/Compare (`/SA` • `/AE` • `/cmp` • `/ME`) និង `/finish` ម៉ូឌុលថ្មីនៅសល់ ៤ ទៀត (`សុំបម្រើការងារ/ពាក្យសុំច្បាប់គ្រូ`, `ប្រវត្តិរូបសិស្ស/សាលា`, `របាយការណ៍គ្រូប្រាក់ម៉ោង`, `ដាក់ពាក្យប្រឡង`) តាមបញ្ជាបង។
+* **ស្ថានភាព**: បានអាប់ដេត **រូបសិស្ស 3D & Discrete A4 Export**, បង្រួម Toolbar & ក្បាលតារាង **អាណាព្យាបាល**, បម្លែង **សារពើភ័ណ្ឌសាលា/ថ្នាក់** ជាសន្លឹក A4 ដាច់ដោយឡែក (`1 ក្រដាស = 1 Logo` ទាំង Landscape/Portrait) និងកត់ត្រា **Rule 24 (`/LEARN`)** ការពារឯកសារ Watermark & Modal Print អចិន្ត្រៃយ៍។
+* **ការងារបន្ទាប់**: ផ្ទៀងផ្ទាត់/Commit ការកែថ្មី (`StudentHistoryView`, `SchoolClassroomAdminView`, `AGENTS.md`) និងបន្ត `/finish` ម៉ូឌុលថ្មីនៅសល់តាមបញ្ជាបង។

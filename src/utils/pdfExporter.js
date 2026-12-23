@@ -250,10 +250,11 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
       );
 
       const firstIsLetter = discreteSheets[0]?.dataset?.pageFormat === 'letter';
+      const firstIsLandscape = discreteSheets[0]?.dataset?.orientation === 'landscape';
       const pdf = new jsPDF({
         unit: 'mm',
         format: firstIsLetter ? 'letter' : 'a4',
-        orientation: 'portrait'
+        orientation: firstIsLandscape ? 'landscape' : 'portrait'
       });
 
       emitPdfProgress(0.12, 'កំពុងបង្កើតទំព័រ PDF');
@@ -265,10 +266,11 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         );
         await yieldToPaint();
         const isLetter = sheet.dataset?.pageFormat === 'letter';
-        const capW = isLetter ? 816 : 794;
-        const capH = isLetter ? 1056 : 1123;
-        const mmW = isLetter ? 215.9 : 210;
-        const mmH = isLetter ? 279.4 : 297;
+        const isSheetLandscape = sheet.dataset?.orientation === 'landscape';
+        const capW = isLetter ? 816 : isSheetLandscape ? 1123 : 794;
+        const capH = isLetter ? 1056 : isSheetLandscape ? 794 : 1123;
+        const mmW = isLetter ? 215.9 : isSheetLandscape ? 297 : 210;
+        const mmH = isLetter ? 279.4 : isSheetLandscape ? 210 : 297;
         const prevShadow = sheet.style.boxShadow;
         const prevRadius = sheet.style.borderRadius;
         sheet.style.boxShadow = 'none';
@@ -285,8 +287,8 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
             y: 0,
             width: capW,
             height: capH,
-            windowWidth: 1200,
-            windowHeight: 1200,
+            windowWidth: Math.max(1200, capW + 80),
+            windowHeight: Math.max(1200, capH + 80),
             scrollX: 0,
             scrollY: 0,
             onclone: (clonedDoc, clonedEl) => {
@@ -355,7 +357,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
           });
 
           if (idx > 0) {
-            pdf.addPage(isLetter ? 'letter' : 'a4', 'portrait');
+            pdf.addPage(isLetter ? 'letter' : 'a4', isSheetLandscape ? 'landscape' : 'portrait');
           }
           pdf.setPage(idx + 1);
           const jpegQuality = isMobileMode

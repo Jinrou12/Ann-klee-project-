@@ -722,7 +722,7 @@ function OfficialStudentGuardiansDoc({
           <tr>
             <th rowSpan={2} style={thStyle}>ល.រ</th>
             <th rowSpan={2} style={thStyle}>គោត្តនាម-នាម</th>
-            <th rowSpan={2} style={thStyle}>ឈ្មោះអាណាព្យាបាល / ព្រះគ្រូចៅអធិការ</th>
+            <th rowSpan={2} style={thStyle}>ឈ្មោះអាណាព្យាបាល</th>
             <th colSpan={4} style={thStyle}>ទីតាំង/អាសយដ្ឋានអាណាព្យាបាល</th>
             <th rowSpan={2} style={thStyle}>លេខទូរស័ព្ទ</th>
             <InlineActionTh show={showActionCol} rowSpan={2} width={30} />
@@ -3287,7 +3287,7 @@ export default function StudentHistoryView({
             [
               { text: 'ល.រ', rowSpan: 2 },
               { text: 'គោត្តនាម-នាម', rowSpan: 2 },
-              { text: 'ឈ្មោះអាណាព្យាបាល / ព្រះគ្រូចៅអធិការ', rowSpan: 2 },
+              { text: 'ឈ្មោះអាណាព្យាបាល', rowSpan: 2 },
               { text: 'ទីតាំង/អាសយដ្ឋានអាណាព្យាបាល', colSpan: 4 },
               { text: 'លេខទូរស័ព្ទ', rowSpan: 2 }
             ],
@@ -3599,7 +3599,7 @@ export default function StudentHistoryView({
             [
               { text: 'ល.រ', rowSpan: 2 },
               { text: 'គោត្តនាម-នាម', rowSpan: 2 },
-              { text: 'ឈ្មោះអាណាព្យាបាល / ព្រះគ្រូចៅអធិការ', rowSpan: 2 },
+              { text: 'ឈ្មោះអាណាព្យាបាល', rowSpan: 2 },
               { text: 'ទីតាំង/អាសយដ្ឋានអាណាព្យាបាល', colSpan: 4 },
               { text: 'លេខទូរស័ព្ទ', rowSpan: 2 }
             ],
@@ -4353,26 +4353,39 @@ export default function StudentHistoryView({
                 </MobileCustomSelect>
               </div>
 
-              {/* Mobile Row 3: ទាំងអស់ | សិស្សថ្មី | សិស្សចាស់ in 1 single row */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, width: '100%' }}>
+              {/* Mobile Row 3: Segmented ទាំងអស់ | សិស្សថ្មី | សិស្សចាស់ in 1 clean bar */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: 3,
+                  padding: 3,
+                  borderRadius: 10,
+                  background: '#f1f5f9',
+                  border: '1px solid #e2e8f0',
+                  width: '100%',
+                  boxSizing: 'border-box'
+                }}
+              >
                 {[{ id: 'all', label: 'ទាំងអស់' }, { id: 'ថ្មី', label: 'សិស្សថ្មី' }, { id: 'ចាស់', label: 'សិស្សចាស់' }].map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setStatusFilter(opt.id)}
                     style={{
-                      height: 31,
+                      height: 28,
                       padding: '0 6px',
-                      borderRadius: 999,
-                      border: `1px solid ${statusFilter === opt.id ? '#334155' : '#cbd5e1'}`,
-                      background: statusFilter === opt.id ? '#334155' : '#f8fafc',
-                      color: statusFilter === opt.id ? '#ffffff' : '#334155',
-                      fontSize: 11.8,
+                      borderRadius: 7,
+                      border: 'none',
+                      background: statusFilter === opt.id ? '#334155' : 'transparent',
+                      color: statusFilter === opt.id ? '#ffffff' : '#475569',
+                      fontSize: 11.6,
                       fontWeight: 700,
                       fontFamily: 'inherit',
                       whiteSpace: 'nowrap',
                       cursor: 'pointer',
-                      width: '100%'
+                      width: '100%',
+                      boxShadow: statusFilter === opt.id ? '0 1px 3px rgba(15, 23, 42, 0.16)' : 'none'
                     }}
                   >
                     {opt.label}
@@ -4380,13 +4393,36 @@ export default function StudentHistoryView({
                 ))}
               </div>
 
-              {/* Compact live summary + Mobile Guardian "មើលទាំងអស់" toggle */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-                <div style={{ fontSize: 11.6, fontWeight: 700, color: '#475569' }}>
-                  {activeGradeLabel}៖ សរុប {fmtNum(activeRows.length)} អង្គ/នាក់
-                  {removedInActiveGradeCount > 0
-                    ? ` (សកម្ម ${fmtNum(activeRows.length - removedInActiveGradeCount)} អង្គ)`
-                    : ''}
+              {/* Compact 1-row live summary + removed badge + Mobile Guardian expand toggle */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'nowrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, overflow: 'hidden' }}>
+                  <span style={{ fontSize: 11.4, fontWeight: 700, color: '#475569', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    សរុប {fmtNum(activeRows.length)}
+                    {removedInActiveGradeCount > 0
+                      ? ` (សកម្ម ${fmtNum(activeRows.length - removedInActiveGradeCount)})`
+                      : ' អង្គ'}
+                  </span>
+                  {removedInActiveGradeCount > 0 && (
+                    <span
+                      title={`ផ្ទៃពណ៌ (${fmtNum(removedInActiveGradeCount)} អង្គ) = បានលុបចោល/បោះបង់ • ព្រីន/PDF ចេញស-ខ្មៅធម្មតា`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 3,
+                        fontSize: 10.4,
+                        fontWeight: 800,
+                        padding: '1.5px 7px',
+                        borderRadius: 999,
+                        background: '#ffe4e6',
+                        border: '1px solid #fda4af',
+                        color: '#9f1239',
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0
+                      }}
+                    >
+                      ● លុប {fmtNum(removedInActiveGradeCount)}
+                    </span>
+                  )}
                 </div>
                 {isGuardianSheet && (
                   <button
@@ -4408,52 +4444,79 @@ export default function StudentHistoryView({
                       fontWeight: 800,
                       fontFamily: 'inherit',
                       whiteSpace: 'nowrap',
+                      flexShrink: 0,
                       cursor: 'pointer'
                     }}
                   >
                     {expandAllGuardians ? <ChevronDown size={12.5} /> : <Eye size={12.5} />}
-                    <span>{expandAllGuardians ? 'បង្រួម ១ ជួរ' : 'មើលទាំងអស់'}</span>
+                    <span>{expandAllGuardians ? 'បង្រួម' : 'ទាំង ៣ ជួរ'}</span>
                   </button>
                 )}
               </div>
             </div>
           ) : (
-          <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: '1 1 320px' }}>
-              <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 320 }}>
-                <Search size={14} color="#64748b" style={{ position: 'absolute', left: 10, top: 10, pointerEvents: 'none' }} />
+          <div
+            style={{
+              marginTop: 10,
+              paddingTop: 10,
+              borderTop: '1px solid #f1f5f9',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              flexWrap: 'nowrap'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 auto', minWidth: 0 }}>
+              <div style={{ position: 'relative', flex: '1 1 180px', minWidth: 150, maxWidth: 260 }}>
+                <Search size={14} color="#64748b" style={{ position: 'absolute', left: 9, top: 9, pointerEvents: 'none' }} />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={
                     isGuardianSheet
-                      ? 'ស្វែងរកឈ្មោះសិស្ស ឪពុកម្ដាយ ព្រះគ្រូចៅអធិការ ភូមិ ឬទូរស័ព្ទ...'
-                      : 'ស្វែងរកឈ្មោះ ID សម្គាល់ ភូមិ ខេត្ត ឬទូរស័ព្ទ...'
+                      ? 'ស្វែងរកឈ្មោះ ឪពុកម្ដាយ វត្ត ភូមិ...'
+                      : 'ស្វែងរកឈ្មោះ ID ភូមិ ខេត្ត ទូរស័ព្ទ...'
                   }
-                  style={{ ...inputStyle, height: 34, paddingLeft: 30, fontSize: 12.5 }}
+                  style={{ ...inputStyle, height: 32, paddingLeft: 29, paddingRight: 8, fontSize: 12.2 }}
                 />
               </div>
-              {[{ id: 'all', label: 'ទាំងអស់' }, { id: 'ថ្មី', label: 'សិស្សថ្មី' }, { id: 'ចាស់', label: 'សិស្សចាស់' }].map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setStatusFilter(opt.id)}
-                  style={{
-                    padding: '4px 11px',
-                    borderRadius: 999,
-                    border: `1px solid ${statusFilter === opt.id ? '#334155' : '#cbd5e1'}`,
-                    background: statusFilter === opt.id ? '#334155' : '#f8fafc',
-                    color: statusFilter === opt.id ? '#ffffff' : '#334155',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    fontFamily: 'inherit',
-                    cursor: 'pointer'
-                  }}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 2,
+                  padding: 2,
+                  borderRadius: 999,
+                  background: '#f1f5f9',
+                  border: '1px solid #e2e8f0',
+                  flexShrink: 0
+                }}
+              >
+                {[{ id: 'all', label: 'ទាំងអស់' }, { id: 'ថ្មី', label: 'សិស្សថ្មី' }, { id: 'ចាស់', label: 'សិស្សចាស់' }].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setStatusFilter(opt.id)}
+                    style={{
+                      height: 26,
+                      padding: '0 10px',
+                      borderRadius: 999,
+                      border: 'none',
+                      background: statusFilter === opt.id ? '#334155' : 'transparent',
+                      color: statusFilter === opt.id ? '#ffffff' : '#475569',
+                      fontSize: 11.8,
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
               {isGuardianSheet && (
                 <button
                   type="button"
@@ -4463,48 +4526,54 @@ export default function StudentHistoryView({
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 5,
-                    padding: '4px 11px',
+                    gap: 4,
+                    height: 30,
+                    padding: '0 10px',
                     borderRadius: 999,
                     border: `1px solid ${expandAllGuardians ? '#0f766e' : '#0284c7'}`,
                     background: expandAllGuardians ? '#0f766e' : '#f0f9ff',
                     color: expandAllGuardians ? '#ffffff' : '#0369a1',
-                    fontSize: 12,
+                    fontSize: 11.8,
                     fontWeight: 800,
                     fontFamily: 'inherit',
                     whiteSpace: 'nowrap',
+                    flexShrink: 0,
                     cursor: 'pointer'
                   }}
                 >
-                  {expandAllGuardians ? <ChevronDown size={13.5} /> : <Eye size={13.5} />}
-                  <span>{expandAllGuardians ? 'បង្រួម ១ ជួរ' : 'មើលទាំងអស់ (៣ ជួរ)'}</span>
+                  {expandAllGuardians ? <ChevronDown size={13} /> : <Eye size={13} />}
+                  <span>{expandAllGuardians ? 'បង្រួម' : 'ទាំង ៣ ជួរ'}</span>
                 </button>
               )}
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
               {removedInActiveGradeCount > 0 && (
                 <span
+                  title={`ផ្ទៃពណ៌ (${fmtNum(removedInActiveGradeCount)} អង្គ) = បានលុបចោល/បោះបង់ • ព្រីន/PDF ចេញស-ខ្មៅធម្មតា`}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 5,
-                    fontSize: 11.4,
-                    fontWeight: 700,
-                    padding: '3px 9px',
+                    gap: 4,
+                    height: 26,
+                    fontSize: 11.2,
+                    fontWeight: 800,
+                    padding: '0 9px',
                     borderRadius: 999,
                     background: '#ffe4e6',
                     border: '1px solid #fda4af',
-                    color: '#9f1239'
+                    color: '#9f1239',
+                    whiteSpace: 'nowrap',
+                    cursor: 'help'
                   }}
                 >
-                  ● ផ្ទៃពណ៌ ({fmtNum(removedInActiveGradeCount)} អង្គ) = បានលុបចោល/បោះបង់ • ព្រីន/PDF ចេញស-ខ្មៅធម្មតា
+                  ● លុបចោល {fmtNum(removedInActiveGradeCount)}
                 </span>
               )}
-              <div style={{ fontSize: 12.2, fontWeight: 700, color: '#475569' }}>
-                {activeGradeLabel}៖ សរុប {fmtNum(activeRows.length)} អង្គ/នាក់
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
+                សរុប {fmtNum(activeRows.length)}
                 {removedInActiveGradeCount > 0
-                  ? ` (សកម្ម ${fmtNum(activeRows.length - removedInActiveGradeCount)} អង្គ)`
-                  : ''}
+                  ? ` (សកម្ម ${fmtNum(activeRows.length - removedInActiveGradeCount)})`
+                  : ' អង្គ'}
               </div>
             </div>
           </div>

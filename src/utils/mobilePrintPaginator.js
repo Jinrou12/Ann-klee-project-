@@ -388,7 +388,8 @@ export function syncMobilePaginatedPrintStage() {
     const stage = document.createElement('div');
     stage.id = STAGE_ID;
     stage.setAttribute('aria-hidden', 'true');
-    stage.className = 'agy-unified-print-stage is-portrait-stage is-ios-stage is-discrete-stage is-mobile-source';
+    const isLandscapeDiscrete = activeAdminSheets.some(el => el.dataset?.orientation === 'landscape');
+    stage.className = `agy-unified-print-stage ${isLandscapeDiscrete ? 'is-landscape-stage' : 'is-portrait-stage'} is-ios-stage is-discrete-stage is-mobile-source`;
 
     activeAdminSheets.forEach(sheetEl => {
       const pageWrap = document.createElement('div');

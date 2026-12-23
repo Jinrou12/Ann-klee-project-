@@ -23,7 +23,7 @@ Battle-tested engineering engine for Cambodian web apps that generate official A
 
 ---
 
-## 1. The 11 Golden Rules (Hard-Won Production Guards)
+## 1. The 13 Golden Rules (Hard-Won Production Guards)
 
 1. **Screen === Native Print === Downloaded PDF Parity (Single-Edge Hairlines)**:
    - **NEVER** use `border-collapse: collapse` with `1px solid #000` on printable tables (`html2canvas` double-draws shared edges into thick muddy bars).
@@ -73,6 +73,10 @@ Battle-tested engineering engine for Cambodian web apps that generate official A
     - **NEVER combine `.printable-document` and `.admin-a4-page-sheet` on the same element**: `@media print` sets `.printable-document { padding: 0 !important }` while `.print-margin-frame:has(.admin-a4-page-sheet)` strips frame margins and `@page { margin: 0 }`, wiping all 4 margins to `0mm` so physical printers clip top/bottom/left/right text. Every discrete `.admin-a4-page-sheet` must preserve `≥ 12mm` (~45–50px) padding on all 4 sides in `@media print`.
     - **Proactive `@page` Orientation Sync**: Update the top-level `<style id="dynamic-print-page-style">` immediately whenever the active document orientation changes (so `Ctrl+P` never inherits stale portrait `@page`), emit ONLY pure `@page { size: A4 landscape; margin: 0 }` for pure-landscape prints (omit named `@page agy-portrait` unless `is-mixed-stage`), and flush layout + wait 1 `requestAnimationFrame` before calling `window.print()`.
     - **`html2canvas`-Safe Styling & Scaled Fixed-Canvas Print**: On exportable canvases/plans, replace `inset box-shadow` frames, `outline`, and fallback-less `radial-gradient` with real nested `div` borders + solid `backgroundColor` + `linear-gradient`. For fixed-pixel A4 plans in `@media print`, use top-level `@page { size: A4 <orientation>; margin: 0; }` and center the native-size sheet uniformly scaled (`scale(0.945)`) inside exact `297mm × 209.5mm` / `210mm × 296.5mm` bounds; wait 2 `requestAnimationFrame`s after clearing selection rings before cloning.
+13. **Discrete Watermark A4 Sheets (`1 Sheet = 1 Centered Logo`) & Modal Print Portal Isolation (`/LEARN`)**:
+    - **NEVER place watermark `<img>` elements directly inside a continuous multi-page `.printable-document`**: `mobilePrintPaginator.js` treats absolute watermark `<img>` children as standalone tall blocks (printing blank watermark-only pages and stripping headers/signatures inside `z-index: 1` wrappers), while `pdfExporter.js` slices across watermark centers.
+    - **Every watermarked document MUST use discrete `.admin-a4-page-sheet.has-logo-watermark` sheets** inside `.admin-multi-page-wrapper` (NEVER combined with `.printable-document`), supporting both Portrait (`794×1123px`, `data-orientation="portrait"`) and Landscape (`1123×794px`, `data-orientation="landscape"`), paginated via `.admin-a4-measure-probe` with repeating `<thead>`, `loading="eager"` centered watermark (`left: 50%; top: 50%; transform: translate(-50%, -50%)`), transparent table cells (`.admin-a4-page-sheet.has-logo-watermark`), and `≥ 12mm` margins on all 4 sides.
+    - **Modal Print Portal Anti-Clash Guard**: When a modal prints via its own portal (e.g. `#student-photo-board-print-portal`), register a bubble-phase `beforeprint` listener (removed on `afterprint`) to strip `body.has-unified-print-stage` / `#agy-unified-print-stage`, use selector specificity `> (1,1,1)` and a named `@page`, and avoid flexbox fragmentation inside `overflow: hidden` print slots so Chrome never outputs a blank white sheet.
 
 ---
 

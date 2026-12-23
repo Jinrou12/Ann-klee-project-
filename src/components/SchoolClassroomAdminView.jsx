@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import {
   Building2,
   Package,
@@ -188,8 +188,121 @@ function OfficialSchoolLetterhead({ isLandscape, leftLines = [] }) {
   );
 }
 
+// Shared discrete A4 pagination packer driven by real DOM probe row measurements (Rule 14)
+function paginateMeasuredInventoryRows({
+  totalCount,
+  introH,
+  theadH,
+  rowHeights,
+  subtotalH = 0,
+  sigH = 0,
+  usableH
+}) {
+  if (!totalCount || totalCount <= 0) {
+    return [{ startIdx: 0, endIdx: 0, showIntro: true, showSubtotal: subtotalH > 0, showSignature: true }];
+  }
+  const pages = [];
+  let startIdx = 0;
+  let pageIdx = 0;
+  while (startIdx < totalCount) {
+    const isFirst = pageIdx === 0;
+    let usedH = (isFirst ? introH : 0) + theadH;
+    let endIdx = startIdx;
+    while (endIdx < totalCount) {
+      const rh = Math.max(20, rowHeights[endIdx] || 28);
+      if (endIdx > startIdx && usedH + rh > usableH) break;
+      usedH += rh;
+      endIdx += 1;
+    }
+    pages.push({
+      startIdx,
+      endIdx,
+      usedH,
+      showIntro: isFirst,
+      showSubtotal: false,
+      showSignature: false
+    });
+    startIdx = endIdx;
+    pageIdx += 1;
+  }
+
+  const last = pages[pages.length - 1];
+  const tailNeeded = subtotalH + sigH;
+  if (last.usedH + tailNeeded <= usableH) {
+    last.showSubtotal = subtotalH > 0;
+    last.showSignature = true;
+  } else {
+    const lastRowCount = last.endIdx - last.startIdx;
+    const pullCount = lastRowCount >= 3 ? 2 : lastRowCount === 2 ? 1 : 0;
+    if (pullCount > 0) {
+      const splitAt = last.endIdx - pullCount;
+      const pulledH = rowHeights.slice(splitAt, last.endIdx).reduce((s, h) => s + Math.max(20, h || 28), 0);
+      if (theadH + pulledH + tailNeeded <= usableH) {
+        const origEnd = last.endIdx;
+        last.endIdx = splitAt;
+        pages.push({
+          startIdx: splitAt,
+          endIdx: origEnd,
+          usedH: theadH + pulledH + tailNeeded,
+          showIntro: false,
+          showSubtotal: subtotalH > 0,
+          showSignature: true
+        });
+        return pages;
+      }
+    }
+    if (subtotalH > 0 && last.usedH + subtotalH <= usableH) {
+      last.showSubtotal = true;
+      pages.push({
+        startIdx: last.endIdx,
+        endIdx: last.endIdx,
+        usedH: sigH,
+        showIntro: false,
+        showSubtotal: false,
+        showSignature: true
+      });
+    } else {
+      pages.push({
+        startIdx: last.endIdx,
+        endIdx: last.endIdx,
+        usedH: theadH + tailNeeded,
+        showIntro: false,
+        showSubtotal: subtotalH > 0,
+        showSignature: true
+      });
+    }
+  }
+  return pages;
+}
+
+function buildFallbackInventoryPages(totalCount, firstCap, nextCap, hasSubtotal) {
+  if (!totalCount || totalCount <= 0) {
+    return [{ startIdx: 0, endIdx: 0, showIntro: true, showSubtotal: hasSubtotal, showSignature: true }];
+  }
+  const pages = [];
+  let idx = 0;
+  let pageIdx = 0;
+  while (idx < totalCount) {
+    const cap = pageIdx === 0 ? firstCap : nextCap;
+    const endIdx = Math.min(totalCount, idx + cap);
+    pages.push({
+      startIdx: idx,
+      endIdx,
+      showIntro: pageIdx === 0,
+      showSubtotal: false,
+      showSignature: false
+    });
+    idx = endIdx;
+    pageIdx += 1;
+  }
+  const last = pages[pages.length - 1];
+  last.showSubtotal = hasSubtotal;
+  last.showSignature = true;
+  return pages;
+}
+
 // ============================================================================
-// DOCUMENT 1: SCHOOL INVENTORY (52 ITEMS, A4 LANDSCAPE — matches source docx/pdf)
+// DOCUMENT 1: SCHOOL INVENTORY (52 ITEMS, DISCRETE A4 LANDSCAPE 1123x794 — 1 Logo per Sheet)
 // ============================================================================
 function OfficialSchoolInventoryDoc({
   id,
@@ -202,8 +315,20 @@ function OfficialSchoolInventoryDoc({
   onInlineSaveRow = null,
   onDeleteRow = null
 }) {
+  const PAGE_W = 1123;
+  const PAGE_H = 794;
+  const PAD_TOP = 44;
+  const PAD_BOTTOM = 42;
+  const PAD_X = 50;
+  const CONTENT_W = PAGE_W - PAD_X * 2; // 1023px
+  const USABLE_H = PAGE_H - PAD_TOP - PAD_BOTTOM - 12; // 696px with safety buffer
+
   const [editingRowId, setEditingRowId] = useState(null);
   const [rowDraft, setRowDraft] = useState(null);
+  const probeRef = useRef(null);
+  const [pagePlan, setPagePlan] = useState(() => buildFallbackInventoryPages(items.length, 13, 18, true));
+  const [measureTick, setMeasureTick] = useState(0);
+
   const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v ?? ''));
   const yNum = parseInt(String(activeYear || '2026'), 10) || 2026;
   const beStr = fmt(getBuddhistEra(yNum));
@@ -242,190 +367,363 @@ function OfficialSchoolInventoryDoc({
     lineHeight: 1.48,
     padding: '5px 3.5px'
   };
-  const watermarkPageCount = Math.max(1, Math.ceil((items.length + 7) / 20));
+
+  useEffect(() => {
+    let cancelled = false;
+    if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) setMeasureTick((t) => t + 1);
+      });
+    }
+    const timer = setTimeout(() => {
+      if (!cancelled) setMeasureTick((t) => t + 1);
+    }, 120);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const probe = probeRef.current;
+    if (!probe) return;
+    const introEl = probe.querySelector('[data-probe="intro"]');
+    const theadEl = probe.querySelector('[data-probe="thead"]');
+    const rowEls = Array.from(probe.querySelectorAll('tr[data-probe-row]'));
+    const subEl = probe.querySelector('tr[data-probe="subtotal"]');
+    const sigEl = probe.querySelector('[data-probe="signature"]');
+
+    const introH = introEl ? Math.ceil(introEl.getBoundingClientRect().height) : 0;
+    const theadH = theadEl ? Math.ceil(theadEl.getBoundingClientRect().height) : 0;
+    if (theadH <= 0) return;
+
+    const rowHeights = rowEls.map((tr) => Math.ceil(tr.getBoundingClientRect().height));
+    const subtotalH = subEl ? Math.ceil(subEl.getBoundingClientRect().height) : 30;
+    const sigH = sigEl ? Math.ceil(sigEl.getBoundingClientRect().height) + 18 : 112;
+
+    const nextPlan = paginateMeasuredInventoryRows({
+      totalCount: items.length,
+      introH,
+      theadH,
+      rowHeights,
+      subtotalH,
+      sigH,
+      usableH: USABLE_H
+    });
+
+    const sig = nextPlan.map((p) => `${p.startIdx}-${p.endIdx}-${p.showSubtotal ? 1 : 0}-${p.showSignature ? 1 : 0}`).join('|');
+    setPagePlan((prev) => {
+      const prevSig = prev.map((p) => `${p.startIdx}-${p.endIdx}-${p.showSubtotal ? 1 : 0}-${p.showSignature ? 1 : 0}`).join('|');
+      return prevSig === sig ? prev : nextPlan;
+    });
+  }, [items, academicYearRange, totalUsdText, useKhmerNumerals, measureTick, USABLE_H]);
+
+  const renderColGroup = (withAction) => (
+    <colgroup>
+      <col style={{ width: '3.2%' }} />
+      <col style={{ width: '13%' }} />
+      <col style={{ width: '19.3%' }} />
+      <col style={{ width: '9.5%' }} />
+      <col style={{ width: '9.5%' }} />
+      <col style={{ width: '13.5%' }} />
+      <col style={{ width: '9%' }} />
+      <col style={{ width: '7%' }} />
+      <col style={{ width: '7%' }} />
+      <col style={{ width: '9%' }} />
+      <InlineActionCol show={withAction} width={30} />
+    </colgroup>
+  );
+
+  const renderThead = (withAction, probeAttr) => (
+    <thead data-probe={probeAttr}>
+      <tr>
+        <th rowSpan={2} style={invThStyle}>ល.រ</th>
+        <th rowSpan={2} style={invThStyle}>តាមប្រភេទ</th>
+        <th rowSpan={2} style={invThStyle}>បរិយាយ</th>
+        <th rowSpan={2} style={{ ...invThStyle, whiteSpace: 'nowrap' }}>កាលបរិច្ឆេទ</th>
+        <th colSpan={3} style={invThStyle}>អត្តសញ្ញាណកម្ម</th>
+        <th rowSpan={2} style={invThStyle}>បរិមាណ</th>
+        <th rowSpan={2} style={invThStyle}>តម្លៃសរុប</th>
+        <th rowSpan={2} style={invThStyle}>ស្ថានភាព</th>
+        <InlineActionTh show={withAction} rowSpan={2} width={30} />
+      </tr>
+      <tr>
+        <th className="official-subth" style={invThSubStyle}>អ្នកប្រើ</th>
+        <th className="official-subth" style={invThSubStyle}>លេខសម្គាល់</th>
+        <th className="official-subth" style={invThSubStyle}>លេខតាមចំនួន</th>
+      </tr>
+    </thead>
+  );
+
+  const renderIntro = (probeAttr) => (
+    <div data-probe={probeAttr}>
+      <OfficialSchoolLetterhead
+        isLandscape
+        leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ........................ព.ប.ហ.ណ']}
+      />
+      <div style={{ textAlign: 'center', marginBottom: 8 }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleMain.screenPx }}>បញ្ជីសារពើភ័ណ្ឌសាលា</div>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSub.screenPx }}>ឆ្នាំសិក្សា {academicYearRange}</div>
+      </div>
+    </div>
+  );
+
+  const renderSignature = (probeAttr) => (
+    <div
+      data-probe={probeAttr}
+      className="signature-block avoid-break"
+      style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18, lineHeight: DOC_TYPOGRAPHY.signatureDate.lineHeight }}
+    >
+      <div style={{ width: '46%', textAlign: 'center', paddingTop: 14 }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.motto.screenPx, whiteSpace: 'nowrap' }}>បានឃើញ និងឯកភាព</div>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 6, whiteSpace: 'nowrap' }}>នាយកសាលា</div>
+      </div>
+      <div style={{ width: '46%', textAlign: 'center' }}>
+        <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}</div>
+        <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{fmt(yNum)}</div>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>អ្នកធ្វើតារាង</div>
+      </div>
+    </div>
+  );
+
+  const renderReadOnlyCell = (displayText, align = 'center', colPx = 100, allowWrapOverflow = false, extraStyle = undefined) => {
+    const fit = getLandscapeCellAutoFitStyle(displayText, { colPx, baseFontSize: 13.2, minFontSize: 11.2, allowWrapOverflow });
+    return (
+      <td style={{ ...invTdStyle, ...(fit || {}), textAlign: align, ...extraStyle }}>
+        {displayText}
+      </td>
+    );
+  };
+
+  const renderDataRow = (r, idx, interactive) => {
+    if (!interactive) {
+      return (
+        <tr key={r.id} data-probe-row={idx}>
+          <td style={{ ...invTdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
+          {renderReadOnlyCell(r.category, 'left', 128, true)}
+          {renderReadOnlyCell(r.description, 'left', 190, true)}
+          {renderReadOnlyCell(fmt(r.date), 'center', 94, false, { padding: '4.5px 2px' })}
+          {renderReadOnlyCell(r.location, 'center', 94, true)}
+          {renderReadOnlyCell(r.assetCode, 'center', 132, true)}
+          {renderReadOnlyCell(r.serialCode, 'center', 88, true)}
+          {renderReadOnlyCell(fmt(r.quantity), 'center', 68, false)}
+          {renderReadOnlyCell(fmt(r.priceText), 'right', 68, false)}
+          {renderReadOnlyCell(r.condition, 'center', 88, true)}
+        </tr>
+      );
+    }
+
+    const isEditing = canInline && activeEditingId === r.id;
+    const startEdit = (focus = 'description') => {
+      if (!canInline || isEditing) return;
+      setEditingRowId(r.id);
+      setRowDraft({
+        rowId: r.id,
+        focus,
+        values: {
+          category: r.category || '',
+          description: r.description || '',
+          date: r.date || '',
+          location: r.location || '',
+          assetCode: r.assetCode || '',
+          serialCode: r.serialCode || '',
+          quantity: r.quantity || '',
+          priceText: r.priceText || '',
+          condition: r.condition || ''
+        }
+      });
+    };
+    const setVal = (field, val) =>
+      setRowDraft((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
+    const renderCell = (field, displayText, align = 'center', colPx = 100, allowWrapOverflow = false, extraStyle = undefined) => {
+      const fit = !isEditing
+        ? getLandscapeCellAutoFitStyle(displayText, { colPx, baseFontSize: 13.2, minFontSize: 11.2, allowWrapOverflow })
+        : undefined;
+      return (
+        <td style={{ ...invTdStyle, ...(fit || {}), textAlign: align, padding: isEditing ? '2px 2px' : invTdStyle.padding, ...extraStyle }}>
+          {isEditing && activeDraft ? (
+            <InlineCellInput
+              compact
+              align={align}
+              value={activeDraft.values[field]}
+              onChange={(v) => setVal(field, v)}
+              onEnter={commitEdit}
+              onEscape={closeEdit}
+              autoFocus={activeDraft.focus === field}
+            />
+          ) : (
+            displayText
+          )}
+        </td>
+      );
+    };
+
+    return (
+      <tr
+        key={r.id}
+        onDoubleClick={
+          canInline && !isEditing
+            ? (e) => {
+                const td = e.target.closest ? e.target.closest('td') : null;
+                const colIdx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 2;
+                const fields = ['no', 'category', 'description', 'date', 'location', 'assetCode', 'serialCode', 'quantity', 'priceText', 'condition'];
+                const focus = fields[colIdx] && fields[colIdx] !== 'no' ? fields[colIdx] : 'description';
+                startEdit(focus);
+              }
+            : undefined
+        }
+        title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+        style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
+      >
+        <td style={{ ...invTdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
+        {renderCell('category', r.category, 'left', 128, true)}
+        {renderCell('description', r.description, 'left', 190, true)}
+        {renderCell('date', fmt(r.date), 'center', 94, false, !isEditing ? { padding: '4.5px 2px' } : undefined)}
+        {renderCell('location', r.location, 'center', 94, true)}
+        {renderCell('assetCode', r.assetCode, 'center', 132, true)}
+        {renderCell('serialCode', r.serialCode, 'center', 88, true)}
+        {renderCell('quantity', fmt(r.quantity), 'center', 68, false)}
+        {renderCell('priceText', fmt(r.priceText), 'right', 68, false)}
+        {renderCell('condition', r.condition, 'center', 88, true)}
+        <InlineActionTd
+          show={canInline}
+          isEditing={isEditing}
+          onDone={commitEdit}
+          onDelete={onDeleteRow ? () => onDeleteRow(r) : null}
+        />
+      </tr>
+    );
+  };
+
+  const renderSubtotalRow = (withAction, probeAttr) => (
+    <tr data-probe={probeAttr}>
+      <td colSpan={8} className="official-subtotal-bold" style={{ ...invTdStyle, fontWeight: 700, textAlign: 'center' }}>
+        សរុបសម្ភារៈ ({fmt(items.length)} មុខ)
+      </td>
+      <td className="official-subtotal-bold" style={{ ...invTdStyle, fontWeight: 700, textAlign: 'right' }}>
+        {totalUsdText}
+      </td>
+      <td style={invTdStyle} />
+      <InlineActionBlankTd show={withAction} />
+    </tr>
+  );
 
   return (
-    <div id={id} className="printable-document printable-document-landscape has-logo-watermark" data-orientation="landscape" style={{ background: '#ffffff', color: '#000000', position: 'relative', overflow: 'hidden' }}>
-      {/* Centered washed-out school emblem watermark behind table (visible on Screen, Print & PDF) */}
-      {Array.from({ length: watermarkPageCount }).map((_, pIdx) => (
-        <img
-          key={pIdx}
-          src="/logo-red-watermark.png"
-          alt=""
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            left: '50%',
-            top: pIdx * 740 + 510,
-            transform: 'translate(-50%, -50%)',
-            width: 700,
-            height: 700,
-            objectFit: 'contain',
-            opacity: 1,
-            pointerEvents: 'none',
-            userSelect: 'none',
-            zIndex: 0
-          }}
-        />
-      ))}
-      <div style={{ position: 'relative', zIndex: 1 }}>
-        <OfficialSchoolLetterhead
-          isLandscape
-          leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ........................ព.ប.ហ.ណ']}
-        />
-        <div style={{ textAlign: 'center', marginBottom: 8 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleMain.screenPx }}>បញ្ជីសារពើភ័ណ្ឌសាលា</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSub.screenPx }}>ឆ្នាំសិក្សា {academicYearRange}</div>
-        </div>
-
-        <table
-          className={`official-grid official-grid-compact${canInline ? ' has-inline-action-col' : ''}`}
-          style={{ width: '100%', tableLayout: 'fixed' }}
-        >
-          <colgroup>
-            <col style={{ width: '3.2%' }} />
-            <col style={{ width: '13%' }} />
-            <col style={{ width: '19.3%' }} />
-            <col style={{ width: '9.5%' }} />
-            <col style={{ width: '9.5%' }} />
-            <col style={{ width: '13.5%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '7%' }} />
-            <col style={{ width: '7%' }} />
-            <col style={{ width: '9%' }} />
-            <InlineActionCol show={canInline} width={30} />
-          </colgroup>
-          <thead>
-            <tr>
-              <th rowSpan={2} style={invThStyle}>ល.រ</th>
-              <th rowSpan={2} style={invThStyle}>តាមប្រភេទ</th>
-              <th rowSpan={2} style={invThStyle}>បរិយាយ</th>
-              <th rowSpan={2} style={{ ...invThStyle, whiteSpace: 'nowrap' }}>កាលបរិច្ឆេទ</th>
-              <th colSpan={3} style={invThStyle}>អត្តសញ្ញាណកម្ម</th>
-              <th rowSpan={2} style={invThStyle}>បរិមាណ</th>
-              <th rowSpan={2} style={invThStyle}>តម្លៃសរុប</th>
-              <th rowSpan={2} style={invThStyle}>ស្ថានភាព</th>
-              <InlineActionTh show={canInline} rowSpan={2} width={30} />
-            </tr>
-            <tr>
-              <th className="official-subth" style={invThSubStyle}>អ្នកប្រើ</th>
-              <th className="official-subth" style={invThSubStyle}>លេខសម្គាល់</th>
-              <th className="official-subth" style={invThSubStyle}>លេខតាមចំនួន</th>
-            </tr>
-          </thead>
+    <div style={{ position: 'relative' }}>
+      {/* Hidden DOM Measurement Probe (exact 1023px content width for 1:1 A4 Landscape pagination) */}
+      <div
+        ref={probeRef}
+        className="admin-a4-measure-probe no-print"
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          left: -20000,
+          top: 0,
+          width: CONTENT_W,
+          visibility: 'hidden',
+          pointerEvents: 'none',
+          zIndex: -1,
+          fontFamily: SIEMREAP_FONT,
+          color: '#000000',
+          boxSizing: 'border-box'
+        }}
+      >
+        {renderIntro('intro')}
+        <table className="official-grid official-grid-compact" style={{ width: '100%', tableLayout: 'fixed' }}>
+          {renderColGroup(false)}
+          {renderThead(false, 'thead')}
           <tbody>
-            {items.map((r, idx) => {
-              const isEditing = canInline && activeEditingId === r.id;
-              const startEdit = (focus = 'description') => {
-                if (!canInline || isEditing) return;
-                setEditingRowId(r.id);
-                setRowDraft({
-                  rowId: r.id,
-                  focus,
-                  values: {
-                    category: r.category || '',
-                    description: r.description || '',
-                    date: r.date || '',
-                    location: r.location || '',
-                    assetCode: r.assetCode || '',
-                    serialCode: r.serialCode || '',
-                    quantity: r.quantity || '',
-                    priceText: r.priceText || '',
-                    condition: r.condition || ''
-                  }
-                });
-              };
-              const setVal = (field, val) =>
-                setRowDraft((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
-              const renderCell = (field, displayText, align = 'center', colPx = 100, allowWrapOverflow = false, extraStyle = undefined) => {
-                const fit = !isEditing
-                  ? getLandscapeCellAutoFitStyle(displayText, { colPx, baseFontSize: 13.2, minFontSize: 11.2, allowWrapOverflow })
-                  : undefined;
-                return (
-                <td style={{ ...invTdStyle, ...(fit || {}), textAlign: align, padding: isEditing ? '2px 2px' : invTdStyle.padding, ...extraStyle }}>
-                  {isEditing && activeDraft ? (
-                    <InlineCellInput
-                      compact
-                      align={align}
-                      value={activeDraft.values[field]}
-                      onChange={(v) => setVal(field, v)}
-                      onEnter={commitEdit}
-                      onEscape={closeEdit}
-                      autoFocus={activeDraft.focus === field}
-                    />
-                  ) : (
-                    displayText
-                  )}
-                </td>
-                );
-              };
-              return (
-                <tr
-                  key={r.id}
-                  onDoubleClick={
-                    canInline && !isEditing
-                      ? (e) => {
-                          const td = e.target.closest ? e.target.closest('td') : null;
-                          const colIdx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 2;
-                          const fields = ['no', 'category', 'description', 'date', 'location', 'assetCode', 'serialCode', 'quantity', 'priceText', 'condition'];
-                          const focus = fields[colIdx] && fields[colIdx] !== 'no' ? fields[colIdx] : 'description';
-                          startEdit(focus);
-                        }
-                      : undefined
-                  }
-                  title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
-                  style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
-                >
-                  <td style={{ ...invTdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(idx + 1)}</td>
-                  {renderCell('category', r.category, 'left', 128, true)}
-                  {renderCell('description', r.description, 'left', 190, true)}
-                  {renderCell('date', fmt(r.date), 'center', 94, false, !isEditing ? { padding: '4.5px 2px' } : undefined)}
-                  {renderCell('location', r.location, 'center', 94, true)}
-                  {renderCell('assetCode', r.assetCode, 'center', 132, true)}
-                  {renderCell('serialCode', r.serialCode, 'center', 88, true)}
-                  {renderCell('quantity', fmt(r.quantity), 'center', 68, false)}
-                  {renderCell('priceText', fmt(r.priceText), 'right', 68, false)}
-                  {renderCell('condition', r.condition, 'center', 88, true)}
-                  <InlineActionTd
-                    show={canInline}
-                    isEditing={isEditing}
-                    onDone={commitEdit}
-                    onDelete={onDeleteRow ? () => onDeleteRow(r) : null}
-                  />
-                </tr>
-              );
-            })}
-            <tr>
-              <td colSpan={8} className="official-subtotal-bold" style={{ ...invTdStyle, fontWeight: 700, textAlign: 'center' }}>
-                សរុបសម្ភារៈ ({fmt(items.length)} មុខ)
-              </td>
-              <td className="official-subtotal-bold" style={{ ...invTdStyle, fontWeight: 700, textAlign: 'right' }}>
-                {totalUsdText}
-              </td>
-              <td style={invTdStyle} />
-              <InlineActionBlankTd show={canInline} />
-            </tr>
+            {items.map((r, idx) => renderDataRow(r, idx, false))}
+            {renderSubtotalRow(false, 'subtotal')}
           </tbody>
         </table>
+        {renderSignature('signature')}
+      </div>
 
-        <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18, lineHeight: DOC_TYPOGRAPHY.signatureDate.lineHeight }}>
-          <div style={{ width: '46%', textAlign: 'center', paddingTop: 14 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.motto.screenPx, whiteSpace: 'nowrap' }}>បានឃើញ និងឯកភាព</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 6, whiteSpace: 'nowrap' }}>នាយកសាលា</div>
-          </div>
-          <div style={{ width: '46%', textAlign: 'center' }}>
-            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}</div>
-            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{fmt(yNum)}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>អ្នកធ្វើតារាង</div>
-          </div>
-        </div>
+      {/* Discrete A4 Landscape Sheets (1123x794px): 1 Sheet = Exactly 1 Centered School Watermark Logo */}
+      <div
+        id={id}
+        className="admin-multi-page-wrapper"
+        data-orientation="landscape"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 18
+        }}
+      >
+        {pagePlan.map((page, pageIdx) => {
+          const slice = items.slice(page.startIdx, page.endIdx);
+          const hasTable = slice.length > 0 || page.showSubtotal || page.showIntro;
+          return (
+            <div
+              key={`school-inv-p-${pageIdx}`}
+              className="admin-a4-page-sheet has-logo-watermark"
+              data-orientation="landscape"
+              style={{
+                width: PAGE_W,
+                minWidth: PAGE_W,
+                maxWidth: PAGE_W,
+                height: PAGE_H,
+                minHeight: PAGE_H,
+                background: '#ffffff',
+                color: '#000000',
+                position: 'relative',
+                overflow: 'hidden',
+                padding: `${PAD_TOP}px ${PAD_X}px ${PAD_BOTTOM}px ${PAD_X}px`,
+                boxSizing: 'border-box',
+                fontFamily: SIEMREAP_FONT,
+                boxShadow: '0 10px 30px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06)',
+                borderRadius: 2
+              }}
+            >
+              {/* Exactly 1 centered washed-out school emblem watermark per A4 Landscape sheet */}
+              <img
+                src="/logo-red-watermark.png"
+                alt=""
+                aria-hidden="true"
+                loading="eager"
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '50%',
+                  transform: 'translate(-50%, -50%)',
+                  width: 540,
+                  height: 540,
+                  objectFit: 'contain',
+                  opacity: 1,
+                  pointerEvents: 'none',
+                  userSelect: 'none',
+                  zIndex: 0
+                }}
+              />
+              <div style={{ position: 'relative', zIndex: 1 }}>
+                {page.showIntro && renderIntro()}
+                {hasTable && (
+                  <table
+                    className={`official-grid official-grid-compact${canInline ? ' has-inline-action-col' : ''}`}
+                    style={{ width: '100%', tableLayout: 'fixed' }}
+                  >
+                    {renderColGroup(canInline)}
+                    {renderThead(canInline)}
+                    <tbody>
+                      {slice.map((r, localIdx) => renderDataRow(r, page.startIdx + localIdx, true))}
+                      {page.showSubtotal && renderSubtotalRow(canInline)}
+                    </tbody>
+                  </table>
+                )}
+                {page.showSignature && renderSignature()}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
 // ============================================================================
-// DOCUMENT 2: CLASSROOM INVENTORY (4 GRADES, A4 PORTRAIT)
+// DOCUMENT 2: CLASSROOM INVENTORY (4 GRADES, DISCRETE A4 PORTRAIT 794x1123 — 1 Logo per Sheet)
 // ============================================================================
 function OfficialClassInventoryDoc({
   id,
@@ -438,8 +736,20 @@ function OfficialClassInventoryDoc({
   onInlineSaveRow = null,
   onDeleteRow = null
 }) {
+  const PAGE_W = 794;
+  const PAGE_H = 1123;
+  const PAD_TOP = 48;
+  const PAD_BOTTOM = 46;
+  const PAD_X = 46;
+  const CONTENT_W = PAGE_W - PAD_X * 2; // 702px
+  const USABLE_H = PAGE_H - PAD_TOP - PAD_BOTTOM - 12; // 1017px with safety buffer
+
   const [editingRowId, setEditingRowId] = useState(null);
   const [rowDraft, setRowDraft] = useState(null);
+  const probeRef = useRef(null);
+  const [pagePlan, setPagePlan] = useState(() => buildFallbackInventoryPages(items.length, 22, 28, false));
+  const [measureTick, setMeasureTick] = useState(0);
+
   const fmt = (v) => (useKhmerNumerals ? toKhmerDigits(v) : String(v ?? ''));
   const yNum = parseInt(String(activeYear || '2026'), 10) || 2026;
   const beStr = fmt(getBuddhistEra(yNum));
@@ -461,155 +771,309 @@ function OfficialClassInventoryDoc({
     closeEdit();
   };
 
+  useEffect(() => {
+    let cancelled = false;
+    if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) setMeasureTick((t) => t + 1);
+      });
+    }
+    const timer = setTimeout(() => {
+      if (!cancelled) setMeasureTick((t) => t + 1);
+    }, 120);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const probe = probeRef.current;
+    if (!probe) return;
+    const introEl = probe.querySelector('[data-probe="intro"]');
+    const theadEl = probe.querySelector('[data-probe="thead"]');
+    const rowEls = Array.from(probe.querySelectorAll('tr[data-probe-row]'));
+    const sigEl = probe.querySelector('[data-probe="signature"]');
+
+    const introH = introEl ? Math.ceil(introEl.getBoundingClientRect().height) : 0;
+    const theadH = theadEl ? Math.ceil(theadEl.getBoundingClientRect().height) : 0;
+    if (theadH <= 0) return;
+
+    const rowHeights = rowEls.map((tr) => Math.ceil(tr.getBoundingClientRect().height));
+    const sigH = sigEl ? Math.ceil(sigEl.getBoundingClientRect().height) + 22 : 118;
+
+    const nextPlan = paginateMeasuredInventoryRows({
+      totalCount: items.length,
+      introH,
+      theadH,
+      rowHeights,
+      subtotalH: 0,
+      sigH,
+      usableH: USABLE_H
+    });
+
+    const sig = nextPlan.map((p) => `${p.startIdx}-${p.endIdx}-${p.showSignature ? 1 : 0}`).join('|');
+    setPagePlan((prev) => {
+      const prevSig = prev.map((p) => `${p.startIdx}-${p.endIdx}-${p.showSignature ? 1 : 0}`).join('|');
+      return prevSig === sig ? prev : nextPlan;
+    });
+  }, [items, gradeLabel, academicYearRange, useKhmerNumerals, measureTick, USABLE_H]);
+
+  const renderColGroup = (withAction) => (
+    <colgroup>
+      <col style={{ width: '10%' }} />
+      <col style={{ width: '50%' }} />
+      <col style={{ width: '20%' }} />
+      <col style={{ width: '20%' }} />
+      <InlineActionCol show={withAction} width={30} />
+    </colgroup>
+  );
+
+  const renderThead = (withAction, probeAttr) => (
+    <thead data-probe={probeAttr}>
+      <tr>
+        <th style={{ ...thStyle, fontSize: 12.2, padding: '6px 4px' }}>ល.រ</th>
+        <th style={{ ...thStyle, fontSize: 12.2, padding: '6px 4px' }}>ឈ្មោះសម្ភារៈ</th>
+        <th style={{ ...thStyle, fontSize: 12.2, padding: '6px 4px' }}>ចំនួន</th>
+        <th style={{ ...thStyle, fontSize: 12.2, padding: '6px 4px' }}>ផ្សេងៗ</th>
+        <InlineActionTh show={withAction} width={30} />
+      </tr>
+    </thead>
+  );
+
+  const renderIntro = (probeAttr) => (
+    <div data-probe={probeAttr}>
+      <OfficialSchoolLetterhead
+        isLandscape={false}
+        leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ........................ព.ប.ហ.ណ']}
+      />
+      <div style={{ textAlign: 'center', marginBottom: 8 }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleMain.screenPx }}>បញ្ជីសារពើភ័ណ្ឌ</div>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSub.screenPx }}>ឆ្នាំសិក្សា {academicYearRange}</div>
+      </div>
+      <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSchool.screenPx, marginBottom: 6 }}>{gradeLabel}</div>
+    </div>
+  );
+
+  const renderSignature = (probeAttr) => (
+    <div
+      data-probe={probeAttr}
+      className="signature-block avoid-break"
+      style={{ display: 'flex', justifyContent: 'space-between', marginTop: 22, lineHeight: DOC_TYPOGRAPHY.signatureDate.lineHeight }}
+    >
+      <div style={{ width: '48%', textAlign: 'center', paddingTop: 14 }}>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.motto.screenPx, whiteSpace: 'nowrap' }}>បានឃើញ និងឯកភាព</div>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 6, whiteSpace: 'nowrap' }}>នាយកសាលា</div>
+      </div>
+      <div style={{ width: '48%', textAlign: 'center' }}>
+        <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}</div>
+        <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{fmt(yNum)}</div>
+        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>គ្រូបន្ទុកថ្នាក់</div>
+      </div>
+    </div>
+  );
+
+  const renderDataRow = (r, idx, interactive) => {
+    if (!interactive) {
+      return (
+        <tr key={r.id} data-probe-row={idx}>
+          <td style={{ ...tdStyle, fontSize: 12.6, padding: '5px 6px', textAlign: 'center' }}>{fmt(idx + 1)}</td>
+          <td style={{ ...tdStyle, fontSize: 12.6, padding: '5px 6px', textAlign: 'left' }}>{r.name}</td>
+          <td style={{ ...tdStyle, fontSize: 12.6, padding: '5px 6px', textAlign: 'center' }}>{fmt(r.quantity)}</td>
+          <td style={{ ...tdStyle, fontSize: 12.6, padding: '5px 6px', textAlign: 'center' }}>{r.note}</td>
+        </tr>
+      );
+    }
+
+    const isEditing = canInline && activeEditingId === r.id;
+    const startEdit = (focus = 'name') => {
+      if (!canInline || isEditing) return;
+      setEditingRowId(r.id);
+      setRowDraft({
+        rowId: r.id,
+        focus,
+        values: { name: r.name || '', quantity: r.quantity || '', note: r.note || '' }
+      });
+    };
+    const setVal = (field, val) =>
+      setRowDraft((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
+    return (
+      <tr
+        key={r.id}
+        onDoubleClick={
+          canInline && !isEditing
+            ? (e) => {
+                const td = e.target.closest ? e.target.closest('td') : null;
+                const colIdx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
+                const fields = ['no', 'name', 'quantity', 'note'];
+                const focus = fields[colIdx] && fields[colIdx] !== 'no' ? fields[colIdx] : 'name';
+                startEdit(focus);
+              }
+            : undefined
+        }
+        title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
+        style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
+      >
+        <td style={{ ...tdStyle, fontSize: 12.6, padding: '5px 6px', textAlign: 'center' }}>{fmt(idx + 1)}</td>
+        <td style={{ ...tdStyle, fontSize: 12.6, padding: isEditing ? '3px 4px' : '5px 6px', textAlign: 'left' }}>
+          {isEditing && activeDraft ? (
+            <InlineCellInput
+              align="left"
+              value={activeDraft.values.name}
+              onChange={(v) => setVal('name', v)}
+              onEnter={commitEdit}
+              onEscape={closeEdit}
+              autoFocus={activeDraft.focus === 'name'}
+            />
+          ) : (
+            r.name
+          )}
+        </td>
+        <td style={{ ...tdStyle, fontSize: 12.6, padding: isEditing ? '3px 4px' : '5px 6px', textAlign: 'center' }}>
+          {isEditing && activeDraft ? (
+            <InlineCellInput
+              align="center"
+              value={activeDraft.values.quantity}
+              onChange={(v) => setVal('quantity', v)}
+              onEnter={commitEdit}
+              onEscape={closeEdit}
+              autoFocus={activeDraft.focus === 'quantity'}
+            />
+          ) : (
+            fmt(r.quantity)
+          )}
+        </td>
+        <td style={{ ...tdStyle, fontSize: 12.6, padding: isEditing ? '3px 4px' : '5px 6px', textAlign: 'center' }}>
+          {isEditing && activeDraft ? (
+            <InlineCellInput
+              align="center"
+              value={activeDraft.values.note}
+              onChange={(v) => setVal('note', v)}
+              onEnter={commitEdit}
+              onEscape={closeEdit}
+              autoFocus={activeDraft.focus === 'note'}
+            />
+          ) : (
+            r.note
+          )}
+        </td>
+        <InlineActionTd
+          show={canInline}
+          isEditing={isEditing}
+          onDone={commitEdit}
+          onDelete={onDeleteRow ? () => onDeleteRow(r) : null}
+        />
+      </tr>
+    );
+  };
+
   return (
-    <div id={id} className="printable-document has-logo-watermark" data-orientation="portrait" style={{ background: '#ffffff', color: '#000000', position: 'relative', overflow: 'hidden' }}>
-      {/* Centered washed-out school emblem watermark behind table (visible on Screen, Print & PDF) */}
-      <img
-        src="/logo-red-watermark.png"
-        alt=""
+    <div style={{ position: 'relative' }}>
+      {/* Hidden DOM Measurement Probe (exact 702px content width for 1:1 A4 Portrait pagination) */}
+      <div
+        ref={probeRef}
+        className="admin-a4-measure-probe no-print"
         aria-hidden="true"
         style={{
-          position: 'absolute',
-          left: '50%',
-          top: '46.5%',
-          transform: 'translate(-50%, -50%)',
-          width: 740,
-          height: 740,
-          objectFit: 'contain',
-          opacity: 1,
+          position: 'fixed',
+          left: -20000,
+          top: 0,
+          width: CONTENT_W,
+          visibility: 'hidden',
           pointerEvents: 'none',
-          userSelect: 'none',
-          zIndex: 0
+          zIndex: -1,
+          fontFamily: SIEMREAP_FONT,
+          color: '#000000',
+          boxSizing: 'border-box'
         }}
-      />
-      <div style={{ position: 'relative', zIndex: 1 }}>
-        <OfficialSchoolLetterhead
-          isLandscape={false}
-          leftLines={['មន្ទីរធម្មការ និងសាសនាខេត្តកំពង់ចាម', 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង', 'ក្រុងកំពង់ចាម', 'លេខ........................ព.ប.ហ.ណ']}
-        />
-        <div style={{ textAlign: 'center', marginBottom: 8 }}>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleMain.screenPx }}>បញ្ជីសារពើភ័ណ្ឌ</div>
-          <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSub.screenPx }}>ឆ្នាំសិក្សា {academicYearRange}</div>
-        </div>
-        <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.titleSchool.screenPx, marginBottom: 6 }}>{gradeLabel}</div>
-
-        <table
-          className={`official-grid new-module-print-table${canInline ? ' has-inline-action-col' : ''}`}
-          style={{ width: '100%', tableLayout: 'fixed' }}
-        >
-          <colgroup>
-            <col style={{ width: '10%' }} />
-            <col style={{ width: '50%' }} />
-            <col style={{ width: '20%' }} />
-            <col style={{ width: '20%' }} />
-            <InlineActionCol show={canInline} width={30} />
-          </colgroup>
-          <thead>
-            <tr>
-              <th style={{ ...thStyle, fontSize: 12.2, padding: '6px 4px' }}>ល.រ</th>
-              <th style={{ ...thStyle, fontSize: 12.2, padding: '6px 4px' }}>ឈ្មោះសម្ភារៈ</th>
-              <th style={{ ...thStyle, fontSize: 12.2, padding: '6px 4px' }}>ចំនួន</th>
-              <th style={{ ...thStyle, fontSize: 12.2, padding: '6px 4px' }}>ផ្សេងៗ</th>
-              <InlineActionTh show={canInline} width={30} />
-            </tr>
-          </thead>
+      >
+        {renderIntro('intro')}
+        <table className="official-grid new-module-print-table" style={{ width: '100%', tableLayout: 'fixed' }}>
+          {renderColGroup(false)}
+          {renderThead(false, 'thead')}
           <tbody>
-            {items.map((r, idx) => {
-              const isEditing = canInline && activeEditingId === r.id;
-              const startEdit = (focus = 'name') => {
-                if (!canInline || isEditing) return;
-                setEditingRowId(r.id);
-                setRowDraft({
-                  rowId: r.id,
-                  focus,
-                  values: { name: r.name || '', quantity: r.quantity || '', note: r.note || '' }
-                });
-              };
-              const setVal = (field, val) =>
-                setRowDraft((prev) => (prev ? { ...prev, values: { ...prev.values, [field]: val } } : prev));
-              return (
-                <tr
-                  key={r.id}
-                  onDoubleClick={
-                    canInline && !isEditing
-                      ? (e) => {
-                          const td = e.target.closest ? e.target.closest('td') : null;
-                          const colIdx = td ? Array.prototype.indexOf.call(td.parentNode.children, td) : 1;
-                          const fields = ['no', 'name', 'quantity', 'note'];
-                          const focus = fields[colIdx] && fields[colIdx] !== 'no' ? fields[colIdx] : 'name';
-                          startEdit(focus);
-                        }
-                      : undefined
-                  }
-                  title={canInline && !isEditing ? 'ចុចពីរដងដើម្បីកែជួរនេះ' : undefined}
-                  style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
-                >
-                  <td style={{ ...tdStyle, fontSize: 12.6, padding: '5px 6px', textAlign: 'center' }}>{fmt(idx + 1)}</td>
-                  <td style={{ ...tdStyle, fontSize: 12.6, padding: isEditing ? '3px 4px' : '5px 6px', textAlign: 'left' }}>
-                    {isEditing && activeDraft ? (
-                      <InlineCellInput
-                        align="left"
-                        value={activeDraft.values.name}
-                        onChange={(v) => setVal('name', v)}
-                        onEnter={commitEdit}
-                        onEscape={closeEdit}
-                        autoFocus={activeDraft.focus === 'name'}
-                      />
-                    ) : (
-                      r.name
-                    )}
-                  </td>
-                  <td style={{ ...tdStyle, fontSize: 12.6, padding: isEditing ? '3px 4px' : '5px 6px', textAlign: 'center' }}>
-                    {isEditing && activeDraft ? (
-                      <InlineCellInput
-                        align="center"
-                        value={activeDraft.values.quantity}
-                        onChange={(v) => setVal('quantity', v)}
-                        onEnter={commitEdit}
-                        onEscape={closeEdit}
-                        autoFocus={activeDraft.focus === 'quantity'}
-                      />
-                    ) : (
-                      fmt(r.quantity)
-                    )}
-                  </td>
-                  <td style={{ ...tdStyle, fontSize: 12.6, padding: isEditing ? '3px 4px' : '5px 6px', textAlign: 'center' }}>
-                    {isEditing && activeDraft ? (
-                      <InlineCellInput
-                        align="center"
-                        value={activeDraft.values.note}
-                        onChange={(v) => setVal('note', v)}
-                        onEnter={commitEdit}
-                        onEscape={closeEdit}
-                        autoFocus={activeDraft.focus === 'note'}
-                      />
-                    ) : (
-                      r.note
-                    )}
-                  </td>
-                  <InlineActionTd
-                    show={canInline}
-                    isEditing={isEditing}
-                    onDone={commitEdit}
-                    onDelete={onDeleteRow ? () => onDeleteRow(r) : null}
-                  />
-                </tr>
-              );
-            })}
+            {items.map((r, idx) => renderDataRow(r, idx, false))}
           </tbody>
         </table>
+        {renderSignature('signature')}
+      </div>
 
-        <div className="signature-block avoid-break" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 22, lineHeight: DOC_TYPOGRAPHY.signatureDate.lineHeight }}>
-          <div style={{ width: '48%', textAlign: 'center', paddingTop: 14 }}>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.motto.screenPx, whiteSpace: 'nowrap' }}>បានឃើញ និងឯកភាព</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 6, whiteSpace: 'nowrap' }}>នាយកសាលា</div>
-          </div>
-          <div style={{ width: '48%', textAlign: 'center' }}>
-            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ថ្ងៃ................ ខែ........... ឆ្នាំ{zodiac} {sak} ព.ស.{beStr}</div>
-            <div style={{ ...getDottedBlankStyle('meta'), whiteSpace: 'nowrap' }}>ត្រូវនឹងថ្ងៃទី.......... ខែ.......... ឆ្នាំ{fmt(yNum)}</div>
-            <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: DOC_TYPOGRAPHY.signatureTitle.screenPx, marginTop: 4, whiteSpace: 'nowrap' }}>គ្រូបន្ទុកថ្នាក់</div>
-          </div>
-        </div>
+      {/* Discrete A4 Portrait Sheets (794x1123px): 1 Sheet = Exactly 1 Centered School Watermark Logo */}
+      <div
+        id={id}
+        className="admin-multi-page-wrapper"
+        data-orientation="portrait"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 18
+        }}
+      >
+        {pagePlan.map((page, pageIdx) => {
+          const slice = items.slice(page.startIdx, page.endIdx);
+          const hasTable = slice.length > 0 || page.showIntro;
+          return (
+            <div
+              key={`class-inv-p-${pageIdx}`}
+              className="admin-a4-page-sheet has-logo-watermark"
+              data-orientation="portrait"
+              style={{
+                width: PAGE_W,
+                minWidth: PAGE_W,
+                maxWidth: PAGE_W,
+                height: PAGE_H,
+                minHeight: PAGE_H,
+                background: '#ffffff',
+                color: '#000000',
+                position: 'relative',
+                overflow: 'hidden',
+                padding: `${PAD_TOP}px ${PAD_X}px ${PAD_BOTTOM}px ${PAD_X}px`,
+                boxSizing: 'border-box',
+                fontFamily: SIEMREAP_FONT,
+                boxShadow: '0 10px 30px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06)',
+                borderRadius: 2
+              }}
+            >
+              {/* Exactly 1 centered washed-out school emblem watermark per A4 Portrait sheet */}
+              <img
+                src="/logo-red-watermark.png"
+                alt=""
+                aria-hidden="true"
+                loading="eager"
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  top: '50%',
+                  transform: 'translate(-50%, -50%)',
+                  width: 580,
+                  height: 580,
+                  objectFit: 'contain',
+                  opacity: 1,
+                  pointerEvents: 'none',
+                  userSelect: 'none',
+                  zIndex: 0
+                }}
+              />
+              <div style={{ position: 'relative', zIndex: 1 }}>
+                {page.showIntro && renderIntro()}
+                {hasTable && (
+                  <table
+                    className={`official-grid new-module-print-table${canInline ? ' has-inline-action-col' : ''}`}
+                    style={{ width: '100%', tableLayout: 'fixed' }}
+                  >
+                    {renderColGroup(canInline)}
+                    {renderThead(canInline)}
+                    <tbody>
+                      {slice.map((r, localIdx) => renderDataRow(r, page.startIdx + localIdx, true))}
+                    </tbody>
+                  </table>
+                )}
+                {page.showSignature && renderSignature()}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
