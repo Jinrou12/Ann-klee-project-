@@ -523,15 +523,26 @@ export default function InternalRulesDocument({
     const blockEls = probe.querySelectorAll('[data-probe-block]');
     if (!headerEl || !closingEl || blockEls.length !== blocks.length) return;
 
-    const headerH = Math.ceil(headerEl.getBoundingClientRect().height);
-    const closingH = Math.ceil(closingEl.getBoundingClientRect().height);
+    const probeRectW = probe.getBoundingClientRect().width;
+    const probeScale = probe.offsetWidth > 0 && probeRectW > 0 ? probeRectW / probe.offsetWidth : 1;
+    const measureUnscaledH = (el) => {
+      if (!el) return 0;
+      const rectH = el.getBoundingClientRect().height;
+      if (probeScale > 0.05 && Math.abs(probeScale - 1) > 0.01 && rectH > 0) {
+        return rectH / probeScale;
+      }
+      return el.offsetHeight || rectH;
+    };
+
+    const headerH = Math.ceil(measureUnscaledH(headerEl));
+    const closingH = Math.ceil(measureUnscaledH(closingEl));
     if (headerH <= 0) return;
 
     const heights = Array.from(blockEls).map((el) => {
       const cs = window.getComputedStyle(el);
       const mt = parseFloat(cs.marginTop) || 0;
       const mb = parseFloat(cs.marginBottom) || 0;
-      return Math.ceil(el.getBoundingClientRect().height + mt + mb);
+      return Math.ceil(measureUnscaledH(el) + mt + mb);
     });
 
     const pages = [];

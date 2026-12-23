@@ -393,13 +393,24 @@ function OfficialSchoolInventoryDoc({
     const subEl = probe.querySelector('tr[data-probe="subtotal"]');
     const sigEl = probe.querySelector('[data-probe="signature"]');
 
-    const introH = introEl ? Math.ceil(introEl.getBoundingClientRect().height) : 0;
-    const theadH = theadEl ? Math.ceil(theadEl.getBoundingClientRect().height) : 0;
+    const probeRectW = probe.getBoundingClientRect().width;
+    const probeScale = probe.offsetWidth > 0 && probeRectW > 0 ? probeRectW / probe.offsetWidth : 1;
+    const measureUnscaledH = (el) => {
+      if (!el) return 0;
+      const rectH = el.getBoundingClientRect().height;
+      if (probeScale > 0.05 && Math.abs(probeScale - 1) > 0.01 && rectH > 0) {
+        return Math.ceil(rectH / probeScale);
+      }
+      return Math.ceil(el.offsetHeight || rectH);
+    };
+
+    const introH = measureUnscaledH(introEl);
+    const theadH = measureUnscaledH(theadEl);
     if (theadH <= 0) return;
 
-    const rowHeights = rowEls.map((tr) => Math.ceil(tr.getBoundingClientRect().height));
-    const subtotalH = subEl ? Math.ceil(subEl.getBoundingClientRect().height) : 30;
-    const sigH = sigEl ? Math.ceil(sigEl.getBoundingClientRect().height) + 18 : 112;
+    const rowHeights = rowEls.map((tr) => measureUnscaledH(tr));
+    const subtotalH = subEl ? measureUnscaledH(subEl) : 30;
+    const sigH = sigEl ? measureUnscaledH(sigEl) + 18 : 112;
 
     const nextPlan = paginateMeasuredInventoryRows({
       totalCount: items.length,
@@ -795,12 +806,23 @@ function OfficialClassInventoryDoc({
     const rowEls = Array.from(probe.querySelectorAll('tr[data-probe-row]'));
     const sigEl = probe.querySelector('[data-probe="signature"]');
 
-    const introH = introEl ? Math.ceil(introEl.getBoundingClientRect().height) : 0;
-    const theadH = theadEl ? Math.ceil(theadEl.getBoundingClientRect().height) : 0;
+    const probeRectW = probe.getBoundingClientRect().width;
+    const probeScale = probe.offsetWidth > 0 && probeRectW > 0 ? probeRectW / probe.offsetWidth : 1;
+    const measureUnscaledH = (el) => {
+      if (!el) return 0;
+      const rectH = el.getBoundingClientRect().height;
+      if (probeScale > 0.05 && Math.abs(probeScale - 1) > 0.01 && rectH > 0) {
+        return Math.ceil(rectH / probeScale);
+      }
+      return Math.ceil(el.offsetHeight || rectH);
+    };
+
+    const introH = measureUnscaledH(introEl);
+    const theadH = measureUnscaledH(theadEl);
     if (theadH <= 0) return;
 
-    const rowHeights = rowEls.map((tr) => Math.ceil(tr.getBoundingClientRect().height));
-    const sigH = sigEl ? Math.ceil(sigEl.getBoundingClientRect().height) + 22 : 118;
+    const rowHeights = rowEls.map((tr) => measureUnscaledH(tr));
+    const sigH = sigEl ? measureUnscaledH(sigEl) + 22 : 118;
 
     const nextPlan = paginateMeasuredInventoryRows({
       totalCount: items.length,
