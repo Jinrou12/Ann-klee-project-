@@ -58,6 +58,8 @@ import {
   OBJECT_COLOR_SWATCHES,
   FLOWER_VARIANTS,
   DOOR_VARIANTS,
+  CLASSROOM_OBJECT_3D_CATALOG,
+  getClassroomObject3dMeta,
   STUDENT_NAME_FONTS,
   STUDENT_NAME_SIZES,
   PALETTE_ITEMS,
@@ -72,6 +74,7 @@ import {
   generateDeskGridForRoom,
   analyzeDeskGrid,
   autoBalanceDesksToRoom,
+  autoBalanceSelectedDesks,
   convertRoomOrientation,
   hydrateRoomWithLatestStudents,
   buildPublicSeatingUrl,
@@ -606,21 +609,31 @@ function RoomStyleDecorOverlay({ decor, accentColor = '#292524' }) {
   if (decor === 'brass-corners') {
     const base = {
       position: 'absolute',
-      width: 20,
-      height: 20,
-      backgroundColor: '#d4a64a',
-      backgroundImage: 'linear-gradient(135deg, #f6e2a1 0%, #b88936 100%)',
-      border: '1.4px solid #6b4714',
+      width: 14,
+      height: 14,
+      backgroundColor: '#d9b17c',
+      backgroundImage: 'linear-gradient(135deg, #f3dcaf 0%, #b58246 100%)',
+      border: '1.3px solid #7c4f24',
       zIndex: 6,
       pointerEvents: 'none',
-      boxShadow: '0 2px 4px rgba(0,0,0,0.22)'
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      boxShadow: '0 1px 3px rgba(60,34,12,0.22)'
+    };
+    const rivet = {
+      width: 4.5,
+      height: 4.5,
+      borderRadius: '50%',
+      backgroundColor: '#926230',
+      border: '0.8px solid #f7e4bc'
     };
     return (
       <>
-        <span style={{ ...base, top: -2, left: -2, borderRadius: '10px 0 6px 0' }} />
-        <span style={{ ...base, top: -2, right: -2, borderRadius: '0 10px 0 6px' }} />
-        <span style={{ ...base, bottom: -2, left: -2, borderRadius: '0 6px 0 10px' }} />
-        <span style={{ ...base, bottom: -2, right: -2, borderRadius: '6px 0 10px 0' }} />
+        <span style={{ ...base, top: -1, left: -1, borderRadius: '11px 0 5px 0' }}><span style={rivet} /></span>
+        <span style={{ ...base, top: -1, right: -1, borderRadius: '0 11px 0 5px' }}><span style={rivet} /></span>
+        <span style={{ ...base, bottom: -1, left: -1, borderRadius: '0 5px 0 11px' }}><span style={rivet} /></span>
+        <span style={{ ...base, bottom: -1, right: -1, borderRadius: '5px 0 11px 0' }}><span style={rivet} /></span>
       </>
     );
   }
@@ -1037,7 +1050,9 @@ function ClassroomObjectVisual({
     const outerBottomBorder =
       !isSelected && isClay3d
         ? `5px solid ${frameBorderColor}`
-        : outerSideBorder;
+        : !isSelected && isSculpted3d
+          ? `3px solid ${frameBorderColor}`
+          : outerSideBorder;
 
     const outerShadow = isSelected
       ? '0 0 0 3px rgba(37, 99, 235, 0.25), 0 4px 12px rgba(71, 60, 51, 0.14)'
@@ -1063,6 +1078,7 @@ function ClassroomObjectVisual({
           width: '100%',
           height: '100%',
           backgroundColor: spec.deskOuterBg,
+          backgroundImage: spec.deskOuterGrad || undefined,
           borderTop: outerSideBorder,
           borderLeft: outerSideBorder,
           borderRight: outerSideBorder,
@@ -1426,7 +1442,7 @@ function ClassroomObjectVisual({
                   borderLeft: seatBorderSide,
                   borderRight: seatBorderSide,
                   borderBottom: seatBorderBottom,
-                  background: isHighlighted
+                  backgroundColor: isHighlighted
                     ? '#fef2f2'
                     : isSeatTargeted
                       ? '#eff6ff'
@@ -1437,6 +1453,10 @@ function ClassroomObjectVisual({
                           : isSketchStyle
                             ? '#faf6ee'
                             : '#f9f6f0',
+                  backgroundImage:
+                    !isHighlighted && !isSeatTargeted && hasStudent && spec.seatBgGrad
+                      ? spec.seatBgGrad
+                      : undefined,
                   boxShadow: isHighlighted
                     ? '0 0 0 3px rgba(220,38,38,0.22)'
                     : isSeatTargeted
@@ -1588,8 +1608,18 @@ function ClassroomObjectVisual({
                               fontSize: idFontSize,
                               fontWeight: 700,
                               color: isHighlighted ? '#b91c1c' : isDarkCard ? '#e2c49c' : '#475569',
-                              background: isHighlighted ? '#fee2e2' : isDarkCard ? '#2e2018' : '#f1f5f9',
-                              border: `1px solid ${isHighlighted ? '#fca5a5' : isDarkCard ? '#6e4c34' : '#e2e8f0'}`,
+                              background: isHighlighted
+                                ? '#fee2e2'
+                                : isDarkCard
+                                  ? '#2e2018'
+                                  : spec.idPillBg || '#f1f5f9',
+                              border: `1px solid ${
+                                isHighlighted
+                                  ? '#fca5a5'
+                                  : isDarkCard
+                                    ? '#6e4c34'
+                                    : spec.idPillBorder || '#e2e8f0'
+                              }`,
                               borderRadius: 4,
                               padding: '0px 5px',
                               lineHeight: 1.26,
@@ -1649,6 +1679,75 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'teacher_desk') {
+    const ai3dMeta = getClassroomObject3dMeta('teacher_desk', item.variant);
+    if (ai3dMeta) {
+      const boxW = Math.max(24, Number(item.w) || 150);
+      const boxH = Math.max(24, Number(item.h) || 84);
+      const drawH = boxW / boxH > ai3dMeta.aspect ? boxH : Math.round(boxW / ai3dMeta.aspect);
+      const drawW = boxW / boxH > ai3dMeta.aspect ? Math.round(boxH * ai3dMeta.aspect) : boxW;
+      const showPill = item.showLabel !== false && Boolean(String(item.label || '').trim() || room.teacherName);
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'visible',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(37,99,235,0.62))'
+              : 'drop-shadow(0 2px 3px rgba(71,60,51,0.16))'
+          }}
+        >
+          <img
+            src={ai3dMeta.img}
+            alt={item.label || ai3dMeta.label}
+            width={drawW}
+            height={drawH}
+            crossOrigin="anonymous"
+            draggable={false}
+            style={{
+              width: drawW,
+              height: drawH,
+              display: 'block',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+          {showPill && (
+            <div
+              style={{
+                position: 'absolute',
+                bottom: -6,
+                left: '50%',
+                transform: `translateX(-50%) rotate(${-rot}deg)`,
+                background: 'rgba(255, 252, 245, 0.94)',
+                border: '1px solid rgba(180, 134, 72, 0.65)',
+                borderRadius: 999,
+                padding: '1px 7px',
+                textAlign: 'center',
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                boxShadow: '0 1px 2px rgba(71,60,51,0.14)',
+                lineHeight: 1.55
+              }}
+            >
+              <span style={{ fontFamily: MOUL_FONT, fontSize: 8.6, color: '#3b2612' }}>
+                {item.label || 'តុគ្រូ'}
+              </span>
+              {room.teacherName ? (
+                <span style={{ fontFamily: SIEMREAP_FONT, fontSize: 8.2, fontWeight: 700, color: '#5c4028', marginLeft: 4 }}>
+                  • {room.teacherName}
+                </span>
+              ) : null}
+            </div>
+          )}
+        </div>
+      );
+    }
+
     // Exact Reference Image 1 & 2 Front-Facing Illustrated Teacher Desk + Slate Chair + Potted Plant & Books!
     const useCustomWood = item.color && !['#92400e', '#d5a86e', '#d97706'].includes(item.color);
     const deskFrontFill = useCustomWood ? accent : '#dfba88';
@@ -1737,8 +1836,75 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'whiteboard') {
+    const ai3dMeta = getClassroomObject3dMeta('whiteboard', item.variant);
+    if (ai3dMeta) {
+      const boxW = Math.max(60, Number(item.w) || 320);
+      const boxH = Math.max(36, Number(item.h) || 66);
+      const isTallBoard = boxH >= 48;
+      const showLabel = item.showLabel !== false && Boolean(String(item.label || 'ក្ដារខៀន').trim());
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxSizing: 'border-box',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(37,99,235,0.62))'
+              : 'drop-shadow(0 2px 4px rgba(71,60,51,0.18))'
+          }}
+        >
+          <img
+            src={ai3dMeta.img}
+            alt={item.label || ai3dMeta.label}
+            width={boxW}
+            height={boxH}
+            crossOrigin="anonymous"
+            draggable={false}
+            style={{
+              width: boxW,
+              height: boxH,
+              display: 'block',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+          {showLabel && (
+            <span
+              style={{
+                position: 'absolute',
+                left: '50%',
+                top: '46%',
+                transform: 'translate(-50%, -50%)',
+                fontFamily: MOUL_FONT,
+                fontSize: isTallBoard ? 15 : 10.5,
+                letterSpacing: 0.6,
+                color: ai3dMeta.isLightSurface ? '#1e293b' : '#ffffff',
+                textShadow: ai3dMeta.isLightSurface
+                  ? '0 1px 0 rgba(255,255,255,0.85)'
+                  : '0 1px 2px rgba(0,0,0,0.45)',
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none'
+              }}
+            >
+              {item.label || 'ក្ដារខៀន'}
+            </span>
+          )}
+        </div>
+      );
+    }
+
     const useCustomBoardColor = item.color && item.color !== '#15803d' && item.color !== '#2d5a43';
     const boardFill = useCustomBoardColor ? accent : spec.boardBg || '#2c5942';
+    const boardFillBottom = useCustomBoardColor
+      ? '#1d4230'
+      : spec.boardBgBottom ||
+        (boardFill === '#3c3f43' || boardFill === '#2e3133' || boardFill === '#1e293b'
+          ? '#26292c'
+          : '#1d4230');
     const boardFrameColor = spec.boardFrame || '#d5a770';
     const isTall = item.h >= 44;
     return (
@@ -1753,14 +1919,17 @@ function ClassroomObjectVisual({
           filter: isSelected ? 'drop-shadow(0 0 4px rgba(37,99,235,0.55))' : 'drop-shadow(0 2px 4px rgba(71,60,51,0.16))'
         }}
       >
-        {/* Main Wooden-Framed Chalkboard (html2canvas-safe real nested borders + solid/linear green fill) */}
+        {/* Main Wooden-Framed Chalkboard (html2canvas-safe real nested borders + solid/linear fill) */}
         <div
           style={{
             flex: '1 1 auto',
             minHeight: 0,
             backgroundColor: boardFrameColor,
-            border: isSketchStyle || isIllust ? '2px solid #1c1917' : is3dStyle || isSculpted3d ? '2px solid #5c3a1e' : `1.8px solid ${INK}`,
-            borderRadius: isSketchStyle ? '10px 4px 9px 5px' : 4,
+            backgroundImage: isSculpted3d
+              ? 'linear-gradient(180deg, #d7a36c 0%, #ab743e 100%)'
+              : undefined,
+            border: isSketchStyle || isIllust ? '2px solid #1c1917' : is3dStyle || isSculpted3d ? '1.8px solid #6b401b' : `1.8px solid ${INK}`,
+            borderRadius: isSketchStyle ? '10px 4px 9px 5px' : isSculpted3d ? 6 : 4,
             padding: isTall ? (is3dStyle || isSculpted3d ? 5 : 4) : 3,
             display: 'flex',
             boxSizing: 'border-box',
@@ -1775,8 +1944,8 @@ function ClassroomObjectVisual({
           style={{
             flex: '1 1 auto',
             minHeight: 0,
-            backgroundColor: '#23513a',
-            backgroundImage: `linear-gradient(180deg, ${boardFill} 0%, #1d4230 100%)`,
+            backgroundColor: boardFill,
+            backgroundImage: `linear-gradient(180deg, ${boardFill} 0%, ${boardFillBottom} 100%)`,
             border: `1.3px solid ${INK}`,
             borderRadius: 2,
             display: 'flex',
@@ -1848,6 +2017,70 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'altar') {
+    const ai3dMeta = getClassroomObject3dMeta('altar', item.variant);
+    if (ai3dMeta) {
+      const boxW = Math.max(24, Number(item.w) || 98);
+      const boxH = Math.max(24, Number(item.h) || 58);
+      const drawH = boxW / boxH > ai3dMeta.aspect ? boxH : Math.round(boxW / ai3dMeta.aspect);
+      const drawW = boxW / boxH > ai3dMeta.aspect ? Math.round(boxH * ai3dMeta.aspect) : boxW;
+      const showPill = item.showLabel !== false && Boolean(String(item.label || '').trim());
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'visible',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(37,99,235,0.62))'
+              : 'drop-shadow(0 2px 3px rgba(71,60,51,0.16))'
+          }}
+        >
+          <img
+            src={ai3dMeta.img}
+            alt={item.label || ai3dMeta.label}
+            width={drawW}
+            height={drawH}
+            crossOrigin="anonymous"
+            draggable={false}
+            style={{
+              width: drawW,
+              height: drawH,
+              display: 'block',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+          {showPill && (
+            <span
+              style={{
+                position: 'absolute',
+                bottom: -5,
+                left: '50%',
+                transform: `translateX(-50%) rotate(${-rot}deg)`,
+                fontFamily: MOUL_FONT,
+                fontSize: 8.2,
+                color: '#78350f',
+                background: 'rgba(255, 251, 235, 0.94)',
+                border: '1px solid rgba(217, 119, 6, 0.55)',
+                padding: '0.5px 6px',
+                borderRadius: 999,
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                lineHeight: 1.62,
+                boxShadow: '0 1px 2px rgba(71,60,51,0.12)'
+              }}
+            >
+              {item.label || 'អាសនៈព្រះ'}
+            </span>
+          )}
+        </div>
+      );
+    }
+
     // Front-Facing Warm Illustrated Khmer Golden Shrine Altar
     return (
       <div
@@ -1899,6 +2132,45 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'flower') {
+    const ai3dMeta = getClassroomObject3dMeta('flower', item.variant);
+    if (ai3dMeta) {
+      const boxW = Math.max(20, Number(item.w) || 56);
+      const boxH = Math.max(20, Number(item.h) || 64);
+      const drawH = boxW / boxH > ai3dMeta.aspect ? boxH : Math.round(boxW / ai3dMeta.aspect);
+      const drawW = boxW / boxH > ai3dMeta.aspect ? Math.round(boxH * ai3dMeta.aspect) : boxW;
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            position: 'relative',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(37,99,235,0.62))'
+              : 'drop-shadow(0 2px 3px rgba(71,60,51,0.14))'
+          }}
+        >
+          <img
+            src={ai3dMeta.img}
+            alt={item.label || ai3dMeta.label}
+            width={drawW}
+            height={drawH}
+            crossOrigin="anonymous"
+            draggable={false}
+            style={{
+              width: drawW,
+              height: drawH,
+              display: 'block',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+        </div>
+      );
+    }
+
     return (
       <div
         style={{
@@ -1917,6 +2189,70 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'door') {
+    const ai3dMeta = getClassroomObject3dMeta('door', item.variant);
+    if (ai3dMeta) {
+      const boxW = Math.max(24, Number(item.w) || 54);
+      const boxH = Math.max(24, Number(item.h) || 76);
+      const drawH = boxW / boxH > ai3dMeta.aspect ? boxH : Math.round(boxW / ai3dMeta.aspect);
+      const drawW = boxW / boxH > ai3dMeta.aspect ? Math.round(boxH * ai3dMeta.aspect) : boxW;
+      const showPill = item.showLabel !== false && Boolean(String(item.label || '').trim());
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'visible',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(37,99,235,0.62))'
+              : 'drop-shadow(0 2px 3px rgba(71,60,51,0.16))'
+          }}
+        >
+          <img
+            src={ai3dMeta.img}
+            alt={item.label || ai3dMeta.label}
+            width={drawW}
+            height={drawH}
+            crossOrigin="anonymous"
+            draggable={false}
+            style={{
+              width: drawW,
+              height: drawH,
+              display: 'block',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+          {showPill && (
+            <span
+              style={{
+                position: 'absolute',
+                bottom: -6,
+                left: '50%',
+                transform: `translateX(-50%) rotate(${-rot}deg)`,
+                fontFamily: SIEMREAP_FONT,
+                fontSize: 8.2,
+                fontWeight: 700,
+                color: '#3b2612',
+                background: 'rgba(255,255,255,0.95)',
+                border: `1.2px solid ${INK}`,
+                padding: '1.5px 7px',
+                borderRadius: 999,
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                lineHeight: 1.7
+              }}
+            >
+              {item.label || 'ទ្វារចេញ-ចូល'}
+            </span>
+          )}
+        </div>
+      );
+    }
+
     // 2 Clean Selectable Door Modes:
     // 1) 'swing' (Reference Image 1 wall swing door — hugs top/left/right/bottom walls naturally when rotated!)
     // 2) 'front' (Reference Image 2 tall front-wall wooden classroom door with glass pane & lever handle!)
@@ -2037,6 +2373,70 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'window') {
+    const ai3dMeta = getClassroomObject3dMeta('window', item.variant);
+    if (ai3dMeta) {
+      const boxW = Math.max(24, Number(item.w) || 64);
+      const boxH = Math.max(24, Number(item.h) || 68);
+      const drawH = boxW / boxH > ai3dMeta.aspect ? boxH : Math.round(boxW / ai3dMeta.aspect);
+      const drawW = boxW / boxH > ai3dMeta.aspect ? Math.round(boxH * ai3dMeta.aspect) : boxW;
+      const showPill = item.showLabel !== false && Boolean(String(item.label || '').trim());
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'visible',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(37,99,235,0.62))'
+              : 'drop-shadow(0 2px 3px rgba(71,60,51,0.16))'
+          }}
+        >
+          <img
+            src={ai3dMeta.img}
+            alt={item.label || ai3dMeta.label}
+            width={drawW}
+            height={drawH}
+            crossOrigin="anonymous"
+            draggable={false}
+            style={{
+              width: drawW,
+              height: drawH,
+              display: 'block',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+          {showPill && (
+            <span
+              style={{
+                position: 'absolute',
+                bottom: -6,
+                left: '50%',
+                transform: `translateX(-50%) rotate(${-rot}deg)`,
+                fontFamily: SIEMREAP_FONT,
+                fontSize: 8.2,
+                fontWeight: 700,
+                color: '#1e3a5f',
+                background: 'rgba(255,255,255,0.95)',
+                border: `1.2px solid ${INK}`,
+                padding: '1.5px 7px',
+                borderRadius: 999,
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                lineHeight: 1.7
+              }}
+            >
+              {item.label || 'បង្អួច'}
+            </span>
+          )}
+        </div>
+      );
+    }
+
     // Crisp Architectural Multi-Pane Sky-Glass Window with ALWAYS-HORIZONTAL Upright `បង្អួច` Pill (zero vertical Khmer distortion!)
     const isVert = item.h > item.w * 1.4;
     return (
@@ -2111,6 +2511,71 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'trash') {
+    const ai3dMeta = getClassroomObject3dMeta('trash', item.variant);
+    if (ai3dMeta) {
+      const boxW = Math.max(20, Number(item.w) || 46);
+      const boxH = Math.max(20, Number(item.h) || 56);
+      const drawH = boxW / boxH > ai3dMeta.aspect ? boxH : Math.round(boxW / ai3dMeta.aspect);
+      const drawW = boxW / boxH > ai3dMeta.aspect ? Math.round(boxH * ai3dMeta.aspect) : boxW;
+      const showPill = item.showLabel !== false && Boolean(String(item.label || '').trim());
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'visible',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(37,99,235,0.62))'
+              : 'drop-shadow(0 2px 3px rgba(71,60,51,0.14))'
+          }}
+          title={item.label || 'ធុងសំរាម'}
+        >
+          <img
+            src={ai3dMeta.img}
+            alt={item.label || ai3dMeta.label}
+            width={drawW}
+            height={drawH}
+            crossOrigin="anonymous"
+            draggable={false}
+            style={{
+              width: drawW,
+              height: drawH,
+              display: 'block',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+          {showPill && (
+            <span
+              style={{
+                position: 'absolute',
+                bottom: -5,
+                left: '50%',
+                transform: `translateX(-50%) rotate(${-rot}deg)`,
+                fontFamily: SIEMREAP_FONT,
+                fontSize: 7.8,
+                fontWeight: 700,
+                color: '#3b2612',
+                background: 'rgba(255,255,255,0.94)',
+                border: '1px solid #cbd5e1',
+                padding: '1px 5px',
+                borderRadius: 4,
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                lineHeight: 1.68
+              }}
+            >
+              {item.label || 'ធុងសំរាម'}
+            </span>
+          )}
+        </div>
+      );
+    }
+
     // Exact Reference Image 1 & 2 Front-Facing Tapered Gray Classroom Trash Bin!
     return (
       <div
@@ -2164,6 +2629,71 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'bookshelf') {
+    const ai3dMeta = getClassroomObject3dMeta('bookshelf', item.variant);
+    if (ai3dMeta) {
+      const boxW = Math.max(24, Number(item.w) || 104);
+      const boxH = Math.max(24, Number(item.h) || 62);
+      const drawH = boxW / boxH > ai3dMeta.aspect ? boxH : Math.round(boxW / ai3dMeta.aspect);
+      const drawW = boxW / boxH > ai3dMeta.aspect ? Math.round(boxH * ai3dMeta.aspect) : boxW;
+      const showPill = item.showLabel !== false && Boolean(String(item.label || '').trim());
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'visible',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(37,99,235,0.62))'
+              : 'drop-shadow(0 2px 3px rgba(71,60,51,0.16))'
+          }}
+        >
+          <img
+            src={ai3dMeta.img}
+            alt={item.label || ai3dMeta.label}
+            width={drawW}
+            height={drawH}
+            crossOrigin="anonymous"
+            draggable={false}
+            style={{
+              width: drawW,
+              height: drawH,
+              display: 'block',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+          {showPill && (
+            <span
+              style={{
+                position: 'absolute',
+                bottom: -5,
+                left: '50%',
+                transform: `translateX(-50%) rotate(${-rot}deg)`,
+                fontFamily: SIEMREAP_FONT,
+                fontSize: 8.2,
+                fontWeight: 700,
+                color: '#3b2612',
+                background: 'rgba(255,255,255,0.94)',
+                border: '1px solid #c9bfae',
+                padding: '1px 6px',
+                borderRadius: 4,
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                lineHeight: 1.68,
+                boxShadow: '0 1px 2px rgba(71,60,51,0.12)'
+              }}
+            >
+              {item.label || 'ទូសៀវភៅ'}
+            </span>
+          )}
+        </div>
+      );
+    }
+
     // Front-Facing Illustrated Light-Oak Classroom Bookcase with 2 Shelves of Colorful Books!
     const shelfWood = item.color && !['#78350f', '#c9975b'].includes(item.color) ? accent : '#dfb680';
     return (
@@ -2227,6 +2757,46 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'fan') {
+    const ai3dMeta = getClassroomObject3dMeta('fan', item.variant);
+    if (ai3dMeta) {
+      const boxW = Math.max(20, Number(item.w) || 50);
+      const boxH = Math.max(20, Number(item.h) || 58);
+      const drawH = boxW / boxH > ai3dMeta.aspect ? boxH : Math.round(boxW / ai3dMeta.aspect);
+      const drawW = boxW / boxH > ai3dMeta.aspect ? Math.round(boxH * ai3dMeta.aspect) : boxW;
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            position: 'relative',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(37,99,235,0.62))'
+              : 'drop-shadow(0 2px 3px rgba(71,60,51,0.14))'
+          }}
+          title={item.label || 'កង្ហារ'}
+        >
+          <img
+            src={ai3dMeta.img}
+            alt={item.label || ai3dMeta.label}
+            width={drawW}
+            height={drawH}
+            crossOrigin="anonymous"
+            draggable={false}
+            style={{
+              width: drawW,
+              height: drawH,
+              display: 'block',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+        </div>
+      );
+    }
+
     // Front-Facing Illustrated Classroom Stand/Wall Fan
     const bladeColor = item.color && item.color !== '#0f766e' ? accent : '#0284c7';
     return (
@@ -2267,6 +2837,71 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'ac') {
+    const ai3dMeta = getClassroomObject3dMeta('ac', item.variant);
+    if (ai3dMeta) {
+      const boxW = Math.max(24, Number(item.w) || 112);
+      const boxH = Math.max(24, Number(item.h) || 42);
+      const drawH = boxW / boxH > ai3dMeta.aspect ? boxH : Math.round(boxW / ai3dMeta.aspect);
+      const drawW = boxW / boxH > ai3dMeta.aspect ? Math.round(boxH * ai3dMeta.aspect) : boxW;
+      const showPill = item.showLabel !== false && Boolean(String(item.label || '').trim());
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'visible',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(37,99,235,0.62))'
+              : 'drop-shadow(0 2px 3px rgba(71,60,51,0.16))'
+          }}
+          title={item.label || 'ម៉ាស៊ីនត្រជាក់'}
+        >
+          <img
+            src={ai3dMeta.img}
+            alt={item.label || ai3dMeta.label}
+            width={drawW}
+            height={drawH}
+            crossOrigin="anonymous"
+            draggable={false}
+            style={{
+              width: drawW,
+              height: drawH,
+              display: 'block',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+          {showPill && (
+            <span
+              style={{
+                position: 'absolute',
+                bottom: -6,
+                left: '50%',
+                transform: `translateX(-50%) rotate(${-rot}deg)`,
+                fontFamily: SIEMREAP_FONT,
+                fontSize: 7.8,
+                fontWeight: 700,
+                color: '#334155',
+                background: 'rgba(255,255,255,0.94)',
+                border: '1px solid #cbd5e1',
+                padding: '1px 5px',
+                borderRadius: 4,
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+                lineHeight: 1.65
+              }}
+            >
+              {item.label || 'ម៉ាស៊ីនត្រជាក់'}
+            </span>
+          )}
+        </div>
+      );
+    }
+
     // Front-Facing Illustrated Modern Split-Unit Air Conditioner
     return (
       <div
@@ -2310,6 +2945,46 @@ function ClassroomObjectVisual({
   }
 
   if (item.type === 'pillar') {
+    const ai3dMeta = getClassroomObject3dMeta('pillar', item.variant);
+    if (ai3dMeta) {
+      const boxW = Math.max(20, Number(item.w) || 36);
+      const boxH = Math.max(24, Number(item.h) || 84);
+      const drawH = boxW / boxH > ai3dMeta.aspect ? boxH : Math.round(boxW / ai3dMeta.aspect);
+      const drawW = boxW / boxH > ai3dMeta.aspect ? Math.round(boxH * ai3dMeta.aspect) : boxW;
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            position: 'relative',
+            filter: isSelected
+              ? 'drop-shadow(0 0 4px rgba(37,99,235,0.62))'
+              : 'drop-shadow(0 2px 3px rgba(71,60,51,0.16))'
+          }}
+          title={item.label || 'សសរ'}
+        >
+          <img
+            src={ai3dMeta.img}
+            alt={item.label || ai3dMeta.label}
+            width={drawW}
+            height={drawH}
+            crossOrigin="anonymous"
+            draggable={false}
+            style={{
+              width: drawW,
+              height: drawH,
+              display: 'block',
+              pointerEvents: 'none',
+              userSelect: 'none'
+            }}
+          />
+        </div>
+      );
+    }
+
     // Front-Facing Warm Architectural Illustrated Pillar
     return (
       <div
@@ -2400,6 +3075,7 @@ export default function ClassroomSeatingPlanner({
   const floorCanvasRef = useRef(null);
   const justFinishedMarqueeRef = useRef(false);
   const groupSliderUndoRef = useRef(null);
+  const groupSliderBoundsRef = useRef(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [localPhotoOverride, setLocalPhotoOverride] = useState(null); // null = follow room.showPhotos; boolean = mobile local toggle
   const [localStyleOverride, setLocalStyleOverride] = useState(null); // null = follow room.roomStyle; string = viewer local toggle
@@ -3135,12 +3811,39 @@ export default function ClassroomSeatingPlanner({
         if (validSelectedItems.length >= 2) {
           handleDeleteSelectedGroup();
         } else {
-          const singleId = validSelectedItems[0].id;
+          const targetItem = validSelectedItems[0];
+          const targetSeat =
+            targetItem?.type === 'desk' &&
+            seatPicker &&
+            seatPicker.deskId === targetItem.id
+              ? targetItem.seats?.[seatPicker.seatIdx]
+              : null;
+          if (targetSeat && String(targetSeat.studentName || '').trim()) {
+            const removedName = String(targetSeat.studentName).trim();
+            const targetDeskId = seatPicker.deskId;
+            const targetSeatIdx = seatPicker.seatIdx;
+            mutateActiveRoom((room) => ({
+              ...room,
+              items: (room.items || []).map((it) => {
+                if (it.id !== targetDeskId || it.type !== 'desk') return it;
+                const nextSeats = (it.seats || []).map((s, idx) =>
+                  idx === targetSeatIdx
+                    ? { ...s, studentId: null, studentCode: '', studentName: '', photoUrl: '' }
+                    : s
+                );
+                return { ...it, seats: nextSeats };
+              })
+            }));
+            showToast(`បានដក «${removedName}» ចេញពីកៅអី (តុនៅដដែល)`);
+            return;
+          }
+          const singleId = targetItem.id;
           mutateActiveRoom((room) => ({
             ...room,
             items: (room.items || []).filter((it) => it.id !== singleId)
           }));
           setSelectedIds([]);
+          setSeatPicker((prev) => (prev && prev.deskId === singleId ? null : prev));
         }
         return;
       }
@@ -3202,7 +3905,8 @@ export default function ClassroomSeatingPlanner({
     handleUndo,
     handleRedo,
     mutateActiveRoom,
-    roomMetrics
+    roomMetrics,
+    showToast
   ]);
 
   // =========================================================================
@@ -3253,6 +3957,14 @@ export default function ClassroomSeatingPlanner({
     const cy = selectedItem.y + h / 2;
 
     if (selectedItem.type === 'window') {
+      if (getClassroomObject3dMeta('window', selectedItem.variant)) {
+        const pad3d = 4;
+        if (side === 'left') handleUpdateSelectedItem({ x: -pad3d });
+        else if (side === 'right') handleUpdateSelectedItem({ x: roomMetrics.canvasW - w + pad3d });
+        else if (side === 'top') handleUpdateSelectedItem({ y: -pad3d });
+        else if (side === 'bottom') handleUpdateSelectedItem({ y: roomMetrics.canvasH - h + pad3d });
+        return;
+      }
       if (side === 'left') {
         handleUpdateSelectedItem({
           x: -overhang,
@@ -3398,6 +4110,7 @@ export default function ClassroomSeatingPlanner({
       items: (room.items || []).filter((it) => it.id !== itemId)
     }));
     setSelectedIds((prev) => prev.filter((id) => id !== itemId));
+    setSeatPicker((prev) => (prev && prev.deskId === itemId ? null : prev));
   };
 
   const handleReorderItem = (itemId, direction) => {
@@ -4398,7 +5111,19 @@ export default function ClassroomSeatingPlanner({
   };
 
   const handleFitDesksGroup = (customOpts = {}) => {
-    if (!canActuallyEdit || deskGroupInfo.count === 0) return;
+    if (!canActuallyEdit) return;
+    if (!isAllDesksSelected && selectionGroupInfo.allAreDesks && validSelectedItems.length >= 2) {
+      const selIds = validSelectedItems.map((it) => it.id);
+      const selGrid = selectionGroupInfo.grid;
+      mutateActiveRoom((room) => autoBalanceSelectedDesks(room, selIds, customOpts));
+      showToast(
+        selGrid
+          ? `បាន Fit តុក្រុមនេះ ${toKhmerDigits(selGrid.count)} តុ (${toKhmerDigits(selGrid.maxCols)} ជួរឈរ × ${toKhmerDigits(selGrid.numRows)} ជួរដេក) ស្អាតរួចរាល់!`
+          : `បាន Fit តុក្រុមនេះ ${toKhmerDigits(selIds.length)} តុ រួចរាល់!`
+      );
+      return;
+    }
+    if (deskGroupInfo.count === 0) return;
     mutateActiveRoom((room) => autoBalanceDesksToRoom(room, customOpts));
     if (allDeskIds.length >= 2) {
       setSelectedIds(allDeskIds);
@@ -4412,15 +5137,39 @@ export default function ClassroomSeatingPlanner({
     if (!groupSliderUndoRef.current) {
       groupSliderUndoRef.current = activeRoom;
     }
+    if (!groupSliderBoundsRef.current && selectionGroupInfo.bounds) {
+      groupSliderBoundsRef.current = selectionGroupInfo.bounds;
+    }
   };
 
   const handleGroupGapChange = (axis, rawValue) => {
-    if (!canActuallyEdit || deskGroupInfo.count === 0) return;
+    if (!canActuallyEdit) return;
     const val = Number(rawValue);
     if (!Number.isFinite(val)) return;
     if (!groupSliderUndoRef.current) {
       groupSliderUndoRef.current = activeRoom;
     }
+    if (!isAllDesksSelected && selectionGroupInfo.allAreDesks && validSelectedItems.length >= 2) {
+      const selIds = validSelectedItems.map((it) => it.id);
+      const selGrid = selectionGroupInfo.grid;
+      if (!selGrid) return;
+      if (!groupSliderBoundsRef.current && selectionGroupInfo.bounds) {
+        groupSliderBoundsRef.current = selectionGroupInfo.bounds;
+      }
+      const nextGapX = axis === 'x' ? val : selGrid.gapX;
+      const nextGapY = axis === 'y' ? val : selGrid.gapY;
+      mutateActiveRoom(
+        (room) =>
+          autoBalanceSelectedDesks(room, selIds, {
+            gapX: nextGapX,
+            gapY: nextGapY,
+            anchorBounds: groupSliderBoundsRef.current
+          }),
+        { pushUndo: false }
+      );
+      return;
+    }
+    if (deskGroupInfo.count === 0) return;
     const nextGapX = axis === 'x' ? val : deskGroupInfo.gapX;
     const nextGapY = axis === 'y' ? val : deskGroupInfo.gapY;
     mutateActiveRoom(
@@ -4432,6 +5181,7 @@ export default function ClassroomSeatingPlanner({
   const handleGroupGapSliderEnd = () => {
     const snapBefore = groupSliderUndoRef.current;
     groupSliderUndoRef.current = null;
+    groupSliderBoundsRef.current = null;
     if (snapBefore && snapBefore !== activeRoom) {
       setUndoStack((u) => [...u.slice(-28), { gradeKey: selectedGradeKey, room: snapBefore }]);
       setRedoStack([]);
@@ -4499,6 +5249,23 @@ export default function ClassroomSeatingPlanner({
     document.body.appendChild(host);
 
     try {
+      const clonedImgs = Array.from(clone.querySelectorAll('img'));
+      if (clonedImgs.length > 0) {
+        await Promise.race([
+          Promise.all(
+            clonedImgs.map((img) => {
+              if (img.complete && img.naturalWidth > 0) {
+                return typeof img.decode === 'function' ? img.decode().catch(() => {}) : Promise.resolve();
+              }
+              return new Promise((res) => {
+                img.addEventListener('load', res, { once: true });
+                img.addEventListener('error', res, { once: true });
+              });
+            })
+          ),
+          new Promise((res) => setTimeout(res, 1500))
+        ]);
+      }
       await new Promise((r) => setTimeout(r, 90));
       const canvas = await html2canvas(clone, {
         scale: isMobile ? 1.8 : 2.1,
@@ -4790,6 +5557,7 @@ export default function ClassroomSeatingPlanner({
     const isDarkHeader =
       hMode === 'solidBanner' || hMode === 'khmerRoyal' || hMode === 'darkGold';
     const isEmeraldRibbon = hMode === 'emeraldRibbon3d';
+    const isWarmStudioBar = hMode === 'warmStudioBar';
     const isPlaque3d = hMode === 'plaque3d';
     const isGoldFrame = hMode === 'goldFrame';
     const isIllustBanner = hMode === 'illustBanner';
@@ -4849,10 +5617,12 @@ export default function ClassroomSeatingPlanner({
                       ? 'repeating-linear-gradient(45deg, rgba(217,119,6,0.18) 0px, rgba(217,119,6,0.18) 5px, transparent 5px, transparent 10px)'
                       : wMode === 'darkGold'
                         ? 'linear-gradient(180deg, #3a291f 0%, #241812 100%)'
-                        : 'none';
+                        : wMode === 'brass3d' && st.wallInnerGrad
+                          ? st.wallInnerGrad
+                          : 'none';
 
     const innerWallInset =
-      wMode === 'thin'
+      wMode === 'thin' || wMode === 'softWarm3d'
         ? 3
         : isSketchStyleNow ||
             wMode === 'krama' ||
@@ -4862,7 +5632,7 @@ export default function ClassroomSeatingPlanner({
             wMode === 'brass3d' ||
             wMode === 'khmerKbach' ||
             wMode === 'illust'
-          ? 7
+          ? 8
           : 5;
 
     const floorStepX = Math.round(roomMetrics.pxPerMeterX / 2);
@@ -4905,26 +5675,35 @@ export default function ClassroomSeatingPlanner({
         : '#936535';
 
     const headerTitleColor = st.titleColor || activeClassMeta.accent;
-    const schoolLine1Color = isDarkHeader ? '#ffffff' : '#0f172a';
-    const schoolLine2Color = isDarkHeader ? '#fde68a' : '#92400e';
+    const schoolLine1Color = isDarkHeader ? '#ffffff' : isWarmStudioBar || isEmeraldRibbon ? '#4a2810' : '#0f172a';
+    const schoolLine2Color = isDarkHeader ? '#fde68a' : isWarmStudioBar || isEmeraldRibbon ? '#7c471e' : '#92400e';
     const mottoTextColor = isDarkHeader
       ? '#fef9c3'
-      : isEmeraldRibbon
-        ? '#5b3915'
+      : isEmeraldRibbon || isWarmStudioBar
+        ? '#5b3614'
         : '#0f172a';
     const dividerColor = isDarkHeader ? '#facc15' : '#92400e';
-    const yearMetaColor = isDarkHeader ? '#e2e8f0' : '#475569';
-    const teacherMetaColor = isDarkHeader ? '#cbd5e1' : '#64748b';
+    const yearMetaColor = isDarkHeader ? '#e2e8f0' : isWarmStudioBar || isEmeraldRibbon ? '#7a5436' : '#475569';
+    const teacherMetaColor = isDarkHeader ? '#cbd5e1' : isWarmStudioBar || isEmeraldRibbon ? '#6b472b' : '#64748b';
 
-    const plaqueCardStyle = isEmeraldRibbon || isPlaque3d
+    const plaqueCardStyle = isEmeraldRibbon
       ? {
-          background: '#fdfaf2',
-          border: `1.4px solid ${isEmeraldRibbon ? '#c6a271' : st.headerBorder}`,
+          backgroundColor: '#f5e8cf',
+          backgroundImage: 'linear-gradient(180deg, #f7ecd6 0%, #ead6b4 100%)',
+          border: '1.4px solid #c9a574',
           borderRadius: 10,
-          padding: isPortraitSheet ? '5px 8px' : '6px 11px',
-          boxShadow: '0 3px 8px rgba(71, 48, 24, 0.12)'
+          padding: isPortraitSheet ? '5px 8px' : '6px 12px',
+          boxShadow: '0 4px 10px rgba(78, 48, 18, 0.14)'
         }
-      : null;
+      : isPlaque3d
+        ? {
+            background: '#fdfaf2',
+            border: `1.4px solid ${st.headerBorder}`,
+            borderRadius: 10,
+            padding: isPortraitSheet ? '5px 8px' : '6px 11px',
+            boxShadow: '0 3px 8px rgba(71, 48, 24, 0.12)'
+          }
+        : null;
 
     const headerWrapperStyle = {
       display: 'grid',
@@ -4932,7 +5711,16 @@ export default function ClassroomSeatingPlanner({
       alignItems: 'center',
       gap: isPortraitSheet ? 6 : 10,
       flexShrink: 0,
-      ...(isDarkHeader
+      ...(isWarmStudioBar
+        ? {
+            backgroundColor: '#f6ecdb',
+            backgroundImage: st.headerBg,
+            borderRadius: 11,
+            padding: isPortraitSheet ? '7px 11px' : '8px 16px',
+            border: `1.5px solid ${st.headerBorder}`,
+            boxShadow: '0 4px 12px rgba(84, 52, 20, 0.1)'
+          }
+        : isDarkHeader
         ? {
             background: st.headerBg,
             borderRadius: 10,
@@ -5081,33 +5869,69 @@ export default function ClassroomSeatingPlanner({
               <>
                 <div
                   style={{
-                    background: '#fdfaf2',
-                    border: '1.4px solid #c6a271',
+                    backgroundColor: '#f8efdf',
+                    backgroundImage: 'linear-gradient(180deg, #fcf6ea 0%, #f1e3c9 100%)',
+                    border: '1.3px solid #c9a77c',
                     borderRadius: 8,
-                    padding: '2px 14px',
+                    padding: isPortraitSheet ? '1.5px 10px' : '2px 16px',
                     marginBottom: 4,
-                    boxShadow: '0 2px 5px rgba(71, 48, 24, 0.1)'
+                    boxShadow: '0 2px 5px rgba(71, 48, 24, 0.12)'
                   }}
                 >
-                  <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 9.8 : 11.2, color: mottoTextColor, whiteSpace: 'nowrap' }}>
-                    ព្រះរាជាណាចក្រកម្ពុជា
-                  </div>
-                  <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 9.0 : 10.2, color: mottoTextColor, whiteSpace: 'nowrap' }}>
-                    ជាតិ{'\u00A0\u00A0'}សាសនា{'\u00A0\u00A0'}ព្រះមហាក្សត្រ
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 8.6 : 10.2, color: mottoTextColor, whiteSpace: 'nowrap', lineHeight: 1.55 }}>
+                    ព្រះរាជាណាចក្រកម្ពុជា • ជាតិ សាសនា ព្រះមហាក្សត្រ
                   </div>
                 </div>
                 <div
                   style={{
-                    background: 'linear-gradient(180deg, #246b4c 0%, #174a34 100%)',
-                    border: '2px solid #d4a64a',
-                    borderRadius: 10,
-                    padding: isPortraitSheet ? '3px 14px' : '4px 20px',
-                    boxShadow: '0 4px 10px rgba(20, 60, 40, 0.24)'
+                    backgroundColor: '#1f5338',
+                    backgroundImage: 'linear-gradient(180deg, #2d6245 0%, #1b442d 100%)',
+                    border: '2px solid #d6ae60',
+                    borderRadius: 12,
+                    padding: 2.5,
+                    boxShadow: '0 5px 12px rgba(20, 56, 36, 0.28)'
                   }}
                 >
-                  <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 10.8 : 12.6, color: '#fef08a', lineHeight: 1.62, whiteSpace: 'nowrap' }}>
-                    {activeRoom.roomTitle || `ប្លង់អង្គុយសមណសិស្ស — ${activeClassMeta.label}`}
+                  <div
+                    style={{
+                      border: '1px solid rgba(246, 224, 152, 0.52)',
+                      borderRadius: 9,
+                      padding: isPortraitSheet ? '2.5px 14px' : '3.5px 22px'
+                    }}
+                  >
+                    <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 10.6 : 12.6, color: '#fae4a6', lineHeight: 1.56, whiteSpace: 'nowrap' }}>
+                      {activeRoom.roomTitle || `ប្លង់អង្គុយសមណសិស្ស — ${activeClassMeta.label}`}
+                    </div>
+                    <div style={{ fontSize: isPortraitSheet ? 7.8 : 9.1, color: '#e1efe4', fontWeight: 600, lineHeight: 1.42, whiteSpace: 'nowrap' }}>
+                      ឆ្នាំសិក្សា {academicYearLabel}
+                      {activeRoom.roomCode ? ` • ${activeRoom.roomCode}` : ''}
+                    </div>
                   </div>
+                </div>
+              </>
+            ) : isWarmStudioBar ? (
+              <>
+                <div
+                  style={{
+                    backgroundColor: '#f7ecda',
+                    backgroundImage: 'linear-gradient(180deg, #fcf6ea 0%, #efe0c4 100%)',
+                    border: '1.3px solid #caa77a',
+                    borderRadius: 8,
+                    padding: isPortraitSheet ? '1.5px 10px' : '2px 16px',
+                    marginBottom: 3,
+                    boxShadow: '0 2px 5px rgba(78, 48, 18, 0.1)'
+                  }}
+                >
+                  <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 8.6 : 10.2, color: mottoTextColor, whiteSpace: 'nowrap', lineHeight: 1.55 }}>
+                    ព្រះរាជាណាចក្រកម្ពុជា • ជាតិ សាសនា ព្រះមហាក្សត្រ
+                  </div>
+                </div>
+                <div style={{ fontFamily: MOUL_FONT, fontSize: isPortraitSheet ? 11.0 : 13.0, color: headerTitleColor, lineHeight: 1.58, whiteSpace: 'nowrap' }}>
+                  {activeRoom.roomTitle || `ប្លង់អង្គុយសមណសិស្ស — ${activeClassMeta.label}`}
+                </div>
+                <div style={{ fontSize: isPortraitSheet ? 8.0 : 9.3, color: yearMetaColor, fontWeight: 700, lineHeight: 1.42, whiteSpace: 'nowrap' }}>
+                  ឆ្នាំសិក្សា {academicYearLabel}
+                  {activeRoom.roomCode ? ` • ${activeRoom.roomCode}` : ''}
                 </div>
               </>
             ) : isPlaque3d ? (
@@ -5157,19 +5981,19 @@ export default function ClassroomSeatingPlanner({
               style={{
                 background: isDarkHeader
                   ? 'rgba(255, 255, 255, 0.14)'
-                  : isEmeraldRibbon || isPlaque3d
-                    ? '#fdfaf2'
+                  : isEmeraldRibbon || isPlaque3d || isWarmStudioBar
+                    ? '#faf5ea'
                     : isIllustBanner
                       ? '#ffffff'
                       : activeClassMeta.softBg,
                 border: isDarkHeader
                   ? '1.2px solid rgba(254, 240, 138, 0.48)'
-                  : isEmeraldRibbon || isPlaque3d
-                    ? `1.4px solid ${isEmeraldRibbon ? '#c6a271' : st.headerBorder}`
+                  : isEmeraldRibbon || isPlaque3d || isWarmStudioBar
+                    ? `1.3px solid ${isEmeraldRibbon ? '#d2be9e' : st.headerBorder}`
                     : isIllustBanner
                       ? `1.6px solid ${st.headerBorder}`
                       : `1.2px solid ${activeClassMeta.accent}40`,
-                borderRadius: 8,
+                borderRadius: 9,
                 padding: isPortraitSheet ? '5px 8px' : '6px 12px',
                 display: 'flex',
                 alignItems: 'center',
@@ -5177,13 +6001,13 @@ export default function ClassroomSeatingPlanner({
                 gap: 6,
                 flexWrap: 'wrap',
                 fontSize: isPortraitSheet ? 8.6 : 10.2,
-                color: isDarkHeader ? '#ffffff' : '#1e293b',
-                boxShadow: isEmeraldRibbon || isPlaque3d ? '0 3px 8px rgba(71, 48, 24, 0.1)' : 'none'
+                color: isDarkHeader ? '#ffffff' : '#3b2412',
+                boxShadow: isEmeraldRibbon || isPlaque3d || isWarmStudioBar ? '0 3px 8px rgba(78, 48, 18, 0.1)' : 'none'
               }}
             >
               <span>
                 ចំនួនសិស្ស៖{' '}
-                <strong style={{ color: isDarkHeader ? '#fef08a' : activeClassMeta.accent }}>
+                <strong style={{ color: isDarkHeader ? '#fef08a' : isWarmStudioBar ? '#8a5223' : isEmeraldRibbon ? '#1f5338' : activeClassMeta.accent }}>
                   {toKhmerDigits(seatingStats.totalStudents)}
                 </strong>{' '}
                 អង្គ
@@ -5196,25 +6020,29 @@ export default function ClassroomSeatingPlanner({
                 តុ
               </span>
             </div>
-            <div
-              style={{
-                fontSize: isPortraitSheet ? 8.1 : 9.4,
-                color: yearMetaColor,
-                fontWeight: 600,
-                lineHeight: 1.5,
-                textAlign: 'right'
-              }}
-            >
-              <span>
-                ឆ្នាំសិក្សា {academicYearLabel}
-                {activeRoom.roomCode ? ` • ${activeRoom.roomCode}` : ''}
-              </span>
-              {activeRoom.teacherName && (
-                <div style={{ fontSize: isPortraitSheet ? 7.9 : 9.1, color: teacherMetaColor }}>
-                  គ្រូបន្ទុកថ្នាក់៖ {activeRoom.teacherName}
-                </div>
-              )}
-            </div>
+            {(!isEmeraldRibbon && !isWarmStudioBar) || activeRoom.teacherName ? (
+              <div
+                style={{
+                  fontSize: isPortraitSheet ? 8.1 : 9.4,
+                  color: yearMetaColor,
+                  fontWeight: 600,
+                  lineHeight: 1.5,
+                  textAlign: 'right'
+                }}
+              >
+                {!isEmeraldRibbon && !isWarmStudioBar && (
+                  <span>
+                    ឆ្នាំសិក្សា {academicYearLabel}
+                    {activeRoom.roomCode ? ` • ${activeRoom.roomCode}` : ''}
+                  </span>
+                )}
+                {activeRoom.teacherName && (
+                  <div style={{ fontSize: isPortraitSheet ? 7.9 : 9.1, color: teacherMetaColor }}>
+                    គ្រូបន្ទុកថ្នាក់៖ {activeRoom.teacherName}
+                  </div>
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -5249,21 +6077,25 @@ export default function ClassroomSeatingPlanner({
               height: roomMetrics.canvasH,
               backgroundColor: resolvedWallInner,
               backgroundImage: wallPatternBgImage,
-              border: `${isSketchStyleNow || wMode === 'illust' ? 2.5 : wMode === 'thin' ? 1.8 : 2.2}px solid ${
+              border: `${isSketchStyleNow || wMode === 'illust' ? 2.5 : wMode === 'thin' || wMode === 'softWarm3d' ? 1.6 : 2.2}px solid ${
                 activeWallDragEdge ? '#2563eb' : resolvedWallOuter
               }`,
               borderRadius: isSketchStyleNow
                 ? '14px 8px 12px 9px'
                 : wMode === 'clay3d'
                   ? 16
-                  : wMode === 'blueprint' || wMode === 'thin'
-                    ? 4
-                    : wMode === 'brass3d' || wMode === 'sculpted3d' || wMode === 'cutaway3d'
-                      ? 12
-                      : 10,
+                  : wMode === 'softWarm3d'
+                    ? 14
+                    : wMode === 'blueprint' || wMode === 'thin'
+                      ? 4
+                      : wMode === 'brass3d' || wMode === 'sculpted3d' || wMode === 'cutaway3d'
+                        ? 13
+                        : 10,
               boxShadow:
                 wMode === 'brass3d' || wMode === 'sculpted3d' || wMode === 'cutaway3d'
                   ? '0 7px 18px rgba(71, 48, 24, 0.16)'
+                  : wMode === 'softWarm3d'
+                    ? '0 6px 18px rgba(92, 62, 28, 0.1)'
                   : wMode === 'illust'
                     ? `4px 4px 0 ${resolvedWallOuter}`
                     : isSketchStyleNow
@@ -5289,7 +6121,7 @@ export default function ClassroomSeatingPlanner({
                       : 6,
                 border: isSketchStyleNow
                   ? `1.6px solid ${resolvedWallOuter}`
-                  : wMode === 'thin'
+                  : wMode === 'thin' || wMode === 'softWarm3d'
                     ? `1px solid ${resolvedWallOuter}88`
                     : `1.5px solid ${resolvedWallOuter}b0`,
                 ...floorPatternStyle,
@@ -5574,7 +6406,8 @@ export default function ClassroomSeatingPlanner({
                       setSeatPickerFilter('unassigned');
                       setSeatPickerQuery('');
                       setCustomGuestName('');
-                      setRightDockCollapsed(false);
+                      setLeftDockCollapsed(false);
+                      setLeftDockTab('students');
                     }}
                     onSeatDropStudent={handleSeatDropStudent}
                     onSeatDragStart={handleSeatDragStart}
@@ -5601,6 +6434,33 @@ export default function ClassroomSeatingPlanner({
                         zIndex: 60
                       }}
                     >
+                      {CLASSROOM_OBJECT_3D_CATALOG[item.type] && (
+                        <button
+                          type="button"
+                          title="បើកជ្រើសម៉ូត 3D AI (៩ ម៉ូត)"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRightDockCollapsed(false);
+                          }}
+                          style={{
+                            background: 'linear-gradient(135deg, #d97706, #b45309)',
+                            color: '#ffffff',
+                            border: 'none',
+                            borderRadius: 5,
+                            padding: '2.5px 6px',
+                            fontSize: 10.2,
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 2.5,
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          <Sparkles size={11} />
+                          <span>3D</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         title="បង្វិល 90°"
@@ -5643,26 +6503,45 @@ export default function ClassroomSeatingPlanner({
                           <CopyPlus size={12} />
                         </button>
                       )}
-                      <button
-                        type="button"
-                        title="លុបវត្ថុនេះ"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteItem(item.id);
-                        }}
-                        style={{
-                          background: '#dc2626',
-                          color: '#ffffff',
-                          border: 'none',
-                          borderRadius: 5,
-                          padding: '3px 5px',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center'
-                        }}
-                      >
-                        <Trash2 size={12} />
-                      </button>
+                      {(() => {
+                        const targetedSeatName =
+                          item.type === 'desk' &&
+                          seatPicker &&
+                          seatPicker.deskId === item.id
+                            ? String(item.seats?.[seatPicker.seatIdx]?.studentName || '').trim()
+                            : '';
+                        return (
+                          <button
+                            type="button"
+                            title={
+                              targetedSeatName
+                                ? `ដក «${targetedSeatName}» ចេញពីកៅអីនេះ (តុនៅដដែល)`
+                                : 'លុបវត្ថុនេះ'
+                            }
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (targetedSeatName && seatPicker) {
+                                assignOrSwapStudentToSeat(seatPicker.deskId, seatPicker.seatIdx, null);
+                                showToast(`បានដក «${targetedSeatName}» ចេញពីកៅអី (តុនៅដដែល)`);
+                              } else {
+                                handleDeleteItem(item.id);
+                              }
+                            }}
+                            style={{
+                              background: '#dc2626',
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: 5,
+                              padding: '3px 5px',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center'
+                            }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        );
+                      })()}
                     </div>
 
                     {/* Corner Resize Handle */}
@@ -5749,11 +6628,15 @@ export default function ClassroomSeatingPlanner({
                 <span style={{ fontSize: 11, fontWeight: 700, color: '#93c5fd' }}>
                   ✓ {groupBadgeText}
                 </span>
-                {isAllDesksSelected && (
+                {(isAllDesksSelected || selectionGroupInfo.allAreDesks) && (
                   <button
                     type="button"
                     onClick={() => handleFitDesksGroup()}
-                    title="ពង្រីកតុទាំងអស់ឱ្យរត់ពេញបន្ទប់ (រក្សាជួរដេក × ជួរឈរដដែល)"
+                    title={
+                      isAllDesksSelected
+                        ? 'ពង្រីកតុទាំងអស់ឱ្យរត់ពេញបន្ទប់ (រក្សាជួរដេក × ជួរឈរដដែល)'
+                        : 'តម្រឹមទំហំ និងចន្លោះតុក្នុងក្រុមដែលបានជ្រើសឱ្យស្មើគ្នាស្អាត (មិនប៉ះតុផ្សេង)'
+                    }
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -5770,7 +6653,7 @@ export default function ClassroomSeatingPlanner({
                     }}
                   >
                     <Maximize2 size={11.5} />
-                    <span>Fit ពេញបន្ទប់</span>
+                    <span>{isAllDesksSelected ? 'Fit ពេញបន្ទប់' : 'Fit តុក្រុមនេះ'}</span>
                   </button>
                 )}
                 {selectionGroupInfo.hasDuplicatable && (
@@ -5990,9 +6873,8 @@ export default function ClassroomSeatingPlanner({
     );
   };
 
-  // Filtered students for Inline Right-Sidebar Student List (Default: UNASSIGNED students only!)
+  // Filtered students for Unified Left-Sidebar Student Picker (Default: UNASSIGNED students only!)
   const seatPickerStudents = useMemo(() => {
-    if (!seatPicker) return [];
     const seatedLookup = new Map();
     (activeRoom.items || []).forEach((it) => {
       if (it.type !== 'desk' || !Array.isArray(it.seats)) return;
@@ -6024,7 +6906,7 @@ export default function ClassroomSeatingPlanner({
       if (a.seatedAt && !b.seatedAt) return 1;
       return 0;
     });
-  }, [seatPicker, seatPickerFilter, classStudents, activeRoom.items, seatPickerQuery]);
+  }, [seatPickerFilter, classStudents, activeRoom.items, seatPickerQuery]);
 
   const activeSeatTargetInfo = useMemo(() => {
     if (!seatPicker) return null;
@@ -7431,48 +8313,161 @@ export default function ClassroomSeatingPlanner({
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, borderTop: '1px dashed #e2e8f0', paddingTop: 7 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: 11.2, fontWeight: 800, color: '#0f172a' }}>
-                      សិស្សទំនេរ
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 10.4,
-                        fontWeight: 800,
-                        background: seatingStats.unassigned.length > 0 ? '#fef3c7' : '#dcfce7',
-                        color: seatingStats.unassigned.length > 0 ? '#b45309' : '#15803d',
-                        padding: '1px 7px',
-                        borderRadius: 999
-                      }}
-                    >
-                      {toKhmerDigits(seatingStats.unassigned.length)}
-                    </span>
-                  </div>
-                  {seatingStats.unassigned.length === 0 ? (
+                {/* Unified Single Student Picker Panel (Replaces duplicate Left + Right student pickers!) */}
+                <div
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={handleDropStudentToUnassign}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px dashed #e2e8f0', paddingTop: 7, flex: '1 1 auto', minHeight: 0 }}
+                >
+                  {seatPicker && activeSeatTargetInfo ? (
                     <div
-                      title="អូសសិស្សពីតុមកទម្លាក់ទីនេះដើម្បីដកចេញ"
                       style={{
-                        fontSize: 10.8,
-                        color: '#15803d',
-                        fontWeight: 700,
-                        background: '#f0fdf4',
-                        border: '1px solid #bbf7d0',
+                        background: '#eff6ff',
+                        border: '1.5px solid #93c5fd',
                         borderRadius: 8,
-                        padding: '7px 8px'
+                        padding: '5px 7px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4
                       }}
                     >
-                      ✅ មានកៅអីគ្រប់ហើយ
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 11.4, fontWeight: 800, color: '#1e3a8a', lineHeight: 1.55 }}>
+                            ដាក់សិស្ស • {activeSeatTargetInfo.desk.label}
+                          </div>
+                          <div style={{ fontSize: 10.2, color: '#475569', lineHeight: 1.45 }}>
+                            កៅអីទី {toKhmerDigits(seatPicker.seatIdx + 1)}៖{' '}
+                            <strong style={{ color: '#b45309' }}>
+                              {activeSeatTargetInfo.seat.studentName || 'ទំនេរ'}
+                            </strong>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          title="ឈប់ជ្រើសកៅអី"
+                          onClick={() => setSeatPicker(null)}
+                          style={{
+                            background: '#ffffff',
+                            border: '1px solid #bfdbfe',
+                            borderRadius: 6,
+                            padding: '2px 6px',
+                            fontSize: 10.4,
+                            fontWeight: 700,
+                            color: '#1e40af',
+                            cursor: 'pointer',
+                            flexShrink: 0
+                          }}
+                        >
+                          បិទ ×
+                        </button>
+                      </div>
+                      {activeSeatTargetInfo.seat.studentName && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nm = activeSeatTargetInfo.seat.studentName;
+                            assignOrSwapStudentToSeat(seatPicker.deskId, seatPicker.seatIdx, null);
+                            showToast(`បានដក «${nm}» ចេញពីកៅអី (តុនៅដដែល)`);
+                          }}
+                          style={{
+                            padding: '4px 7px',
+                            borderRadius: 6,
+                            border: '1px solid #fecaca',
+                            background: '#fef2f2',
+                            color: '#b91c1c',
+                            fontSize: 10.6,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            lineHeight: 1.5
+                          }}
+                        >
+                          × ដក «{activeSeatTargetInfo.seat.studentName}» ចេញ
+                        </button>
+                      )}
                     </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      {seatingStats.unassigned.map((stu) => (
+                  ) : null}
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+                    <button
+                      type="button"
+                      onClick={() => setSeatPickerFilter('unassigned')}
+                      style={{
+                        padding: '4.5px 4px',
+                        borderRadius: 7,
+                        border: `1.5px solid ${seatPickerFilter === 'unassigned' ? '#b45309' : '#cbd5e1'}`,
+                        background: seatPickerFilter === 'unassigned' ? '#fef3c7' : '#ffffff',
+                        color: seatPickerFilter === 'unassigned' ? '#92400e' : '#475569',
+                        fontSize: 10.2,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        lineHeight: 1.45
+                      }}
+                    >
+                      មិនទាន់មានតុ ({toKhmerDigits(seatingStats.unassigned.length)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSeatPickerFilter('all')}
+                      style={{
+                        padding: '4.5px 4px',
+                        borderRadius: 7,
+                        border: `1.5px solid ${seatPickerFilter === 'all' ? '#2563eb' : '#cbd5e1'}`,
+                        background: seatPickerFilter === 'all' ? '#eff6ff' : '#ffffff',
+                        color: seatPickerFilter === 'all' ? '#1d4ed8' : '#475569',
+                        fontSize: 10.2,
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        lineHeight: 1.45
+                      }}
+                    >
+                      ទាំងអស់ ({toKhmerDigits(classStudents.length)})
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={seatPickerQuery}
+                    onChange={(e) => setSeatPickerQuery(e.target.value)}
+                    placeholder="ស្វែងរកឈ្មោះសិស្ស..."
+                    style={{
+                      width: '100%',
+                      padding: '5px 8px',
+                      borderRadius: 7,
+                      border: '1px solid #cbd5e1',
+                      fontSize: 11.4,
+                      boxSizing: 'border-box'
+                    }}
+                  />
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {seatPickerStudents.length === 0 ? (
+                      <div
+                        title="អូសសិស្សពីតុមកទម្លាក់ទីនេះដើម្បីដកចេញ"
+                        style={{
+                          fontSize: 10.8,
+                          color: '#15803d',
+                          fontWeight: 700,
+                          background: '#f0fdf4',
+                          border: '1px solid #bbf7d0',
+                          borderRadius: 8,
+                          padding: '8px 8px',
+                          textAlign: 'center',
+                          lineHeight: 1.55
+                        }}
+                      >
+                        {seatPickerFilter === 'unassigned' && !seatPickerQuery.trim()
+                          ? '✅ សិស្សមានកៅអីគ្រប់ហើយ'
+                          : 'មិនឃើញឈ្មោះសិស្សទេ'}
+                      </div>
+                    ) : (
+                      seatPickerStudents.map((stu) => (
                         <div
                           key={stu.id}
                           draggable
                           onDragStart={(e) =>
                             handleSeatDragStart(e, {
-                              source: 'unassigned',
+                              source: stu.seatedAt ? 'sidebar-seated' : 'unassigned',
                               studentId: stu.id,
                               studentCode: stu.studentId || '',
                               studentName: stu.name,
@@ -7486,59 +8481,137 @@ export default function ClassroomSeatingPlanner({
                               });
                             }
                           }}
-                          title="អូសទៅដាក់លើកៅអី"
+                          title={
+                            seatPicker
+                              ? 'ចុច ១ ដងដាក់ចូលកៅអីដែលបានជ្រើស ឬអូសទៅដាក់លើកៅអីណាក៏បាន'
+                              : 'អូសទៅដាក់លើកៅអី ឬចុចលើកៅអីណាមួយជាមុនសិន'
+                          }
                           style={{
                             display: 'flex',
                             alignItems: 'center',
-                            gap: 6,
+                            justifyContent: 'space-between',
+                            gap: 5,
                             padding: '4.5px 7px',
                             borderRadius: 7,
-                            border: '1px solid #fcd34d',
-                            background: '#fffbeb',
+                            border: `1px solid ${stu.seatedAt ? '#e2e8f0' : '#fcd34d'}`,
+                            background: stu.seatedAt ? '#ffffff' : '#fffbeb',
                             cursor: 'grab',
                             fontSize: 11.4,
                             fontWeight: 700,
                             color: '#1e293b'
                           }}
                         >
-                          {isValidPhotoSrc(stu.photoUrl) ? (
-                            <img
-                              src={stu.photoUrl}
-                              alt=""
-                              style={{ width: 22, height: 26, borderRadius: 4, objectFit: 'cover', objectPosition: 'top center', flexShrink: 0 }}
-                            />
-                          ) : (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                            {isValidPhotoSrc(stu.photoUrl) ? (
+                              <img
+                                src={stu.photoUrl}
+                                alt=""
+                                style={{ width: 22, height: 26, borderRadius: 4, objectFit: 'cover', objectPosition: 'top center', flexShrink: 0 }}
+                              />
+                            ) : (
+                              <span
+                                style={{
+                                  width: 22,
+                                  height: 22,
+                                  borderRadius: '50%',
+                                  background: '#fde68a',
+                                  color: '#92400e',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: 10,
+                                  fontWeight: 800,
+                                  flexShrink: 0
+                                }}
+                              >
+                                {getStudentInitial(stu.name)}
+                              </span>
+                            )}
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.55 }}>
+                                {stu.name}
+                              </div>
+                              {stu.studentId && (
+                                <div style={{ fontSize: 9.5, color: '#64748b', fontWeight: 700, lineHeight: 1.2 }}>
+                                  ID: {stu.studentId}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          {stu.seatedAt ? (
                             <span
                               style={{
-                                width: 22,
-                                height: 22,
-                                borderRadius: '50%',
-                                background: '#fde68a',
-                                color: '#92400e',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: 10,
-                                fontWeight: 800,
-                                flexShrink: 0
+                                fontSize: 9.4,
+                                fontWeight: 700,
+                                padding: '1px 5px',
+                                borderRadius: 999,
+                                background: '#f1f5f9',
+                                color: '#475569',
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
+                                lineHeight: 1.45
                               }}
                             >
-                              {getStudentInitial(stu.name)}
+                              {stu.seatedAt}
                             </span>
-                          )}
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.55 }}>
-                              {stu.name}
-                            </div>
-                            {stu.studentId && (
-                              <div style={{ fontSize: 9.5, color: '#64748b', fontWeight: 700, lineHeight: 1.2 }}>
-                                ID: {stu.studentId}
-                              </div>
-                            )}
-                          </div>
+                          ) : null}
                         </div>
-                      ))}
-                    </div>
+                      ))
+                    )}
+                  </div>
+
+                  {seatPicker && activeSeatTargetInfo && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const nm = customGuestName.trim();
+                        if (!nm) return;
+                        assignOrSwapStudentToSeat(
+                          seatPicker.deskId,
+                          seatPicker.seatIdx,
+                          { id: null, name: nm, photoUrl: '' },
+                          { swapIfAlreadySeated: false }
+                        );
+                        setCustomGuestName('');
+                      }}
+                      style={{
+                        paddingTop: 6,
+                        borderTop: '1px solid #e2e8f0',
+                        display: 'flex',
+                        gap: 4
+                      }}
+                    >
+                      <input
+                        type="text"
+                        value={customGuestName}
+                        onChange={(e) => setCustomGuestName(e.target.value)}
+                        placeholder="វាយឈ្មោះផ្ទាល់..."
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          padding: '5px 7px',
+                          borderRadius: 7,
+                          border: '1px solid #cbd5e1',
+                          fontSize: 11.2
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        style={{
+                          padding: '5px 8px',
+                          borderRadius: 7,
+                          border: 'none',
+                          background: '#0f766e',
+                          color: '#ffffff',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          flexShrink: 0
+                        }}
+                      >
+                        ដាក់
+                      </button>
+                    </form>
                   )}
                 </div>
               </div>
@@ -7641,294 +8714,11 @@ export default function ClassroomSeatingPlanner({
               flexDirection: 'column',
               gap: 8,
               height: '100%',
-              overflowY: !seatPicker && !isGroupActive && !selectedItem ? 'hidden' : 'auto',
+              overflowY: !isGroupActive && !selectedItem ? 'hidden' : 'auto',
               boxSizing: 'border-box'
             }}
           >
-            {seatPicker && activeSeatTargetInfo ? (
-              /* INLINE NON-BLOCKING STUDENT LIST PANEL (Zero Pop-up! Drag & Drop to ANY seat OR 1-Click Assign!) */
-              <div
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={handleDropStudentToUnassign}
-                style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%', minHeight: 0 }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', paddingBottom: 7, gap: 4 }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 800, color: '#0f172a', lineHeight: 1.65 }}>
-                      ដាក់សិស្ស • {activeSeatTargetInfo.desk.label}
-                    </div>
-                    <div style={{ fontSize: 10.6, color: '#64748b', lineHeight: 1.55 }}>
-                      កៅអីទី {toKhmerDigits(seatPicker.seatIdx + 1)}៖{' '}
-                      <strong style={{ color: '#b45309' }}>
-                        {activeSeatTargetInfo.seat.studentName || 'ទំនេរ'}
-                      </strong>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    title="ត្រឡប់ទៅកែតុ"
-                    onClick={() => setSeatPicker(null)}
-                    style={{
-                      background: '#f1f5f9',
-                      border: 'none',
-                      borderRadius: 6,
-                      padding: '4px 7px',
-                      fontSize: 10.8,
-                      fontWeight: 700,
-                      color: '#475569',
-                      cursor: 'pointer',
-                      flexShrink: 0
-                    }}
-                  >
-                    បិទ ×
-                  </button>
-                </div>
-
-                {/* Default Filter: Unassigned Students Only | Toggle All Students */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
-                  <button
-                    type="button"
-                    onClick={() => setSeatPickerFilter('unassigned')}
-                    style={{
-                      padding: '5px 5px',
-                      borderRadius: 7,
-                      border: `1.5px solid ${seatPickerFilter === 'unassigned' ? '#b45309' : '#cbd5e1'}`,
-                      background: seatPickerFilter === 'unassigned' ? '#fef3c7' : '#ffffff',
-                      color: seatPickerFilter === 'unassigned' ? '#92400e' : '#475569',
-                      fontSize: 10.6,
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      lineHeight: 1.5
-                    }}
-                  >
-                    មិនទាន់មានតុ ({toKhmerDigits(seatingStats.unassigned.length)})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSeatPickerFilter('all')}
-                    style={{
-                      padding: '5px 5px',
-                      borderRadius: 7,
-                      border: `1.5px solid ${seatPickerFilter === 'all' ? '#2563eb' : '#cbd5e1'}`,
-                      background: seatPickerFilter === 'all' ? '#eff6ff' : '#ffffff',
-                      color: seatPickerFilter === 'all' ? '#1d4ed8' : '#475569',
-                      fontSize: 10.6,
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      lineHeight: 1.5
-                    }}
-                  >
-                    ទាំងអស់ ({toKhmerDigits(classStudents.length)})
-                  </button>
-                </div>
-
-                <input
-                  type="text"
-                  value={seatPickerQuery}
-                  onChange={(e) => setSeatPickerQuery(e.target.value)}
-                  placeholder="ស្វែងរកឈ្មោះសិស្ស..."
-                  style={{
-                    width: '100%',
-                    padding: '6px 8px',
-                    borderRadius: 7,
-                    border: '1px solid #cbd5e1',
-                    fontSize: 11.8,
-                    boxSizing: 'border-box'
-                  }}
-                />
-
-                {activeSeatTargetInfo.seat.studentName && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      assignOrSwapStudentToSeat(seatPicker.deskId, seatPicker.seatIdx, null);
-                    }}
-                    style={{
-                      padding: '5px 8px',
-                      borderRadius: 7,
-                      border: '1px solid #fecaca',
-                      background: '#fef2f2',
-                      color: '#b91c1c',
-                      fontSize: 11.2,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      lineHeight: 1.6
-                    }}
-                  >
-                    × ដក «{activeSeatTargetInfo.seat.studentName}» ចេញពីកៅអីនេះ
-                  </button>
-                )}
-
-                <div style={{ fontSize: 10.2, color: '#64748b', lineHeight: 1.5 }}>
-                  អូស (Drag) ដាក់លើកៅអីណាក៏បាន ឬចុច ១ ដងដាក់ចូលកៅអីនេះ៖
-                </div>
-
-                {/* Scrollable Draggable Student List */}
-                <div style={{ flex: '1 1 auto', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4.5, minHeight: 120 }}>
-                  {seatPickerStudents.length === 0 ? (
-                    <div
-                      style={{
-                        padding: '14px 8px',
-                        borderRadius: 8,
-                        background: '#f0fdf4',
-                        border: '1px dashed #86efac',
-                        color: '#15803d',
-                        fontSize: 11.2,
-                        fontWeight: 700,
-                        textAlign: 'center',
-                        lineHeight: 1.65
-                      }}
-                    >
-                      {seatPickerFilter === 'unassigned' && !seatPickerQuery.trim()
-                        ? '✅ សិស្សទាំងអស់ក្នុងថ្នាក់នេះមានតុអង្គុយអស់ហើយ!'
-                        : 'មិនឃើញឈ្មោះសិស្សដែលស្វែងរកទេ'}
-                    </div>
-                  ) : (
-                    seatPickerStudents.map((stu) => (
-                      <div
-                        key={stu.id}
-                        draggable
-                        onDragStart={(e) =>
-                          handleSeatDragStart(e, {
-                            source: stu.seatedAt ? 'sidebar-seated' : 'unassigned',
-                            studentId: stu.id,
-                            studentCode: stu.studentId || '',
-                            studentName: stu.name,
-                            photoUrl: stu.photoUrl || ''
-                          })
-                        }
-                        onClick={() => {
-                          assignOrSwapStudentToSeat(seatPicker.deskId, seatPicker.seatIdx, stu, {
-                            swapIfAlreadySeated: true
-                          });
-                        }}
-                        title="អូសទៅដាក់លើកៅអីណាក៏បាន ឬចុចដាក់ចូលកៅអីដែលបានជ្រើស"
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 6,
-                          padding: '5px 7px',
-                          borderRadius: 8,
-                          border: `1px solid ${stu.seatedAt ? '#e2e8f0' : '#fcd34d'}`,
-                          background: stu.seatedAt ? '#ffffff' : '#fffbeb',
-                          cursor: 'grab',
-                          textAlign: 'left'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                          {isValidPhotoSrc(stu.photoUrl) ? (
-                            <img
-                              src={stu.photoUrl}
-                              alt=""
-                              style={{ width: 22, height: 27, borderRadius: 4, objectFit: 'cover', objectPosition: 'top center', flexShrink: 0 }}
-                            />
-                          ) : (
-                            <span
-                              style={{
-                                width: 22,
-                                height: 22,
-                                borderRadius: '50%',
-                                background: '#fef3c7',
-                                color: '#92400e',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontSize: 10,
-                                fontWeight: 800,
-                                flexShrink: 0
-                              }}
-                            >
-                              {getStudentInitial(stu.name)}
-                            </span>
-                          )}
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: 11.6, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.65 }}>
-                              {stu.name}
-                            </div>
-                            {stu.studentId && (
-                              <div style={{ fontSize: 9.6, color: '#64748b', fontWeight: 700, lineHeight: 1.2 }}>
-                                ID: {stu.studentId}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        {stu.seatedAt ? (
-                          <span
-                            style={{
-                              fontSize: 9.6,
-                              fontWeight: 700,
-                              padding: '1px 5px',
-                              borderRadius: 999,
-                              background: '#f1f5f9',
-                              color: '#475569',
-                              whiteSpace: 'nowrap',
-                              flexShrink: 0,
-                              lineHeight: 1.5
-                            }}
-                          >
-                            {stu.seatedAt}
-                          </span>
-                        ) : null}
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                {/* Quick Custom Name Entry */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const nm = customGuestName.trim();
-                    if (!nm) return;
-                    assignOrSwapStudentToSeat(
-                      seatPicker.deskId,
-                      seatPicker.seatIdx,
-                      { id: null, name: nm, photoUrl: '' },
-                      { swapIfAlreadySeated: false }
-                    );
-                    setCustomGuestName('');
-                  }}
-                  style={{
-                    paddingTop: 7,
-                    borderTop: '1px solid #e2e8f0',
-                    display: 'flex',
-                    gap: 4
-                  }}
-                >
-                  <input
-                    type="text"
-                    value={customGuestName}
-                    onChange={(e) => setCustomGuestName(e.target.value)}
-                    placeholder="វាយឈ្មោះផ្ទាល់..."
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      padding: '5px 7px',
-                      borderRadius: 7,
-                      border: '1px solid #cbd5e1',
-                      fontSize: 11.4
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    style={{
-                      padding: '5px 9px',
-                      borderRadius: 7,
-                      border: 'none',
-                      background: '#0f766e',
-                      color: '#ffffff',
-                      fontSize: 11.2,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      flexShrink: 0
-                    }}
-                  >
-                    ដាក់
-                  </button>
-                </form>
-              </div>
-            ) : selectedItem ? (
+            {selectedItem ? (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', paddingBottom: 7, gap: 4 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.2, fontWeight: 800, color: '#0f172a' }}>
@@ -8034,7 +8824,10 @@ export default function ClassroomSeatingPlanner({
                       <label style={{ fontSize: 11.4, fontWeight: 700, color: '#475569' }}>
                         សិស្សអង្គុយលើតុនេះ
                       </label>
-                      {(selectedItem.seats || []).map((seat, sIdx) => (
+                      {(selectedItem.seats || []).map((seat, sIdx) => {
+                        const isSeatActive =
+                          seatPicker && seatPicker.deskId === selectedItem.id && seatPicker.seatIdx === sIdx;
+                        return (
                         <div
                           key={sIdx}
                           style={{
@@ -8044,8 +8837,8 @@ export default function ClassroomSeatingPlanner({
                             gap: 5,
                             padding: '5px 7px',
                             borderRadius: 7,
-                            border: '1px solid #e2e8f0',
-                            background: '#f8fafc',
+                            border: `1px solid ${isSeatActive ? '#60a5fa' : '#e2e8f0'}`,
+                            background: isSeatActive ? '#eff6ff' : '#f8fafc',
                             fontSize: 11.6
                           }}
                         >
@@ -8059,6 +8852,8 @@ export default function ClassroomSeatingPlanner({
                                 setSeatPicker({ deskId: selectedItem.id, seatIdx: sIdx });
                                 setSeatPickerFilter('unassigned');
                                 setSeatPickerQuery('');
+                                setLeftDockCollapsed(false);
+                                setLeftDockTab('students');
                               }}
                               style={{
                                 padding: '2px 6px',
@@ -8093,16 +8888,254 @@ export default function ClassroomSeatingPlanner({
                             )}
                           </div>
                         </div>
-                      ))}
+                      );
+                      })}
                     </div>
                   </>
                 )}
 
-                {/* Flower Variant Picker */}
+                {/* Visual 3D AI Variant Picker (Teacher Desk, Altar, Bookshelf, Flower — 9 Studio PNG Modes each!) */}
+                {CLASSROOM_OBJECT_3D_CATALOG[selectedItem.type] && (() => {
+                  const catalog = CLASSROOM_OBJECT_3D_CATALOG[selectedItem.type];
+                  const activeAi3d = getClassroomObject3dMeta(selectedItem.type, selectedItem.variant);
+                  return (
+                    <div
+                      style={{
+                        border: '1px solid #fde68a',
+                        background: 'linear-gradient(180deg, #fffbeb 0%, #ffffff 100%)',
+                        borderRadius: 9,
+                        padding: 7,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            fontSize: 11.4,
+                            fontWeight: 800,
+                            color: '#92400e'
+                          }}
+                        >
+                          <Sparkles size={12.5} color="#d97706" />
+                          <span>{catalog.title}</span>
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 800,
+                            color: '#b45309',
+                            background: '#fef3c7',
+                            border: '1px solid #fcd34d',
+                            borderRadius: 999,
+                            padding: '0.5px 6px'
+                          }}
+                        >
+                          {toKhmerDigits(catalog.variants.length)} ម៉ូត
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 5 }}>
+                        {catalog.variants.map((v, vIdx) => {
+                          const isActive = selectedItem.variant === v.id;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              title={v.label}
+                              onClick={() => {
+                                const patch = {
+                                  variant: v.id,
+                                  ...(catalog.syncLabelOnSelect ? { label: v.label } : {})
+                                };
+                                // Smart size harmony when switching from skinny wall fixtures or horizontal↔standing AC
+                                if (selectedItem.type === 'window' && Math.min(selectedItem.w, selectedItem.h) < 42) {
+                                  const nextW = 64;
+                                  const nextH = 68;
+                                  patch.w = nextW;
+                                  patch.h = nextH;
+                                  patch.rotation = 0;
+                                  patch.x = clamp(selectedItem.x, -4, Math.max(-4, roomMetrics.canvasW - nextW + 4));
+                                  patch.y = clamp(selectedItem.y, -4, Math.max(-4, roomMetrics.canvasH - nextH + 4));
+                                } else if (selectedItem.type === 'door' && (selectedItem.variant || 'swing') === 'swing') {
+                                  patch.w = Math.max(54, selectedItem.w);
+                                  patch.h = Math.max(76, selectedItem.h);
+                                  patch.rotation = 0;
+                                } else if (selectedItem.type === 'pillar' && selectedItem.h < 76) {
+                                  const nextH = 88;
+                                  patch.h = nextH;
+                                  patch.y = clamp(selectedItem.y, 0, Math.max(0, roomMetrics.canvasH - nextH));
+                                } else if (selectedItem.type === 'ac') {
+                                  if (v.isStanding && selectedItem.w > selectedItem.h * 1.2) {
+                                    patch.w = 46;
+                                    patch.h = 98;
+                                    patch.y = clamp(selectedItem.y, 0, Math.max(0, roomMetrics.canvasH - 98));
+                                  } else if (!v.isStanding && selectedItem.h > selectedItem.w * 1.2) {
+                                    patch.w = 112;
+                                    patch.h = 54;
+                                    patch.x = clamp(selectedItem.x, 0, Math.max(0, roomMetrics.canvasW - 112));
+                                  }
+                                }
+                                handleUpdateSelectedItem(patch);
+                              }}
+                              style={{
+                                position: 'relative',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                gap: 3,
+                                padding: '4px 3px 5px',
+                                borderRadius: 8,
+                                border: `1.8px solid ${isActive ? '#d97706' : '#e5e7eb'}`,
+                                background: isActive ? '#fef3c7' : '#ffffff',
+                                cursor: 'pointer',
+                                boxShadow: isActive ? '0 2px 6px rgba(217,119,6,0.22)' : '0 1px 2px rgba(15,23,42,0.04)',
+                                transition: 'border-color 0.14s ease, transform 0.12s ease'
+                              }}
+                            >
+                              {isActive && (
+                                <span
+                                  style={{
+                                    position: 'absolute',
+                                    top: 2,
+                                    right: 2,
+                                    width: 14,
+                                    height: 14,
+                                    borderRadius: '50%',
+                                    background: '#d97706',
+                                    color: '#ffffff',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center'
+                                  }}
+                                >
+                                  <Check size={9} strokeWidth={3} />
+                                </span>
+                              )}
+                              <span
+                                style={{
+                                  position: 'absolute',
+                                  top: 2,
+                                  left: 3,
+                                  fontSize: 8.4,
+                                  fontWeight: 800,
+                                  color: isActive ? '#92400e' : '#94a3b8'
+                                }}
+                              >
+                                {toKhmerDigits(vIdx + 1)}
+                              </span>
+                              <div
+                                style={{
+                                  width: '100%',
+                                  height: 44,
+                                  borderRadius: 6,
+                                  background: '#faf6ec',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  padding: 3,
+                                  boxSizing: 'border-box',
+                                  overflow: 'hidden'
+                                }}
+                              >
+                                <img
+                                  src={v.img}
+                                  alt={v.label}
+                                  loading="lazy"
+                                  draggable={false}
+                                  style={{
+                                    maxWidth: '100%',
+                                    maxHeight: '100%',
+                                    width: 'auto',
+                                    height: 'auto',
+                                    display: 'block'
+                                  }}
+                                />
+                              </div>
+                              <span
+                                style={{
+                                  width: '100%',
+                                  fontSize: 9.2,
+                                  fontWeight: 700,
+                                  color: isActive ? '#78350f' : '#334155',
+                                  lineHeight: 1.45,
+                                  textAlign: 'center',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                {v.label}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {catalog.classicLabel && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const patch = { variant: 'classic' };
+                            if (selectedItem.type === 'window' && getClassroomObject3dMeta('window', selectedItem.variant)) {
+                              patch.w = 22;
+                              patch.h = 112;
+                              patch.rotation = 0;
+                            }
+                            handleUpdateSelectedItem(patch);
+                          }}
+                          style={{
+                            width: '100%',
+                            padding: '5px 8px',
+                            borderRadius: 7,
+                            border: `1.4px solid ${!activeAi3d ? '#2563eb' : '#cbd5e1'}`,
+                            background: !activeAi3d ? '#eff6ff' : '#ffffff',
+                            color: !activeAi3d ? '#1d4ed8' : '#475569',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {!activeAi3d ? '✓ ' : ''}
+                          {catalog.classicLabel}
+                        </button>
+                      )}
+
+                      {catalog.supportsLabelToggle && activeAi3d && (
+                        <label
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: '#475569',
+                            cursor: 'pointer',
+                            paddingTop: 2
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedItem.showLabel !== false}
+                            onChange={(e) => handleUpdateSelectedItem({ showLabel: e.target.checked })}
+                            style={{ width: 14, height: 14, accentColor: '#d97706', cursor: 'pointer' }}
+                          />
+                          <span>បង្ហាញស្លាកឈ្មោះលើប្លង់</span>
+                        </label>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Classic Flower SVG Variant Picker (backward-compatible) */}
                 {selectedItem.type === 'flower' && (
                   <div>
                     <label style={{ display: 'block', fontSize: 11.4, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-                      ម៉ូតផើងផ្កា / ដើមឈើ
+                      ម៉ូតគំនូរដើម (SVG)
                     </label>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
                       {FLOWER_VARIANTS.map((fv) => {
@@ -8131,15 +9164,15 @@ export default function ClassroomSeatingPlanner({
                   </div>
                 )}
 
-                {/* Door Variant Picker (Wall Swing Door vs Front-Wall Tall Wooden Door) */}
+                {/* Classic Door SVG Variant Picker (Wall Swing Door vs Front-Wall Tall Wooden Door) */}
                 {selectedItem.type === 'door' && (
                   <div>
                     <label style={{ display: 'block', fontSize: 11.4, fontWeight: 700, color: '#475569', marginBottom: 4 }}>
-                      ម៉ូតទ្វារ
+                      ម៉ូតទ្វារដើម (SVG)
                     </label>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
                       {DOOR_VARIANTS.map((dv) => {
-                        const active = (selectedItem.variant || 'swing') === dv.id;
+                        const active = !getClassroomObject3dMeta('door', selectedItem.variant) && (selectedItem.variant || 'swing') === dv.id;
                         return (
                           <button
                             key={dv.id}
@@ -8206,7 +9239,8 @@ export default function ClassroomSeatingPlanner({
                   </div>
                 )}
 
-                {/* Color Swatches */}
+                {/* Color Swatches (only for SVG/non-3D-AI objects) */}
+                {!getClassroomObject3dMeta(selectedItem.type, selectedItem.variant) && (
                 <div>
                   <label style={{ display: 'block', fontSize: 11.4, fontWeight: 700, color: '#475569', marginBottom: 5 }}>
                     ពណ៌វត្ថុ
@@ -8230,6 +9264,7 @@ export default function ClassroomSeatingPlanner({
                     ))}
                   </div>
                 </div>
+                )}
 
                 {/* Width & Height */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -8460,84 +9495,103 @@ export default function ClassroomSeatingPlanner({
                   )}
                 </div>
 
-                {/* All-Desks Fit-to-Room + Gap Sliders */}
-                {isAllDesksSelected ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleFitDesksGroup()}
-                      style={{
-                        width: '100%',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 6,
-                        padding: '9px 10px',
-                        borderRadius: 9,
-                        border: 'none',
-                        background: 'linear-gradient(135deg, #2563eb 0%, #0284c7 100%)',
-                        color: '#ffffff',
-                        fontSize: 12,
-                        fontWeight: 800,
-                        cursor: 'pointer',
-                        boxShadow: '0 3px 10px rgba(37,99,235,0.28)'
-                      }}
-                    >
-                      <Maximize2 size={14} />
-                      <span>Fit ពេញបន្ទប់ (រក្សាជួរដេក × ជួរឈរ)</span>
-                    </button>
+                {/* Desk Group Fit + Gap Sliders (Works for BOTH All Desks AND Partial Row/Column Desk Selection!) */}
+                {(isAllDesksSelected || selectionGroupInfo.allAreDesks) && (() => {
+                  const activeGridForSliders = isAllDesksSelected ? deskGroupInfo : selectionGroupInfo.grid;
+                  const showGapX = isAllDesksSelected || (activeGridForSliders?.maxCols || 0) >= 2;
+                  const showGapY = isAllDesksSelected || (activeGridForSliders?.numRows || 0) >= 2;
+                  const curGapX = activeGridForSliders?.gapX ?? 18;
+                  const curGapY = activeGridForSliders?.gapY ?? 12;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleFitDesksGroup()}
+                        style={{
+                          width: '100%',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 6,
+                          padding: '9px 10px',
+                          borderRadius: 9,
+                          border: 'none',
+                          background: 'linear-gradient(135deg, #2563eb 0%, #0284c7 100%)',
+                          color: '#ffffff',
+                          fontSize: 12,
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          boxShadow: '0 3px 10px rgba(37,99,235,0.28)'
+                        }}
+                      >
+                        <Maximize2 size={14} />
+                        <span>
+                          {isAllDesksSelected
+                            ? 'Fit ពេញបន្ទប់ (រក្សាជួរដេក × ជួរឈរ)'
+                            : `Fit តុក្រុមនេះ (${toKhmerDigits(activeGridForSliders?.maxCols || 1)} ជួរឈរ × ${toKhmerDigits(activeGridForSliders?.numRows || 1)} ជួរដេក)`}
+                        </span>
+                      </button>
 
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 9,
-                        background: '#f8fafc',
-                        border: '1px solid #e2e8f0',
-                        borderRadius: 9,
-                        padding: '9px 10px'
-                      }}
-                    >
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.2, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                          <span>ចន្លោះផ្លូវដើរឆ្វេង-ស្ដាំ</span>
-                          <span style={{ color: '#2563eb', fontWeight: 800 }}>{toKhmerDigits(deskGroupInfo.gapX)} px</span>
+                      {(showGapX || showGapY) && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 9,
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            borderRadius: 9,
+                            padding: '9px 10px'
+                          }}
+                        >
+                          {showGapX && (
+                            <div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.2, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                                <span>ចន្លោះផ្លូវដើរឆ្វេង-ស្ដាំ</span>
+                                <span style={{ color: '#2563eb', fontWeight: 800 }}>{toKhmerDigits(curGapX)} px</span>
+                              </div>
+                              <input
+                                type="range"
+                                min={6}
+                                max={48}
+                                step={2}
+                                value={curGapX}
+                                onPointerDown={handleGroupGapSliderStart}
+                                onChange={(e) => handleGroupGapChange('x', e.target.value)}
+                                onPointerUp={handleGroupGapSliderEnd}
+                                onBlur={handleGroupGapSliderEnd}
+                                style={{ width: '100%', accentColor: '#2563eb', cursor: 'pointer' }}
+                              />
+                            </div>
+                          )}
+                          {showGapY && (
+                            <div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.2, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+                                <span>ចន្លោះជួរដេកលើ-ក្រោម</span>
+                                <span style={{ color: '#2563eb', fontWeight: 800 }}>{toKhmerDigits(curGapY)} px</span>
+                              </div>
+                              <input
+                                type="range"
+                                min={4}
+                                max={36}
+                                step={2}
+                                value={curGapY}
+                                onPointerDown={handleGroupGapSliderStart}
+                                onChange={(e) => handleGroupGapChange('y', e.target.value)}
+                                onPointerUp={handleGroupGapSliderEnd}
+                                onBlur={handleGroupGapSliderEnd}
+                                style={{ width: '100%', accentColor: '#2563eb', cursor: 'pointer' }}
+                              />
+                            </div>
+                          )}
                         </div>
-                        <input
-                          type="range"
-                          min={6}
-                          max={48}
-                          step={2}
-                          value={deskGroupInfo.gapX}
-                          onPointerDown={handleGroupGapSliderStart}
-                          onChange={(e) => handleGroupGapChange('x', e.target.value)}
-                          onPointerUp={handleGroupGapSliderEnd}
-                          onBlur={handleGroupGapSliderEnd}
-                          style={{ width: '100%', accentColor: '#2563eb', cursor: 'pointer' }}
-                        />
-                      </div>
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.2, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                          <span>ចន្លោះជួរដេកលើ-ក្រោម</span>
-                          <span style={{ color: '#2563eb', fontWeight: 800 }}>{toKhmerDigits(deskGroupInfo.gapY)} px</span>
-                        </div>
-                        <input
-                          type="range"
-                          min={4}
-                          max={36}
-                          step={2}
-                          value={deskGroupInfo.gapY}
-                          onPointerDown={handleGroupGapSliderStart}
-                          onChange={(e) => handleGroupGapChange('y', e.target.value)}
-                          onPointerUp={handleGroupGapSliderEnd}
-                          onBlur={handleGroupGapSliderEnd}
-                          style={{ width: '100%', accentColor: '#2563eb', cursor: 'pointer' }}
-                        />
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  /* Partial Selection (Row / Column / Custom Marquee Group): Quick Delete + Duplicate */
+                      )}
+                    </>
+                  );
+                })()}
+
+                {/* Partial Selection Quick Actions (Duplicate + Delete) */}
+                {!isAllDesksSelected && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <button
                       type="button"

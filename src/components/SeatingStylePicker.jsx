@@ -47,6 +47,7 @@ export function StyleMiniThumbnail({ styleSpec, width = 64, height = 46 }) {
     st.headerMode === 'darkGold' ||
     st.headerMode === 'khmerRoyal';
   const isEmeraldRibbon = st.headerMode === 'emeraldRibbon3d';
+  const isWarmStudio = st.headerMode === 'warmStudioBar';
   const isKrama = st.wallMode === 'krama';
   const isSilk = st.wallMode === 'silkHol';
   const isSketch = st.wallMode === 'sketch';
@@ -90,10 +91,12 @@ export function StyleMiniThumbnail({ styleSpec, width = 64, height = 46 }) {
           height: 7,
           borderRadius: 2,
           background: isEmeraldRibbon
-            ? 'linear-gradient(90deg, #fdfaf2 0 24%, #1c593e 24% 76%, #fdfaf2 76% 100%)'
-            : isDarkHdr || st.headerMode === 'illustBanner'
-              ? st.headerBg
-              : st.headerBg || '#ffffff',
+            ? 'linear-gradient(90deg, #f5e8cf 0 22%, #1f5338 22% 78%, #faf5ea 78% 100%)'
+            : isWarmStudio
+              ? 'linear-gradient(180deg, #faf4e8 0%, #efe3cd 100%)'
+              : isDarkHdr || st.headerMode === 'illustBanner'
+                ? st.headerBg
+                : st.headerBg || '#ffffff',
           borderBottom: `1px solid ${st.headerBorder}`,
           display: 'flex',
           alignItems: 'center',
@@ -338,7 +341,7 @@ export default function SeatingStylePicker({
           whiteSpace: 'nowrap'
         }}
       >
-        🎨 ម៉ូត (៣២)
+        🎨 ម៉ូត (៣៣)
       </button>
       <button
         type="button"

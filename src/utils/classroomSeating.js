@@ -155,6 +155,227 @@ export const DOOR_VARIANTS = [
   { id: 'front', label: 'ទ្វារឈរ (មុខថ្នាក់)' }
 ];
 
+// Round 1 — 36 Studio-Grade 3D AI Transparent PNG Object Modes (4 flagship types × 9 modes)
+export const TEACHER_DESK_3D_AI_VARIANTS = [
+  { id: 'ai3d_01', label: 'តុឈើស្មិត', img: '/seating-3d/teacher_desk_01.png', aspect: 1.373 },
+  { id: 'ai3d_02', label: 'Laptop-ផែនដី', img: '/seating-3d/teacher_desk_02.png', aspect: 1.247 },
+  { id: 'ai3d_03', label: 'តុព្រះគ្រូ-គម្ពីរ', img: '/seating-3d/teacher_desk_03.png', aspect: 1.257 },
+  { id: 'ai3d_04', label: 'តុសទំនើប', img: '/seating-3d/teacher_desk_04.png', aspect: 1.122 },
+  { id: 'ai3d_05', label: 'តុគ្រូ-កណ្ដឹង', img: '/seating-3d/teacher_desk_05.png', aspect: 1.185 },
+  { id: 'ai3d_06', label: 'វេទិកាបង្រៀន', img: '/seating-3d/teacher_desk_06.png', aspect: 0.694 },
+  { id: 'ai3d_07', label: 'តុប្រណីត-ចង្កៀង', img: '/seating-3d/teacher_desk_07.png', aspect: 1.261 },
+  { id: 'ai3d_08', label: 'តុឫស្សីជនបទ', img: '/seating-3d/teacher_desk_08.png', aspect: 1.429 },
+  { id: 'ai3d_09', label: 'តុបៃតងខ្ចី', img: '/seating-3d/teacher_desk_09.png', aspect: 1.35 }
+];
+
+export const ALTAR_3D_AI_VARIANTS = [
+  { id: 'ai3d_01', label: 'អាសនៈឈើស្មិត', img: '/seating-3d/altar_01.png', aspect: 0.952 },
+  { id: 'ai3d_02', label: 'អាសនៈមាសក្បាច់', img: '/seating-3d/altar_02.png', aspect: 0.978 },
+  { id: 'ai3d_03', label: 'អាសនៈកម្រាលលឿង', img: '/seating-3d/altar_03.png', aspect: 0.964 },
+  { id: 'ai3d_04', label: 'អាសនៈពន្លឺរស្មី', img: '/seating-3d/altar_04.png', aspect: 0.993 },
+  { id: 'ai3d_05', label: 'អាសនៈ ៣ ថ្នាក់', img: '/seating-3d/altar_05.png', aspect: 0.964 },
+  { id: 'ai3d_06', label: 'អាសនៈថ្មភក់អង្គរ', img: '/seating-3d/altar_06.png', aspect: 0.904 },
+  { id: 'ai3d_07', label: 'អាសនៈស-គោមឈូក', img: '/seating-3d/altar_07.png', aspect: 0.993 },
+  { id: 'ai3d_08', label: 'អាសនៈឫស្សី', img: '/seating-3d/altar_08.png', aspect: 1.023 },
+  { id: 'ai3d_09', label: 'អាសនៈបៃតង-មាស', img: '/seating-3d/altar_09.png', aspect: 0.821 }
+];
+
+export const BOOKSHELF_3D_AI_VARIANTS = [
+  { id: 'ai3d_01', label: 'ទូឈើ ៣ ថ្នាក់', img: '/seating-3d/bookshelf_01.png', aspect: 0.874 },
+  { id: 'ai3d_02', label: 'ទូបណ្ណាល័យខ្ពស់', img: '/seating-3d/bookshelf_02.png', aspect: 0.654 },
+  { id: 'ai3d_03', label: 'ទូគម្ពីរក្បាច់មាស', img: '/seating-3d/bookshelf_03.png', aspect: 0.774 },
+  { id: 'ai3d_04', label: 'ទូមត្តេយ្យពណ៌', img: '/seating-3d/bookshelf_04.png', aspect: 1.184 },
+  { id: 'ai3d_05', label: 'ទូកញ្ចក់ដាក់ពាន', img: '/seating-3d/bookshelf_05.png', aspect: 0.761 },
+  { id: 'ai3d_06', label: 'ទូសស្កង់ឌីណាវី', img: '/seating-3d/bookshelf_06.png', aspect: 0.736 },
+  { id: 'ai3d_07', label: 'ទូបិទទ្វារ ៤ ថត', img: '/seating-3d/bookshelf_07.png', aspect: 0.781 },
+  { id: 'ai3d_08', label: 'ទូបៃតងបុរាណ', img: '/seating-3d/bookshelf_08.png', aspect: 0.842 },
+  { id: 'ai3d_09', label: 'ធ្នើរឫស្សី ៣ ជាន់', img: '/seating-3d/bookshelf_09.png', aspect: 0.851 }
+];
+
+export const FLOWER_3D_AI_VARIANTS = [
+  { id: 'ai3d_01', label: 'ផ្កាឈូក 3D', img: '/seating-3d/flower_01.png', aspect: 0.883 },
+  { id: 'ai3d_02', label: 'ផ្ការំដួល 3D', img: '/seating-3d/flower_02.png', aspect: 0.817 },
+  { id: 'ai3d_03', label: 'ម៉ុងស្ទែរ៉ា 3D', img: '/seating-3d/flower_03.png', aspect: 0.863 },
+  { id: 'ai3d_04', label: 'បុនសៃ 3D', img: '/seating-3d/flower_04.png', aspect: 0.921 },
+  { id: 'ai3d_05', label: 'ដើមដូង-ត្នោត 3D', img: '/seating-3d/flower_05.png', aspect: 0.868 },
+  { id: 'ai3d_06', label: 'កួរស្រូវមាស 3D', img: '/seating-3d/flower_06.png', aspect: 0.842 },
+  { id: 'ai3d_07', label: 'ផ្កាកុលាប 3D', img: '/seating-3d/flower_07.png', aspect: 0.835 },
+  { id: 'ai3d_08', label: 'អណ្ដាតនាគ 3D', img: '/seating-3d/flower_08.png', aspect: 0.606 },
+  { id: 'ai3d_09', label: 'ឫស្សីសំណាង 3D', img: '/seating-3d/flower_09.png', aspect: 0.546 }
+];
+
+// Round 2 — 63 Studio-Grade 3D AI Transparent PNG Object Modes (7 remaining types × 9 modes = 99 total!)
+export const DOOR_3D_AI_VARIANTS = [
+  { id: 'ai3d_01', label: 'ទ្វារឈើកញ្ចក់', img: '/seating-3d/door_01.png', aspect: 0.597 },
+  { id: 'ai3d_02', label: 'ទ្វារភ្លោះសាលា', img: '/seating-3d/door_02.png', aspect: 0.705 },
+  { id: 'ai3d_03', label: 'ទ្វារវត្តក្បាច់មាស', img: '/seating-3d/door_03.png', aspect: 0.728 },
+  { id: 'ai3d_04', label: 'ទ្វារសទំនើប', img: '/seating-3d/door_04.png', aspect: 0.591 },
+  { id: 'ai3d_05', label: 'ទ្វារជើងក្អែក', img: '/seating-3d/door_05.png', aspect: 0.586 },
+  { id: 'ai3d_06', label: 'ទ្វារបៃតងបុរាណ', img: '/seating-3d/door_06.png', aspect: 0.586 },
+  { id: 'ai3d_07', label: 'ទ្វារភ្លោះបើក', img: '/seating-3d/door_07.png', aspect: 0.746 },
+  { id: 'ai3d_08', label: 'ទ្វារឫស្សីជនបទ', img: '/seating-3d/door_08.png', aspect: 0.629 },
+  { id: 'ai3d_09', label: 'ទ្វារកញ្ចក់រុញ', img: '/seating-3d/door_09.png', aspect: 0.767 }
+];
+
+export const WINDOW_3D_AI_VARIANTS = [
+  { id: 'ai3d_01', label: 'បង្អួចឈើ ៤ ប្រឡោះ', img: '/seating-3d/window_01.png', aspect: 0.951 },
+  { id: 'ai3d_02', label: 'បង្អួចជើងក្អែក', img: '/seating-3d/window_02.png', aspect: 0.861 },
+  { id: 'ai3d_03', label: 'បង្អួចវត្តក្បាច់មាស', img: '/seating-3d/window_03.png', aspect: 0.687 },
+  { id: 'ai3d_04', label: 'បង្អួចអាលុយមីញ៉ូម', img: '/seating-3d/window_04.png', aspect: 0.987 },
+  { id: 'ai3d_05', label: 'បង្អួចបៃតងបុរាណ', img: '/seating-3d/window_05.png', aspect: 0.885 },
+  { id: 'ai3d_06', label: 'បង្អួចឈើក្រហម', img: '/seating-3d/window_06.png', aspect: 0.984 },
+  { id: 'ai3d_07', label: 'បង្អួចវែង ៦ ប្រឡោះ', img: '/seating-3d/window_07.png', aspect: 1.088 },
+  { id: 'ai3d_08', label: 'បង្អួចឫស្សីដំបូល', img: '/seating-3d/window_08.png', aspect: 0.915 },
+  { id: 'ai3d_09', label: 'បង្អួចកញ្ចក់ស្រអាប់', img: '/seating-3d/window_09.png', aspect: 0.895 }
+];
+
+export const WHITEBOARD_3D_AI_VARIANTS = [
+  { id: 'ai3d_01', label: 'ក្ដារខ្មៅស៊ុមឈើ', img: '/seating-3d/whiteboard_01.png', aspect: 1.304 },
+  { id: 'ai3d_02', label: 'ក្ដារខៀវជ្រុងមាស', img: '/seating-3d/whiteboard_02.png', aspect: 1.299 },
+  { id: 'ai3d_03', label: 'ក្ដារវត្តក្បាច់ខ្មែរ', img: '/seating-3d/whiteboard_03.png', aspect: 1.292 },
+  { id: 'ai3d_04', label: 'ក្ដារស (Whiteboard)', img: '/seating-3d/whiteboard_04.png', aspect: 1.288, isLightSurface: true },
+  { id: 'ai3d_05', label: 'ក្ដារប្រផេះទំនើប', img: '/seating-3d/whiteboard_05.png', aspect: 1.305 },
+  { id: 'ai3d_06', label: 'ក្ដារខៀវស៊ុមក្រាស់', img: '/seating-3d/whiteboard_06.png', aspect: 1.293 },
+  { id: 'ai3d_07', label: 'ក្ដារខៀវចាស់មាស', img: '/seating-3d/whiteboard_07.png', aspect: 1.305 },
+  { id: 'ai3d_08', label: 'ក្ដារកញ្ចក់ទំនើប', img: '/seating-3d/whiteboard_08.png', aspect: 1.3, isLightSurface: true },
+  { id: 'ai3d_09', label: 'ក្ដារខៀវស៊ុមឫស្សី', img: '/seating-3d/whiteboard_09.png', aspect: 1.311 }
+];
+
+export const FAN_3D_AI_VARIANTS = [
+  { id: 'ai3d_01', label: 'កង្ហារឈរខៀវ-ស', img: '/seating-3d/fan_01.png', aspect: 0.547 },
+  { id: 'ai3d_02', label: 'កង្ហារឈរសទំនើប', img: '/seating-3d/fan_02.png', aspect: 0.535 },
+  { id: 'ai3d_03', label: 'កង្ហារទង់ដែងបុរាណ', img: '/seating-3d/fan_03.png', aspect: 0.549 },
+  { id: 'ai3d_04', label: 'កង្ហារជាប់ជញ្ជាំង', img: '/seating-3d/fan_04.png', aspect: 0.706 },
+  { id: 'ai3d_05', label: 'កង្ហារពិតានឈើ', img: '/seating-3d/fan_05.png', aspect: 1.841 },
+  { id: 'ai3d_06', label: 'កង្ហារពិតានស', img: '/seating-3d/fan_06.png', aspect: 1.681 },
+  { id: 'ai3d_07', label: 'កង្ហារដែកខ្មៅ', img: '/seating-3d/fan_07.png', aspect: 0.897 },
+  { id: 'ai3d_08', label: 'កង្ហារបៃតងខ្ចី', img: '/seating-3d/fan_08.png', aspect: 0.554 },
+  { id: 'ai3d_09', label: 'កង្ហារឈរស៊ីឡាំង', img: '/seating-3d/fan_09.png', aspect: 0.393 }
+];
+
+export const AC_3D_AI_VARIANTS = [
+  { id: 'ai3d_01', label: 'ម៉ាស៊ីនត្រជាក់ស', img: '/seating-3d/ac_01.png', aspect: 1.986 },
+  { id: 'ai3d_02', label: 'ម៉ូតកោងទំនើប', img: '/seating-3d/ac_02.png', aspect: 1.918 },
+  { id: 'ai3d_03', label: 'ពណ៌ប្រាក់ប្រណីត', img: '/seating-3d/ac_03.png', aspect: 2.029 },
+  { id: 'ai3d_04', label: 'ពណ៌មាសសាលាវត្ត', img: '/seating-3d/ac_04.png', aspect: 1.938 },
+  { id: 'ai3d_05', label: 'ពណ៌ខ្មៅទំនើប', img: '/seating-3d/ac_05.png', aspect: 1.965 },
+  { id: 'ai3d_06', label: 'ម៉ាស៊ីនត្រជាក់ឈរ', img: '/seating-3d/ac_06.png', aspect: 0.38, isStanding: true },
+  { id: 'ai3d_07', label: 'ម៉ាស៊ីនពិតាន ៤ ទិស', img: '/seating-3d/ac_07.png', aspect: 1.716 },
+  { id: 'ai3d_08', label: 'បៃតងខ្ចីសន្សំភ្លើង', img: '/seating-3d/ac_08.png', aspect: 1.972 },
+  { id: 'ai3d_09', label: 'ស៊ុមឈើសាលា', img: '/seating-3d/ac_09.png', aspect: 1.965 }
+];
+
+export const TRASH_3D_AI_VARIANTS = [
+  { id: 'ai3d_01', label: 'ធុងប្រផេះស្តង់ដារ', img: '/seating-3d/trash_01.png', aspect: 0.763 },
+  { id: 'ai3d_02', label: 'ធុងសឈ្នាន់ជើង', img: '/seating-3d/trash_02.png', aspect: 0.681 },
+  { id: 'ai3d_03', label: 'ធុងឈើសាលា', img: '/seating-3d/trash_03.png', aspect: 0.796 },
+  { id: 'ai3d_04', label: 'ធុងបៃតងបរិស្ថាន', img: '/seating-3d/trash_04.png', aspect: 0.745 },
+  { id: 'ai3d_05', label: 'ធុងខៀវកែច្នៃ', img: '/seating-3d/trash_05.png', aspect: 0.751 },
+  { id: 'ai3d_06', label: 'កន្ត្រកឫស្សី-ផ្ដៅ', img: '/seating-3d/trash_06.png', aspect: 0.82 },
+  { id: 'ai3d_07', label: 'ធុងអ៊ីណុក', img: '/seating-3d/trash_07.png', aspect: 0.682 },
+  { id: 'ai3d_08', label: 'ធុងញែកសំរាមភ្លោះ', img: '/seating-3d/trash_08.png', aspect: 0.972 },
+  { id: 'ai3d_09', label: 'កន្ត្រកសំណាញ់ខ្មៅ', img: '/seating-3d/trash_09.png', aspect: 0.789 }
+];
+
+export const PILLAR_3D_AI_VARIANTS = [
+  { id: 'ai3d_01', label: 'សសរស៊ីម៉ង់ត៍ក្រែម', img: '/seating-3d/pillar_01.png', aspect: 0.392 },
+  { id: 'ai3d_02', label: 'សសរឈើមូល', img: '/seating-3d/pillar_02.png', aspect: 0.345 },
+  { id: 'ai3d_03', label: 'សសរវត្តក្រហម-មាស', img: '/seating-3d/pillar_03.png', aspect: 0.366 },
+  { id: 'ai3d_04', label: 'សសរថ្មភក់អង្គរ', img: '/seating-3d/pillar_04.png', aspect: 0.374 },
+  { id: 'ai3d_05', label: 'សសរមូលសទំនើប', img: '/seating-3d/pillar_05.png', aspect: 0.331 },
+  { id: 'ai3d_06', label: 'សសរឈើជ្រុងមាស', img: '/seating-3d/pillar_06.png', aspect: 0.394 },
+  { id: 'ai3d_07', label: 'សសរថ្មម៉ាបបុរាណ', img: '/seating-3d/pillar_07.png', aspect: 0.367 },
+  { id: 'ai3d_08', label: 'សសរឫស្សីជនបទ', img: '/seating-3d/pillar_08.png', aspect: 0.302 },
+  { id: 'ai3d_09', label: 'សសរបៃតង-មាស', img: '/seating-3d/pillar_09.png', aspect: 0.335 }
+];
+
+export const CLASSROOM_OBJECT_3D_CATALOG = {
+  teacher_desk: {
+    title: 'ម៉ូតតុគ្រូ 3D AI',
+    classicLabel: 'តុគ្រូដើម (SVG)',
+    supportsLabelToggle: true,
+    syncLabelOnSelect: false,
+    variants: TEACHER_DESK_3D_AI_VARIANTS
+  },
+  altar: {
+    title: 'ម៉ូតអាសនៈព្រះ 3D AI',
+    classicLabel: 'អាសនៈដើម (SVG)',
+    supportsLabelToggle: true,
+    syncLabelOnSelect: false,
+    variants: ALTAR_3D_AI_VARIANTS
+  },
+  bookshelf: {
+    title: 'ម៉ូតទូសៀវភៅ 3D AI',
+    classicLabel: 'ទូដើម (SVG)',
+    supportsLabelToggle: true,
+    syncLabelOnSelect: false,
+    variants: BOOKSHELF_3D_AI_VARIANTS
+  },
+  flower: {
+    title: 'ម៉ូតរុក្ខជាតិ & ផ្កា 3D AI',
+    classicLabel: null,
+    supportsLabelToggle: false,
+    syncLabelOnSelect: true,
+    variants: FLOWER_3D_AI_VARIANTS
+  },
+  door: {
+    title: 'ម៉ូតទ្វារ 3D AI',
+    classicLabel: null,
+    supportsLabelToggle: true,
+    syncLabelOnSelect: false,
+    variants: DOOR_3D_AI_VARIANTS
+  },
+  window: {
+    title: 'ម៉ូតបង្អួច 3D AI',
+    classicLabel: 'បង្អួចជញ្ជាំងដើម (SVG)',
+    supportsLabelToggle: true,
+    syncLabelOnSelect: false,
+    variants: WINDOW_3D_AI_VARIANTS
+  },
+  whiteboard: {
+    title: 'ម៉ូតក្ដារខៀន 3D AI',
+    classicLabel: 'ក្ដារខៀនដើម (SVG)',
+    supportsLabelToggle: true,
+    syncLabelOnSelect: false,
+    variants: WHITEBOARD_3D_AI_VARIANTS
+  },
+  fan: {
+    title: 'ម៉ូតកង្ហារ 3D AI',
+    classicLabel: 'កង្ហារដើម (SVG)',
+    supportsLabelToggle: false,
+    syncLabelOnSelect: false,
+    variants: FAN_3D_AI_VARIANTS
+  },
+  ac: {
+    title: 'ម៉ូតម៉ាស៊ីនត្រជាក់ 3D AI',
+    classicLabel: 'ម៉ាស៊ីនត្រជាក់ដើម (SVG)',
+    supportsLabelToggle: true,
+    syncLabelOnSelect: false,
+    variants: AC_3D_AI_VARIANTS
+  },
+  trash: {
+    title: 'ម៉ូតធុងសំរាម 3D AI',
+    classicLabel: 'ធុងសំរាមដើម (SVG)',
+    supportsLabelToggle: true,
+    syncLabelOnSelect: false,
+    variants: TRASH_3D_AI_VARIANTS
+  },
+  pillar: {
+    title: 'ម៉ូតសសរ 3D AI',
+    classicLabel: 'សសរដើម (SVG)',
+    supportsLabelToggle: false,
+    syncLabelOnSelect: false,
+    variants: PILLAR_3D_AI_VARIANTS
+  }
+};
+
+export function getClassroomObject3dMeta(type, variant) {
+  if (!variant || typeof variant !== 'string' || !variant.startsWith('ai3d_')) return null;
+  const group = CLASSROOM_OBJECT_3D_CATALOG[type];
+  if (!group) return null;
+  return group.variants.find((v) => v.id === variant) || null;
+}
+
 export const STUDENT_NAME_FONTS = [
   {
     id: 'kantumruy',
@@ -413,6 +634,25 @@ export function snapWallFixturePosition(item, rawX, rawY, canvasW, canvasH, { sn
   const h = Number(item.h) || 112;
 
   if (item.type === 'window') {
+    if (getClassroomObject3dMeta('window', item.variant)) {
+      const overhang = 4;
+      const snapZone = 18;
+      const step = snapEnabled ? 10 : 1;
+      let nx = Math.round(rawX / step) * step;
+      let ny = Math.round(rawY / step) * step;
+      if (Math.abs(rawX) <= snapZone) nx = -overhang;
+      else if (Math.abs(canvasW - (rawX + w)) <= snapZone) nx = canvasW - w + overhang;
+      if (Math.abs(rawY) <= snapZone) ny = -overhang;
+      else if (Math.abs(canvasH - (rawY + h)) <= snapZone) ny = canvasH - h + overhang;
+      return {
+        x: Math.max(-overhang, Math.min(canvasW - w + overhang, nx)),
+        y: Math.max(-overhang, Math.min(canvasH - h + overhang, ny)),
+        w,
+        h,
+        rotation: Number(item.rotation) || 0
+      };
+    }
+
     const longSide = Math.max(w, h);
     const shortSide = Math.min(w, h);
     const overhang = Math.max(6, Math.min(12, Math.round(shortSide / 2 - 2)));
@@ -1009,6 +1249,83 @@ export function autoBalanceDesksToRoom(room, options = {}) {
   return {
     ...room,
     items: [...nonDesks, ...repositionedDesks]
+  };
+}
+
+/**
+ * Fit & evenly align a PARTIAL selection of desks (e.g. 1 column of 4 desks or 1 row of 2 desks)
+ * cleanly inside their own selected bounding box — equal width, equal height, straight alignment,
+ * and even spacing — WITHOUT moving or overlapping any unselected desks or fixtures!
+ */
+export function autoBalanceSelectedDesks(room, selectedDeskIds = [], options = {}) {
+  if (!room || !Array.isArray(room.items) || !Array.isArray(selectedDeskIds) || selectedDeskIds.length < 2) {
+    return room;
+  }
+  const idSet = new Set(selectedDeskIds);
+  const selectedDesks = room.items.filter((it) => it && it.type === 'desk' && idSet.has(it.id));
+  if (selectedDesks.length < 2) return room;
+
+  const ori = room.paperOrientation === 'portrait' ? 'portrait' : 'landscape';
+  const { canvasW, canvasH } = computeRoomCanvasMetrics(ori, room.wallInsets);
+  const grid = analyzeDeskGrid({ items: selectedDesks });
+  if (grid.count < 2 || !grid.bounds) return room;
+
+  const { rowBuckets, numRows, maxCols } = grid;
+  const srcBounds = options.anchorBounds && options.anchorBounds.w > 0 && options.anchorBounds.h > 0
+    ? options.anchorBounds
+    : grid.bounds;
+
+  const boxX = Math.max(8, Math.min(canvasW - 84, Math.round(srcBounds.x)));
+  const boxY = Math.max(8, Math.min(canvasH - 56, Math.round(srcBounds.y)));
+  const boxW = Math.max(76, Math.min(canvasW - boxX - 8, Math.round(srcBounds.w)));
+  const boxH = Math.max(48, Math.min(canvasH - boxY - 8, Math.round(srcBounds.h)));
+
+  const defaultGapX = maxCols >= 4 ? 14 : 18;
+  const defaultGapY = numRows >= 5 ? 9 : 12;
+  const reqGapX =
+    typeof options.gapX === 'number' && Number.isFinite(options.gapX)
+      ? Math.max(4, Math.min(56, Math.round(options.gapX)))
+      : defaultGapX;
+  const reqGapY =
+    typeof options.gapY === 'number' && Number.isFinite(options.gapY)
+      ? Math.max(4, Math.min(44, Math.round(options.gapY)))
+      : defaultGapY;
+
+  const safeGapX =
+    maxCols > 1
+      ? Math.min(reqGapX, Math.max(4, Math.floor((boxW - 76 * maxCols) / (maxCols - 1))))
+      : 0;
+  const safeGapY =
+    numRows > 1
+      ? Math.min(reqGapY, Math.max(4, Math.floor((boxH - 48 * numRows) / (numRows - 1))))
+      : 0;
+
+  const deskW = Math.max(76, Math.floor((boxW - safeGapX * (maxCols - 1)) / maxCols));
+  const deskH = Math.max(48, Math.floor((boxH - safeGapY * (numRows - 1)) / numRows));
+
+  const totalGridW = maxCols * deskW + (maxCols - 1) * safeGapX;
+  const totalGridH = numRows * deskH + (numRows - 1) * safeGapY;
+  const startX = Math.round(boxX + Math.max(0, (boxW - totalGridW) / 2));
+  const startY = Math.round(boxY + Math.max(0, (boxH - totalGridH) / 2));
+
+  const updatedById = new Map();
+  rowBuckets.forEach((bucket, rIdx) => {
+    bucket.desks.forEach((desk, idx) => {
+      const colSlot = Array.isArray(bucket.colIndices) ? bucket.colIndices[idx] : idx;
+      updatedById.set(desk.id, {
+        ...desk,
+        rotation: 0,
+        x: Math.round(startX + colSlot * (deskW + safeGapX)),
+        y: Math.round(startY + rIdx * (deskH + safeGapY)),
+        w: deskW,
+        h: deskH
+      });
+    });
+  });
+
+  return {
+    ...room,
+    items: room.items.map((it) => (it && updatedById.has(it.id) ? updatedById.get(it.id) : it))
   };
 }
 

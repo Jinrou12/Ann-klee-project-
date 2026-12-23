@@ -52,18 +52,89 @@ const MISSING_FILTER_OPTIONS = [
     label: 'ខ្វះសំបុត្រកំណើត',
     short: 'ខ្វះសំបុត្រកំណើត',
     badge: 'ខ្វះសំបុត្រកំណើត',
-    docField: 'birthCertPhotoUrl',
-    emptyMsg: 'គ្រប់សមណសិស្សមានរូបសំបុត្រកំណើតគ្រប់អង្គហើយ!'
+    emptyMsg: 'គ្រប់សមណសិស្សមានទិន្នន័យសំបុត្រកំណើតគ្រប់អង្គហើយ!'
   },
   {
     id: 'missing_enroll_form',
     label: 'ខ្វះសុំចូលរៀន',
     short: 'ខ្វះសុំចូលរៀន',
     badge: 'ខ្វះសុំចូលរៀន',
-    docField: 'enrollFormPhotoUrl',
-    emptyMsg: 'គ្រប់សមណសិស្សមានរូបពាក្យសុំចូលរៀនគ្រប់អង្គហើយ!'
+    emptyMsg: 'គ្រប់សមណសិស្សមានទិន្នន័យពាក្យសុំចូលរៀន និងលេខទូរស័ព្ទគ្រប់អង្គហើយ!'
   }
 ];
+
+const hasTextValue = (v) => Boolean(String(v ?? '').trim());
+
+// Data-based check for Birth Certificate (ឈ្មោះសិស្ស + ថ្ងៃ/ទីកន្លែងកំណើត + ឪពុក + ម្ដាយ + ទីលំនៅឪពុកម្ដាយ)
+function getMissingBirthCertReasons(s) {
+  const missing = [];
+  if (!hasTextValue(s?.name)) missing.push('ឈ្មោះ');
+  if (!hasTextValue(s?.dob)) missing.push('ថ្ងៃកើត');
+  const hasBirthplace =
+    hasTextValue(s?.village) ||
+    hasTextValue(s?.commune) ||
+    hasTextValue(s?.district) ||
+    hasTextValue(s?.province);
+  if (!hasBirthplace) missing.push('ទីកន្លែងកំណើត');
+
+  const hasFather = hasTextValue(s?.fatherName);
+  const hasMother = hasTextValue(s?.motherName);
+  if (!hasFather && !hasMother) missing.push('ឪពុក/ម្ដាយ');
+  else if (!hasFather) missing.push('ឈ្មោះឪពុក');
+  else if (!hasMother) missing.push('ឈ្មោះម្ដាយ');
+
+  const hasParentAddress =
+    hasTextValue(s?.guardianVillage) ||
+    hasTextValue(s?.guardianCommune) ||
+    hasTextValue(s?.guardianDistrict) ||
+    hasTextValue(s?.guardianProvince) ||
+    hasTextValue(s?.fatherVillage) ||
+    hasTextValue(s?.fatherCommune) ||
+    hasTextValue(s?.fatherDistrict) ||
+    hasTextValue(s?.fatherProvince) ||
+    hasTextValue(s?.motherVillage) ||
+    hasTextValue(s?.motherCommune) ||
+    hasTextValue(s?.motherDistrict) ||
+    hasTextValue(s?.motherProvince);
+  if (!hasParentAddress) missing.push('ទីលំនៅ');
+
+  return missing;
+}
+
+// Data-based check for Enrollment Form (ឈ្មោះ + ថ្ងៃ/ទីកន្លែងកំណើត + ព័ត៌មានវត្ត/សង្ឃ/តួនាទី + លេខទូរស័ព្ទ)
+function getMissingEnrollFormReasons(s) {
+  const missing = [];
+  const isLay =
+    s?.gender === 'ប្រុស' ||
+    s?.gender === 'ស្រី' ||
+    s?.gender === 'គ្រហស្ថ' ||
+    s?.officialGender === 'ប្រុស' ||
+    s?.officialGender === 'ស្រី';
+  const hasCore =
+    hasTextValue(s?.name) &&
+    hasTextValue(s?.dob) &&
+    (hasTextValue(s?.village) ||
+      hasTextValue(s?.commune) ||
+      hasTextValue(s?.district) ||
+      hasTextValue(s?.province));
+  const hasEnrollInfo = isLay
+    ? Boolean(hasTextValue(s?.studentRole) || isValidPhotoSrc(s?.enrollFormPhotoUrl))
+    : Boolean(
+        hasTextValue(s?.templeName) ||
+          hasTextValue(s?.monkRank) ||
+          hasTextValue(s?.studyPlace) ||
+          hasTextValue(s?.studentRole) ||
+          isValidPhotoSrc(s?.enrollFormPhotoUrl)
+      );
+  const hasPhone = Boolean(
+    hasTextValue(s?.guardianPhone) || hasTextValue(s?.secondaryPhone) || hasTextValue(s?.thirdPhone)
+  );
+
+  if (!hasCore || !hasEnrollInfo) missing.push('ព័ត៌មានចូលរៀន');
+  if (!hasPhone) missing.push('លេខទូរស័ព្ទ');
+
+  return missing;
+}
 
 function readSavedGalleryStyle() {
   try {
@@ -222,8 +293,8 @@ export default function StudentPhotoGalleryModal({
     let missingEnrollForm = 0;
     activeStudents.forEach((s) => {
       if (!isValidPhotoSrc(s?.photoUrl)) missingPhoto += 1;
-      if (!isValidPhotoSrc(s?.birthCertPhotoUrl)) missingBirthCert += 1;
-      if (!isValidPhotoSrc(s?.enrollFormPhotoUrl)) missingEnrollForm += 1;
+      if (getMissingBirthCertReasons(s).length > 0) missingBirthCert += 1;
+      if (getMissingEnrollFormReasons(s).length > 0) missingEnrollForm += 1;
     });
     return {
       all: activeStudents.length,
@@ -254,8 +325,8 @@ export default function StudentPhotoGalleryModal({
   const displaySections = useMemo(() => {
     const matchesMissing = (s) => {
       if (missingFilter === 'missing_photo') return !isValidPhotoSrc(s?.photoUrl);
-      if (missingFilter === 'missing_birth_cert') return !isValidPhotoSrc(s?.birthCertPhotoUrl);
-      if (missingFilter === 'missing_enroll_form') return !isValidPhotoSrc(s?.enrollFormPhotoUrl);
+      if (missingFilter === 'missing_birth_cert') return getMissingBirthCertReasons(s).length > 0;
+      if (missingFilter === 'missing_enroll_form') return getMissingEnrollFormReasons(s).length > 0;
       return true;
     };
 
@@ -628,16 +699,22 @@ export default function StudentPhotoGalleryModal({
     });
   };
 
-  const activeDocUploadMode =
-    activeMissingOption?.docField && typeof onUpdateDocPhoto === 'function'
-      ? activeMissingOption.docField
-      : 'portrait';
-
-  const renderMissingDocPill = () =>
-    missingFilter !== 'all' && activeMissingOption?.badge ? (
+  const renderMissingDocPill = (stu) => {
+    if (missingFilter === 'all') return null;
+    let text = activeMissingOption?.badge || '';
+    if (missingFilter === 'missing_birth_cert') {
+      const reasons = getMissingBirthCertReasons(stu);
+      text = reasons.length > 0 ? `ខ្វះ ${reasons.join(' • ')}` : activeMissingOption.badge;
+    } else if (missingFilter === 'missing_enroll_form') {
+      const reasons = getMissingEnrollFormReasons(stu);
+      text = reasons.length > 0 ? `ខ្វះ ${reasons.join(' • ')}` : activeMissingOption.badge;
+    }
+    if (!text) return null;
+    return (
       <span
+        title={text}
         style={{
-          fontSize: 9.6,
+          fontSize: 9.5,
           fontWeight: 800,
           color: '#b91c1c',
           background: '#fef2f2',
@@ -645,34 +722,32 @@ export default function StudentPhotoGalleryModal({
           borderRadius: 999,
           padding: '1px 7px',
           lineHeight: 1.45,
-          whiteSpace: 'nowrap'
+          maxWidth: '100%',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+          boxSizing: 'border-box'
         }}
       >
-        {activeMissingOption.badge}
+        {text}
       </span>
-    ) : null;
+    );
+  };
 
   const renderEditActionRow = (stu) => {
     if (!canEdit) return null;
-    const isDocMode = activeDocUploadMode !== 'portrait';
-    const docLabel =
-      activeDocUploadMode === 'birthCertPhotoUrl'
-        ? 'សំបុត្រកំណើត'
-        : activeDocUploadMode === 'enrollFormPhotoUrl'
-          ? 'សុំចូលរៀន'
-          : 'រូប ៤×៦';
     return (
       <div className="no-print" style={{ display: 'flex', gap: 4, width: '100%' }}>
         <button
           type="button"
           disabled={Boolean(uploadingId)}
-          onClick={() => triggerPick(stu, true, activeDocUploadMode)}
+          onClick={() => triggerPick(stu, true, 'portrait')}
           style={{
             flex: 1,
             height: 27,
             borderRadius: 7,
             border: 'none',
-            background: isDocMode ? '#b45309' : '#0f766e',
+            background: '#0f766e',
             color: '#ffffff',
             fontSize: 10.8,
             fontWeight: 700,
@@ -683,21 +758,21 @@ export default function StudentPhotoGalleryModal({
             gap: 3,
             cursor: 'pointer'
           }}
-          title={`ថត${docLabel}ភ្លាម`}
+          title="ថតរូប ៤×៦ ភ្លាម"
         >
           <Camera size={11.5} /> ថត
         </button>
         <button
           type="button"
           disabled={Boolean(uploadingId)}
-          onClick={() => triggerPick(stu, false, activeDocUploadMode)}
+          onClick={() => triggerPick(stu, false, 'portrait')}
           style={{
             flex: 1,
             height: 27,
             borderRadius: 7,
-            border: isDocMode ? '1px solid #f59e0b' : '1px solid #cbd5e1',
+            border: '1px solid #cbd5e1',
             background: '#ffffff',
-            color: isDocMode ? '#92400e' : '#0f172a',
+            color: '#0f172a',
             fontSize: 10.8,
             fontWeight: 700,
             fontFamily: 'inherit',
@@ -707,7 +782,7 @@ export default function StudentPhotoGalleryModal({
             gap: 3,
             cursor: 'pointer'
           }}
-          title={`Upload ${docLabel}`}
+          title="Upload រូប ៤×៦"
         >
           <Upload size={11.5} /> Upload
         </button>
@@ -1537,7 +1612,7 @@ export default function StudentPhotoGalleryModal({
                                         {isViewingAllClasses && stu.__galleryClassShort ? ` • ${stu.__galleryClassShort}` : ''}
                                       </div>
                                     </div>
-                                    {renderMissingDocPill()}
+                                    {renderMissingDocPill(stu)}
                                     {renderEditActionRow(stu)}
                                   </div>
                                 );
@@ -1725,7 +1800,7 @@ export default function StudentPhotoGalleryModal({
                                       {isViewingAllClasses && stu.__galleryClassShort ? ` • ${stu.__galleryClassShort}` : ''}
                                     </div>
                                   </div>
-                                  {renderMissingDocPill()}
+                                  {renderMissingDocPill(stu)}
                                   {renderEditActionRow(stu)}
                                 </div>
                               );
@@ -1812,7 +1887,7 @@ export default function StudentPhotoGalleryModal({
                                   {isViewingAllClasses && stu.__galleryClassShort ? ` • ${stu.__galleryClassShort}` : ''}
                                 </div>
                               </div>
-                              {renderMissingDocPill()}
+                              {renderMissingDocPill(stu)}
                               {renderEditActionRow(stu)}
                             </div>
                           );
