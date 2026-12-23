@@ -161,6 +161,13 @@
 - **គ្រប់ឯកសារថ្មី/អនាគតដែលមាន Watermark ត្រូវប្រើ «១ ក្រដាស A4 ដាច់ដោយឡែក = ១ Logo Watermark ចំកណ្ដាល»**: ប្រើ `.admin-multi-page-wrapper` + `.admin-a4-page-sheet.has-logo-watermark` (គ្មាន `.printable-document`), គាំទ្រទាំង **បញ្ឈរ** (`794×1123px`, `data-orientation="portrait"`) និង **ផ្ដេក** (`1123×794px`, `data-orientation="landscape"`), បែងជួរតារាងដោយវាស់កម្ពស់ពិត (`.admin-a4-measure-probe`), បង្ហាញ `<thead>` ឡើងវិញលើទំព័រថ្មី, ដាក់ `<img loading="eager">` ចំកណ្ដាលសន្លឹក (`50% / 50%`) និងរក្សាគែមសុវត្ថិភាព `≥ 12mm` ទាំង ៤ ជ្រុង → **App === Download PDF === Print ១:១ ទាំង PC និង Mobile**។
 - **ខែលការពារ Modal Print Portal មិនឱ្យចេញក្រដាសសទទេ**: រាល់ Modal ដែលបង្កើត Print Portal ផ្ទាល់ខ្លួនត្រូវចុះឈ្មោះ bubble-phase `beforeprint` listener ដើម្បីដក `body.has-unified-print-stage` / `#agy-unified-print-stage` របស់ `App.jsx` + ប្រើ CSS specificity ខ្ពស់ជាង `(1,1,1)` និង named `@page` រួចសម្អាតវិញក្នុង `afterprint`។
 
+### ២៥. ខែលការពារ `html2canvas` (រូបមុខមិនសំប៉ែត, SVG មិនបាត់), iOS Share, Mobile Probe និង Dual-Path Proof (`/LEARN`)
+- **ខែលការពារ `object-fit: cover` ក្នុង `html2canvas` (PNG/PDF)**: `html2canvas` v1.4 មិនស្គាល់ CSS `object-fit: cover` ទេ ធ្វើឱ្យរូបសិស្ស/គ្រូសំប៉ែត។ គ្រប់រូបថត `object-fit: cover` ត្រូវដាក់ក្នុងប្រអប់ Parent `overflow: hidden` ជាប់នឹងរូប + ហៅ `collectImageNaturalDims(el)` មុនថត និងហៅ `fixObjectFitCoverForHtml2Canvas(clonedEl, dimsBySrc)` ក្នុង `onclone` ជានិច្ច (មានភ្ជាប់ស្វ័យប្រវត្តិក្នុង `pdfExporter.js`, `StudentPhotoGalleryModal.jsx` និង `ClassroomSeatingPlanner.jsx`)។
+- **ខែលការពារ SVG លម្អមិនឱ្យបាត់ពេល Export (`html2canvas`)**: ហាមប្រើ inline `<svg>` ជាមួយ `position: absolute; left: 50%; transform: translateX(-50%)` លើសន្លឹកដែលថតដោយ `html2canvas` (ដូចជាខ្សែព្យួរ ឬជើងទម្រ) — ត្រូវប្រើ `<img src="data:image/svg+xml;..." loading="eager">` ក្នុង normal static flex flow ជំនួស ដើម្បីឱ្យចេញដូចគ្នា ១០០% ទាំង Screen, Print, PNG និង PDF។
+- **ខែលការពារ iPhone/Mobile Download & AirPrint (`saveOrShareMobileBlob`)**: លើទូរសព្ទ/iPhone ហាមហៅ `pdf.save()` ត្រង់ដែលធ្វើឱ្យជាប់ផ្ទាំង Preview ពណ៌ខ្មៅ — ត្រូវបញ្ជូន Blob តាម `saveOrShareMobileBlob(blob, filename, mimeType, isMobile)` ដើម្បីបើក **iOS Share / AirPrint / Save to Files / Photos** ផ្ទាល់ (មាន Fallback Download ស្វ័យប្រវត្តិ)។
+- **ខែលការពារ Mobile Probe Scale (`A4SheetScaler`)**: គ្រប់ `.admin-a4-measure-probe` ដែលនៅខាងក្នុង `<A4SheetScaler>` ត្រូវបំបែកសមាមាត្របង្រួម `probeScale = probe.getBoundingClientRect().width / probe.offsetWidth` (`measureUnscaledH`) ជានិច្ច កុំឱ្យចំនួនទំព័រ A4 លើ Mobile ត្រូវបង្ហាប់ខុសពី PC។
+- **ខែលផ្ទៀងផ្ទាត់ ២ ផ្លូវជាកាតព្វកិច្ច (Dual-Path Visual Proof)**: ហាមសន្មតថា Chrome Print ស្អាត មានន័យថា `html2canvas` PNG/PDF ស្អាតដូចគ្នាឡើយ — រាល់ការ Audit Print & Download ត្រូវបង្កើត និងបើកមើលរូបភាពពិតនៃ **ទាំង Chrome Print** និង **ទាំង `html2canvas` PNG/PDF** ផ្ទាល់នឹងភ្នែកជានិច្ច!
+
 ---
 
 ## កិច្ចព្រមព្រៀងពាក្យបញ្ជាកាត់ (Slash Commands Agreement)
@@ -187,7 +194,7 @@
 
 ## ស្ថានភាពបច្ចុប្បន្ន និងកិច្ចការត្រូវបន្ត (Active Session Milestone)
 * **គោលការណ៍ Rolling Snapshot**: ផ្នែកនេះត្រូវតែប្រើប្រព័ន្ធ **In-Place Overwrite** រក្សាត្រឹមតែ ៣-៤ បន្ទាត់សង្ខេបចុងក្រោយ (ហាម append logs នាំឱ្យឯកសាររីកធំ)។
-* **កាលបរិច្ឆេទ**: 2026-12-23
+* **កាលបរិច្ឆេទ**: 2026-12-24
 * **គម្រោង**: Ann Klee Project (ប្រព័ន្ធគ្រប់គ្រងច្បាប់សមណសិស្ស និងចំណូលចំណាយ)
-* **ស្ថានភាព**: បានអាប់ដេត **រូបសិស្ស 3D & Discrete A4 Export**, បង្រួម Toolbar & ក្បាលតារាង **អាណាព្យាបាល**, បម្លែង **សារពើភ័ណ្ឌសាលា/ថ្នាក់** ជាសន្លឹក A4 ដាច់ដោយឡែក (`1 ក្រដាស = 1 Logo` ទាំង Landscape/Portrait) និងកត់ត្រា **Rule 24 (`/LEARN`)** ការពារឯកសារ Watermark & Modal Print អចិន្ត្រៃយ៍។
-* **ការងារបន្ទាប់**: ផ្ទៀងផ្ទាត់/Commit ការកែថ្មី (`StudentHistoryView`, `SchoolClassroomAdminView`, `AGENTS.md`) និងបន្ត `/finish` ម៉ូឌុលថ្មីនៅសល់តាមបញ្ជាបង។
+* **ស្ថានភាព**: បានជួសជុលបញ្ហា `html2canvas` (រូបមុខមិនសំប៉ែត, ខ្សែព្យួរ SVG មិនបាត់, ស៊ុម 3D តឹងស្អាតគ្មានចន្លោះសល់, និង iOS Share/AirPrint) ទូទាំង App (`pdfExporter`, `StudentPhotoGalleryModal`, `ClassroomSeatingPlanner`), ជួសជុល Mobile Probe Scale លើ A4, និងកត់ត្រា **Rule 25 (`/LEARN`)** រួចរាល់។
+* **ការងារបន្ទាប់**: ផ្ទៀងផ្ទាត់ Build + រូបភាព PNG/PDF/Print ពិតៗ រួចរង់ចាំបញ្ជា Commit ឬការងារបន្ទាប់ពីបង។

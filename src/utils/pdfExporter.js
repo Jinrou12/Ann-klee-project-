@@ -2,7 +2,8 @@ import {
   isFileCaptureActive,
   recordCapturedFile,
   recordFileCaptureError,
-  reportFileCaptureProgress
+  reportFileCaptureProgress,
+  triggerBlobDownload
 } from './openXmlZip.js';
 
 let cachedPdfLibsPromise = null;
@@ -111,6 +112,132 @@ function stripFinanceScreenColorsForExport(rootEl) {
       span.style.setProperty('border-bottom-color', lineColor, 'important');
     });
   });
+}
+
+/**
+ * Collect naturalWidth/naturalHeight from live loaded <img> nodes BEFORE html2canvas clones the DOM
+ * (cloned DOM <img> elements sometimes report naturalWidth === 0 synchronously inside onclone).
+ */
+export function collectImageNaturalDims(rootEl) {
+  const map = new Map();
+  if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return map;
+  rootEl.querySelectorAll('img').forEach(img => {
+    const natW = img.naturalWidth || 0;
+    const natH = img.naturalHeight || 0;
+    if (natW > 0 && natH > 0) {
+      const attrSrc = img.getAttribute('src');
+      if (attrSrc) map.set(attrSrc, { w: natW, h: natH });
+      if (img.src) map.set(img.src, { w: natW, h: natH });
+    }
+  });
+  return map;
+}
+
+/**
+ * Permanent html2canvas `object-fit: cover` Guard (Rule 18 safe — ONLY acts on `object-fit: cover` images):
+ * html2canvas v1.4 ignores CSS `object-fit: cover` and stretches non-matching aspect-ratio photos into
+ * squished/flattened faces. Inside `onclone`, this computes the exact natural cover geometry inside each
+ * image's overflow-hidden box so faces export 100% undistorted on PC Chrome, Edge, iPhone Safari & Android.
+ */
+export function fixObjectFitCoverForHtml2Canvas(clonedEl, dimsBySrc = null) {
+  if (!clonedEl || typeof clonedEl.querySelectorAll !== 'function') return;
+  const view = clonedEl.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+
+  clonedEl.querySelectorAll('img').forEach(img => {
+    const inlineFit = String(img.style?.objectFit || '').toLowerCase();
+    let computedFit = inlineFit;
+    if (!computedFit && view && typeof view.getComputedStyle === 'function') {
+      try {
+        computedFit = String(view.getComputedStyle(img).objectFit || '').toLowerCase();
+      } catch {
+        computedFit = '';
+      }
+    }
+    if (computedFit !== 'cover') return;
+
+    const attrSrc = img.getAttribute('src') || '';
+    const liveDims = (dimsBySrc && (dimsBySrc.get(attrSrc) || dimsBySrc.get(img.src))) || null;
+    const natW = liveDims?.w || img.naturalWidth || 0;
+    const natH = liveDims?.h || img.naturalHeight || 0;
+    if (natW <= 0 || natH <= 0) return;
+
+    const parent = img.parentElement;
+    if (!parent) return;
+    const boxRect = parent.getBoundingClientRect();
+    const imgRect = img.getBoundingClientRect();
+    const boxW = parent.clientWidth || parent.offsetWidth || boxRect.width || img.offsetWidth || imgRect.width || 0;
+    const boxH = parent.clientHeight || parent.offsetHeight || boxRect.height || img.offsetHeight || imgRect.height || 0;
+    if (boxW <= 0 || boxH <= 0) return;
+
+    const natRatio = natW / natH;
+    const boxRatio = boxW / boxH;
+    // Skip when ratios already match closely (< 1.5% difference)
+    if (Math.abs(natRatio - boxRatio) / boxRatio < 0.015) return;
+
+    const posStr = String(img.style?.objectPosition || '').toLowerCase();
+    const yAlign = posStr.includes('top') ? 0 : posStr.includes('bottom') ? 1 : 0.5;
+    const xAlign = posStr.includes('left') ? 0 : posStr.includes('right') ? 1 : 0.5;
+
+    let renderW = boxW;
+    let renderH = boxH;
+    let offsetLeft = 0;
+    let offsetTop = 0;
+
+    if (natRatio > boxRatio) {
+      // Source image is wider than box -> match height, crop left/right cleanly
+      renderH = boxH;
+      renderW = boxH * natRatio;
+      offsetLeft = (boxW - renderW) * xAlign;
+      offsetTop = 0;
+    } else {
+      // Source image is taller than box -> match width, crop top/bottom cleanly (top-aligned for portraits!)
+      renderW = boxW;
+      renderH = boxW / natRatio;
+      offsetLeft = 0;
+      offsetTop = (boxH - renderH) * yAlign;
+    }
+
+    const parentPos = parent.style.position;
+    if (!parentPos || parentPos === 'static') {
+      parent.style.position = 'relative';
+    }
+    parent.style.overflow = 'hidden';
+
+    img.style.setProperty('object-fit', 'fill', 'important');
+    img.style.setProperty('position', 'absolute', 'important');
+    img.style.setProperty('left', `${offsetLeft.toFixed(2)}px`, 'important');
+    img.style.setProperty('top', `${offsetTop.toFixed(2)}px`, 'important');
+    img.style.setProperty('width', `${renderW.toFixed(2)}px`, 'important');
+    img.style.setProperty('height', `${renderH.toFixed(2)}px`, 'important');
+    img.style.setProperty('max-width', 'none', 'important');
+    img.style.setProperty('max-height', 'none', 'important');
+    img.style.setProperty('min-width', '0', 'important');
+    img.style.setProperty('min-height', '0', 'important');
+  });
+}
+
+/**
+ * Mobile/iOS Native Share & AirPrint Helper:
+ * On Mobile/iPhone, attempts native `navigator.share({ files })` so users get iOS Share / AirPrint /
+ * Save to Files / Save Image directly instead of a dead Blob preview tab. Falls back cleanly to download.
+ */
+export async function saveOrShareMobileBlob(blob, filename, mimeType = 'application/pdf', isMobile = false) {
+  if (!blob) return false;
+  if (isMobile && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+    try {
+      const file = new File([blob], filename, { type: mimeType });
+      const shareData = { files: [file], title: filename };
+      if (typeof navigator.canShare !== 'function' || navigator.canShare(shareData)) {
+        await navigator.share(shareData);
+        return true;
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return true; // User dismissed iOS Share sheet cleanly
+      // Fall through to standard download on NotAllowedError or unsupported browser
+    }
+  }
+  triggerBlobDownload(blob, filename, mimeType);
+  return true;
 }
 
 /**
@@ -249,6 +376,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         )
       );
 
+      const liveSheetImgDims = collectImageNaturalDims(element);
       const firstIsLetter = discreteSheets[0]?.dataset?.pageFormat === 'letter';
       const firstIsLandscape = discreteSheets[0]?.dataset?.orientation === 'landscape';
       const pdf = new jsPDF({
@@ -353,6 +481,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
               }
               stripFinanceScreenColorsForExport(clonedEl);
               enforceWysiwygTableHairlines(clonedEl);
+              fixObjectFitCoverForHtml2Canvas(clonedEl, liveSheetImgDims);
             }
           });
 
@@ -555,6 +684,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
     const fallbackDomWidth = Math.round(fallbackRect.width) || targetCapturePx;
     const fallbackDomHeight = Math.ceil(element.scrollHeight || fallbackRect.height || 1);
 
+    const liveElemImgDims = collectImageNaturalDims(element);
     let clonedMetrics = null;
 
     emitPdfProgress(0.18, 'កំពុងគូរទំព័រ PDF');
@@ -597,6 +727,7 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
         cleanMobileEditZonesAndNoPrint(clonedEl);
         stripFinanceScreenColorsForExport(clonedEl);
         enforceWysiwygTableHairlines(clonedEl);
+        fixObjectFitCoverForHtml2Canvas(clonedEl, liveElemImgDims);
         let curr = clonedEl.parentElement;
         while (curr && curr !== clonedDoc.body && curr !== clonedDoc.documentElement) {
           if (isMobileMode) {

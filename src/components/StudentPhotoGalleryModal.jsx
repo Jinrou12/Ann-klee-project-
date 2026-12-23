@@ -25,11 +25,36 @@ import {
 } from '../utils/photoStorageService';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { filterAndRankKhmerSearch } from '../utils/khmerPhoneticSearch';
-import { triggerBlobDownload } from '../utils/openXmlZip';
+import {
+  collectImageNaturalDims,
+  fixObjectFitCoverForHtml2Canvas,
+  saveOrShareMobileBlob
+} from '../utils/pdfExporter';
 
 const GALLERY_STYLE_STORAGE_KEY = 'ann_klee_photo_gallery_style_v1';
 const MOUL_FONT = "'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Khmer OS Muol', 'Moul', serif";
 const SIEMREAP_FONT = "'Kantumruy Pro', 'Khmer OS Siemreap', 'Siemreap', sans-serif";
+
+// Pre-encoded data-URI SVGs so html2canvas (PNG/PDF) and Chrome Print render hanging cords & easel legs 1:1
+// (html2canvas drops inline <svg> positioned with `transform: translateX(-50%)`)
+const HANGING_CORD_SVG_DATA_URI =
+  'data:image/svg+xml;charset=utf-8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 14" width="26" height="14">' +
+      '<line x1="13" y1="2.5" x2="3" y2="14" stroke="#967038" stroke-width="1.4" />' +
+      '<line x1="13" y1="2.5" x2="23" y2="14" stroke="#967038" stroke-width="1.4" />' +
+      '<circle cx="13" cy="2.5" r="2.4" fill="#f0d07a" stroke="#755218" stroke-width="0.9" />' +
+    '</svg>'
+  );
+
+const EASEL_LEGS_SVG_DATA_URI =
+  'data:image/svg+xml;charset=utf-8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 12" width="80" height="12" preserveAspectRatio="none">' +
+      '<polygon points="14,0 22,0 16,12 9,12" fill="#8f5c28" />' +
+      '<polygon points="58,0 66,0 71,12 64,12" fill="#8f5c28" />' +
+    '</svg>'
+  );
 
 const GALLERY_STYLES = [
   {
@@ -677,7 +702,8 @@ export default function StudentPhotoGalleryModal({
           startOffset,
           sectionWithPhotoCount: sec.withPhotoCount,
           sectionTotalCount: sec.students.length,
-          isCompact6: pageRows.length >= 6 || (pageRows.length >= 5 && missingFilter !== 'all')
+          isCompact6: pageRows.length >= 6 || (pageRows.length >= 5 && missingFilter !== 'all'),
+          isSpacious3: pageRows.length <= 3 && missingFilter === 'all'
         });
       });
     });
@@ -836,10 +862,14 @@ export default function StudentPhotoGalleryModal({
       if (pageEls.length === 0) throw new Error('រកមិនឃើញផ្ទាំងរូបថតសម្រាប់ទាញយកទេ');
       const targetEl = pageEls.length === 1 ? pageEls[0] : stageEl;
       const targetW = 794;
-      const targetH = Math.max(targetEl.scrollHeight || 1123, 1123);
+      const targetH =
+        pageEls.length === 1
+          ? Math.max(420, Math.ceil(targetEl.scrollHeight || 820))
+          : Math.max(targetEl.scrollHeight || 1123, 1123);
       const baseScale = isMobile ? 1.8 : 2.15;
       const maxPixels = isMobile ? 14000000 : 42000000;
       const safeScale = Math.min(baseScale, Math.max(1, Math.sqrt(maxPixels / (targetW * targetH))));
+      const dimsBySrc = collectImageNaturalDims(targetEl);
 
       const mod = await import('html2canvas');
       const html2canvas = mod.default || mod;
@@ -852,26 +882,29 @@ export default function StudentPhotoGalleryModal({
         height: targetH,
         windowWidth: targetW,
         windowHeight: targetH,
-        logging: false
+        logging: false,
+        onclone: (_doc, clonedEl) => {
+          fixObjectFitCoverForHtml2Canvas(clonedEl, dimsBySrc);
+        }
       });
 
       const styleSuffix = currentStyleMeta.exportSuffix || '_3D';
       const filename = `${String(exportTitle || 'រូបសិស្សបច្ចុប្បន្ន').replace(/[\\/:*?"<>|]/g, '_')}${styleSuffix}.png`;
 
-      await new Promise((resolve, reject) => {
+      const pngBlob = await new Promise((resolve, reject) => {
         canvas.toBlob(
           (blob) => {
             if (!blob) {
               reject(new Error('មិនអាចបង្កើតរូបភាព PNG បានទេ'));
               return;
             }
-            triggerBlobDownload(blob, filename, 'image/png');
-            resolve();
+            resolve(blob);
           },
           'image/png',
           1
         );
       });
+      await saveOrShareMobileBlob(pngBlob, filename, 'image/png', isMobile);
       canvas.width = 0;
       canvas.height = 0;
     });
@@ -892,6 +925,7 @@ export default function StudentPhotoGalleryModal({
         if (i > 0) pdf.addPage();
         const pageEl = pageEls[i];
         const pageH = Math.max(1123, Math.ceil(pageEl.scrollHeight || 1123));
+        const dimsBySrc = collectImageNaturalDims(pageEl);
         const canvas = await html2canvas(pageEl, {
           scale,
           useCORS: true,
@@ -901,7 +935,10 @@ export default function StudentPhotoGalleryModal({
           height: pageH,
           windowWidth: 794,
           windowHeight: pageH,
-          logging: false
+          logging: false,
+          onclone: (_doc, clonedEl) => {
+            fixObjectFitCoverForHtml2Canvas(clonedEl, dimsBySrc);
+          }
         });
 
         const imgData = canvas.toDataURL('image/jpeg', 0.94);
@@ -925,7 +962,8 @@ export default function StudentPhotoGalleryModal({
 
       const styleSuffix = currentStyleMeta.exportSuffix || '_3D';
       const filename = `${String(exportTitle || 'រូបសិស្សបច្ចុប្បន្ន').replace(/[\\/:*?"<>|]/g, '_')}${styleSuffix}.pdf`;
-      pdf.save(filename);
+      const pdfBlob = pdf.output('blob');
+      await saveOrShareMobileBlob(pdfBlob, filename, 'application/pdf', isMobile);
     });
   };
 
@@ -1532,6 +1570,7 @@ export default function StudentPhotoGalleryModal({
           style={{
             position: 'absolute',
             inset: 0,
+            overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -1594,13 +1633,13 @@ export default function StudentPhotoGalleryModal({
   // Shared 3D Studio Board Renderer (used 1:1 on Screen AND inside every discrete 794×1123 A4 Print/PDF/PNG sheet!)
   const renderStyledBoard = (
     sectionsList,
-    { forExport = false, cols = rowChunkSize, compact6 = false, showSectionHeader = isViewingAllClasses } = {}
+    { forExport = false, cols = rowChunkSize, compact6 = false, spacious3 = false, showSectionHeader = isViewingAllClasses } = {}
   ) => {
     const mob = !forExport && isMobile;
     const photoCfg = forExport
       ? {
-          width: compact6 ? 70 : 82,
-          height: compact6 ? 84 : 98,
+          width: compact6 ? 70 : spacious3 ? 96 : 82,
+          height: compact6 ? 86 : spacious3 ? 118 : 100,
           aspectRatio: null,
           compact: false,
           forExport: true
@@ -1612,10 +1651,10 @@ export default function StudentPhotoGalleryModal({
           compact: mob,
           forExport: false
         };
-    const nameSize = forExport ? (compact6 ? 9.8 : 10.6) : mob ? 9.4 : 12;
-    const idSize = forExport ? (compact6 ? 8.4 : 9.1) : mob ? 8.1 : 10;
-    const rowGap = forExport ? (compact6 ? 7 : 12) : mob ? 14 : 22;
-    const cardGap = forExport ? (compact6 ? 7 : 9) : mob ? 5 : 14;
+    const nameSize = forExport ? (compact6 ? 9.8 : spacious3 ? 11.2 : 10.6) : mob ? 9.4 : 12;
+    const idSize = forExport ? (compact6 ? 8.4 : spacious3 ? 9.6 : 9.1) : mob ? 8.1 : 10;
+    const rowGap = forExport ? (compact6 ? 7 : spacious3 ? 16 : 12) : mob ? 14 : 22;
+    const cardGap = forExport ? (compact6 ? 7 : spacious3 ? 11 : 9) : mob ? 5 : 14;
     const showClassShort = !mob && !forExport && isViewingAllClasses;
 
     if (galleryStyle === 'wooden_easel') {
@@ -1625,13 +1664,12 @@ export default function StudentPhotoGalleryModal({
             background: 'linear-gradient(180deg, #f4f8f5 0%, #e4efe7 100%)',
             border: '2.2px solid #6b947f',
             borderRadius: forExport ? 13 : 16,
-            padding: forExport ? (compact6 ? '9px 10px 8px' : '12px 12px 10px') : mob ? '9px 5px 8px' : '18px 16px',
+            padding: forExport ? (compact6 ? '9px 10px 8px' : spacious3 ? '14px 14px 14px' : '12px 12px 10px') : mob ? '9px 5px 8px' : '18px 16px',
             boxShadow: forExport ? 'none' : '0 8px 20px rgba(28, 58, 44, 0.14)',
             display: 'flex',
             flexDirection: 'column',
             gap: rowGap,
-            boxSizing: 'border-box',
-            flex: forExport ? '1 1 auto' : undefined
+            boxSizing: 'border-box'
           }}
         >
           {sectionsList.map((section) => (
@@ -1752,17 +1790,19 @@ export default function StudentPhotoGalleryModal({
                             {renderMissingDocPill(stu)}
                             {!forExport && renderEditActionRow(stu)}
                           </div>
-                          <svg
+                          <img
+                            src={EASEL_LEGS_SVG_DATA_URI}
+                            alt=""
                             aria-hidden="true"
-                            viewBox="0 0 80 12"
-                            width={mob ? '72%' : '68%'}
-                            height={mob || compact6 ? 6 : 9}
-                            preserveAspectRatio="none"
-                            style={{ display: 'block', flexShrink: 0 }}
-                          >
-                            <polygon points="14,0 22,0 16,12 9,12" fill="#8f5c28" />
-                            <polygon points="58,0 66,0 71,12 64,12" fill="#8f5c28" />
-                          </svg>
+                            loading="eager"
+                            style={{
+                              width: mob ? '72%' : '68%',
+                              height: mob || compact6 ? 6 : 9,
+                              display: 'block',
+                              flexShrink: 0,
+                              pointerEvents: 'none'
+                            }}
+                          />
                         </div>
                       );
                     })}
@@ -1790,13 +1830,12 @@ export default function StudentPhotoGalleryModal({
             background: 'linear-gradient(180deg, #fbf6ec 0%, #f2e6d0 100%)',
             border: '2.4px solid #c99c66',
             borderRadius: forExport ? 14 : 18,
-            padding: forExport ? (compact6 ? '9px 10px 8px' : '12px 12px 10px') : mob ? '9px 5px 8px' : '18px 16px',
+            padding: forExport ? (compact6 ? '9px 10px 8px' : spacious3 ? '14px 14px 14px' : '12px 12px 10px') : mob ? '9px 5px 8px' : '18px 16px',
             boxShadow: forExport ? 'none' : '0 8px 20px rgba(80, 48, 16, 0.14)',
             display: 'flex',
             flexDirection: 'column',
             gap: rowGap,
-            boxSizing: 'border-box',
-            flex: forExport ? '1 1 auto' : undefined
+            boxSizing: 'border-box'
           }}
         >
           {sectionsList.map((section) => (
@@ -1949,8 +1988,7 @@ export default function StudentPhotoGalleryModal({
             boxShadow: forExport ? 'none' : '0 8px 20px rgba(18, 62, 39, 0.2)',
             boxSizing: 'border-box',
             display: 'flex',
-            flexDirection: 'column',
-            flex: forExport ? '1 1 auto' : undefined
+            flexDirection: 'column'
           }}
         >
           <div
@@ -1958,11 +1996,10 @@ export default function StudentPhotoGalleryModal({
               background: 'linear-gradient(180deg, #fbf8ef 0%, #f2ecdc 100%)',
               border: '1.5px solid #9e7522',
               borderRadius: 10,
-              padding: forExport ? (compact6 ? '9px 10px 8px' : '12px 12px 10px') : mob ? '9px 5px 8px' : '16px 16px',
+              padding: forExport ? (compact6 ? '9px 10px 8px' : spacious3 ? '14px 14px 14px' : '12px 12px 10px') : mob ? '9px 5px 8px' : '16px 16px',
               display: 'flex',
               flexDirection: 'column',
-              gap: rowGap,
-              flex: forExport ? '1 1 auto' : undefined
+              gap: rowGap
             }}
           >
             {sectionsList.map((section) => (
@@ -2107,13 +2144,12 @@ export default function StudentPhotoGalleryModal({
           background: 'radial-gradient(ellipse at 50% 0%, #ffffff 0%, #f1ece3 65%, #e5ddd0 100%)',
           border: '2.4px solid #966c42',
           borderRadius: forExport ? 14 : 16,
-          padding: forExport ? (compact6 ? '9px 10px 8px' : '12px 12px 10px') : mob ? '9px 5px 8px' : '18px 16px',
+          padding: forExport ? (compact6 ? '9px 10px 8px' : spacious3 ? '14px 14px 14px' : '12px 12px 10px') : mob ? '9px 5px 8px' : '18px 16px',
           boxShadow: forExport ? 'none' : '0 8px 20px rgba(48, 32, 16, 0.14)',
           display: 'flex',
           flexDirection: 'column',
           gap: rowGap,
-          boxSizing: 'border-box',
-          flex: forExport ? '1 1 auto' : undefined
+          boxSizing: 'border-box'
         }}
       >
         {sectionsList.map((section) => (
@@ -2167,7 +2203,7 @@ export default function StudentPhotoGalleryModal({
                     display: 'grid',
                     gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
                     gap: cardGap,
-                    paddingTop: forExport ? (compact6 ? 7 : 10) : mob ? 8 : 13
+                    paddingTop: 0
                   }}
                 >
                   {rowStudents.map((stu, cIdx) => {
@@ -2184,23 +2220,21 @@ export default function StudentPhotoGalleryModal({
                           minWidth: 0
                         }}
                       >
-                        <svg
+                        <img
+                          src={HANGING_CORD_SVG_DATA_URI}
+                          alt=""
                           aria-hidden="true"
-                          viewBox="0 0 26 14"
+                          loading="eager"
                           width={mob || compact6 ? 18 : 24}
-                          height={mob || compact6 ? 9 : 13}
+                          height={mob || compact6 ? 10 : 13}
                           style={{
-                            position: 'absolute',
-                            top: mob || compact6 ? -9 : -13,
-                            left: '50%',
-                            transform: 'translateX(-50%)',
+                            display: 'block',
+                            marginTop: mob || compact6 ? -2 : -3,
+                            marginBottom: -1,
+                            flexShrink: 0,
                             pointerEvents: 'none'
                           }}
-                        >
-                          <line x1="13" y1="2.5" x2="3" y2="14" stroke="#967038" strokeWidth="1.3" />
-                          <line x1="13" y1="2.5" x2="23" y2="14" stroke="#967038" strokeWidth="1.3" />
-                          <circle cx="13" cy="2.5" r="2.3" fill="#f0d07a" stroke="#755218" strokeWidth="0.9" />
-                        </svg>
+                        />
                         <div
                           style={{
                             width: '100%',
@@ -2854,7 +2888,7 @@ export default function StudentPhotoGalleryModal({
                   className="photo-a4-discrete-page"
                   style={{
                     width: 794,
-                    minHeight: 1123,
+                    minHeight: exportBusy === 'png' && discreteA4Pages.length === 1 ? 'auto' : 1123,
                     background: '#ffffff',
                     color: '#0f172a',
                     padding: '15px 18px 16px',
@@ -2930,6 +2964,7 @@ export default function StudentPhotoGalleryModal({
                     forExport: true,
                     cols: 5,
                     compact6: page.isCompact6,
+                    spacious3: page.isSpacious3,
                     showSectionHeader: Boolean(page.label)
                   })}
                 </div>

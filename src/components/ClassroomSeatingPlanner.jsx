@@ -92,6 +92,11 @@ import { isValidPhotoSrc } from '../utils/photoStorageService';
 import { toKhmerDigits } from '../utils/khmerNumerals';
 import { getBuddhistEra } from '../utils/khmerCalendar';
 import {
+  collectImageNaturalDims,
+  fixObjectFitCoverForHtml2Canvas,
+  saveOrShareMobileBlob
+} from '../utils/pdfExporter';
+import {
   triggerBlobDownload,
   isFileCaptureActive,
   recordCapturedFile,
@@ -1529,25 +1534,36 @@ function ClassroomObjectVisual({
                     <>
                       {showPhotos && (
                         hasPhoto ? (
-                          <img
-                            src={seat.photoUrl}
-                            alt={seat.studentName}
-                            crossOrigin="anonymous"
+                          <div
                             style={{
                               width: photoW,
                               height: photoH,
                               borderRadius: isSketchStyle ? 4 : 5,
-                              objectFit: 'cover',
-                              objectPosition: 'top center',
+                              overflow: 'hidden',
+                              position: 'relative',
                               border: isSketchStyle
                                 ? '1.4px solid #292524'
                                 : isDarkCard
                                   ? '1.2px solid #9a5b25'
                                   : '1.2px solid #d6cfc2',
                               flexShrink: 0,
-                              background: '#f1f5f9'
+                              background: '#f1f5f9',
+                              boxSizing: 'border-box'
                             }}
-                          />
+                          >
+                            <img
+                              src={seat.photoUrl}
+                              alt={seat.studentName}
+                              crossOrigin="anonymous"
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'cover',
+                                objectPosition: 'top center',
+                                display: 'block'
+                              }}
+                            />
+                          </div>
                         ) : (
                           <div
                             style={{
@@ -5267,6 +5283,7 @@ export default function ClassroomSeatingPlanner({
         ]);
       }
       await new Promise((r) => setTimeout(r, 90));
+      const dimsBySrc = collectImageNaturalDims(clone);
       const canvas = await html2canvas(clone, {
         scale: isMobile ? 1.8 : 2.1,
         useCORS: true,
@@ -5276,7 +5293,10 @@ export default function ClassroomSeatingPlanner({
         height: sheetH,
         windowWidth: sheetW,
         windowHeight: sheetH,
-        logging: false
+        logging: false,
+        onclone: (_doc, clonedEl) => {
+          fixObjectFitCoverForHtml2Canvas(clonedEl, dimsBySrc);
+        }
       });
       return canvas;
     } finally {
@@ -5292,20 +5312,20 @@ export default function ClassroomSeatingPlanner({
     try {
       const canvas = await captureSeatingSheetCanvas();
       const filename = `ប្លង់អង្គុយ_${activeClassMeta.shortLabel}_${activeYear}.png`;
-      await new Promise((resolve, reject) => {
+      const pngBlob = await new Promise((resolve, reject) => {
         canvas.toBlob(
           (blob) => {
             if (!blob) {
               reject(new Error('មិនអាចបង្កើតរូបភាព PNG បានទេ'));
               return;
             }
-            triggerBlobDownload(blob, filename, 'image/png');
-            resolve();
+            resolve(blob);
           },
           'image/png',
           1
         );
       });
+      await saveOrShareMobileBlob(pngBlob, filename, 'image/png', isMobile);
       canvas.width = 0;
       canvas.height = 0;
       showToast(`បានទាញយករូបភាព ${filename} រួចរាល់!`);
@@ -5347,11 +5367,12 @@ export default function ClassroomSeatingPlanner({
       pdf.addImage(imgData, 'JPEG', offsetX, offsetY, drawW, drawH);
 
       const filename = `ប្លង់អង្គុយ_${activeClassMeta.shortLabel}_${activeYear}.pdf`;
+      const pdfBlob = pdf.output('blob');
       if (isFileCaptureActive()) {
-        recordCapturedFile(pdf.output('blob'), filename, 'application/pdf', { silentProgress: true });
+        recordCapturedFile(pdfBlob, filename, 'application/pdf', { silentProgress: true });
         reportFileCaptureProgress?.(1, 'បង្កើត PDF រួចរាល់');
       } else {
-        pdf.save(filename);
+        await saveOrShareMobileBlob(pdfBlob, filename, 'application/pdf', isMobile);
         showToast(`បានទាញយក PDF ${filename} រួចរាល់!`);
       }
       canvas.width = 0;
