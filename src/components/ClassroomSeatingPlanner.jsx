@@ -5365,8 +5365,13 @@ export default function ClassroomSeatingPlanner({
     }
   };
 
-  const handlePrintA4 = () => {
+  const handlePrintA4 = async () => {
     if (!sheetRef.current) return;
+    if (isMobile) {
+      // On Mobile/iOS, clean A4 PDF export eliminates Safari URL/Date footers and locks Portrait/Landscape orientation
+      await handleDownloadPdf();
+      return;
+    }
     setSelectedIds([]);
     setSeatPicker(null);
 
@@ -5391,6 +5396,7 @@ export default function ClassroomSeatingPlanner({
         styleEl.id = 'classroom-seating-print-style';
         styleEl.textContent = `
           @page { size: A4 ${roomOrientation}; margin: 0; ${hideBrowserMarginBoxes} }
+          @page seating-a4-page { size: A4 ${roomOrientation}; margin: 0; ${hideBrowserMarginBoxes} }
           @media screen { #classroom-seating-print-portal { display: none !important; } }
           @media print {
             html, body {
@@ -5403,9 +5409,16 @@ export default function ClassroomSeatingPlanner({
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
             }
-            body > *:not(#classroom-seating-print-portal) { display: none !important; }
-            #classroom-seating-print-portal {
+            html body > *:not(#classroom-seating-print-portal),
+            html body.has-unified-print-stage > *:not(#classroom-seating-print-portal),
+            html body.has-unified-print-stage > #agy-unified-print-stage {
+              display: none !important;
+            }
+            html body > #classroom-seating-print-portal#classroom-seating-print-portal,
+            html body.has-unified-print-stage > #classroom-seating-print-portal#classroom-seating-print-portal {
+              page: seating-a4-page;
               display: flex !important;
+              visibility: visible !important;
               align-items: center !important;
               justify-content: center !important;
               width: ${pageWidthMm}mm !important;
@@ -5418,6 +5431,11 @@ export default function ClassroomSeatingPlanner({
               page-break-inside: avoid !important;
               break-inside: avoid !important;
               background: #ffffff !important;
+            }
+            #classroom-seating-print-portal,
+            #classroom-seating-print-portal * {
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
             }
             #classroom-seating-print-portal .seating-a4-sheet {
               box-shadow: none !important;
@@ -5447,14 +5465,24 @@ export default function ClassroomSeatingPlanner({
         clone.querySelectorAll('.no-print').forEach((n) => n.remove());
         portal.appendChild(clone);
 
+        const clearGlobalUnifiedStage = () => {
+          document.body.classList.remove('has-unified-print-stage');
+          const unified = document.getElementById('agy-unified-print-stage');
+          if (unified) unified.remove();
+          if (styleEl.parentNode) document.head.appendChild(styleEl);
+        };
+
         document.head.appendChild(styleEl);
         document.body.appendChild(portal);
+        clearGlobalUnifiedStage();
 
         const cleanup = () => {
           portal.remove();
           styleEl.remove();
+          window.removeEventListener('beforeprint', clearGlobalUnifiedStage);
           window.removeEventListener('afterprint', cleanup);
         };
+        window.addEventListener('beforeprint', clearGlobalUnifiedStage);
         window.addEventListener('afterprint', cleanup);
 
         // Flush CSSOM/layout + 1 frame so Chrome/Edge locks A4 orientation before opening Print Preview

@@ -1601,7 +1601,14 @@ export default function ExamApplicationView({
 
                   <button
                     type="button"
-                    onClick={() => (typeof onPrint === 'function' ? onPrint() : window.print())}
+                    onClick={() => {
+                      if (isAllTab && showMobileCards) {
+                        handleDownloadPdf();
+                        return;
+                      }
+                      if (typeof onPrint === 'function') onPrint();
+                      else window.print();
+                    }}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -2346,15 +2353,34 @@ export default function ExamApplicationView({
             onEditFeeTable={openFeeModal}
           />
 
-          {/* Offscreen authentic A4 sheet for Mobile Clean PDF Print / Download / Telegram */}
+          {/* Offscreen authentic A4 sheet(s) for Mobile Clean PDF Print / Download / Telegram (matches PC 1:1 including All 5-sheet tab) */}
           <div className="offscreen-print-container" aria-hidden="true">
-            <OfficialExamApplicationDocument
-              id="offscreen-exam-application-document"
-              examModel={liveExamModel}
-              activeSubTab={effectiveSubTab}
-              canEdit={false}
-              editMode={false}
-            />
+            {isAllTab ? (
+              <div
+                id="offscreen-exam-application-document"
+                data-multi-printable-docs="true"
+                style={{ display: 'flex', flexDirection: 'column', gap: 0 }}
+              >
+                {ALL_EXAM_DOC_TABS.map((tabId) => (
+                  <OfficialExamApplicationDocument
+                    key={tabId}
+                    id={`offscreen-exam-application-sheet-${tabId}`}
+                    examModel={liveExamModel}
+                    activeSubTab={tabId}
+                    canEdit={false}
+                    editMode={false}
+                  />
+                ))}
+              </div>
+            ) : (
+              <OfficialExamApplicationDocument
+                id="offscreen-exam-application-document"
+                examModel={liveExamModel}
+                activeSubTab={effectiveSubTab}
+                canEdit={false}
+                editMode={false}
+              />
+            )}
           </div>
         </>
       ) : isAllTab ? (

@@ -830,27 +830,67 @@ export default function StudentMasterModal({
       await handleDownloadPdf();
       return;
     }
-    // Isolated PC Print Portal so ONLY the active modal A4 document prints (never background page, Rule 11 transparent cells)
+    // Isolated PC Print Portal so ONLY the active modal A4 document prints (Rule 11 & Rule 24 anti-clash guard)
     const oldPortal = document.getElementById('student-master-print-portal');
     const oldStyle = document.getElementById('student-master-print-style');
     if (oldPortal) oldPortal.remove();
     if (oldStyle) oldStyle.remove();
 
+    const hideBrowserMarginBoxes =
+      '@top-left { content: ""; } @top-center { content: ""; } @top-right { content: ""; } ' +
+      '@bottom-left { content: ""; } @bottom-center { content: ""; } @bottom-right { content: ""; }';
+
     const styleEl = document.createElement('style');
     styleEl.id = 'student-master-print-style';
     styleEl.textContent = `
+      @page { size: A4 portrait; margin: 12mm; ${hideBrowserMarginBoxes} }
+      @page student-master-a4 { size: A4 portrait; margin: 12mm; ${hideBrowserMarginBoxes} }
       @media screen { #student-master-print-portal { display: none !important; } }
       @media print {
-        @page { size: A4 portrait; margin: 10mm; }
-        body > *:not(#student-master-print-portal) { display: none !important; }
-        #student-master-print-portal { display: block !important; width: 100% !important; background: #ffffff !important; }
-        #student-master-print-portal .printable-document { box-shadow: none !important; margin: 0 !important; padding: 0 !important; width: 100% !important; min-height: auto !important; background: #ffffff !important; }
+        html, body {
+          margin: 0 !important;
+          padding: 0 !important;
+          background: #ffffff !important;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+        html body > *:not(#student-master-print-portal),
+        html body.has-unified-print-stage > *:not(#student-master-print-portal),
+        html body.has-unified-print-stage > #agy-unified-print-stage {
+          display: none !important;
+        }
+        html body > #student-master-print-portal#student-master-print-portal,
+        html body.has-unified-print-stage > #student-master-print-portal#student-master-print-portal {
+          page: student-master-a4;
+          display: block !important;
+          visibility: visible !important;
+          position: static !important;
+          width: 100% !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          background: #ffffff !important;
+        }
+        #student-master-print-portal .printable-document {
+          box-shadow: none !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          width: 100% !important;
+          min-height: auto !important;
+          background: #ffffff !important;
+          color: #000000 !important;
+        }
         #student-master-print-portal table,
         #student-master-print-portal thead,
         #student-master-print-portal tbody,
         #student-master-print-portal tr,
         #student-master-print-portal th,
-        #student-master-print-portal td { background: transparent !important; background-color: transparent !important; }
+        #student-master-print-portal td {
+          background: transparent !important;
+          background-color: transparent !important;
+        }
+        #student-master-print-portal table.official-grid {
+          width: 100% !important;
+        }
         #student-master-print-portal .no-print { display: none !important; }
       }
     `;
@@ -858,17 +898,30 @@ export default function StudentMasterModal({
     portal.id = 'student-master-print-portal';
     const clone = el.cloneNode(true);
     clone.removeAttribute('id');
+    clone.querySelectorAll('.no-print').forEach((n) => n.remove());
     portal.appendChild(clone);
+
+    const clearGlobalUnifiedStage = () => {
+      document.body.classList.remove('has-unified-print-stage');
+      const unified = document.getElementById('agy-unified-print-stage');
+      if (unified) unified.remove();
+      if (styleEl.parentNode) document.head.appendChild(styleEl);
+    };
+
     document.head.appendChild(styleEl);
     document.body.appendChild(portal);
+    clearGlobalUnifiedStage();
 
     const cleanup = () => {
       portal.remove();
       styleEl.remove();
+      window.removeEventListener('beforeprint', clearGlobalUnifiedStage);
       window.removeEventListener('afterprint', cleanup);
     };
+    window.addEventListener('beforeprint', clearGlobalUnifiedStage);
     window.addEventListener('afterprint', cleanup);
-    setTimeout(() => window.print(), 60);
+    void document.documentElement.offsetHeight;
+    requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
   };
 
   const handleExportGraduatedExcel = async () => {

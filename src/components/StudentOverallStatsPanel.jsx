@@ -1477,6 +1477,7 @@ export function OfficialStudentStatsListDocument({
   return (
     <div
       id={id}
+      className="admin-multi-page-wrapper"
       data-multi-page-admin-report="true"
       data-orientation="portrait"
       style={{

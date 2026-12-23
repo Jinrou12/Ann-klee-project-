@@ -985,32 +985,33 @@ export default function StudentPhotoGalleryModal({
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
-          #student-photo-board-print-portal .photo-a4-print-slot {
+          #student-photo-board-print-portal .photo-a4-discrete-page {
             page: photo-gallery-a4;
-            display: block !important;
-            position: relative !important;
+            position: static !important;
+            display: flex !important;
+            flex-direction: column !important;
             width: 210mm !important;
+            min-width: 0 !important;
+            max-width: 210mm !important;
             height: 296.5mm !important;
+            min-height: 0 !important;
+            max-height: 296.5mm !important;
+            padding: 8mm 9mm 9mm !important;
+            box-sizing: border-box !important;
+            margin: 0 auto !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
             overflow: hidden !important;
-            background: #ffffff !important;
-            margin: 0 !important;
-            padding: 0 !important;
+            transform: none !important;
             page-break-after: always !important;
             break-after: page !important;
             page-break-inside: avoid !important;
             break-inside: avoid !important;
+            background: #ffffff !important;
           }
-          #student-photo-board-print-portal .photo-a4-print-slot:last-child {
+          #student-photo-board-print-portal .photo-a4-discrete-page:last-child {
             page-break-after: auto !important;
             break-after: auto !important;
-          }
-          #student-photo-board-print-portal .photo-a4-discrete-page {
-            position: absolute !important;
-            top: 50% !important;
-            left: 50% !important;
-            box-shadow: none !important;
-            margin: 0 !important;
-            transform-origin: center center !important;
           }
           #student-photo-board-print-portal .no-print { display: none !important; }
         }
@@ -1019,15 +1020,9 @@ export default function StudentPhotoGalleryModal({
       const portal = document.createElement('div');
       portal.id = 'student-photo-board-print-portal';
       pageEls.forEach((pageEl) => {
-        const slot = document.createElement('div');
-        slot.className = 'photo-a4-print-slot';
         const clone = pageEl.cloneNode(true);
         clone.querySelectorAll('.no-print').forEach((n) => n.remove());
-        const actualH = Math.max(1123, Math.ceil(pageEl.scrollHeight || 1123));
-        const fitScale = Math.min(0.96, Number((1088 / actualH).toFixed(4)));
-        clone.style.transform = `translate(-50%, -50%) scale(${fitScale})`;
-        slot.appendChild(clone);
-        portal.appendChild(slot);
+        portal.appendChild(clone);
       });
 
       // Override App.jsx's global beforeprint unified-stage builder while printing Student Photo Gallery
