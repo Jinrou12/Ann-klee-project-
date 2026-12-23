@@ -7611,8 +7611,8 @@ export default function StudentHistoryView({
           setPhotoGalleryOpen(false);
           setSinglePhotoStudent(null);
         }}
-        baseTitle="រូបថត ៤×៦ សមណសិស្ស"
-        title={`រូបថត ៤×៦ សមណសិស្ស — ${activeGradeLabel}`}
+        baseTitle="រូបសិស្សបច្ចុប្បន្ន"
+        title="រូបសិស្សបច្ចុប្បន្ន"
         singleStudent={singlePhotoStudent}
         students={activeRows}
         classTabs={photoGalleryClassTabs}

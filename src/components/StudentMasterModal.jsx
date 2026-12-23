@@ -20,7 +20,9 @@ import {
   Image as ImageIcon,
   User,
   LayoutGrid,
-  ExternalLink
+  ExternalLink,
+  Smartphone,
+  Monitor
 } from 'lucide-react';
 import { buildPublicSeatingUrl, publishSeatingStudentRoster } from '../utils/classroomSeating';
 import {
@@ -1220,10 +1222,10 @@ export default function StudentMasterModal({
   };
 
   const filterButtons = [
-    { key: 'មត្តេយ្យ', label: 'សមណសិស្ស មត្តេយ្យ', count: gradeCounts['មត្តេយ្យ'] },
-    { key: '១', label: `សមណសិស្ស ទី${toKhmerDigits('1')}`, count: gradeCounts['១'] },
-    { key: '២', label: `សមណសិស្ស ទី${toKhmerDigits('2')}`, count: gradeCounts['២'] },
-    { key: '៣', label: `សមណសិស្ស ទី${toKhmerDigits('3')}`, count: gradeCounts['៣'] },
+    { key: 'មត្តេយ្យ', label: isMobile ? 'មត្តេយ្យ' : 'សមណសិស្ស មត្តេយ្យ', count: gradeCounts['មត្តេយ្យ'] },
+    { key: '១', label: isMobile ? `ថ្នាក់ទី${toKhmerDigits('1')}` : `សមណសិស្ស ទី${toKhmerDigits('1')}`, count: gradeCounts['១'] },
+    { key: '២', label: isMobile ? `ថ្នាក់ទី${toKhmerDigits('2')}` : `សមណសិស្ស ទី${toKhmerDigits('2')}`, count: gradeCounts['២'] },
+    { key: '៣', label: isMobile ? `ថ្នាក់ទី${toKhmerDigits('3')}` : `សមណសិស្ស ទី${toKhmerDigits('3')}`, count: gradeCounts['៣'] },
     { key: 'all', label: 'ទាំងអស់', count: gradeCounts.all }
   ];
 
@@ -1296,11 +1298,8 @@ export default function StudentMasterModal({
               </div>
               <div style={{ minWidth: 0 }}>
                 <h2 style={{ fontSize: isMobile ? 13.8 : 16, fontWeight: 700, margin: 0, lineHeight: 1.3 }}>
-                  បញ្ជីឈ្មោះសមណសិស្សមេ (Student Master List)
+                  បញ្ជីឈ្មោះសមណសិស្សបច្ចុប្បន្ន
                 </h2>
-                <p style={{ fontSize: 11.2, color: '#64748b', margin: 0 }}>
-                  គ្រប់គ្រងឈ្មោះ ព័ត៌មានលម្អិត និងសម្រេចថ្នាក់ក្រោយ Test
-                </p>
               </div>
             </div>
             <button
@@ -1510,7 +1509,7 @@ export default function StudentMasterModal({
                   </button>
                 )}
 
-                {canEdit && onOpenBirthCertScan && (
+                {canEdit && !isMobile && onOpenBirthCertScan && (
                   <button
                     type="button"
                     onClick={onOpenBirthCertScan}
@@ -1815,8 +1814,20 @@ export default function StudentMasterModal({
           {/* ================================================================= */}
           {(modeTab === 'active' || modeTab === 'placement') && (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: isMobile ? 'nowrap' : 'wrap', marginBottom: 10 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: isMobile ? 4 : 6,
+                    flexWrap: isMobile ? 'nowrap' : 'wrap',
+                    overflowX: isMobile ? 'auto' : 'visible',
+                    WebkitOverflowScrolling: isMobile ? 'touch' : undefined,
+                    scrollbarWidth: isMobile ? 'none' : undefined,
+                    width: isMobile ? '100%' : 'auto',
+                    paddingBottom: isMobile ? 2 : 0
+                  }}
+                >
                   {filterButtons.map((btn) => {
                     const isActive = selectedGradeFilter === btn.key;
                     const isClassPill = btn.key !== 'all';
@@ -1830,16 +1841,18 @@ export default function StudentMasterModal({
                           if (btn.key !== 'all') setNewGrade(btn.key);
                         }}
                         style={{
-                          padding: isMobile ? '5px 9px' : '5px 11px',
+                          padding: isMobile ? '4.5px 6px' : '5px 11px',
                           borderRadius: 999,
-                          fontSize: isMobile ? 11.4 : 12.2,
+                          fontSize: isMobile ? 10.6 : 12.2,
                           fontWeight: isActive ? 700 : 600,
                           background: isActive ? (isClassPill ? '#15803d' : '#b45309') : '#f1f5f9',
                           color: isActive ? '#ffffff' : '#334155',
                           border: isActive ? `1px solid ${isClassPill ? '#15803d' : '#b45309'}` : '1px solid #cbd5e1',
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: 5,
+                          gap: isMobile ? 3 : 5,
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
                           cursor: 'pointer'
                         }}
                       >
@@ -1848,9 +1861,9 @@ export default function StudentMasterModal({
                           style={{
                             background: isActive ? 'rgba(255,255,255,0.22)' : '#e2e8f0',
                             color: isActive ? '#ffffff' : '#475569',
-                            padding: '0 6px',
+                            padding: isMobile ? '0 4.5px' : '0 6px',
                             borderRadius: 999,
-                            fontSize: 11,
+                            fontSize: isMobile ? 10 : 11,
                             fontWeight: 700
                           }}
                         >
@@ -1875,29 +1888,10 @@ export default function StudentMasterModal({
                     );
                   })}
                 </div>
-                {isMobile && modeTab === 'active' && (
-                  <button
-                    type="button"
-                    onClick={() => setMobileCardMode((v) => !v)}
-                    style={{
-                      padding: '4px 9px',
-                      borderRadius: 8,
-                      border: '1px solid #15803d',
-                      background: mobileCardMode ? '#15803d' : '#f0fdf4',
-                      color: mobileCardMode ? '#ffffff' : '#15803d',
-                      fontSize: 11.4,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    {mobileCardMode ? 'មើលក្រដាស A4' : 'មើលជាកាត'}
-                  </button>
-                )}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10 }}>
-                <div style={{ position: 'relative', flex: 1 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: isMobile ? 8 : 10 }}>
+                <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
                   <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: 10, top: 10 }} />
                   <input
                     type="text"
@@ -1931,18 +1925,82 @@ export default function StudentMasterModal({
                     </button>
                   )}
                 </div>
-                <span style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap' }}>
-                  {filteredStudents.length !== sortedStudents.length ? (
-                    <>
-                      បង្ហាញ៖ <strong style={{ color: '#b45309' }}>{toKhmerDigits(filteredStudents.length)}</strong> /{' '}
-                      {toKhmerDigits(sortedStudents.length)} អង្គ
-                    </>
-                  ) : (
-                    <>
-                      សរុប៖ <strong style={{ color: '#0f172a' }}>{toKhmerDigits(sortedStudents.length)}</strong> អង្គ
-                    </>
-                  )}
-                </span>
+                {isMobile ? (
+                  modeTab === 'active' && (
+                    <div
+                      role="group"
+                      aria-label="ប្ដូរទម្រង់មើល Mobile ឬ PC"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: 2,
+                        borderRadius: 9,
+                        border: '1px solid #cbd5e1',
+                        background: '#f1f5f9',
+                        gap: 2,
+                        flexShrink: 0
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setMobileCardMode(true)}
+                        title="មើលជាកាត (Mobile)"
+                        aria-label="មើលជាកាត (Mobile)"
+                        aria-pressed={mobileCardMode}
+                        style={{
+                          width: 32,
+                          height: 30,
+                          borderRadius: 7,
+                          border: 'none',
+                          background: mobileCardMode ? '#15803d' : 'transparent',
+                          color: mobileCardMode ? '#ffffff' : '#64748b',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                          padding: 0
+                        }}
+                      >
+                        <Smartphone size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMobileCardMode(false)}
+                        title="មើលក្រដាស A4 (PC)"
+                        aria-label="មើលក្រដាស A4 (PC)"
+                        aria-pressed={!mobileCardMode}
+                        style={{
+                          width: 32,
+                          height: 30,
+                          borderRadius: 7,
+                          border: 'none',
+                          background: !mobileCardMode ? '#15803d' : 'transparent',
+                          color: !mobileCardMode ? '#ffffff' : '#64748b',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                          padding: 0
+                        }}
+                      >
+                        <Monitor size={16} />
+                      </button>
+                    </div>
+                  )
+                ) : (
+                  <span style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap' }}>
+                    {filteredStudents.length !== sortedStudents.length ? (
+                      <>
+                        បង្ហាញ៖ <strong style={{ color: '#b45309' }}>{toKhmerDigits(filteredStudents.length)}</strong> /{' '}
+                        {toKhmerDigits(sortedStudents.length)} អង្គ
+                      </>
+                    ) : (
+                      <>
+                        សរុប៖ <strong style={{ color: '#0f172a' }}>{toKhmerDigits(sortedStudents.length)}</strong> អង្គ
+                      </>
+                    )}
+                  </span>
+                )}
               </div>
             </>
           )}
@@ -3107,8 +3165,8 @@ export default function StudentMasterModal({
           setPhotoGalleryOpen(false);
           setSinglePhotoStudent(null);
         }}
-        baseTitle="រូបថត ៤×៦ សមណសិស្ស"
-        title={`រូបថត ៤×៦ សមណសិស្ស — ${activeClassRightLabel}`}
+        baseTitle="រូបសិស្សបច្ចុប្បន្ន"
+        title="រូបសិស្សបច្ចុប្បន្ន"
         singleStudent={singlePhotoStudent}
         students={filteredStudents}
         classTabs={photoGalleryClassTabs}
