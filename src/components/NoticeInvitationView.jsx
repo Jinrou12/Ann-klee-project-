@@ -202,6 +202,7 @@ function buildDefaultNoticeInvitationState(year = '2026') {
     noticeInvitationV3: true,
     noticeInvitationV4: true,
     noticeInvitationV5: true,
+    noticeInvitationV6: true,
     year: String(year || '2026'),
     notices: [
       {
@@ -398,6 +399,7 @@ function buildDefaultNoticeInvitationState(year = '2026') {
         logoType: 'school',
         ministryLine: 'មន្ទីរធម្មការ និងសាសនា ខេត្តកំពង់ចាម',
         schoolLine: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រងហ៊ុន ណេង',
+        schoolLine2: 'ក្រុងកំពង់ចាម',
         docNo: '០២១/២៦',
         docSuffix: 'ព.ប.ហ.ណ',
         docNoLine: 'លេខ ០២១/២៦ ព.ប.ហ.ណ',
@@ -570,8 +572,19 @@ function hydrateInvitationsList(rawSaved, defaults) {
   if (!Array.isArray(rawSaved?.invitations) || rawSaved.invitations.length === 0) {
     return defaults.invitations;
   }
+  const ensureSchoolLine2 = (item) => {
+    if (rawSaved.noticeInvitationV6) return item;
+    if (
+      item?.variant !== 'anukon' &&
+      item?.schoolLine2 === undefined &&
+      String(item?.schoolLine || '').includes('ហ៊ុន ណេង')
+    ) {
+      return { ...item, schoolLine2: 'ក្រុងកំពង់ចាម' };
+    }
+    return item;
+  };
   if (rawSaved.noticeInvitationV5) {
-    return rawSaved.invitations.map((item) => ({ ...item, logoType: 'school' }));
+    return rawSaved.invitations.map((item) => ensureSchoolLine2({ ...item, logoType: 'school' }));
   }
   const schoolTpl = defaults.invitations[0];
   const upgraded = rawSaved.invitations.map((item) => {
@@ -586,13 +599,13 @@ function hydrateInvitationsList(rawSaved, defaults) {
         ...(item.stampOffsets ? { stampOffsets: item.stampOffsets } : {})
       };
     }
-    return {
+    return ensureSchoolLine2({
       ...schoolTpl,
       variant: item.variant || 'school',
       ...item,
       logoType: 'school',
       recipientsText: item.recipientsText || (item.recipient ? `- ${item.recipient}` : schoolTpl.recipientsText)
-    };
+    });
   });
   const existingIds = new Set(upgraded.map((inv) => inv.id));
   const missingTpls = defaults.invitations.filter((tpl) => !existingIds.has(tpl.id));
@@ -756,7 +769,7 @@ function OfficialNoticeDocument({
                     src="/logo-red.png"
                     alt="Logo សាលា"
                     style={{
-                      width: 74,
+                      width: 'auto',
                       height: 94,
                       objectFit: 'contain',
                       display: 'block',
@@ -802,16 +815,16 @@ function OfficialNoticeDocument({
                     justifyContent: 'center'
                   }}
                 >
-                  <span>{isConstitution ? 'លេខ៖\u00A0' : 'លេខ :\u00A0'}</span>
+                  <span>{isConstitution ? 'លេខ៖' : 'លេខ :'}</span>
                   {docNoDisplay ? (
                     <span
                       style={{
                         display: 'inline-block',
-                        minWidth: 108,
+                        minWidth: 62,
                         borderBottom: '1.5px dotted #1e293b',
                         lineHeight: 1.12,
-                        padding: '0 8px 1px',
-                        margin: '0 3px',
+                        padding: '0 3px 1px',
+                        margin: '0 2px',
                         fontFamily: isConstitution ? BATTAMBANG_FONT : MOUL_FONT,
                         fontWeight: 400,
                         fontSize: isConstitution ? 15.2 : 15.2,
@@ -822,8 +835,8 @@ function OfficialNoticeDocument({
                       {docNoDisplay}
                     </span>
                   ) : (
-                    <span style={{ ...getDottedBlankStyle('meta'), color: '#000000', padding: '0 3px' }}>
-                      ...................
+                    <span style={{ ...getDottedBlankStyle('meta'), color: '#000000', padding: '0 2px' }}>
+                      ...........
                     </span>
                   )}
                   <span>{notice.docSuffix || 'ព.ប.ហ.ណ'}</span>
@@ -1204,7 +1217,7 @@ function OfficialInvitationDocument({
                     src={logoSrc}
                     alt="Logo សាលា"
                     style={{
-                      width: 66,
+                      width: 'auto',
                       height: 84,
                       objectFit: 'contain',
                       display: 'block',
@@ -1431,7 +1444,7 @@ function OfficialInvitationDocument({
                   src="/logo-red.png"
                   alt="Logo សាលា"
                   style={{
-                    width: 72,
+                    width: 'auto',
                     height: 65,
                     objectFit: 'contain',
                     display: 'block',
@@ -1445,6 +1458,11 @@ function OfficialInvitationDocument({
               <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, color: INK, whiteSpace: 'nowrap' }}>
                 {inv.schoolLine}
               </div>
+              {inv.schoolLine2 && (
+                <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: 14.5, color: INK, whiteSpace: 'nowrap' }}>
+                  {inv.schoolLine2}
+                </div>
+              )}
               <div
                 style={{
                   fontFamily: SIEMREAP_FONT,
@@ -1475,7 +1493,7 @@ function OfficialInvitationDocument({
 
         {/* Double-Underlined Title, Mixed-Font Inviter, Double-Underlined Salutation & Single-Line Recipients */}
         <ReportEditableZone {...zoneProps} sectionId="recipient" label="ចំណងជើង & អ្នកទទួល">
-          <div style={{ textAlign: 'center', marginLeft: -20, marginTop: -12, marginBottom: 18, lineHeight: 1.62, color: INK }}>
+          <div style={{ textAlign: 'center', marginLeft: -20, marginTop: inv.schoolLine2 ? 0 : -12, marginBottom: inv.schoolLine2 ? 14 : 18, lineHeight: 1.62, color: INK }}>
             <div>
               <DoubleUnderlinedSpan
                 enabled
@@ -1496,7 +1514,7 @@ function OfficialInvitationDocument({
                 </DoubleUnderlinedSpan>
               </div>
             )}
-            <div style={{ marginTop: 32 }}>
+            <div style={{ marginTop: inv.schoolLine2 ? 22 : 32 }}>
               <DoubleUnderlinedSpan
                 enabled
                 color={INK}
@@ -1756,6 +1774,7 @@ export default function NoticeInvitationView({
         noticeInvitationV3: true,
         noticeInvitationV4: true,
         noticeInvitationV5: true,
+        noticeInvitationV6: true,
         notices: nextNotices,
         invitations: nextInvs
       });
@@ -2050,7 +2069,7 @@ export default function NoticeInvitationView({
         mottoSizePt: isConstitution ? 12 : 14,
         showLogo: !isConstitution && liveNotice.showLogo !== false,
         logoPath: '/logo-red.png',
-        logoWidthPx: 96,
+        logoWidthPx: 56,
         logoHeightPx: 87,
         watermarkLogoPath: !isConstitution && liveNotice.showWatermark !== false ? '/logo-red-watermark.png' : '',
         bodyFont: 'Khmer OS Battambang',
@@ -2060,7 +2079,7 @@ export default function NoticeInvitationView({
           liveNotice.ministryLine,
           liveNotice.schoolLine1,
           liveNotice.schoolLine2,
-          `លេខ៖ ${liveNotice.docNo || '..............'} ${liveNotice.docSuffix || 'ព.ប.ហ.ណ'}`
+          `លេខ៖ ${liveNotice.docNo || '..........'} ${liveNotice.docSuffix || 'ព.ប.ហ.ណ'}`
         ].filter(Boolean),
         titleBlocks: [
           {
@@ -2135,6 +2154,7 @@ export default function NoticeInvitationView({
           leftHeaderLines: [
             liveInv.ministryLine,
             liveInv.schoolLine,
+            liveInv.schoolLine2,
             liveInv.docNo
               ? `លេខ ${liveInv.docNo} ${liveInv.docSuffix || 'វ.ខ.វ.'}`
               : `លេខ........................${liveInv.docSuffix || 'វ.ខ.វ.'}`
@@ -2195,6 +2215,7 @@ export default function NoticeInvitationView({
           leftHeaderLines: [
             liveInv.ministryLine,
             liveInv.schoolLine,
+            liveInv.schoolLine2,
             liveInv.docNo
               ? `លេខ ${liveInv.docNo} ${liveInv.docSuffix || 'ព.ប.ហ.ណ'}`
               : (() => {
@@ -2830,6 +2851,12 @@ export default function NoticeInvitationView({
                   <label style={labelStyle}>ឈ្មោះសាលា / វត្ត (បន្ទាត់ទី ២)</label>
                   <input type="text" value={editorDraft.form.schoolLine || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, schoolLine: e.target.value } }))} style={inputStyle} />
                 </div>
+                {editorDraft.form.variant !== 'anukon' && (
+                  <div>
+                    <label style={labelStyle}>ទីតាំង / ក្រុង (បន្ទាត់ទី ៣)</label>
+                    <input type="text" placeholder="ឧ. ក្រុងកំពង់ចាម" value={editorDraft.form.schoolLine2 || ''} onChange={(e) => setEditorDraft((p) => ({ ...p, form: { ...p.form, schoolLine2: e.target.value } }))} style={inputStyle} />
+                  </div>
+                )}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                   <div>
                     <label style={labelStyle}>លេខលិខិត</label>

@@ -819,8 +819,8 @@ export default function ExamApplicationView({
               ]
             ],
             colPercents: [4.2, 16.2, 7.8, 4.2, 7.4, 7.8, 10.8, 10.8, 9.4, 15.4, 6.0],
-            fontSizePt: 9.2,
-            headerFontSizePt: 9,
+            fontSizePt: 10,
+            headerFontSizePt: 9.6,
             colAligns: ['center', 'left', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],
             rows: livePaliModel.rows.map((r) => [
               r.noText,
@@ -2392,7 +2392,7 @@ export default function ExamApplicationView({
           {ALL_EXAM_DOC_TABS.map((tabId, idx) => (
               <A4SheetScaler
                 key={tabId}
-                orientation="portrait"
+                orientation={tabId === 'summary' ? 'landscape' : 'portrait'}
                 desktopScale={1}
                 rightOverlay={idx === 0 ? renderRightHangingBookmarks() : null}
               >
@@ -2415,7 +2415,7 @@ export default function ExamApplicationView({
         </div>
       ) : (
         <A4SheetScaler
-          orientation="portrait"
+          orientation={effectiveSubTab === 'summary' ? 'landscape' : 'portrait'}
           desktopScale={1}
           rightOverlay={renderRightHangingBookmarks()}
         >

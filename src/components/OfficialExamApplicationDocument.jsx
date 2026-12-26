@@ -27,13 +27,13 @@ const CANDIDATE_COLS = [
   { key: 'day', width: '4.5%' },
   { key: 'month', width: '7.8%' },
   { key: 'year', width: '6.4%' },
-  { key: 'vassa', width: '4.8%' },
+  { key: 'vassa', width: '5.5%' },
   { key: 'monkTitle', width: '10.2%' },
   { key: 'pagoda', width: '9.3%' },
   { key: 'commune', width: '8.8%' },
   { key: 'district', width: '8.7%' },
   { key: 'province', width: '9.3%' },
-  { key: 'note', width: '6.4%' }
+  { key: 'note', width: '5.7%' }
 ];
 
 const SUMMARY_COLS = [
@@ -73,9 +73,9 @@ const thRosterStyle = {
   ...thStyle,
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 10.2,
-  lineHeight: 1.44,
-  padding: '4.5px 1.5px',
+  fontSize: 11.4,
+  lineHeight: 1.42,
+  padding: '4px 1px',
   height: DOC_TYPOGRAPHY.tableCompact.minRowHeightPx
 };
 
@@ -83,8 +83,8 @@ const thSubStyle = {
   ...thStyle,
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 9.2,
-  lineHeight: 1.4,
+  fontSize: 10.4,
+  lineHeight: 1.38,
   padding: '3.5px 1px',
   whiteSpace: 'nowrap'
 };
@@ -93,18 +93,18 @@ const thSummarySubStyle = {
   ...thStyle,
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 12.6,
+  fontSize: 13.4,
   lineHeight: 1.48,
-  padding: '5px 3px'
+  padding: '5.5px 4px'
 };
 
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 11.0,
-  lineHeight: 1.46,
+  fontSize: 12.2,
+  lineHeight: 1.44,
   verticalAlign: 'middle',
-  padding: '3.5px 2px',
+  padding: '3.5px 1.5px',
   height: DOC_TYPOGRAPHY.tableCompact.minRowHeightPx,
   color: '#000000',
   background: 'transparent',
@@ -263,9 +263,9 @@ function OfficialExamSignatures({ signatures, isLandscape }) {
 
 /**
  * OfficialExamApplicationDocument:
- * Authentic A4 Portrait sheets (794px × 1123px) for ដាក់ពាក្យប្រឡង (ធម្មវិន័យ ថ្នាក់ត្រី-ទោ-ឯក):
- * - subTab 'tri' | 'tho' | 'ek' -> A4 Portrait (794px × 1123px), 13-column compact candidate roster
- * - subTab 'summary'            -> A4 Portrait (794px × 1123px), 8-column candidate summary
+ * Authentic A4 sheets for ដាក់ពាក្យប្រឡង (ធម្មវិន័យ ថ្នាក់ត្រី-ទោ-ឯក):
+ * - subTab 'tri' | 'tho' | 'ek' -> A4 Portrait (794px × 1123px), 13-column candidate roster
+ * - subTab 'summary'            -> A4 Landscape (1123px × 794px), 8-column candidate summary
  * - subTab 'fee'                -> A4 Portrait (794px × 1123px), 6-column exam fee income report
  * Strictly preserves single-edge 0.55px hairlines & white-paper isolation (Screen === Print === PDF).
  */
@@ -349,7 +349,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
   const activeEditingFeeId = activeFeeDraft ? editingFeeId : null;
 
   if (!examModel) return null;
-  const isLandscape = false;
+  const isLandscape = activeSubTab === 'summary';
   const { header, summary, feeIncome, signatures } = examModel;
   const canInlineCandidate = Boolean(canEdit && onEditCandidateField);
   const canInlineFee = Boolean(canEdit && onEditFeeRow);
@@ -359,6 +359,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
       id={id}
       className={`printable-document${isLandscape ? ' printable-document-landscape' : ''}`}
       data-orientation={isLandscape ? 'landscape' : 'portrait'}
+      data-pdf-preserve-layout="true"
       onDoubleClick={
         canEdit && onEditMeta
           ? (e) => { if (!e.target.closest('table.official-grid')) onEditMeta(); }
@@ -418,7 +419,7 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                   <th rowSpan={2} style={thRosterStyle}>គោត្តនាម-នាម</th>
                   <th rowSpan={2} style={thRosterStyle}>ភេទ</th>
                   <th colSpan={3} style={thRosterStyle}>ថ្ងៃខែឆ្នាំកំណើត</th>
-                  <th rowSpan={2} style={thRosterStyle}>វស្សា</th>
+                  <th rowSpan={2} style={{ ...thRosterStyle, whiteSpace: 'nowrap' }}>វស្សា</th>
                   <th rowSpan={2} style={thRosterStyle}>នាមបញ្ញត្តិ</th>
                   <th colSpan={4} style={thRosterStyle}>ទីតាំងសាលាស្ថិតនៅ</th>
                   <th rowSpan={2} style={{ ...thRosterStyle, whiteSpace: 'nowrap' }}>ផ្សេងៗ</th>
@@ -483,12 +484,19 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
                     const setVal = (field, val) =>
                       setLiveRow((p) => (p ? { ...p, values: { ...p.values, [field]: val } } : p));
                     const renderEditableCell = (field, text, cellStyle, align = 'center', kind = 'text', colPx = 60) => {
-                      const allowWrap = field === 'name' || field === 'monkTitle' || field === 'pagoda' || field === 'note';
+                      const allowWrap =
+                        field === 'name' ||
+                        field === 'monkTitle' ||
+                        field === 'pagoda' ||
+                        field === 'commune' ||
+                        field === 'district' ||
+                        field === 'province' ||
+                        field === 'note';
                       const fit = !isEditing
                         ? getLandscapeCellAutoFitStyle(text, {
                             colPx,
-                            baseFontSize: 11.0,
-                            minFontSize: 9.2,
+                            baseFontSize: 12.2,
+                            minFontSize: 10.4,
                             allowWrapOverflow: allowWrap
                           })
                         : undefined;
@@ -640,11 +648,11 @@ const OfficialExamApplicationDocument = React.memo(function OfficialExamApplicat
               </colgroup>
               <thead>
                 <tr>
-                  <th rowSpan={2} style={{ ...thStyle, fontSize: 13.2 }}>ល.រ</th>
-                  <th rowSpan={2} style={{ ...thStyle, fontSize: 13.2 }}>ថ្នាក់</th>
-                  <th colSpan={3} style={{ ...thStyle, fontSize: 13.2 }}>ភេទ</th>
-                  <th colSpan={2} style={{ ...thStyle, fontSize: 13.2 }}>សរុប</th>
-                  <th rowSpan={2} style={{ ...thStyle, fontSize: 13.2 }}>ផ្សេងៗ</th>
+                  <th rowSpan={2} style={{ ...thStyle, fontSize: 14 }}>ល.រ</th>
+                  <th rowSpan={2} style={{ ...thStyle, fontSize: 14 }}>ថ្នាក់</th>
+                  <th colSpan={3} style={{ ...thStyle, fontSize: 14 }}>ភេទ</th>
+                  <th colSpan={2} style={{ ...thStyle, fontSize: 14 }}>សរុប</th>
+                  <th rowSpan={2} style={{ ...thStyle, fontSize: 14 }}>ផ្សេងៗ</th>
                 </tr>
                 <tr>
                   <th className="official-subth" style={thSummarySubStyle}>បព្វជិត</th>

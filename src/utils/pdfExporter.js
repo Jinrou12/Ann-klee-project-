@@ -134,10 +134,10 @@ export function collectImageNaturalDims(rootEl) {
 }
 
 /**
- * Permanent html2canvas `object-fit: cover` Guard (Rule 18 safe — ONLY acts on `object-fit: cover` images):
- * html2canvas v1.4 ignores CSS `object-fit: cover` and stretches non-matching aspect-ratio photos into
- * squished/flattened faces. Inside `onclone`, this computes the exact natural cover geometry inside each
- * image's overflow-hidden box so faces export 100% undistorted on PC Chrome, Edge, iPhone Safari & Android.
+ * Permanent html2canvas `object-fit: cover` & `object-fit: contain` Guard (Rule 18 safe):
+ * html2canvas v1.4 ignores CSS `object-fit: cover` and `object-fit: contain`, stretching non-matching
+ * aspect-ratio photos/logos into squished faces or ovals. Inside `onclone`, this computes the exact
+ * natural geometry so photos and logos export 100% undistorted on PC Chrome, Edge, iPhone Safari & Android.
  */
 export function fixObjectFitCoverForHtml2Canvas(clonedEl, dimsBySrc = null) {
   if (!clonedEl || typeof clonedEl.querySelectorAll !== 'function') return;
@@ -153,13 +153,47 @@ export function fixObjectFitCoverForHtml2Canvas(clonedEl, dimsBySrc = null) {
         computedFit = '';
       }
     }
-    if (computedFit !== 'cover') return;
+    if (computedFit !== 'cover' && computedFit !== 'contain') return;
 
     const attrSrc = img.getAttribute('src') || '';
     const liveDims = (dimsBySrc && (dimsBySrc.get(attrSrc) || dimsBySrc.get(img.src))) || null;
     const natW = liveDims?.w || img.naturalWidth || 0;
     const natH = liveDims?.h || img.naturalHeight || 0;
     if (natW <= 0 || natH <= 0) return;
+
+    const natRatio = natW / natH;
+
+    // Handle `object-fit: contain` (e.g. school emblems/logos) so html2canvas never stretches them
+    if (computedFit === 'contain') {
+      const imgRect = img.getBoundingClientRect();
+      const boxW = img.offsetWidth || imgRect.width || parseFloat(img.style.width) || 0;
+      const boxH = img.offsetHeight || imgRect.height || parseFloat(img.style.height) || 0;
+      if (boxW <= 0 || boxH <= 0) return;
+      const boxRatio = boxW / boxH;
+      if (Math.abs(natRatio - boxRatio) / boxRatio < 0.015) return;
+
+      let renderW = boxW;
+      let renderH = boxH;
+      if (natRatio > boxRatio) {
+        renderW = boxW;
+        renderH = boxW / natRatio;
+      } else {
+        renderH = boxH;
+        renderW = boxH * natRatio;
+      }
+      const padY = Math.max(0, (boxH - renderH) / 2);
+      img.style.setProperty('object-fit', 'fill', 'important');
+      img.style.setProperty('width', `${renderW.toFixed(2)}px`, 'important');
+      img.style.setProperty('height', `${renderH.toFixed(2)}px`, 'important');
+      if (padY > 0.5 && view && typeof view.getComputedStyle === 'function') {
+        const cs = view.getComputedStyle(img);
+        const mt = parseFloat(cs.marginTop || '0') || 0;
+        const mb = parseFloat(cs.marginBottom || '0') || 0;
+        img.style.setProperty('margin-top', `${(mt + padY).toFixed(2)}px`, 'important');
+        img.style.setProperty('margin-bottom', `${(mb + padY).toFixed(2)}px`, 'important');
+      }
+      return;
+    }
 
     const parent = img.parentElement;
     if (!parent) return;
@@ -169,7 +203,6 @@ export function fixObjectFitCoverForHtml2Canvas(clonedEl, dimsBySrc = null) {
     const boxH = parent.clientHeight || parent.offsetHeight || boxRect.height || img.offsetHeight || imgRect.height || 0;
     if (boxW <= 0 || boxH <= 0) return;
 
-    const natRatio = natW / natH;
     const boxRatio = boxW / boxH;
     // Skip when ratios already match closely (< 1.5% difference)
     if (Math.abs(natRatio - boxRatio) / boxRatio < 0.015) return;
@@ -601,13 +634,15 @@ export async function exportElementToPdf(elementOrSelector, filename = 'document
 
   // Test single-page-fit layout first and measure exact height vs A4 printable ratio
   const isSpaciousSinglePage = element.dataset?.spaciousSinglePage === 'true';
+  const preserveNaturalLayout = element.dataset?.pdfPreserveLayout === 'true';
   const elemWidth = element.offsetWidth || targetCapturePx;
   let isSinglePageCandidate = false;
   let mobileFitsNaturally = false;
 
-  if (isMobileMode && !isSpaciousSinglePage) {
-    // Mobile WYSIWYG Guard: If the table already fits on 1 A4 sheet at exact screen padding (14mm/12mm),
-    // preserve exact screen spacing 1:1 without squeezing cell padding!
+  if ((isMobileMode || preserveNaturalLayout) && !isSpaciousSinglePage) {
+    // WYSIWYG Guard (Mobile + opt-in new modules via data-pdf-preserve-layout="true", Rule 18 safe):
+    // If the document already fits on 1 A4 sheet at exact screen padding (14mm/12mm Portrait, 15mm Landscape),
+    // preserve exact screen row spacing & signature placement 1:1 without squeezing cells!
     const naturalHeight = element.scrollHeight || element.offsetHeight || 0;
     const maxNaturalSinglePagePx = isLandscape
       ? Math.floor(elemWidth * (180 / 267)) - 8

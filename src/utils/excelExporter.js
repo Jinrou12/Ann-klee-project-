@@ -3932,9 +3932,9 @@ export async function exportExamApplicationToExcel(examModel) {
     });
   });
 
-  // Sheet 4: Summary Table (Portrait, 8 cols — matches source Excel តារាងសង្ខេប២០២៦ without extra letterhead/signatures)
+  // Sheet 4: Summary Table (Landscape, 8 cols — matches source Excel តារាងសង្ខេប២០២៦ without extra letterhead/signatures)
   {
-    const colWidths = [7, 18, 12, 11, 11, 13, 13, 14];
+    const colWidths = [8, 24, 15, 14, 14, 16, 16, 18];
     const numCols = 8;
     const rows = [];
     const merges = [];
@@ -4025,7 +4025,7 @@ export async function exportExamApplicationToExcel(examModel) {
       colWidths,
       rows,
       merges,
-      orientation: 'portrait',
+      orientation: 'landscape',
       extraImages
     });
   }

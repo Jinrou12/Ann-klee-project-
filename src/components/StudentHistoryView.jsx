@@ -3047,17 +3047,21 @@ export default function StudentHistoryView({
             { text: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម', sizePt: DOC_TYPOGRAPHY.titleSchool.wordPt, moul: false }
           ],
           table: {
-            colPercents: [18, 11, 11, 11, 11, 12, 11, 15],
+            colPercents: [15, 11.5, 11.5, 11.5, 11.5, 11.5, 10.5, 17],
             headerRows: [
               [
-                { text: 'កម្រិតថ្នាក់' },
-                { text: `ឆ្នាំ ${yAKh} (សរុប)` },
-                { text: `ឆ្នាំ ${yAKh} (សកម្ម)` },
-                { text: `ឆ្នាំ ${yBKh} (សរុប)` },
-                { text: `ឆ្នាំ ${yBKh} (សកម្ម)` },
-                { text: 'កើន / ថយ' },
-                { text: 'ភាគរយ' },
-                { text: `ថ្មី / ចាស់ (${yBKh})` }
+                { text: 'កម្រិតថ្នាក់', rowSpan: 2 },
+                { text: `ឆ្នាំ ${rangeA}`, colSpan: 2 },
+                { text: `ឆ្នាំ ${rangeB}`, colSpan: 2 },
+                { text: 'កើន / ថយ', rowSpan: 2 },
+                { text: 'ភាគរយ', rowSpan: 2 },
+                { text: `ថ្មី / ចាស់ (${rangeB})`, rowSpan: 2 }
+              ],
+              [
+                { text: 'សរុប', sub: true },
+                { text: 'សកម្ម', sub: true },
+                { text: 'សរុប', sub: true },
+                { text: 'សកម្ម', sub: true }
               ]
             ],
             rows: [
@@ -3084,7 +3088,7 @@ export default function StudentHistoryView({
             ]
           },
           afterTableParagraphs: cmp.indicatorRows.map((ind) => ({
-            text: `• ${ind.label}៖ ឆ្នាំ ${yAKh} = ${ind.isCurrency ? fmtNum(Number(ind.valA || 0).toLocaleString('en-US')) : fmtNum(ind.valA)} ${ind.unit} | ឆ្នាំ ${yBKh} = ${ind.isCurrency ? fmtNum(Number(ind.valB || 0).toLocaleString('en-US')) : fmtNum(ind.valB)} ${ind.unit} (${fmtDiffW(ind.diff, ind.isCurrency)} ${ind.unit})`,
+            text: `• ${ind.label}៖ ឆ្នាំ ${rangeA} = ${ind.isCurrency ? fmtNum(Number(ind.valA || 0).toLocaleString('en-US')) : fmtNum(ind.valA)} ${ind.unit} | ឆ្នាំ ${rangeB} = ${ind.isCurrency ? fmtNum(Number(ind.valB || 0).toLocaleString('en-US')) : fmtNum(ind.valB)} ${ind.unit} (${fmtDiffW(ind.diff, ind.isCurrency)} ${ind.unit})`,
             bold: ind.id === 'total' || ind.id === 'active',
             sizePt: DOC_TYPOGRAPHY.signatureDate.wordPt,
             align: 'left'
@@ -3478,17 +3482,21 @@ export default function StudentHistoryView({
               `តារាងប្រៀបធៀបស្ថិតិសមណសិស្ស ឆ្នាំសិក្សា ${fmtNum(yearComparisonData.yearA)}-${fmtNum(yearComparisonData.yearA + 1)} និង ${fmtNum(yearComparisonData.yearB)}-${fmtNum(yearComparisonData.yearB + 1)}`,
               'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ខេត្តកំពង់ចាម'
             ],
-            colWidths: [18, 13, 13, 13, 13, 12, 11, 15],
+            colWidths: [18, 14, 14, 14, 14, 12, 11, 20],
             headerRows: [
               [
-                { text: 'កម្រិតថ្នាក់' },
-                { text: `ឆ្នាំ ${fmtNum(yearComparisonData.yearA)} (សរុប)` },
-                { text: `ឆ្នាំ ${fmtNum(yearComparisonData.yearA)} (សកម្ម)` },
-                { text: `ឆ្នាំ ${fmtNum(yearComparisonData.yearB)} (សរុប)` },
-                { text: `ឆ្នាំ ${fmtNum(yearComparisonData.yearB)} (សកម្ម)` },
-                { text: 'កើន / ថយ' },
-                { text: 'ភាគរយ (%)' },
-                { text: `ថ្មី / ចាស់ (${fmtNum(yearComparisonData.yearB)})` }
+                { text: 'កម្រិតថ្នាក់', rowSpan: 2 },
+                { text: `ឆ្នាំ ${fmtNum(yearComparisonData.yearA)}-${fmtNum(yearComparisonData.yearA + 1)}`, colSpan: 2 },
+                { text: `ឆ្នាំ ${fmtNum(yearComparisonData.yearB)}-${fmtNum(yearComparisonData.yearB + 1)}`, colSpan: 2 },
+                { text: 'កើន / ថយ', rowSpan: 2 },
+                { text: 'ភាគរយ (%)', rowSpan: 2 },
+                { text: `ថ្មី / ចាស់ (${fmtNum(yearComparisonData.yearB)}-${fmtNum(yearComparisonData.yearB + 1)})`, rowSpan: 2 }
+              ],
+              [
+                { text: 'សរុប', sub: true },
+                { text: 'សកម្ម', sub: true },
+                { text: 'សរុប', sub: true },
+                { text: 'សកម្ម', sub: true }
               ]
             ],
             colAligns: ['left', 'center', 'center', 'center', 'center', 'center', 'center', 'center'],

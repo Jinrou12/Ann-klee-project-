@@ -10,14 +10,14 @@ const MOUL_FONT = DOC_FONTS.MOUL;
 const T = DOC_TYPOGRAPHY;
 
 export const DEFAULT_ENROLL_FORM_TEMPLATE = {
-  templateVersion: 2,
+  templateVersion: 3,
   mainTitle: 'ពាក្យសុំចុះឈ្មោះចូលរៀន',
-  schoolSubtitle: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+  schoolSubtitle: 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
   greetingTop: 'ក្រាបថ្វាយបង្គំ',
-  greetingRecipient: 'ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+  greetingRecipient: 'ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
   salutation: 'ជាទីគោរពសក្ការ!',
   bodyParagraph1Prefix:
-    'សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ',
+    'សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ',
   bodyParagraph2:
     'អាស្រ័យដូចបានប្រគេនខាងលើ សូម ព្រះគ្រូចៅអធិការ និមន្តពិនិត្យ និងសម្រេចដោយសេចក្តីអនុគ្រោះ។',
   bodyParagraph3:
@@ -34,10 +34,21 @@ export const DEFAULT_ENROLL_FORM_TEMPLATE = {
 export function resolveEnrollFormTemplate(customTemplate = null) {
   const src = customTemplate && typeof customTemplate === 'object' ? customTemplate : {};
   const isLegacyV1 = !src.templateVersion || Number(src.templateVersion) < 2;
+  const isLegacyV2 = !src.templateVersion || Number(src.templateVersion) < 3;
   const isLegacyTitlePair =
     isLegacyV1 &&
     String(src.mainTitle ?? '').trim() === 'ពាក្យសុំចុះឈ្មោះ' &&
     String(src.schoolSubtitle ?? '').trim() === 'ចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+  const isLegacyV2Subtitle =
+    isLegacyV2 &&
+    String(src.schoolSubtitle ?? '').trim() === 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+  const isLegacyV2Recipient =
+    isLegacyV2 &&
+    String(src.greetingRecipient ?? '').trim() === 'ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+  const isLegacyV2Body1 =
+    isLegacyV2 &&
+    String(src.bodyParagraph1Prefix ?? '').trim() ===
+      'សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ';
   const hasCustomAtts = Array.isArray(src.attachments);
   const rawAtts = hasCustomAtts ? src.attachments : DEFAULT_ENROLL_FORM_TEMPLATE.attachments;
   const cleanAtts = rawAtts
@@ -53,25 +64,28 @@ export function resolveEnrollFormTemplate(customTemplate = null) {
     cleanAtts[0].label.trim() === '១.សំបុត្របញ្ជាក់កំណើត' &&
     cleanAtts[0].unit.trim() === '១ច្បាប់។';
   return {
-    templateVersion: 2,
+    templateVersion: 3,
     mainTitle: isLegacyTitlePair
       ? DEFAULT_ENROLL_FORM_TEMPLATE.mainTitle
       : src.mainTitle !== undefined
         ? String(src.mainTitle)
         : DEFAULT_ENROLL_FORM_TEMPLATE.mainTitle,
-    schoolSubtitle: isLegacyTitlePair
-      ? DEFAULT_ENROLL_FORM_TEMPLATE.schoolSubtitle
-      : src.schoolSubtitle !== undefined
-        ? String(src.schoolSubtitle)
-        : DEFAULT_ENROLL_FORM_TEMPLATE.schoolSubtitle,
+    schoolSubtitle:
+      isLegacyTitlePair || isLegacyV2Subtitle
+        ? DEFAULT_ENROLL_FORM_TEMPLATE.schoolSubtitle
+        : src.schoolSubtitle !== undefined
+          ? String(src.schoolSubtitle)
+          : DEFAULT_ENROLL_FORM_TEMPLATE.schoolSubtitle,
     greetingTop: src.greetingTop !== undefined ? String(src.greetingTop) : DEFAULT_ENROLL_FORM_TEMPLATE.greetingTop,
-    greetingRecipient:
-      src.greetingRecipient !== undefined
+    greetingRecipient: isLegacyV2Recipient
+      ? DEFAULT_ENROLL_FORM_TEMPLATE.greetingRecipient
+      : src.greetingRecipient !== undefined
         ? String(src.greetingRecipient)
         : DEFAULT_ENROLL_FORM_TEMPLATE.greetingRecipient,
     salutation: src.salutation !== undefined ? String(src.salutation) : DEFAULT_ENROLL_FORM_TEMPLATE.salutation,
-    bodyParagraph1Prefix:
-      src.bodyParagraph1Prefix !== undefined
+    bodyParagraph1Prefix: isLegacyV2Body1
+      ? DEFAULT_ENROLL_FORM_TEMPLATE.bodyParagraph1Prefix
+      : src.bodyParagraph1Prefix !== undefined
         ? String(src.bodyParagraph1Prefix)
         : DEFAULT_ENROLL_FORM_TEMPLATE.bodyParagraph1Prefix,
     bodyParagraph2:
@@ -310,13 +324,14 @@ export default function OfficialStudentEnrollFormDocument({
       id={id}
       className="printable-document"
       data-orientation="portrait"
+      data-pdf-preserve-layout="true"
+      data-spacious-single-page="true"
       style={{
         background: '#ffffff',
         color: '#000000',
         fontFamily: SIEMREAP_FONT,
         fontSize: T.body.screenPx,
-        lineHeight: T.body.lineHeight,
-        padding: '32px 44px 30px'
+        lineHeight: T.body.lineHeight
       }}
     >
       {/* Top Kingdom Header (Dead-Center) + Top-Right 4x6 Photo Box (matching Image 3) */}
@@ -375,7 +390,8 @@ export default function OfficialStudentEnrollFormDocument({
             gap: 2,
             fontFamily: MOUL_FONT,
             fontWeight: 400,
-            fontSize: 14.5
+            fontSize: 14,
+            whiteSpace: 'nowrap'
           }}
         >
           <span>

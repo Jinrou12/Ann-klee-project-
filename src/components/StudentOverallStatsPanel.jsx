@@ -629,7 +629,7 @@ export function OfficialStudentOverallStatsDocument({
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 14 }}>
         <div>
           <div style={{ fontFamily: MOUL_FONT, fontWeight: 400, fontSize: T.sectionHeading.screenPx, lineHeight: 1.6, marginBottom: 4 }}>
-            ៣. ស្ថិតិតាមរាជធានី / ខេត្ត (សំខាន់ៗ)
+            ៣. ស្ថិតិតាមរាជធានី / ខេត្ត
           </div>
           <table style={A4_TBL_STYLE}>
             <thead>
@@ -2076,14 +2076,18 @@ export function OfficialStudentYearComparisonDocument({
       <table style={A4_TBL_STYLE}>
         <thead>
           <tr>
-            <th style={{ ...A4_TH_STYLE, width: '17%' }}>កម្រិតថ្នាក់</th>
-            <th style={A4_TH_STYLE}>ឆ្នាំ {yAKh}<br />(សរុប)</th>
-            <th style={A4_TH_STYLE}>ឆ្នាំ {yAKh}<br />(សកម្ម)</th>
-            <th style={A4_TH_STYLE}>ឆ្នាំ {yBKh}<br />(សរុប)</th>
-            <th style={A4_TH_STYLE}>ឆ្នាំ {yBKh}<br />(សកម្ម)</th>
-            <th style={A4_TH_STYLE}>កើន / ថយ<br />(សរុប)</th>
-            <th style={A4_TH_STYLE}>ភាគរយ<br />(%)</th>
-            <th style={A4_TH_STYLE}>ថ្មី / ចាស់<br />({yBKh})</th>
+            <th rowSpan={2} style={{ ...A4_TH_STYLE, width: '14.5%' }}>កម្រិតថ្នាក់</th>
+            <th colSpan={2} style={{ ...A4_TH_STYLE, whiteSpace: 'nowrap' }}>ឆ្នាំ {rangeA}</th>
+            <th colSpan={2} style={{ ...A4_TH_STYLE, whiteSpace: 'nowrap' }}>ឆ្នាំ {rangeB}</th>
+            <th rowSpan={2} style={A4_TH_STYLE}>កើន / ថយ<br />(សរុប)</th>
+            <th rowSpan={2} style={A4_TH_STYLE}>ភាគរយ<br />(%)</th>
+            <th rowSpan={2} style={A4_TH_STYLE}>ថ្មី / ចាស់<br />({rangeB})</th>
+          </tr>
+          <tr>
+            <th style={{ ...A4_TH_STYLE, fontFamily: SIEMREAP_FONT, fontWeight: 700, fontSize: 11.4, padding: '3.5px 3px' }}>សរុប</th>
+            <th style={{ ...A4_TH_STYLE, fontFamily: SIEMREAP_FONT, fontWeight: 700, fontSize: 11.4, padding: '3.5px 3px' }}>សកម្ម</th>
+            <th style={{ ...A4_TH_STYLE, fontFamily: SIEMREAP_FONT, fontWeight: 700, fontSize: 11.4, padding: '3.5px 3px' }}>សរុប</th>
+            <th style={{ ...A4_TH_STYLE, fontFamily: SIEMREAP_FONT, fontWeight: 700, fontSize: 11.4, padding: '3.5px 3px' }}>សកម្ម</th>
           </tr>
         </thead>
         <tbody>
@@ -2132,11 +2136,11 @@ export function OfficialStudentYearComparisonDocument({
       <table style={A4_TBL_STYLE}>
         <thead>
           <tr>
-            <th style={{ ...A4_TH_STD_STYLE, width: '7%' }}>ល.រ</th>
-            <th style={{ ...A4_TH_STD_STYLE, width: '43%' }}>សូចនាករប្រៀបធៀប</th>
-            <th style={{ ...A4_TH_STD_STYLE, width: '16%' }}>ឆ្នាំ {yAKh}</th>
-            <th style={{ ...A4_TH_STD_STYLE, width: '16%' }}>ឆ្នាំ {yBKh}</th>
-            <th style={{ ...A4_TH_STD_STYLE, width: '18%' }}>កើន / ថយ</th>
+            <th style={{ ...A4_TH_STD_STYLE, width: '6%' }}>ល.រ</th>
+            <th style={{ ...A4_TH_STD_STYLE, width: '38%' }}>សូចនាករប្រៀបធៀប</th>
+            <th style={{ ...A4_TH_STD_STYLE, width: '20%', whiteSpace: 'nowrap' }}>ឆ្នាំ {rangeA}</th>
+            <th style={{ ...A4_TH_STD_STYLE, width: '20%', whiteSpace: 'nowrap' }}>ឆ្នាំ {rangeB}</th>
+            <th style={{ ...A4_TH_STD_STYLE, width: '16%' }}>កើន / ថយ</th>
           </tr>
         </thead>
         <tbody>
@@ -2169,7 +2173,7 @@ export function OfficialStudentYearComparisonDocument({
           marginBottom: 5
         }}
       >
-        ៣. សង្ខេបការផ្លាស់ប្ដូរសមណសិស្សពីឆ្នាំ {yAKh} ទៅឆ្នាំ {yBKh}
+        ៣. សង្ខេបការផ្លាស់ប្ដូរសមណសិស្សពីឆ្នាំ {rangeA} ទៅឆ្នាំ {rangeB}
       </div>
       {comparison.hasDataA && comparison.hasDataB ? (
         <table style={A4_TBL_STYLE}>
@@ -2204,7 +2208,7 @@ export function OfficialStudentYearComparisonDocument({
           {!comparison.hasDataA && !comparison.hasDataB
             ? `ឆ្នាំសិក្សា ${rangeA} និង ${rangeB} មិនទាន់មានទិន្នន័យសមណសិស្សនៅឡើយទេ។`
             : !comparison.hasDataB
-              ? `ឆ្នាំសិក្សា ${rangeB} មិនទាន់មានទិន្នន័យចុះឈ្មោះនៅឡើយទេ — ប្រព័ន្ធនឹងគណនាប្រៀបធៀបស្វ័យប្រវត្តិភ្លាមពេលមានទិន្នន័យឆ្នាំ ${yBKh}។`
+              ? `ឆ្នាំសិក្សា ${rangeB} មិនទាន់មានទិន្នន័យចុះឈ្មោះនៅឡើយទេ — ប្រព័ន្ធនឹងគណនាប្រៀបធៀបស្វ័យប្រវត្តិភ្លាមពេលមានទិន្នន័យឆ្នាំ ${rangeB}។`
               : `ឆ្នាំសិក្សា ${rangeA} មិនទាន់មានទិន្នន័យក្នុងប្រព័ន្ធនៅឡើយទេ។`}
         </div>
       )}

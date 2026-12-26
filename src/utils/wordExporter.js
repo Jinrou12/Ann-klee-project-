@@ -3663,12 +3663,13 @@ export async function exportAwardFinanceToWord(financeModel, options = {}) {
 
 /**
  * Export Exam Application Document (ដាក់ពាក្យប្រឡង ធម្មវិន័យ ថ្នាក់ត្រី-ទោ-ឯក / សង្ខេប / ចំណូល) to Word (.docx)
- * - All sheets (tri | tho | ek | summary | fee): A4 Portrait (11906 x 16838 dxa)
+ * - tri | tho | ek | fee: A4 Portrait (11906 x 16838 dxa)
+ * - summary: A4 Landscape (16838 x 11906 dxa)
  */
 function buildExamSubTabSection(examModel, tabKey) {
   const isClassTab = tabKey === 'tri' || tabKey === 'tho' || tabKey === 'ek';
-  const isLandscape = false;
-  const pageSize = { w: 11906, h: 16838 };
+  const isLandscape = tabKey === 'summary';
+  const pageSize = isLandscape ? { w: 16838, h: 11906, orient: 'landscape' } : { w: 11906, h: 16838 };
   const pageMargins = isClassTab
     ? { top: 680, right: 560, bottom: 680, left: 560, header: 360, footer: 360 }
     : { top: 680, right: 620, bottom: 680, left: 620, header: 360, footer: 360 };
@@ -3759,46 +3760,46 @@ function buildExamSubTabSection(examModel, tabKey) {
     );
 
     const headerRow1 = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>
-      ${wCell(wParagraph('ល.រ', { font: FONT_MOUL, sizePt: 7.8, align: 'center' }), { widthDxa: colWidths[0], vMerge: 'restart', marginsDxa: rosterMar })}
-      ${wCell(wParagraph('គោត្តនាម-នាម', { font: FONT_MOUL, sizePt: 7.8, align: 'center' }), { widthDxa: colWidths[1], vMerge: 'restart', marginsDxa: rosterMar })}
-      ${wCell(wParagraph('ភេទ', { font: FONT_MOUL, sizePt: 7.8, align: 'center' }), { widthDxa: colWidths[2], vMerge: 'restart', marginsDxa: rosterMar })}
-      ${wCell(wParagraph('ថ្ងៃខែឆ្នាំកំណើត', { font: FONT_MOUL, sizePt: 7.8, align: 'center' }), { widthDxa: dobSpanW, gridSpan: 3, marginsDxa: rosterMar })}
-      ${wCell(wParagraph('វស្សា', { font: FONT_MOUL, sizePt: 7.8, align: 'center' }), { widthDxa: colWidths[6], vMerge: 'restart', marginsDxa: rosterMar })}
-      ${wCell(wParagraph('នាមបញ្ញត្តិ', { font: FONT_MOUL, sizePt: 7.8, align: 'center' }), { widthDxa: colWidths[7], vMerge: 'restart', marginsDxa: rosterMar })}
-      ${wCell(wParagraph('ទីតាំងសាលាស្ថិតនៅ', { font: FONT_MOUL, sizePt: 7.8, align: 'center' }), { widthDxa: locSpanW, gridSpan: 4, marginsDxa: rosterMar })}
-      ${wCell(wParagraph('ផ្សេងៗ', { font: FONT_MOUL, sizePt: 7.8, align: 'center' }), { widthDxa: colWidths[12], vMerge: 'restart', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('ល.រ', { font: FONT_MOUL, sizePt: 8.6, align: 'center' }), { widthDxa: colWidths[0], vMerge: 'restart', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('គោត្តនាម-នាម', { font: FONT_MOUL, sizePt: 8.6, align: 'center' }), { widthDxa: colWidths[1], vMerge: 'restart', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('ភេទ', { font: FONT_MOUL, sizePt: 8.6, align: 'center' }), { widthDxa: colWidths[2], vMerge: 'restart', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('ថ្ងៃខែឆ្នាំកំណើត', { font: FONT_MOUL, sizePt: 8.6, align: 'center' }), { widthDxa: dobSpanW, gridSpan: 3, marginsDxa: rosterMar })}
+      ${wCell(wParagraph('វស្សា', { font: FONT_MOUL, sizePt: 8.6, align: 'center' }), { widthDxa: colWidths[6], vMerge: 'restart', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('នាមបញ្ញត្តិ', { font: FONT_MOUL, sizePt: 8.6, align: 'center' }), { widthDxa: colWidths[7], vMerge: 'restart', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('ទីតាំងសាលាស្ថិតនៅ', { font: FONT_MOUL, sizePt: 8.6, align: 'center' }), { widthDxa: locSpanW, gridSpan: 4, marginsDxa: rosterMar })}
+      ${wCell(wParagraph('ផ្សេងៗ', { font: FONT_MOUL, sizePt: 8.6, align: 'center' }), { widthDxa: colWidths[12], vMerge: 'restart', marginsDxa: rosterMar })}
     </w:tr>`;
 
     const headerRow2 = `<w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>
-      ${wCell(wParagraph('', { sizePt: 7 }), { widthDxa: colWidths[0], vMerge: 'continue', marginsDxa: rosterMar })}
-      ${wCell(wParagraph('', { sizePt: 7 }), { widthDxa: colWidths[1], vMerge: 'continue', marginsDxa: rosterMar })}
-      ${wCell(wParagraph('', { sizePt: 7 }), { widthDxa: colWidths[2], vMerge: 'continue', marginsDxa: rosterMar })}
-      ${wCell(wParagraph('ថ្ងៃ', { font: FONT_MOUL, sizePt: 7.2, align: 'center' }), { widthDxa: colWidths[3], marginsDxa: rosterMar })}
-      ${wCell(wParagraph('ខែ', { font: FONT_MOUL, sizePt: 7.2, align: 'center' }), { widthDxa: colWidths[4], marginsDxa: rosterMar })}
-      ${wCell(wParagraph('ឆ្នាំ', { font: FONT_MOUL, sizePt: 7.2, align: 'center' }), { widthDxa: colWidths[5], marginsDxa: rosterMar })}
-      ${wCell(wParagraph('', { sizePt: 7 }), { widthDxa: colWidths[6], vMerge: 'continue', marginsDxa: rosterMar })}
-      ${wCell(wParagraph('', { sizePt: 7 }), { widthDxa: colWidths[7], vMerge: 'continue', marginsDxa: rosterMar })}
-      ${wCell(wParagraph('វត្ត', { font: FONT_MOUL, sizePt: 7.2, align: 'center' }), { widthDxa: colWidths[8], marginsDxa: rosterMar })}
-      ${wCell(wParagraph('ឃុំ/សង្កាត់', { font: FONT_MOUL, sizePt: 7.2, align: 'center' }), { widthDxa: colWidths[9], marginsDxa: rosterMar })}
-      ${wCell(wParagraph('ក្រុង/ស្រុក', { font: FONT_MOUL, sizePt: 7.2, align: 'center' }), { widthDxa: colWidths[10], marginsDxa: rosterMar })}
-      ${wCell(wParagraph('រាជធានី/ខេត្ត', { font: FONT_MOUL, sizePt: 7.2, align: 'center' }), { widthDxa: colWidths[11], marginsDxa: rosterMar })}
-      ${wCell(wParagraph('', { sizePt: 7 }), { widthDxa: colWidths[12], vMerge: 'continue', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('', { sizePt: 7.5 }), { widthDxa: colWidths[0], vMerge: 'continue', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('', { sizePt: 7.5 }), { widthDxa: colWidths[1], vMerge: 'continue', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('', { sizePt: 7.5 }), { widthDxa: colWidths[2], vMerge: 'continue', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('ថ្ងៃ', { font: FONT_MOUL, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[3], marginsDxa: rosterMar })}
+      ${wCell(wParagraph('ខែ', { font: FONT_MOUL, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[4], marginsDxa: rosterMar })}
+      ${wCell(wParagraph('ឆ្នាំ', { font: FONT_MOUL, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[5], marginsDxa: rosterMar })}
+      ${wCell(wParagraph('', { sizePt: 7.5 }), { widthDxa: colWidths[6], vMerge: 'continue', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('', { sizePt: 7.5 }), { widthDxa: colWidths[7], vMerge: 'continue', marginsDxa: rosterMar })}
+      ${wCell(wParagraph('វត្ត', { font: FONT_MOUL, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[8], marginsDxa: rosterMar })}
+      ${wCell(wParagraph('ឃុំ/សង្កាត់', { font: FONT_MOUL, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[9], marginsDxa: rosterMar })}
+      ${wCell(wParagraph('ក្រុង/ស្រុក', { font: FONT_MOUL, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[10], marginsDxa: rosterMar })}
+      ${wCell(wParagraph('រាជធានី/ខេត្ត', { font: FONT_MOUL, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[11], marginsDxa: rosterMar })}
+      ${wCell(wParagraph('', { sizePt: 7.5 }), { widthDxa: colWidths[12], vMerge: 'continue', marginsDxa: rosterMar })}
     </w:tr>`;
 
     const dataRowsXml = cls.rows.map((r) => `<w:tr><w:trPr><w:trHeight w:val="390" w:hRule="atLeast"/></w:trPr>
-      ${wCell(wParagraph(r.noText, { font: FONT_SIEMREAP, sizePt: 8.2, align: 'center' }), { widthDxa: colWidths[0], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.name, { font: FONT_SIEMREAP, sizePt: 8.2, align: 'left' }), { widthDxa: colWidths[1], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.gender, { font: FONT_SIEMREAP, sizePt: 8.2, align: 'center' }), { widthDxa: colWidths[2], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.birthDayText, { font: FONT_SIEMREAP, sizePt: 8.2, align: 'center' }), { widthDxa: colWidths[3], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.birthMonth, { font: FONT_SIEMREAP, sizePt: 8.2, align: 'center' }), { widthDxa: colWidths[4], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.birthYearText, { font: FONT_SIEMREAP, sizePt: 8.2, align: 'center' }), { widthDxa: colWidths[5], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.vassaText, { font: FONT_SIEMREAP, sizePt: 8.2, align: 'center' }), { widthDxa: colWidths[6], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.monkTitle, { font: FONT_SIEMREAP, sizePt: 8.0, align: 'left' }), { widthDxa: colWidths[7], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.pagoda, { font: FONT_SIEMREAP, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[8], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.commune, { font: FONT_SIEMREAP, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[9], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.district, { font: FONT_SIEMREAP, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[10], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.province, { font: FONT_SIEMREAP, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[11], marginsDxa: rosterMar })}
-      ${wCell(wParagraph(r.note, { font: FONT_SIEMREAP, sizePt: 8.0, align: 'center' }), { widthDxa: colWidths[12], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.noText, { font: FONT_SIEMREAP, sizePt: 9.2, align: 'center' }), { widthDxa: colWidths[0], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.name, { font: FONT_SIEMREAP, sizePt: 9.2, align: 'left' }), { widthDxa: colWidths[1], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.gender, { font: FONT_SIEMREAP, sizePt: 9.2, align: 'center' }), { widthDxa: colWidths[2], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.birthDayText, { font: FONT_SIEMREAP, sizePt: 9.2, align: 'center' }), { widthDxa: colWidths[3], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.birthMonth, { font: FONT_SIEMREAP, sizePt: 9.2, align: 'center' }), { widthDxa: colWidths[4], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.birthYearText, { font: FONT_SIEMREAP, sizePt: 9.2, align: 'center' }), { widthDxa: colWidths[5], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.vassaText, { font: FONT_SIEMREAP, sizePt: 9.2, align: 'center' }), { widthDxa: colWidths[6], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.monkTitle, { font: FONT_SIEMREAP, sizePt: 9.0, align: 'left' }), { widthDxa: colWidths[7], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.pagoda, { font: FONT_SIEMREAP, sizePt: 9.0, align: 'center' }), { widthDxa: colWidths[8], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.commune, { font: FONT_SIEMREAP, sizePt: 9.0, align: 'center' }), { widthDxa: colWidths[9], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.district, { font: FONT_SIEMREAP, sizePt: 9.0, align: 'center' }), { widthDxa: colWidths[10], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.province, { font: FONT_SIEMREAP, sizePt: 9.0, align: 'center' }), { widthDxa: colWidths[11], marginsDxa: rosterMar })}
+      ${wCell(wParagraph(r.note, { font: FONT_SIEMREAP, sizePt: 9.0, align: 'center' }), { widthDxa: colWidths[12], marginsDxa: rosterMar })}
     </w:tr>`);
 
     middleXml = [
@@ -5346,10 +5347,21 @@ export async function exportStudentEnrollFormToWord(
 ) {
   const tSrc = template && typeof template === 'object' ? template : {};
   const isLegacyV1 = !tSrc.templateVersion || Number(tSrc.templateVersion) < 2;
+  const isLegacyV2 = !tSrc.templateVersion || Number(tSrc.templateVersion) < 3;
   const isLegacyTitlePair =
     isLegacyV1 &&
     String(tSrc.mainTitle ?? '').trim() === 'ពាក្យសុំចុះឈ្មោះ' &&
     String(tSrc.schoolSubtitle ?? '').trim() === 'ចូលរៀនសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+  const isLegacyV2Subtitle =
+    isLegacyV2 &&
+    String(tSrc.schoolSubtitle ?? '').trim() === 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+  const isLegacyV2Recipient =
+    isLegacyV2 &&
+    String(tSrc.greetingRecipient ?? '').trim() === 'ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង';
+  const isLegacyV2Body1 =
+    isLegacyV2 &&
+    String(tSrc.bodyParagraph1Prefix ?? '').trim() ===
+      'សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ';
   const rawAtts = Array.isArray(tSrc.attachments)
     ? tSrc.attachments.filter((a) => a && typeof a === 'object').map((a) => ({ label: String(a.label ?? ''), unit: String(a.unit ?? '') }))
     : null;
@@ -5369,18 +5381,24 @@ export async function exportStudentEnrollFormToWord(
       : tSrc.mainTitle !== undefined
         ? String(tSrc.mainTitle)
         : 'ពាក្យសុំចុះឈ្មោះចូលរៀន',
-    schoolSubtitle: isLegacyTitlePair
-      ? 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង'
-      : tSrc.schoolSubtitle !== undefined
-        ? String(tSrc.schoolSubtitle)
-        : 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+    schoolSubtitle:
+      isLegacyTitlePair || isLegacyV2Subtitle
+        ? 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម'
+        : tSrc.schoolSubtitle !== undefined
+          ? String(tSrc.schoolSubtitle)
+          : 'សាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
     greetingTop: tSrc.greetingTop !== undefined ? String(tSrc.greetingTop) : 'ក្រាបថ្វាយបង្គំ',
-    greetingRecipient: tSrc.greetingRecipient !== undefined ? String(tSrc.greetingRecipient) : 'ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង',
+    greetingRecipient: isLegacyV2Recipient
+      ? 'ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម'
+      : tSrc.greetingRecipient !== undefined
+        ? String(tSrc.greetingRecipient)
+        : 'ព្រះនាយកពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម',
     salutation: tSrc.salutation !== undefined ? String(tSrc.salutation) : 'ជាទីគោរពសក្ការ!',
-    bodyParagraph1Prefix:
-      tSrc.bodyParagraph1Prefix !== undefined
+    bodyParagraph1Prefix: isLegacyV2Body1
+      ? 'សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ'
+      : tSrc.bodyParagraph1Prefix !== undefined
         ? String(tSrc.bodyParagraph1Prefix)
-        : 'សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ',
+        : 'សូមព្រះនាយក ព្រះមេត្តាអនុញ្ញាតចុះឈ្មោះ ខ្ញុំករុណាក្នុងបញ្ជីសាលាពុទ្ធិកបឋមសិក្សាកម្រង ហ៊ុន ណេង ក្រុងកំពង់ចាម ដើម្បីសិក្សាបន្ត ក្នុងឆ្នាំ',
     bodyParagraph2:
       tSrc.bodyParagraph2 !== undefined
         ? String(tSrc.bodyParagraph2)

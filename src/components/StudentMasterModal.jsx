@@ -65,7 +65,7 @@ const MOUL_FONT = DOC_FONTS.MOUL;
 const OFFICIAL_TH_STYLE = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 11.4,
+  fontSize: 12.2,
   lineHeight: 1.48,
   textAlign: 'center',
   verticalAlign: 'middle',
@@ -78,7 +78,7 @@ const OFFICIAL_TH_SUB_STYLE = {
   ...OFFICIAL_TH_STYLE,
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 10.6,
+  fontSize: 11.4,
   lineHeight: 1.44,
   padding: '4px 1.5px',
   whiteSpace: 'nowrap'
@@ -86,7 +86,7 @@ const OFFICIAL_TH_SUB_STYLE = {
 const OFFICIAL_TD_STYLE = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 12.2,
+  fontSize: 13.0,
   lineHeight: 1.48,
   verticalAlign: 'middle',
   padding: '4px 3px',
@@ -2203,6 +2203,7 @@ export default function StudentMasterModal({
                   id="printable-student-master-document"
                   className="printable-document"
                   data-orientation="portrait"
+                  data-pdf-preserve-layout="true"
                   style={{ background: '#ffffff', color: '#000000' }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
@@ -2318,6 +2319,7 @@ export default function StudentMasterModal({
                   id="printable-student-master-document"
                   className="printable-document"
                   data-orientation="portrait"
+                  data-pdf-preserve-layout="true"
                   style={{ background: '#ffffff', color: '#000000' }}
                 >
                   {/* Official Ministry + Royal Letterhead */}

@@ -21,11 +21,11 @@ const MOUL_FONT = DOC_FONTS.MOUL;
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 11.4,
-  lineHeight: 1.48,
+  fontSize: 12.4,
+  lineHeight: 1.44,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '4.5px 2px',
+  padding: '4.5px 1.5px',
   color: '#000000',
   background: 'transparent',
   boxSizing: 'border-box'
@@ -35,18 +35,18 @@ const thSubStyle = {
   ...thStyle,
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 10.8,
-  lineHeight: 1.44,
-  padding: '4px 1.5px',
+  fontSize: 11.6,
+  lineHeight: 1.4,
+  padding: '3.5px 1px',
   whiteSpace: 'nowrap'
 };
 
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 11.8,
-  lineHeight: 1.48,
-  padding: '4px 2.5px',
+  fontSize: 12.8,
+  lineHeight: 1.44,
+  padding: '4px 2px',
   height: DOC_TYPOGRAPHY.tableCompact.minRowHeightPx,
   color: '#000000',
   background: 'transparent',
@@ -94,6 +94,7 @@ export default function PaliExamListDocument({
       id={id}
       className="printable-document"
       data-orientation="portrait"
+      data-pdf-preserve-layout="true"
       onDoubleClick={
         canEdit && onEditMeta
           ? (e) => {

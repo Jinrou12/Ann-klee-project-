@@ -89,11 +89,11 @@ function parseUsdValue(priceText) {
 const thStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.headerPx,
-  lineHeight: 1.44,
+  fontSize: 13,
+  lineHeight: 1.42,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '4.5px 2.5px',
+  padding: '5px 2px',
   color: '#000000',
   background: 'transparent'
 };
@@ -102,18 +102,18 @@ const thSubStyle = {
   ...thStyle,
   fontFamily: SIEMREAP_FONT,
   fontWeight: 700,
-  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.subHeaderPx,
-  lineHeight: 1.4,
+  fontSize: 12,
+  lineHeight: 1.38,
   padding: '4px 2px'
 };
 
 const tdStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: DOC_TYPOGRAPHY.tableLandscapeCompact.cellPx,
-  lineHeight: DOC_TYPOGRAPHY.tableLandscapeCompact.lineHeight,
+  fontSize: 13.2,
+  lineHeight: 1.44,
   verticalAlign: 'middle',
-  padding: DOC_TYPOGRAPHY.tableLandscapeCompact.padding,
+  padding: '4px 3px',
   color: '#000000',
   background: 'transparent'
 };
@@ -121,11 +121,11 @@ const tdStyle = {
 const thPortraitStyle = {
   fontFamily: MOUL_FONT,
   fontWeight: 400,
-  fontSize: 10.6,
-  lineHeight: 1.44,
+  fontSize: 11.8,
+  lineHeight: 1.36,
   textAlign: 'center',
   verticalAlign: 'middle',
-  padding: '4.5px 2px',
+  padding: '3.5px 1.5px',
   color: '#000000',
   background: 'transparent'
 };
@@ -134,18 +134,18 @@ const thPortraitSubStyle = {
   ...thPortraitStyle,
   fontFamily: SIEMREAP_FONT,
   fontWeight: 700,
-  fontSize: 10.2,
-  lineHeight: 1.42,
-  padding: '3.5px 1.5px'
+  fontSize: 11.2,
+  lineHeight: 1.34,
+  padding: '3px 1px'
 };
 
 const tdPortraitStyle = {
   fontFamily: SIEMREAP_FONT,
   fontWeight: 400,
-  fontSize: 11.2,
-  lineHeight: 1.46,
+  fontSize: 12.8,
+  lineHeight: 1.34,
   verticalAlign: 'middle',
-  padding: '4px 2.5px',
+  padding: '2px 2px',
   color: '#000000',
   background: 'transparent'
 };
@@ -1155,6 +1155,7 @@ function OfficialPrimaryStatsDoc({
       id={id}
       className={`printable-document${isSheetLandscape ? ' printable-document-landscape' : ''}`}
       data-orientation={isSheetLandscape ? 'landscape' : 'portrait'}
+      data-pdf-preserve-layout="true"
       style={{ background: '#ffffff', color: '#000000' }}
     >
         <OfficialSchoolLetterhead
@@ -1182,7 +1183,7 @@ function OfficialPrimaryStatsDoc({
               >
                 <colgroup>
                   <col style={{ width: '2.6%' }} />
-                  <col style={{ width: '18.6%' }} />
+                  <col style={{ width: '18.0%' }} />
                   <col style={{ width: '6.4%' }} />
                   <col style={{ width: '7%' }} />
                   <col style={{ width: '7%' }} />
@@ -1198,7 +1199,7 @@ function OfficialPrimaryStatsDoc({
                   <col style={{ width: '3.5%' }} />
                   <col style={{ width: '3.9%' }} />
                   <col style={{ width: '3.9%' }} />
-                  <col style={{ width: '4.1%' }} />
+                  <col style={{ width: '4.7%' }} />
                   <col style={{ width: '3.9%' }} />
                   <col style={{ width: '4.1%' }} />
                   <col style={{ width: '3.4%' }} />
@@ -1206,32 +1207,32 @@ function OfficialPrimaryStatsDoc({
                 </colgroup>
                 <thead>
                   <tr>
-                    <th rowSpan={3} style={{ ...thStyle, fontSize: 9.8, padding: '5px 1.5px' }}>ល.រ</th>
-                    <th rowSpan={3} style={{ ...thStyle, fontSize: 10, padding: '5px 2px' }}>ឈ្មោះសាលា</th>
-                    <th colSpan={3} style={{ ...thStyle, fontSize: 10 }}>ទីតាំងសាលា</th>
-                    <th rowSpan={3} style={{ ...thStyle, fontSize: 9.6, padding: '5px 1.5px' }}>អគារ</th>
-                    <th colSpan={10} style={{ ...thStyle, fontSize: 10 }}>ចំនួនថ្នាក់ និងសិស្ស</th>
-                    <th colSpan={5} style={{ ...thStyle, fontSize: 10 }}>ប្រភេទគ្រូ</th>
+                    <th rowSpan={3} style={{ ...thStyle, fontSize: 10.8, padding: '5px 1px' }}>ល.រ</th>
+                    <th rowSpan={3} style={{ ...thStyle, fontSize: 11.2, padding: '5px 2px' }}>ឈ្មោះសាលា</th>
+                    <th colSpan={3} style={{ ...thStyle, fontSize: 11.2 }}>ទីតាំងសាលា</th>
+                    <th rowSpan={3} style={{ ...thStyle, fontSize: 10.6, padding: '5px 1px' }}>អគារ</th>
+                    <th colSpan={10} style={{ ...thStyle, fontSize: 11.2 }}>ចំនួនថ្នាក់ និងសិស្ស</th>
+                    <th colSpan={5} style={{ ...thStyle, fontSize: 11.2 }}>ប្រភេទគ្រូ</th>
                     <InlineActionTh show={showSummaryActionCol} rowSpan={3} width={30} />
                   </tr>
                   <tr>
-                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.8 }}>វត្ត</th>
-                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.8 }}>សង្កាត់</th>
-                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.8 }}>ក្រុង</th>
-                    <th colSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.6 }}>មត្តេយ្យ</th>
-                    <th colSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.6 }}>ទី១</th>
-                    <th colSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.6 }}>ទី២</th>
-                    <th colSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.6 }}>ទី៣</th>
-                    <th colSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.6 }}>សរុប</th>
-                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.2, padding: '4px 1px' }}>និច្ចភត្ត</th>
-                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.2, padding: '4px 1px' }}>ក្របខណ្ឌ</th>
-                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.2, padding: '4px 1px' }}>កិច្ចសន្យា</th>
-                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.2, padding: '4px 1px' }}>ស្ម័គ្រចិត្ត</th>
-                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 9.2, padding: '4px 1px' }}>សរុប</th>
+                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.8 }}>វត្ត</th>
+                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.8 }}>សង្កាត់</th>
+                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.8 }}>ក្រុង</th>
+                    <th colSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.6 }}>មត្តេយ្យ</th>
+                    <th colSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.6 }}>ទី១</th>
+                    <th colSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.6 }}>ទី២</th>
+                    <th colSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.6 }}>ទី៣</th>
+                    <th colSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.6 }}>សរុប</th>
+                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.2, padding: '4px 1px', whiteSpace: 'nowrap' }}>និច្ចភត្ត</th>
+                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.2, padding: '4px 1px', whiteSpace: 'nowrap' }}>ក្របខណ្ឌ</th>
+                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.2, padding: '4px 1px', whiteSpace: 'nowrap' }}>កិច្ចសន្យា</th>
+                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.2, padding: '4px 1px', whiteSpace: 'nowrap' }}>ស្ម័គ្រចិត្ត</th>
+                    <th rowSpan={2} className="official-subth" style={{ ...thSubStyle, fontSize: 10.2, padding: '4px 1px', whiteSpace: 'nowrap' }}>សរុប</th>
                   </tr>
                   <tr>
                     {['ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស', 'ថ្នាក់', 'សិស្ស'].map((lbl, i) => (
-                      <th key={i} className="official-subth" style={{ ...thSubStyle, fontSize: 9.2, padding: '4px 1px' }}>{lbl}</th>
+                      <th key={i} className="official-subth" style={{ ...thSubStyle, fontSize: 10.2, padding: '4px 1px' }}>{lbl}</th>
                     ))}
                   </tr>
                 </thead>
@@ -1262,22 +1263,22 @@ function OfficialPrimaryStatsDoc({
                     style={canInline && !isEditingSum ? { cursor: 'pointer' } : undefined}
                   >
                     <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(1)}</td>
-                    <td style={{ ...tdStyle, ...(isEditingSum ? {} : getLandscapeCellAutoFitStyle(stats.schoolName, { colPx: 186 })), textAlign: 'left', padding: isEditingSum ? '2px 2px' : tdStyle.padding }}>
+                    <td style={{ ...tdStyle, ...(isEditingSum ? {} : getLandscapeCellAutoFitStyle(stats.schoolName, { colPx: 186, baseFontSize: 13, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'left', padding: isEditingSum ? '2px 2px' : tdStyle.padding }}>
                       {isEditingSum ? (
                         <InlineCellInput compact align="left" value={activeEdit.values.schoolName} onChange={(v) => setVal('schoolName', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'schoolName'} />
                       ) : stats.schoolName}
                     </td>
-                    <td style={{ ...tdStyle, ...(isEditingSum ? {} : getLandscapeCellAutoFitStyle(stats.pagodaName, { colPx: 64 })), textAlign: 'center', padding: isEditingSum ? '2px 2px' : tdStyle.padding }}>
+                    <td style={{ ...tdStyle, ...(isEditingSum ? {} : getLandscapeCellAutoFitStyle(stats.pagodaName, { colPx: 64, baseFontSize: 13, minFontSize: 11.2, allowWrapOverflow: true })), textAlign: 'center', padding: isEditingSum ? '2px 2px' : tdStyle.padding }}>
                       {isEditingSum ? (
                         <InlineCellInput compact align="center" value={activeEdit.values.pagodaName} onChange={(v) => setVal('pagodaName', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'pagodaName'} />
                       ) : stats.pagodaName}
                     </td>
-                    <td style={{ ...tdStyle, ...(isEditingSum ? {} : getLandscapeCellAutoFitStyle(stats.commune, { colPx: 70 })), textAlign: 'center', padding: isEditingSum ? '2px 2px' : tdStyle.padding }}>
+                    <td style={{ ...tdStyle, ...(isEditingSum ? {} : getLandscapeCellAutoFitStyle(stats.commune, { colPx: 70, baseFontSize: 13, minFontSize: 11.2, allowWrapOverflow: true })), textAlign: 'center', padding: isEditingSum ? '2px 2px' : tdStyle.padding }}>
                       {isEditingSum ? (
                         <InlineCellInput compact align="center" value={activeEdit.values.commune} onChange={(v) => setVal('commune', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'commune'} />
                       ) : stats.commune}
                     </td>
-                    <td style={{ ...tdStyle, ...(isEditingSum ? {} : getLandscapeCellAutoFitStyle(stats.district, { colPx: 70 })), textAlign: 'center', padding: isEditingSum ? '2px 2px' : tdStyle.padding }}>
+                    <td style={{ ...tdStyle, ...(isEditingSum ? {} : getLandscapeCellAutoFitStyle(stats.district, { colPx: 70, baseFontSize: 13, minFontSize: 11.2, allowWrapOverflow: true })), textAlign: 'center', padding: isEditingSum ? '2px 2px' : tdStyle.padding }}>
                       {isEditingSum ? (
                         <InlineCellInput compact align="center" value={activeEdit.values.district} onChange={(v) => setVal('district', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'district'} />
                       ) : stats.district}
@@ -1357,10 +1358,10 @@ function OfficialPrimaryStatsDoc({
                   <th className="official-subth" style={thSubStyle}>សាលា</th>
                   <th className="official-subth" style={thSubStyle}>សង្កាត់</th>
                   <th className="official-subth" style={thSubStyle}>ក្រុង</th>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 10 }}>ក្របខណ្ឌ</th>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 10 }}>និច្ចភត្ត</th>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 10 }}>កិច្ចសន្យា</th>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 10 }}>ស្ម័គ្រចិត្ត</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 11 }}>ក្របខណ្ឌ</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 11 }}>និច្ចភត្ត</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 11 }}>កិច្ចសន្យា</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 11 }}>ស្ម័គ្រចិត្ត</th>
                 </tr>
               </thead>
               <tbody>
@@ -1400,25 +1401,25 @@ function OfficialPrimaryStatsDoc({
                       style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
                     >
                       <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(i + 1)}</td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.name, { colPx: 142 })), textAlign: 'left', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.name, { colPx: 142, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'left', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="left" value={activeEdit.values.name} onChange={(v) => setVal('name', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'name'} /> : r.name}
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellSelect compact align="center" value={activeEdit.values.gender} options={['បព្វជិត', 'ប្រុស', 'ស្រី']} onChange={(v) => setVal('gender', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'gender'} /> : r.gender}
                       </td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(fmt(r.dob), { colPx: 92 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(fmt(r.dob), { colPx: 92, baseFontSize: 13.2, minFontSize: 11.4 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.dob} onChange={(v) => setVal('dob', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'dob'} /> : fmt(r.dob)}
                       </td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.schoolShort, { colPx: 88 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.schoolShort, { colPx: 88, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.schoolShort} onChange={(v) => setVal('schoolShort', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'schoolShort'} /> : r.schoolShort}
                       </td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.commune, { colPx: 78 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.commune, { colPx: 78, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.commune} onChange={(v) => setVal('commune', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'commune'} /> : r.commune}
                       </td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.district, { colPx: 78 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.district, { colPx: 78, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.district} onChange={(v) => setVal('district', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'district'} /> : r.district}
                       </td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.role, { colPx: 118 })), textAlign: 'left', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.role, { colPx: 118, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'left', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="left" value={activeEdit.values.role} onChange={(v) => setVal('role', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'role'} /> : r.role}
                       </td>
                       {['ក្របខណ្ឌ', 'និច្ចភត្ត', 'កិច្ចសន្យា', 'ស្ម័គ្រចិត្ត'].map((tName) => (
@@ -1439,7 +1440,7 @@ function OfficialPrimaryStatsDoc({
                           {curStaffType === tName ? '✔' : isEditing ? '○' : ''}
                         </td>
                       ))}
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.note, { colPx: 68 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.note, { colPx: 68, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.note} onChange={(v) => setVal('note', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'note'} /> : r.note}
                       </td>
                       <InlineActionTd
@@ -1504,9 +1505,9 @@ function OfficialPrimaryStatsDoc({
                   <th className="official-subth" style={thSubStyle}>សាលា</th>
                   <th className="official-subth" style={thSubStyle}>សង្កាត់</th>
                   <th className="official-subth" style={thSubStyle}>ក្រុង</th>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 10 }}>ក្របខណ្ឌ</th>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 10 }}>កិច្ចសន្យា</th>
-                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 10 }}>ស្ម័គ្រចិត្ត</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 11 }}>ក្របខណ្ឌ</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 11 }}>កិច្ចសន្យា</th>
+                  <th className="official-subth" style={{ ...thSubStyle, fontSize: 11 }}>ស្ម័គ្រចិត្ត</th>
                 </tr>
               </thead>
               <tbody>
@@ -1547,28 +1548,28 @@ function OfficialPrimaryStatsDoc({
                       style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
                     >
                       <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(i + 1)}</td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.name, { colPx: 142 })), textAlign: 'left', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.name, { colPx: 142, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'left', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="left" value={activeEdit.values.name} onChange={(v) => setVal('name', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'name'} /> : r.name}
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellSelect compact align="center" value={activeEdit.values.gender} options={['បព្វជិត', 'ប្រុស', 'ស្រី']} onChange={(v) => setVal('gender', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'gender'} /> : r.gender}
                       </td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(fmt(r.dob), { colPx: 92 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(fmt(r.dob), { colPx: 92, baseFontSize: 13.2, minFontSize: 11.4 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.dob} onChange={(v) => setVal('dob', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'dob'} /> : fmt(r.dob)}
                       </td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.schoolShort, { colPx: 78 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.schoolShort, { colPx: 78, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.schoolShort} onChange={(v) => setVal('schoolShort', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'schoolShort'} /> : r.schoolShort}
                       </td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.commune, { colPx: 73 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.commune, { colPx: 73, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.commune} onChange={(v) => setVal('commune', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'commune'} /> : r.commune}
                       </td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.district, { colPx: 73 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.district, { colPx: 73, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.district} onChange={(v) => setVal('district', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'district'} /> : r.district}
                       </td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.education, { colPx: 88 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.education, { colPx: 88, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.education} onChange={(v) => setVal('education', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'education'} /> : r.education}
                       </td>
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.subject, { colPx: 102 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.subject, { colPx: 102, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.subject} onChange={(v) => setVal('subject', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'subject'} /> : r.subject}
                       </td>
                       {['ក្របខណ្ឌ', 'កិច្ចសន្យា', 'ស្ម័គ្រចិត្ត'].map((tName) => (
@@ -1589,7 +1590,7 @@ function OfficialPrimaryStatsDoc({
                           {curTeacherType === tName ? '✔' : isEditing ? '○' : ''}
                         </td>
                       ))}
-                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.note, { colPx: 68 })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
+                      <td style={{ ...tdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.note, { colPx: 68, baseFontSize: 13.2, minFontSize: 11.4, allowWrapOverflow: true })), textAlign: 'center', padding: isEditing ? '2px 2px' : tdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.note} onChange={(v) => setVal('note', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'note'} /> : r.note}
                       </td>
                       <InlineActionTd
@@ -1704,28 +1705,28 @@ function OfficialPrimaryStatsDoc({
                       style={canInline && !isEditing ? { cursor: 'pointer' } : undefined}
                     >
                       <td style={{ ...studentTdStyle, textAlign: 'center', whiteSpace: 'nowrap' }}>{fmt(i + 1)}</td>
-                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.name, { colPx: 132, baseFontSize: 11.2, minFontSize: 9 })), textAlign: 'left', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.name, { colPx: 134, baseFontSize: 12.8, minFontSize: 10.6 })), textAlign: 'left', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="left" value={activeEdit.values.name} onChange={(v) => setVal('name', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'name'} /> : r.name}
                       </td>
                       <td style={{ ...studentTdStyle, textAlign: 'center', whiteSpace: 'nowrap', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellSelect compact align="center" value={activeEdit.values.gender} options={['បព្វជិត', 'ប្រុស', 'ស្រី']} onChange={(v) => setVal('gender', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'gender'} /> : r.gender}
                       </td>
-                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(fmt(r.dob), { colPx: 92, baseFontSize: 10.6, minFontSize: 9 })), textAlign: 'center', padding: isEditing ? '2px 2px' : '4px 2px' }}>
+                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(fmt(r.dob), { colPx: 94, baseFontSize: 12.2, minFontSize: 10.4 })), textAlign: 'center', padding: isEditing ? '2px 2px' : '2px 1.5px' }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.dob} onChange={(v) => setVal('dob', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'dob'} /> : fmt(r.dob)}
                       </td>
                       <td style={{ ...studentTdStyle, textAlign: 'center', whiteSpace: 'nowrap', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.age} onChange={(v) => setVal('age', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'age'} /> : fmt(r.age)}
                       </td>
-                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.commune, { colPx: 88, baseFontSize: 11.2, minFontSize: 9 })), textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.commune, { colPx: 90, baseFontSize: 12.6, minFontSize: 10.4 })), textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.commune} onChange={(v) => setVal('commune', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'commune'} /> : r.commune}
                       </td>
-                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.district, { colPx: 88, baseFontSize: 11.2, minFontSize: 9 })), textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.district, { colPx: 90, baseFontSize: 12.6, minFontSize: 10.4 })), textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.district} onChange={(v) => setVal('district', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'district'} /> : r.district}
                       </td>
-                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.province, { colPx: 88, baseFontSize: 11.2, minFontSize: 9 })), textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.province, { colPx: 90, baseFontSize: 12.6, minFontSize: 10.4 })), textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.province} onChange={(v) => setVal('province', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'province'} /> : r.province}
                       </td>
-                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.note, { colPx: 48, baseFontSize: 11, minFontSize: 8.8 })), textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
+                      <td style={{ ...studentTdStyle, ...(isEditing ? {} : getLandscapeCellAutoFitStyle(r.note, { colPx: 50, baseFontSize: 12.2, minFontSize: 10.2 })), textAlign: 'center', padding: isEditing ? '2px 2px' : studentTdStyle.padding }}>
                         {isEditing ? <InlineCellInput compact align="center" value={activeEdit.values.note} onChange={(v) => setVal('note', v)} onEnter={commitEdit} onEscape={closeEdit} autoFocus={activeEdit.focus === 'note'} /> : r.note}
                       </td>
                       <InlineActionTd
@@ -2490,8 +2491,8 @@ export default function SchoolClassroomAdminView({
               : [`តារាងស្ថិតិសង្ខេប ថ្នាក់រៀន សមណសិស្ស សិស្ស និងគ្រូ នៃសាលា${s.schoolName}`, `សម្រាប់ឆ្នាំសិក្សា ព.ស.${beStr} គ.ស.${academicYearRange}`],
         table: isMgmt
           ? {
-              fontSizePt: 8.8,
-              headerFontSizePt: 8.4,
+              fontSizePt: 9.8,
+              headerFontSizePt: 9.2,
               colPercents: [3.5, 14.5, 6.5, 9.5, 9, 8, 8, 12, 5.5, 5.5, 5.5, 5.5, 7],
               headerRows: [
                 [
@@ -2533,8 +2534,8 @@ export default function SchoolClassroomAdminView({
             }
           : isTeach
             ? {
-                fontSizePt: 8.8,
-                headerFontSizePt: 8.4,
+                fontSizePt: 9.8,
+                headerFontSizePt: 9.2,
                 colPercents: [3.5, 14.5, 6.5, 9.5, 8, 7.5, 7.5, 9, 10.5, 5.5, 5.5, 5.5, 7],
                 headerRows: [
                   [
@@ -2577,8 +2578,8 @@ export default function SchoolClassroomAdminView({
               }
             : isStud
               ? {
-                  fontSizePt: 8.6,
-                  headerFontSizePt: 8.2,
+                  fontSizePt: 9.6,
+                  headerFontSizePt: 9.0,
                   colPercents: [4.5, 20, 8, 12, 5.5, 13.5, 13.5, 13.5, 9.5],
                   headerRows: [
                     [
@@ -2609,8 +2610,8 @@ export default function SchoolClassroomAdminView({
                   ])
                 }
               : {
-                  fontSizePt: 8.2,
-                  headerFontSizePt: 7.6,
+                  fontSizePt: 9.2,
+                  headerFontSizePt: 8.4,
                   colPercents: [3, 14, 7, 7.5, 7.5, 4.5, 3.6, 3.9, 3.6, 3.9, 3.6, 3.9, 3.6, 3.9, 3.8, 4.2, 3.7, 3.7, 3.7, 3.7, 3.7],
                   headerRows: [
                     [
